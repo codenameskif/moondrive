@@ -1,0 +1,167 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened reusable primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidThemeSettings(t) {
+      return t is map
+        && t.keys().hasAll(['mode', 'dayStartHour', 'nightStartHour', 'luxThreshold', 'accentColor', 'reduceMotion'])
+        && t.keys().hasOnly(['mode', 'dayStartHour', 'nightStartHour', 'luxThreshold', 'accentColor', 'reduceMotion'])
+        && t.mode is string && t.mode in ['auto-time', 'auto-sensor', 'light', 'dark']
+        && t.dayStartHour is number && t.dayStartHour >= 0 && t.dayStartHour <= 23
+        && t.nightStartHour is number && t.nightStartHour >= 0 && t.nightStartHour <= 23
+        && t.luxThreshold is number && t.luxThreshold >= 10 && t.luxThreshold <= 500
+        && t.accentColor is string && t.accentColor in ['nothing-red', 'amber-signal', 'ice-blue', 'pure-mono']
+        && t.reduceMotion is bool;
+    }
+
+    function isValidHardwareModules(h) {
+      return h is map
+        && h.keys().hasAll(['wifiEnabled', 'wifiSsid', 'hotspotEnabled', 'bluetoothEnabled', 'bluetoothDevice', 'gsmEnabled', 'gsmOperator', 'airplaneMode', 'gpsEnabled'])
+        && h.keys().hasOnly(['wifiEnabled', 'wifiSsid', 'hotspotEnabled', 'bluetoothEnabled', 'bluetoothDevice', 'gsmEnabled', 'gsmOperator', 'airplaneMode', 'gpsEnabled'])
+        && h.wifiEnabled is bool
+        && h.wifiSsid is string && h.wifiSsid.size() <= 64
+        && h.hotspotEnabled is bool
+        && h.bluetoothEnabled is bool
+        && h.bluetoothDevice is string && h.bluetoothDevice.size() <= 64
+        && h.gsmEnabled is bool
+        && h.gsmOperator is string && h.gsmOperator.size() <= 32
+        && h.airplaneMode is bool
+        && h.gpsEnabled is bool;
+    }
+
+    function isValidAudioSettings(a) {
+      return a is map
+        && a.keys().hasAll(['volume', 'brightness', 'eqPreset', 'eqBands', 'balanceX', 'balanceY', 'speedVolumeComp'])
+        && a.keys().hasOnly(['volume', 'brightness', 'eqPreset', 'eqBands', 'balanceX', 'balanceY', 'speedVolumeComp'])
+        && a.volume is number && a.volume >= 0 && a.volume <= 100
+        && a.brightness is number && a.brightness >= 5 && a.brightness <= 100
+        && a.eqPreset is string && a.eqPreset in ['flat', 'bass', 'vocal', 'stage', 'custom']
+        && a.eqBands is list && a.eqBands.size() == 5
+        && a.eqBands[0] is number && a.eqBands[0] >= -12 && a.eqBands[0] <= 12
+        && a.eqBands[1] is number && a.eqBands[1] >= -12 && a.eqBands[1] <= 12
+        && a.eqBands[2] is number && a.eqBands[2] >= -12 && a.eqBands[2] <= 12
+        && a.eqBands[3] is number && a.eqBands[3] >= -12 && a.eqBands[3] <= 12
+        && a.eqBands[4] is number && a.eqBands[4] >= -12 && a.eqBands[4] <= 12
+        && a.balanceX is number && a.balanceX >= -10 && a.balanceX <= 10
+        && a.balanceY is number && a.balanceY >= -10 && a.balanceY <= 10
+        && a.speedVolumeComp is bool;
+    }
+
+    function isValidVehicleSettings(v) {
+      return v is map
+        && v.keys().hasAll(['driveMode', 'regenLevel', 'autoHold', 'autoHeadlights', 'ambientLightLevel', 'climateTempLeft', 'climateTempRight', 'fanSpeed', 'acEnabled', 'tpmsUnit'])
+        && v.keys().hasOnly(['driveMode', 'regenLevel', 'autoHold', 'autoHeadlights', 'ambientLightLevel', 'climateTempLeft', 'climateTempRight', 'fanSpeed', 'acEnabled', 'tpmsUnit'])
+        && v.driveMode is string && v.driveMode in ['eco', 'comfort', 'sport', 'snow']
+        && v.regenLevel is string && v.regenLevel in ['low', 'standard', 'high']
+        && v.autoHold is bool
+        && v.autoHeadlights is bool
+        && v.ambientLightLevel is number && v.ambientLightLevel >= 0 && v.ambientLightLevel <= 100
+        && v.climateTempLeft is number && v.climateTempLeft >= 16 && v.climateTempLeft <= 30
+        && v.climateTempRight is number && v.climateTempRight >= 16 && v.climateTempRight <= 30
+        && v.fanSpeed is number && v.fanSpeed >= 0 && v.fanSpeed <= 7
+        && v.acEnabled is bool
+        && v.tpmsUnit is string && v.tpmsUnit in ['bar', 'psi'];
+    }
+
+    function isValidLauncherLayout(l) {
+      return l is map
+        && l.keys().hasAll(['dockApps', 'homeWidgets', 'showMapTile', 'resolutionPreset', 'androidTarget'])
+        && l.keys().hasOnly(['dockApps', 'homeWidgets', 'showMapTile', 'resolutionPreset', 'androidTarget'])
+        && l.dockApps is list && l.dockApps.size() >= 1 && l.dockApps.size() <= 8
+        && l.dockApps[0] is string && l.dockApps[0].size() <= 32
+        && l.dockApps.hasOnly(['home', 'media', 'vehicle', 'phone', 'apps', 'settings', 'climate', 'connectivity'])
+        && l.homeWidgets is list && l.homeWidgets.size() >= 1 && l.homeWidgets.size() <= 6
+        && l.homeWidgets[0] is string && l.homeWidgets[0].size() <= 32
+        && l.homeWidgets.hasOnly(['media', 'vehicle_tpms', 'connectivity', 'climate', 'clock_weather', 'speed_trip'])
+        && l.showMapTile is bool
+        && l.resolutionPreset is string && l.resolutionPreset in ['auto', '1024x600', '1280x720', '2000x1200']
+        && l.androidTarget is string && l.androidTarget in ['android-6', 'android-7+'];
+    }
+
+    function isValidProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'vehicleName',
+          'themeSettings', 'hardwareModules', 'audioSettings',
+          'vehicleSettings', 'launcherLayout', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'vehicleName',
+          'themeSettings', 'hardwareModules', 'audioSettings',
+          'vehicleSettings', 'launcherLayout', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64
+        && data.vehicleName is string && data.vehicleName.size() >= 1 && data.vehicleName.size() <= 64
+        && isValidThemeSettings(data.themeSettings)
+        && isValidHardwareModules(data.hardwareModules)
+        && isValidAudioSettings(data.audioSettings)
+        && isValidVehicleSettings(data.vehicleSettings)
+        && isValidLauncherLayout(data.launcherLayout);
+    }
+
+    match /profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'vehicleName', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['themeSettings', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['hardwareModules', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['audioSettings', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['vehicleSettings', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['launcherLayout', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'vehicleName', 'themeSettings', 'hardwareModules',
+            'audioSettings', 'vehicleSettings', 'launcherLayout', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
+  }
+}

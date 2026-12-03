@@ -1,0 +1,80 @@
+{
+  "entities": {
+    "LauncherProfile": {
+      "title": "LauncherProfile",
+      "description": "Cloud-synced personal configuration for the automotive launcher, including display theme, hardware module preferences, audio/EQ tuning, vehicle settings, and home screen widget layout.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Driver profile display name."
+        },
+        "vehicleName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Configured vehicle model label."
+        },
+        "themeSettings": {
+          "type": "object",
+          "description": "Day/night switching mode, schedules, lux threshold, accent color, and motion preferences."
+        },
+        "hardwareModules": {
+          "type": "object",
+          "description": "Wi-Fi, Bluetooth, GSM/LTE, GPS, and Hotspot module states."
+        },
+        "audioSettings": {
+          "type": "object",
+          "description": "Volume, display brightness, 5-band EQ preset, balance/fader, and speed-compensated volume."
+        },
+        "vehicleSettings": {
+          "type": "object",
+          "description": "Drive mode, regenerative braking, auto hold, headlights, climate, and TPMS units."
+        },
+        "launcherLayout": {
+          "type": "object",
+          "description": "Ordered home widgets, dock shortcuts, resolution preview preset, and Android target profile."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "vehicleName",
+        "themeSettings",
+        "hardwareModules",
+        "audioSettings",
+        "vehicleSettings",
+        "launcherLayout",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": {
+      "schema": {
+        "$ref": "#/entities/LauncherProfile"
+      },
+      "description": "Private per-driver cloud configuration document strictly scoped to the authenticated owner."
+    }
+  }
+}

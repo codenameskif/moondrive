@@ -1,0 +1,121 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --accent-color: #D71921;
+    --accent-contrast: #FFFFFF;
+  }
+
+  [data-accent="nothing-red"] {
+    --accent-color: #D71921;
+    --accent-contrast: #FFFFFF;
+  }
+
+  [data-accent="amber-signal"] {
+    --accent-color: #D97706;
+    --accent-contrast: #FFFFFF;
+  }
+
+  [data-accent="ice-blue"] {
+    --accent-color: #2563EB;
+    --accent-contrast: #FFFFFF;
+  }
+
+  [data-accent="pure-mono"] {
+    --accent-color: #18181B;
+    --accent-contrast: #FFFFFF;
+  }
+
+  .dark [data-accent="pure-mono"] {
+    --accent-color: #F4F4F6;
+    --accent-contrast: #111113;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lightweight dot-matrix surface accent inspired by Nothing OS */
+.dot-matrix-bg {
+  background-image: radial-gradient(currentColor 1px, transparent 1px);
+  background-size: 8px 8px;
+}
+
+/* Zero-lag automotive motion discipline */
+.car-transition {
+  transition-property: color, background-color, border-color, opacity, transform;
+  transition-duration: 140ms;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Clean custom scrollbars for touch lists */
+.car-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.car-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.car-scroll::-webkit-scrollbar-thumb {
+  background: rgba(120, 120, 130, 0.25);
+  border-radius: 9999px;
+}
+
+/* Slow vinyl disc rotation only when actively playing & not reduced motion */
+@keyframes vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vinyl-spinning {
+  animation: vinyl-spin 18s linear infinite;
+}
