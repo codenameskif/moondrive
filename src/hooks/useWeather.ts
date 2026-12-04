@@ -1,0 +1,297 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { GpsReading } from '../types/launcher';
+
+export interface HourlyWeatherItem {
+  timeLabel: string;
+  temperatureC: number;
+  weatherCode: number;
+  isDay: boolean;
+}
+
+export interface DailyWeatherItem {
+  dayLabel: string;
+  weatherCode: number;
+  tempMaxC: number;
+  tempMinC: number;
+}
+
+export interface WeatherData {
+  temperatureC: number;
+  apparentTempC: number;
+  humidityPct: number;
+  windKmh: number;
+  weatherCode: number;
+  isDay: boolean;
+  locationLabel: string;
+  updatedAt: number;
+  hourly3h: HourlyWeatherItem[];
+  daily5d: DailyWeatherItem[];
+}
+
+export interface CitySearchResult {
+  name: string;
+  country?: string;
+  admin1?: string;
+  latitude: number;
+  longitude: number;
+}
+
+interface SavedWeatherLocation {
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
+const WEATHER_LOC_STORAGE_KEY = 'monodrive_weather_location_v1';
+const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
+
+function loadSavedLocation(): SavedWeatherLocation | null {
+  try {
+    const raw = localStorage.getItem(WEATHER_LOC_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedWeatherLocation>;
+    if (
+      typeof parsed.name === 'string' &&
+      typeof parsed.latitude === 'number' &&
+      typeof parsed.longitude === 'number'
+    ) {
+      return {
+        name: parsed.name,
+        latitude: parsed.latitude,
+        longitude: parsed.longitude,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function describeWmoCode(code: number): string {
+  if (code === 0) return 'Ясно';
+  if (code === 1) return 'Преим. ясно';
+  if (code === 2) return 'Переменная облачность';
+  if (code === 3) return 'Пасмурно';
+  if (code === 45 || code === 48) return 'Туман';
+  if (code >= 51 && code <= 57) return 'Морось';
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return 'Дождь';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'Снег';
+  if (code >= 95 && code <= 99) return 'Гроза';
+  return 'Облачно';
+}
+
+function formatDayLabel(dateStr: string, index: number): string {
+  if (index === 0) return 'Сегодня';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (!y || !m || !d) return dateStr;
+  const dateObj = new Date(y, m - 1, d);
+  const wd = dateObj.toLocaleDateString('ru-RU', { weekday: 'short' });
+  return `${wd.charAt(0).toUpperCase()}${wd.slice(1)}, ${d}`;
+}
+
+export function useWeather(gps: GpsReading, online: boolean) {
+  const [savedLocation, setSavedLocation] = useState<SavedWeatherLocation | null>(() =>
+    loadSavedLocation(),
+  );
+  const [weather, setWeather] = useState<WeatherData | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchForecast = useCallback(
+    async (lat: number, lon: number, label: string, signal?: AbortSignal) => {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(
+        lat,
+      )}&longitude=${encodeURIComponent(
+        lon,
+      )}&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=6&timezone=auto`;
+
+      const res = await fetch(url, { signal });
+      if (!res.ok) {
+        throw new Error('Ошибка ответа сервиса погоды');
+      }
+      const json = (await res.json()) as {
+        current?: {
+          time?: string;
+          temperature_2m?: number;
+          apparent_temperature?: number;
+          relative_humidity_2m?: number;
+          is_day?: number;
+          weather_code?: number;
+          wind_speed_10m?: number;
+        };
+        hourly?: {
+          time?: string[];
+          temperature_2m?: number[];
+          weather_code?: number[];
+          is_day?: number[];
+        };
+        daily?: {
+          time?: string[];
+          weather_code?: number[];
+          temperature_2m_max?: number[];
+          temperature_2m_min?: number[];
+        };
+      };
+
+      const cur = json.current;
+      if (!cur || typeof cur.temperature_2m !== 'number') {
+        throw new Error('Некорректные данные погоды');
+      }
+
+      // Extract next 3 upcoming hours relative to the location's current time
+      const hourly3h: HourlyWeatherItem[] = [];
+      const hTimes = json.hourly?.time ?? [];
+      const hTemps = json.hourly?.temperature_2m ?? [];
+      const hCodes = json.hourly?.weather_code ?? [];
+      const hIsDay = json.hourly?.is_day ?? [];
+      const currentIsoPrefix = cur.time ?? '';
+
+      for (let i = 0; i < hTimes.length && hourly3h.length < 3; i++) {
+        const t = hTimes[i];
+        if (currentIsoPrefix && t <= currentIsoPrefix) continue;
+        const hhmm = t.slice(11, 16) || t;
+        hourly3h.push({
+          timeLabel: hhmm,
+          temperatureC: Math.round(hTemps[i] ?? cur.temperature_2m),
+          weatherCode: hCodes[i] ?? 3,
+          isDay: (hIsDay[i] ?? 1) !== 0,
+        });
+      }
+
+      // Extract 5-day forecast
+      const daily5d: DailyWeatherItem[] = [];
+      const dTimes = json.daily?.time ?? [];
+      const dCodes = json.daily?.weather_code ?? [];
+      const dMax = json.daily?.temperature_2m_max ?? [];
+      const dMin = json.daily?.temperature_2m_min ?? [];
+
+      for (let i = 0; i < Math.min(5, dTimes.length); i++) {
+        daily5d.push({
+          dayLabel: formatDayLabel(dTimes[i], i),
+          weatherCode: dCodes[i] ?? 3,
+          tempMaxC: Math.round(dMax[i] ?? cur.temperature_2m),
+          tempMinC: Math.round(dMin[i] ?? cur.temperature_2m),
+        });
+      }
+
+      setWeather({
+        temperatureC: Math.round(cur.temperature_2m),
+        apparentTempC: Math.round(cur.apparent_temperature ?? cur.temperature_2m),
+        humidityPct: Math.round(cur.relative_humidity_2m ?? 0),
+        windKmh: Math.round(cur.wind_speed_10m ?? 0),
+        weatherCode: cur.weather_code ?? 3,
+        isDay: cur.is_day !== 0,
+        locationLabel: label,
+        updatedAt: Date.now(),
+        hourly3h,
+        daily5d,
+      });
+      setError(null);
+    },
+    [],
+  );
+
+  const refreshWeather = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!online) {
+        setError('Нет подключения к сети');
+        return;
+      }
+
+      setLoading(true);
+      setError(null);
+
+      try {
+        if (savedLocation) {
+          await fetchForecast(
+            savedLocation.latitude,
+            savedLocation.longitude,
+            savedLocation.name,
+            signal,
+          );
+          return;
+        }
+
+        if (gps.available && gps.latitude !== null && gps.longitude !== null) {
+          await fetchForecast(gps.latitude, gps.longitude, 'По GPS', signal);
+          return;
+        }
+
+        const ipRes = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal });
+        if (!ipRes.ok) {
+          throw new Error('Включите GPS или укажите город в настройках');
+        }
+        const ipData = (await ipRes.json()) as {
+          city?: string;
+          latitude?: string;
+          longitude?: string;
+        };
+        const lat = Number.parseFloat(ipData.latitude ?? '');
+        const lon = Number.parseFloat(ipData.longitude ?? '');
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+          throw new Error('Укажите город в настройках');
+        }
+        await fetchForecast(lat, lon, ipData.city || 'По сети', signal);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setError(err instanceof Error ? err.message : 'Нет данных погоды');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [fetchForecast, gps.available, gps.latitude, gps.longitude, online, savedLocation],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void refreshWeather(controller.signal);
+
+    const timer = window.setInterval(() => {
+      void refreshWeather();
+    }, REFRESH_INTERVAL_MS);
+
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [refreshWeather]);
+
+  const searchCities = useCallback(async (query: string): Promise<CitySearchResult[]> => {
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+      trimmed,
+    )}&count=6&language=ru&format=json`;
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const data = (await res.json()) as { results?: CitySearchResult[] };
+    return Array.isArray(data.results) ? data.results : [];
+  }, []);
+
+  const selectCity = useCallback((city: CitySearchResult) => {
+    const saved: SavedWeatherLocation = {
+      name: city.name,
+      latitude: city.latitude,
+      longitude: city.longitude,
+    };
+    localStorage.setItem(WEATHER_LOC_STORAGE_KEY, JSON.stringify(saved));
+    setSavedLocation(saved);
+  }, []);
+
+  const useAutoLocation = useCallback(() => {
+    localStorage.removeItem(WEATHER_LOC_STORAGE_KEY);
+    setSavedLocation(null);
+  }, []);
+
+  return {
+    weather,
+    loading,
+    error,
+    savedCityName: savedLocation?.name ?? null,
+    isManualLocation: savedLocation !== null,
+    refreshWeather: () => void refreshWeather(),
+    searchCities,
+    selectCity,
+    useAutoLocation,
+  };
+}

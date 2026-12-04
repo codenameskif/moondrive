@@ -1,211 +1,343 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EQ_FREQ_LABELS, MEDIA_TRACKS } from '../data/defaults';
+import { EQ_FREQ_LABELS } from '../data/defaults';
 import type { AudioSettings, MediaSource, MediaTrack } from '../types/launcher';
 
 const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000];
+const FM_PRESETS_KEY = 'monodrive_fm_presets_v1';
 
-export function useAudioEngine(audioSettings: AudioSettings, speedKmh: number) {
-  const [tracks] = useState<MediaTrack[]>(MEDIA_TRACKS);
+export interface FmPreset {
+  freq: string;
+  name: string;
+}
+
+function loadFmPresets(): FmPreset[] {
+  try {
+    const raw = localStorage.getItem(FM_PRESETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as FmPreset[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function useAudioEngine(audioSettings: AudioSettings, speedKmh: number | null) {
+  const [tracks, setTracks] = useState<MediaTrack[]>([]);
   const [trackIndex, setTrackIndex] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [elapsedSec, setElapsedSec] = useState<number>(48);
+  const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [shuffle, setShuffle] = useState<boolean>(false);
   const [repeat, setRepeat] = useState<boolean>(true);
-  const [likedIds, setLikedIds] = useState<string[]>(['trk-1']);
+  const [likedIds, setLikedIds] = useState<string[]>([]);
   const [activeSource, setActiveSource] = useState<MediaSource>('local');
-  const [fmFrequency, setFmFrequency] = useState<string>('104.2');
-  const [soundPreviewActive, setSoundPreviewActive] = useState<boolean>(false);
+  const [fmFrequency, setFmFrequencyState] = useState<string>('87.5');
+  const [fmPresets, setFmPresets] = useState<FmPreset[]>(() => loadFmPresets());
 
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
   const pannerRef = useRef<StereoPannerNode | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
   const filtersRef = useRef<BiquadFilterNode[]>([]);
-  const oscNodesRef = useRef<OscillatorNode[]>([]);
+  const tracksRef = useRef<MediaTrack[]>([]);
+  tracksRef.current = tracks;
 
-  const currentTrack = tracks[trackIndex] ?? tracks[0];
+  const currentTrack: MediaTrack | null = tracks[trackIndex] ?? null;
 
-  const effectiveVolume = audioSettings.speedVolumeComp
+  const effectiveVolume = audioSettings.speedVolumeComp && speedKmh !== null
     ? Math.min(100, Math.round(audioSettings.volume + speedKmh * 0.12))
     : audioSettings.volume;
 
-  // Apply volume, EQ, and balance updates to live Web Audio chain
   useEffect(() => {
-    if (masterGainRef.current && audioCtxRef.current) {
-      const targetGain = isPlaying && soundPreviewActive ? (effectiveVolume / 100) * 0.08 : 0;
-      masterGainRef.current.gain.setTargetAtTime(targetGain, audioCtxRef.current.currentTime, 0.05);
+    localStorage.setItem(FM_PRESETS_KEY, JSON.stringify(fmPresets));
+  }, [fmPresets]);
+
+  const ensureAudioGraph = useCallback(() => {
+    if (!audioElRef.current) {
+      const el = new Audio();
+      el.preload = 'metadata';
+      audioElRef.current = el;
     }
-    if (pannerRef.current && audioCtxRef.current) {
-      pannerRef.current.pan.setTargetAtTime(audioSettings.balanceX / 10, audioCtxRef.current.currentTime, 0.05);
-    }
-    filtersRef.current.forEach((filter, idx) => {
-      if (audioCtxRef.current) {
-        const db = audioSettings.eqBands[idx] ?? 0;
-        filter.gain.setTargetAtTime(db, audioCtxRef.current.currentTime, 0.05);
-      }
-    });
-  }, [effectiveVolume, audioSettings.eqBands, audioSettings.balanceX, isPlaying, soundPreviewActive]);
+    const el = audioElRef.current;
 
-  const stopAudioOscillators = useCallback(() => {
-    oscNodesRef.current.forEach((osc) => {
+    if (!audioCtxRef.current) {
       try {
-        osc.stop();
-        osc.disconnect();
-      } catch {
-        // Ignore stopped oscillator
-      }
-    });
-    oscNodesRef.current = [];
-  }, []);
+        const Ctx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const ctx = new Ctx();
+        audioCtxRef.current = ctx;
 
-  const startAmbientSynth = useCallback(
-    (freq: number) => {
-      try {
-        if (!audioCtxRef.current) {
-          const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-          const ctx = new Ctx();
-          audioCtxRef.current = ctx;
-
-          const filters = EQ_FREQUENCIES.map((hz, i) => {
-            const bq = ctx.createBiquadFilter();
-            bq.type = i === 0 ? 'lowshelf' : i === EQ_FREQUENCIES.length - 1 ? 'highshelf' : 'peaking';
-            bq.frequency.value = hz;
-            bq.Q.value = 1.0;
-            bq.gain.value = audioSettings.eqBands[i] ?? 0;
-            return bq;
-          });
-
-          for (let i = 0; i < filters.length - 1; i++) {
-            filters[i].connect(filters[i + 1]);
-          }
-
-          const panner = ctx.createStereoPanner();
-          panner.pan.value = audioSettings.balanceX / 10;
-
-          const gain = ctx.createGain();
-          gain.gain.value = 0;
-
-          filters[filters.length - 1].connect(panner);
-          panner.connect(gain);
-          gain.connect(ctx.destination);
-
-          filtersRef.current = filters;
-          pannerRef.current = panner;
-          masterGainRef.current = gain;
-        }
-
-        const ctx = audioCtxRef.current;
-        if (ctx.state === 'suspended') {
-          void ctx.resume();
-        }
-
-        stopAudioOscillators();
-
-        const ratios = [1, 1.25, 1.5];
-        const oscs = ratios.map((ratio, idx) => {
-          const osc = ctx.createOscillator();
-          osc.type = idx === 0 ? 'sine' : 'triangle';
-          osc.frequency.value = freq * ratio;
-          osc.connect(filtersRef.current[0]);
-          osc.start();
-          return osc;
+        const srcNode = ctx.createMediaElementSource(el);
+        const filters = EQ_FREQUENCIES.map((hz, i) => {
+          const bq = ctx.createBiquadFilter();
+          bq.type = i === 0 ? 'lowshelf' : i === EQ_FREQUENCIES.length - 1 ? 'highshelf' : 'peaking';
+          bq.frequency.value = hz;
+          bq.Q.value = 1.0;
+          bq.gain.value = audioSettings.eqBands[i] ?? 0;
+          return bq;
         });
 
-        oscNodesRef.current = oscs;
-      } catch {
-        // Browser blocked audio context or unsupported
-      }
-    },
-    [audioSettings.balanceX, audioSettings.eqBands, stopAudioOscillators],
-  );
+        for (let i = 0; i < filters.length - 1; i++) {
+          filters[i].connect(filters[i + 1]);
+        }
 
-  // Cleanup Web Audio on unmount
+        const panner = ctx.createStereoPanner();
+        panner.pan.value = audioSettings.balanceX / 10;
+
+        const gain = ctx.createGain();
+        gain.gain.value = effectiveVolume / 100;
+
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 64;
+        analyser.smoothingTimeConstant = 0.78;
+
+        srcNode.connect(filters[0]);
+        filters[filters.length - 1].connect(panner);
+        panner.connect(gain);
+        gain.connect(analyser);
+        analyser.connect(ctx.destination);
+
+        filtersRef.current = filters;
+        pannerRef.current = panner;
+        masterGainRef.current = gain;
+        analyserRef.current = analyser;
+      } catch {
+        // Fallback: HTMLAudioElement plays directly without Web Audio DSP graph
+      }
+    }
+
+    if (audioCtxRef.current?.state === 'suspended') {
+      void audioCtxRef.current.resume();
+    }
+  }, [audioSettings.balanceX, audioSettings.eqBands, effectiveVolume]);
+
+  // Apply volume, EQ, and balance updates to real audio graph
+  useEffect(() => {
+    if (masterGainRef.current && audioCtxRef.current) {
+      masterGainRef.current.gain.setTargetAtTime(
+        effectiveVolume / 100,
+        audioCtxRef.current.currentTime,
+        0.04,
+      );
+    } else if (audioElRef.current) {
+      audioElRef.current.volume = effectiveVolume / 100;
+    }
+
+    if (pannerRef.current && audioCtxRef.current) {
+      pannerRef.current.pan.setTargetAtTime(
+        audioSettings.balanceX / 10,
+        audioCtxRef.current.currentTime,
+        0.04,
+      );
+    }
+
+    filtersRef.current.forEach((filter, idx) => {
+      if (audioCtxRef.current) {
+        filter.gain.setTargetAtTime(
+          audioSettings.eqBands[idx] ?? 0,
+          audioCtxRef.current.currentTime,
+          0.04,
+        );
+      }
+    });
+  }, [effectiveVolume, audioSettings.eqBands, audioSettings.balanceX]);
+
+  // Initialize HTMLAudioElement events once
+  useEffect(() => {
+    const el = audioElRef.current ?? new Audio();
+    audioElRef.current = el;
+
+    const onTimeUpdate = () => {
+      setElapsedSec(Math.floor(el.currentTime));
+    };
+    const onLoadedMetadata = () => {
+      const dur = Number.isFinite(el.duration) ? Math.round(el.duration) : 0;
+      if (dur > 0) {
+        setTracks((prev) =>
+          prev.map((t, idx) => (idx === trackIndex ? { ...t, durationSec: dur } : t)),
+        );
+      }
+    };
+    const onEnded = () => {
+      const list = tracksRef.current;
+      if (list.length === 0) {
+        setIsPlaying(false);
+        return;
+      }
+      if (repeat && list.length === 1) {
+        el.currentTime = 0;
+        void el.play();
+        return;
+      }
+      const nextIdx = shuffle
+        ? Math.floor(Math.random() * list.length)
+        : (trackIndex + 1) % list.length;
+      setTrackIndex(nextIdx);
+      setElapsedSec(0);
+    };
+
+    el.addEventListener('timeupdate', onTimeUpdate);
+    el.addEventListener('loadedmetadata', onLoadedMetadata);
+    el.addEventListener('ended', onEnded);
+
+    return () => {
+      el.removeEventListener('timeupdate', onTimeUpdate);
+      el.removeEventListener('loadedmetadata', onLoadedMetadata);
+      el.removeEventListener('ended', onEnded);
+    };
+  }, [repeat, shuffle, trackIndex]);
+
+  // Load currentTrack URL into HTMLAudioElement when track changes
+  useEffect(() => {
+    const el = audioElRef.current;
+    if (!el) return;
+    if (!currentTrack?.url) {
+      el.pause();
+      el.removeAttribute('src');
+      setElapsedSec(0);
+      setIsPlaying(false);
+      return;
+    }
+
+    if (el.src !== currentTrack.url) {
+      el.src = currentTrack.url;
+      el.load();
+      setElapsedSec(0);
+      if (isPlaying) {
+        ensureAudioGraph();
+        void el.play().catch(() => setIsPlaying(false));
+      }
+    }
+
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: currentTrack.title,
+        artist: currentTrack.artist,
+        album: currentTrack.album,
+      });
+    }
+  }, [currentTrack, ensureAudioGraph, isPlaying]);
+
+  // Revoke object URLs on unmount
   useEffect(() => {
     return () => {
-      stopAudioOscillators();
+      tracksRef.current.forEach((t) => {
+        if (t.url) URL.revokeObjectURL(t.url);
+      });
+      if (audioElRef.current) {
+        audioElRef.current.pause();
+      }
       if (audioCtxRef.current) {
         void audioCtxRef.current.close();
       }
     };
-  }, [stopAudioOscillators]);
+  }, []);
 
-  // Playback timer
-  useEffect(() => {
-    if (!isPlaying || activeSource === 'fm') return;
-    const id = window.setInterval(() => {
-      setElapsedSec((prev) => {
-        if (prev + 1 >= currentTrack.durationSec) {
-          if (repeat) return 0;
-          setTrackIndex((idx) => (idx + 1) % tracks.length);
-          return 0;
-        }
-        return prev + 1;
+  const addAudioFiles = useCallback(
+    (fileList: FileList | File[], source: MediaSource = 'local') => {
+      const files = Array.from(fileList).filter((f) => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|flac|m4a|aac)$/i.test(f.name));
+      if (files.length === 0) return;
+
+      const added: MediaTrack[] = files.map((file, i) => {
+        const cleanName = file.name.replace(/\.[^/.]+$/, '');
+        const parts = cleanName.split(' - ');
+        return {
+          id: `file-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          title: parts.length > 1 ? parts.slice(1).join(' - ') : cleanName,
+          artist: parts.length > 1 ? parts[0] : source === 'usb' ? 'USB накопитель' : 'Локальный файл',
+          album: file.type || 'Audio',
+          durationSec: 0,
+          source,
+          url: URL.createObjectURL(file),
+          coverTint: '#18181B',
+        };
       });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [isPlaying, activeSource, currentTrack.durationSec, repeat, tracks.length]);
+
+      setTracks((prev) => {
+        const next = [...prev, ...added];
+        if (prev.length === 0 && added.length > 0) {
+          setTrackIndex(0);
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
+  const seekTo = useCallback((sec: number) => {
+    setElapsedSec(sec);
+    if (audioElRef.current && Number.isFinite(sec)) {
+      audioElRef.current.currentTime = sec;
+    }
+  }, []);
 
   const togglePlay = useCallback(() => {
-    setIsPlaying((prev) => {
-      const next = !prev;
-      if (next && soundPreviewActive) {
-        startAmbientSynth(currentTrack.baseFreq);
-      } else if (!next) {
-        stopAudioOscillators();
-      }
-      return next;
-    });
-  }, [soundPreviewActive, startAmbientSynth, currentTrack.baseFreq, stopAudioOscillators]);
+    const el = audioElRef.current;
+    if (!currentTrack?.url || !el) return;
 
-  const toggleSoundPreview = useCallback(() => {
-    setSoundPreviewActive((prev) => {
-      const next = !prev;
-      if (next && isPlaying) {
-        startAmbientSynth(currentTrack.baseFreq);
-      } else if (!next) {
-        stopAudioOscillators();
-      }
-      return next;
-    });
-  }, [isPlaying, startAmbientSynth, currentTrack.baseFreq, stopAudioOscillators]);
+    if (isPlaying) {
+      el.pause();
+      setIsPlaying(false);
+    } else {
+      ensureAudioGraph();
+      void el
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => setIsPlaying(false));
+    }
+  }, [currentTrack, ensureAudioGraph, isPlaying]);
 
   const nextTrack = useCallback(() => {
-    setTrackIndex((prev) => {
-      const nextIdx = shuffle
-        ? Math.floor(Math.random() * tracks.length)
-        : (prev + 1) % tracks.length;
-      if (isPlaying && soundPreviewActive) {
-        startAmbientSynth(tracks[nextIdx].baseFreq);
-      }
-      return nextIdx;
-    });
+    if (tracks.length === 0) return;
+    setTrackIndex((prev) =>
+      shuffle ? Math.floor(Math.random() * tracks.length) : (prev + 1) % tracks.length,
+    );
     setElapsedSec(0);
-  }, [shuffle, tracks, isPlaying, soundPreviewActive, startAmbientSynth]);
+  }, [shuffle, tracks.length]);
 
   const prevTrack = useCallback(() => {
-    setTrackIndex((prev) => {
-      const nextIdx = (prev - 1 + tracks.length) % tracks.length;
-      if (isPlaying && soundPreviewActive) {
-        startAmbientSynth(tracks[nextIdx].baseFreq);
-      }
-      return nextIdx;
-    });
+    if (tracks.length === 0) return;
+    setTrackIndex((prev) => (prev - 1 + tracks.length) % tracks.length);
     setElapsedSec(0);
-  }, [tracks, isPlaying, soundPreviewActive, startAmbientSynth]);
+  }, [tracks.length]);
 
   const selectTrack = useCallback(
     (index: number) => {
+      if (!tracks[index]) return;
       setTrackIndex(index);
       setElapsedSec(0);
+      ensureAudioGraph();
       setIsPlaying(true);
-      if (soundPreviewActive) {
-        startAmbientSynth(tracks[index].baseFreq);
-      }
     },
-    [soundPreviewActive, startAmbientSynth, tracks],
+    [ensureAudioGraph, tracks],
   );
 
   const toggleLike = useCallback((id: string) => {
     setLikedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  }, []);
+
+  const setFmFrequency = useCallback((freq: string) => {
+    setFmFrequencyState(freq);
+    window.MonoDriveBridge?.setFmFrequency?.(freq);
+  }, []);
+
+  const saveFmPreset = useCallback((freq: string, name?: string) => {
+    setFmPresets((prev) => {
+      const filtered = prev.filter((p) => p.freq !== freq);
+      return [{ freq, name: name?.trim() || `FM ${freq}` }, ...filtered].slice(0, 6);
+    });
+  }, []);
+
+  const removeFmPreset = useCallback((freq: string) => {
+    setFmPresets((prev) => prev.filter((p) => p.freq !== freq));
+  }, []);
+
+  const readSpectrum = useCallback((target: Uint8Array<ArrayBuffer>) => {
+    const analyser = analyserRef.current;
+    if (!analyser) return false;
+    analyser.getByteFrequencyData(target);
+    return true;
   }, []);
 
   return {
@@ -214,7 +346,7 @@ export function useAudioEngine(audioSettings: AudioSettings, speedKmh: number) {
     trackIndex,
     isPlaying,
     elapsedSec,
-    setElapsedSec,
+    setElapsedSec: seekTo,
     shuffle,
     setShuffle,
     repeat,
@@ -225,13 +357,16 @@ export function useAudioEngine(audioSettings: AudioSettings, speedKmh: number) {
     setActiveSource,
     fmFrequency,
     setFmFrequency,
+    fmPresets,
+    saveFmPreset,
+    removeFmPreset,
     effectiveVolume,
-    soundPreviewActive,
-    toggleSoundPreview,
     togglePlay,
     nextTrack,
     prevTrack,
     selectTrack,
+    addAudioFiles,
+    readSpectrum,
     eqLabels: EQ_FREQ_LABELS,
   };
 }

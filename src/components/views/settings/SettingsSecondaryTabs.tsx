@@ -1,0 +1,1622 @@
+import React, { useRef, useState } from 'react';
+import {
+  Bluetooth,
+  Cable,
+  Check,
+  Download,
+  LayoutGrid,
+  PlugZap,
+  Plus,
+  RotateCcw,
+  Signal,
+  Sliders,
+  Trash2,
+  Upload,
+  Usb,
+  Volume2,
+  Wifi,
+} from 'lucide-react';
+import { DEFAULT_OBD_THRESHOLDS } from '../../../data/defaults';
+import {
+  CURRENCY_OPTIONS,
+  LANGUAGE_OPTIONS,
+  MAINT_PRESETS,
+  MONTHS_SHORT_RU,
+  OBD_THRESHOLD_META,
+  TIRE_COUNTRY_RULES,
+} from '../../../data/settingsCatalog';
+import type {
+  AndroidTarget,
+  BluetoothDevice,
+  CanBusStatus,
+  CurrencyCode,
+  LauncherSettings,
+  NetworkLiveStatus,
+  ObdThresholdKey,
+  ResolutionPreset,
+  TireCountryCode,
+} from '../../../types/launcher';
+import { SegmentedSwitch } from '../../SegmentedSwitch';
+
+export interface SecondaryTabsProps {
+  activeTab: 'maint' | 'safe' | 'system' | 'apk';
+  settings: LauncherSettings;
+  network: NetworkLiveStatus;
+  canStatus: CanBusStatus;
+  pairedBtDevices: BluetoothDevice[];
+  onPairBluetooth: () => Promise<BluetoothDevice | null>;
+  onToggleBtDevice: (id: string) => void;
+  onConnectSerialObd: () => void;
+  onConnectBleObd: () => void;
+  onConnectWsCan: (url: string) => void;
+  onDisconnectCan: () => void;
+  onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
+  onResetDefaults: () => void;
+  onOpenWidgetCustomizer: () => void;
+}
+
+const ToggleCard: React.FC<{
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}> = ({ label, hint, checked, onChange }) => (
+  <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+    <div className="min-w-0">
+      <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{label}</div>
+      {hint && <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{hint}</div>}
+    </div>
+    <button
+      type="button"
+      onClick={() => onChange(!checked)}
+      className={`min-h-[38px] px-4 rounded-xl text-xs font-semibold shrink-0 cursor-pointer car-transition ${
+        checked
+          ? 'text-white'
+          : 'bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400'
+      }`}
+      style={
+        checked
+          ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }
+          : undefined
+      }
+    >
+      {checked ? 'Вкл' : 'Выкл'}
+    </button>
+  </div>
+);
+
+function playAlertBeep() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.24);
+    osc.onended = () => {
+      void ctx.close();
+    };
+  } catch {
+    // AudioContext blocked or unsupported
+  }
+}
+
+export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
+  activeTab,
+  settings,
+  network,
+  canStatus,
+  pairedBtDevices,
+  onPairBluetooth,
+  onToggleBtDevice,
+  onConnectSerialObd,
+  onConnectBleObd,
+  onConnectWsCan,
+  onDisconnectCan,
+  onUpdateSettings,
+  onResetDefaults,
+  onOpenWidgetCustomizer,
+}) => {
+  const [logTitle, setLogTitle] = useState<string>('');
+  const [logNote, setLogNote] = useState<string>('');
+  const [editingThreshold, setEditingThreshold] = useState<ObdThresholdKey | null>(null);
+  const [wsUrlInput, setWsUrlInput] = useState<string>(settings.canWsUrl);
+  const [btProbeMsg, setBtProbeMsg] = useState<string | null>(null);
+  const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const [apkNotice, setApkNotice] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  const maint = settings.maintenanceSettings;
+  const safety = settings.safetySettings;
+  const sys = settings.systemSettings;
+  const currencySymbol =
+    CURRENCY_OPTIONS.find((c) => c.code === maint.currency)?.symbol ?? '₽';
+
+  const exportSettingsJson = () => {
+    try {
+      const payload = JSON.stringify(settings, null, 2);
+      const blob = new Blob([payload], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `monodrive-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      onUpdateSettings((p) => ({
+        ...p,
+        systemSettings: { ...p.systemSettings, lastBackupAt: Date.now() },
+      }));
+      setBackupMsg('Резервная копия сохранена в файл JSON');
+    } catch {
+      setBackupMsg('Не удалось экспортировать файл');
+    }
+  };
+
+  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as Partial<LauncherSettings>;
+        onUpdateSettings((prev) => ({ ...prev, ...parsed }));
+        setBackupMsg('Настройки восстановлены из копии');
+      } catch {
+        setBackupMsg('Некорректный JSON-файл копии');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handlePairBluetooth = async () => {
+    const nav = navigator as Navigator & { bluetooth?: unknown };
+    if (!nav.bluetooth) {
+      setBtProbeMsg(
+        'Web Bluetooth недоступен в текущем браузере. На Android ГУ используйте системный BT HAL.',
+      );
+      return;
+    }
+    try {
+      const dev = await onPairBluetooth();
+      if (dev) {
+        onUpdateSettings((p) => ({
+          ...p,
+          hardwareModules: {
+            ...p.hardwareModules,
+            bluetoothEnabled: true,
+            bluetoothDevice: dev.name,
+          },
+        }));
+        setBtProbeMsg(`Сопряжено устройство: ${dev.name}`);
+      }
+    } catch (err) {
+      setBtProbeMsg(
+        err instanceof Error ? err.message : 'Сопряжение Bluetooth отменено или недоступно.',
+      );
+    }
+  };
+
+  if (activeTab === 'maint') {
+    const oilLeft = Math.max(0, maint.oilLastOdoKm + maint.oilIntervalKm - maint.currentOdoKm);
+    const svcLeft = Math.max(0, maint.serviceLastOdoKm + maint.serviceIntervalKm - maint.currentOdoKm);
+    const activeRule =
+      TIRE_COUNTRY_RULES.find((r) => r.code === maint.tireCountry) ?? TIRE_COUNTRY_RULES[0];
+
+    return (
+      <div className="space-y-6">
+        <div>
+          <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            Обслуживание
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Пробег, интервалы ТО, топливо, сезонная резина и журнал обслуживания
+          </p>
+        </div>
+
+        {/* Модель авто и пробег / интервалы */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 block">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
+              Модель автомобиля (отображается на виджете)
+            </span>
+            <input
+              type="text"
+              maxLength={64}
+              value={settings.vehicleName}
+              onChange={(e) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  vehicleName: e.target.value || 'Автомобиль',
+                }))
+              }
+              className="w-full mt-1 bg-transparent text-sm font-semibold focus:outline-none"
+            />
+          </label>
+
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 block">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Текущий пробег (км)</span>
+            <input
+              type="number"
+              min={0}
+              value={maint.currentOdoKm}
+              onChange={(e) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  maintenanceSettings: {
+                    ...p.maintenanceSettings,
+                    currentOdoKm: Number(e.target.value) || 0,
+                  },
+                }))
+              }
+              className="w-full mt-1 bg-transparent font-mono-tabular text-sm font-semibold focus:outline-none"
+            />
+          </label>
+
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 block">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Интервал масла (км)</span>
+            <input
+              type="number"
+              min={1000}
+              step={500}
+              value={maint.oilIntervalKm}
+              onChange={(e) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  maintenanceSettings: {
+                    ...p.maintenanceSettings,
+                    oilIntervalKm: Number(e.target.value) || 8000,
+                  },
+                }))
+              }
+              className="w-full mt-1 bg-transparent font-mono-tabular text-sm font-semibold focus:outline-none"
+            />
+          </label>
+
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 block">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Интервал ТО (км)</span>
+            <input
+              type="number"
+              min={1000}
+              step={1000}
+              value={maint.serviceIntervalKm}
+              onChange={(e) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  maintenanceSettings: {
+                    ...p.maintenanceSettings,
+                    serviceIntervalKm: Number(e.target.value) || 15000,
+                  },
+                }))
+              }
+              className="w-full mt-1 bg-transparent font-mono-tabular text-sm font-semibold focus:outline-none"
+            />
+          </label>
+
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 block">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Объём бака (литры)</span>
+            <input
+              type="number"
+              min={10}
+              max={200}
+              value={maint.tankLiters}
+              onChange={(e) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  maintenanceSettings: {
+                    ...p.maintenanceSettings,
+                    tankLiters: Number(e.target.value) || 55,
+                  },
+                }))
+              }
+              className="w-full mt-1 bg-transparent font-mono-tabular text-sm font-semibold focus:outline-none"
+            />
+          </label>
+
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 block">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
+              Цена топлива за 1 л ({currencySymbol})
+            </span>
+            <input
+              type="number"
+              min={0}
+              step={0.5}
+              value={maint.fuelPrice}
+              onChange={(e) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  maintenanceSettings: {
+                    ...p.maintenanceSettings,
+                    fuelPrice: Number(e.target.value) || 0,
+                  },
+                }))
+              }
+              className="w-full mt-1 bg-transparent font-mono-tabular text-sm font-semibold focus:outline-none"
+            />
+          </label>
+        </div>
+
+        {/* Валюта расчётов */}
+        <div className="space-y-2">
+          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Валюта расчётов</div>
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+            {CURRENCY_OPTIONS.map((c) => (
+              <button
+                key={c.code}
+                type="button"
+                onClick={() =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    maintenanceSettings: {
+                      ...p.maintenanceSettings,
+                      currency: c.code as CurrencyCode,
+                    },
+                  }))
+                }
+                title={c.name}
+                className={`min-h-[38px] rounded-xl border text-xs font-semibold cursor-pointer ${
+                  maint.currency === c.code
+                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
+                    : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
+                }`}
+              >
+                {c.symbol}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Отметки замены масла и ТО */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() =>
+              onUpdateSettings((p) => ({
+                ...p,
+                maintenanceSettings: {
+                  ...p.maintenanceSettings,
+                  oilLastOdoKm: p.maintenanceSettings.currentOdoKm,
+                  log: [
+                    {
+                      id: `log-${Date.now()}`,
+                      title: 'Замена масла',
+                      note: `Интервал ${p.maintenanceSettings.oilIntervalKm} км`,
+                      odoKm: p.maintenanceSettings.currentOdoKm,
+                      dateIso: new Date().toISOString(),
+                    },
+                    ...p.maintenanceSettings.log,
+                  ],
+                },
+              }))
+            }
+            className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 text-left cursor-pointer"
+          >
+            <div className="text-sm font-semibold">Замену масла сделал</div>
+            <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Следующая через {oilLeft.toLocaleString('ru-RU')} км (было на{' '}
+              {maint.oilLastOdoKm.toLocaleString('ru-RU')} км)
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onUpdateSettings((p) => ({
+                ...p,
+                maintenanceSettings: {
+                  ...p.maintenanceSettings,
+                  serviceLastOdoKm: p.maintenanceSettings.currentOdoKm,
+                  log: [
+                    {
+                      id: `log-${Date.now()}`,
+                      title: 'Плановое ТО',
+                      note: `Интервал ${p.maintenanceSettings.serviceIntervalKm} км`,
+                      odoKm: p.maintenanceSettings.currentOdoKm,
+                      dateIso: new Date().toISOString(),
+                    },
+                    ...p.maintenanceSettings.log,
+                  ],
+                },
+              }))
+            }
+            className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 text-left cursor-pointer"
+          >
+            <div className="text-sm font-semibold">Плановое ТО прошёл</div>
+            <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Следующее через {svcLeft.toLocaleString('ru-RU')} км (было на{' '}
+              {maint.serviceLastOdoKm.toLocaleString('ru-RU')} км)
+            </div>
+          </button>
+        </div>
+
+        {/* Сезонная резина и TPMS */}
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+          <div className="text-sm font-semibold">Сезонная резина</div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+            <div>
+              <div className="text-sm font-medium">Установленная резина</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                {maint.tireRuleMode === 'country'
+                  ? activeRule.lawNote
+                  : `Зима ${maint.winterStartDay} ${MONTHS_SHORT_RU[maint.winterStartMonth - 1]} – ${maint.summerStartDay} ${MONTHS_SHORT_RU[maint.summerStartMonth - 1]}`}
+              </div>
+            </div>
+            <SegmentedSwitch<'winter' | 'summer'>
+              value={maint.tireType}
+              options={[
+                { value: 'winter', label: 'Зимняя' },
+                { value: 'summer', label: 'Летняя' },
+              ]}
+              onChange={(tireType) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  maintenanceSettings: { ...p.maintenanceSettings, tireType },
+                }))
+              }
+              size="sm"
+              ariaLabel="Установленная резина"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                Настройка дат смены резины
+              </div>
+              <SegmentedSwitch<'country' | 'custom'>
+                value={maint.tireRuleMode}
+                options={[
+                  { value: 'country', label: 'По закону страны' },
+                  { value: 'custom', label: 'Своя дата' },
+                ]}
+                onChange={(tireRuleMode) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    maintenanceSettings: { ...p.maintenanceSettings, tireRuleMode },
+                  }))
+                }
+                size="sm"
+                ariaLabel="Настройка дат смены резины"
+              />
+            </div>
+
+            {maint.tireRuleMode === 'country' ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                {TIRE_COUNTRY_RULES.map((rule) => (
+                  <button
+                    key={rule.code}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings((p) => ({
+                        ...p,
+                        maintenanceSettings: {
+                          ...p.maintenanceSettings,
+                          tireCountry: rule.code as TireCountryCode,
+                        },
+                      }))
+                    }
+                    className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-medium cursor-pointer ${
+                      maint.tireCountry === rule.code
+                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
+                        : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
+                    }`}
+                  >
+                    {rule.name}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
+                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2">
+                  <div className="font-semibold">Переход на зимнюю</div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={maint.winterStartDay}
+                      onChange={(e) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          maintenanceSettings: {
+                            ...p.maintenanceSettings,
+                            winterStartDay: Math.min(31, Math.max(1, Number(e.target.value) || 1)),
+                          },
+                        }))
+                      }
+                      className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 font-mono-tabular"
+                    />
+                    <select
+                      value={maint.winterStartMonth}
+                      onChange={(e) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          maintenanceSettings: {
+                            ...p.maintenanceSettings,
+                            winterStartMonth: Number(e.target.value),
+                          },
+                        }))
+                      }
+                      className="flex-1 min-h-[34px] px-2 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800"
+                    >
+                      {MONTHS_SHORT_RU.map((m, idx) => (
+                        <option key={m} value={idx + 1}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2">
+                  <div className="font-semibold">Переход на летнюю</div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={maint.summerStartDay}
+                      onChange={(e) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          maintenanceSettings: {
+                            ...p.maintenanceSettings,
+                            summerStartDay: Math.min(31, Math.max(1, Number(e.target.value) || 1)),
+                          },
+                        }))
+                      }
+                      className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 font-mono-tabular"
+                    />
+                    <select
+                      value={maint.summerStartMonth}
+                      onChange={(e) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          maintenanceSettings: {
+                            ...p.maintenanceSettings,
+                            summerStartMonth: Number(e.target.value),
+                          },
+                        }))
+                      }
+                      className="flex-1 min-h-[34px] px-2 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800"
+                    >
+                      {MONTHS_SHORT_RU.map((m, idx) => (
+                        <option key={m} value={idx + 1}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <ToggleCard
+            label="Учитывать температуру по погоде"
+            hint="Подскажет переобуться раньше при похолодании ≤ +5 °C или потеплении ≥ +10 °C"
+            checked={maint.tireWeatherAware}
+            onChange={(v) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                maintenanceSettings: { ...p.maintenanceSettings, tireWeatherAware: v },
+              }))
+            }
+          />
+
+          <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+            <span className="text-sm font-medium">Единицы давления в шинах (TPMS)</span>
+            <SegmentedSwitch<'bar' | 'psi'>
+              value={settings.vehicleSettings.tpmsUnit}
+              options={[
+                { value: 'bar', label: 'BAR' },
+                { value: 'psi', label: 'PSI' },
+              ]}
+              onChange={(tpmsUnit) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  vehicleSettings: { ...p.vehicleSettings, tpmsUnit },
+                }))
+              }
+              size="sm"
+              className="font-mono-tabular"
+              ariaLabel="Единицы давления в шинах"
+            />
+          </div>
+        </div>
+
+        {/* Другое обслуживание */}
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+          <div>
+            <div className="text-sm font-semibold">Другое обслуживание</div>
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              Добавить обслуживание: фильтры, свечи, тормоза, ремень, ОСАГО...
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {MAINT_PRESETS.map((preset) => (
+              <button
+                key={preset.title}
+                type="button"
+                onClick={() =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    maintenanceSettings: {
+                      ...p.maintenanceSettings,
+                      customItems: [
+                        ...p.maintenanceSettings.customItems,
+                        {
+                          id: `maint-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                          title: preset.title,
+                          mode: preset.intervalKm > 0 ? 'both' : 'time',
+                          intervalKm: preset.intervalKm,
+                          lastOdoKm: p.maintenanceSettings.currentOdoKm,
+                          intervalDays: preset.intervalDays,
+                          lastDateIso: new Date().toISOString(),
+                        },
+                      ],
+                    },
+                  }))
+                }
+                className="min-h-[36px] px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer hover:border-zinc-400"
+              >
+                <Plus className="w-3.5 h-3.5 text-[var(--accent-color)]" />
+                {preset.title}
+              </button>
+            ))}
+          </div>
+          {maint.customItems.length > 0 && (
+            <div className="space-y-2">
+              {maint.customItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div>
+                    <div className="font-semibold">{item.title}</div>
+                    <div className="text-zinc-500 dark:text-zinc-400">
+                      {item.intervalKm > 0 ? `Каждые ${item.intervalKm.toLocaleString('ru-RU')} км` : `${item.intervalDays} дн.`}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings((p) => ({
+                        ...p,
+                        maintenanceSettings: {
+                          ...p.maintenanceSettings,
+                          customItems: p.maintenanceSettings.customItems.filter((x) => x.id !== item.id),
+                        },
+                      }))
+                    }
+                    className="w-8 h-8 rounded-lg grid place-items-center text-zinc-400 hover:text-[var(--accent-color)] cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* На главном экране */}
+        <div className="space-y-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+          <div className="text-sm font-semibold">На главном экране</div>
+          <ToggleCard
+            label="Обслуживание на главном экране"
+            hint="В верхнем виджете показываются 2 ближайших по срочности параметра (масло, ТО, резина, другое)."
+            checked={maint.showOnHome}
+            onChange={(v) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                maintenanceSettings: { ...p.maintenanceSettings, showOnHome: v },
+              }))
+            }
+          />
+        </div>
+
+        {/* Журнал обслуживания + Экспорт/Импорт */}
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+          <div className="text-sm font-semibold">Журнал обслуживания</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input
+              type="text"
+              value={logTitle}
+              onChange={(e) => setLogTitle(e.target.value)}
+              placeholder="Работа (напр. Замена свечей и фильтров)"
+              className="min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs focus:outline-none"
+            />
+            <input
+              type="text"
+              value={logNote}
+              onChange={(e) => setLogNote(e.target.value)}
+              placeholder="Масло/детали/стоимость (необяз.)"
+              className="min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs focus:outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (!logTitle.trim()) return;
+              onUpdateSettings((p) => ({
+                ...p,
+                maintenanceSettings: {
+                  ...p.maintenanceSettings,
+                  log: [
+                    {
+                      id: `log-${Date.now()}`,
+                      title: logTitle.trim(),
+                      note: logNote.trim(),
+                      odoKm: p.maintenanceSettings.currentOdoKm,
+                      dateIso: new Date().toISOString(),
+                    },
+                    ...p.maintenanceSettings.log,
+                  ],
+                },
+              }));
+              setLogTitle('');
+              setLogNote('');
+            }}
+            className="min-h-[40px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Добавить запись (на {maint.currentOdoKm.toLocaleString('ru-RU')} км)
+          </button>
+
+          {maint.log.length > 0 && (
+            <div className="space-y-1.5 max-h-48 overflow-y-auto car-scroll">
+              {maint.log.map((entry) => (
+                <div
+                  key={entry.id}
+                  className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div>
+                    <div className="font-semibold">{entry.title}</div>
+                    <div className="text-zinc-500 dark:text-zinc-400">
+                      {new Date(entry.dateIso).toLocaleDateString('ru-RU')} ·{' '}
+                      {entry.odoKm.toLocaleString('ru-RU')} км
+                      {entry.note ? ` · ${entry.note}` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Удалить запись"
+                    onClick={() =>
+                      onUpdateSettings((p) => ({
+                        ...p,
+                        maintenanceSettings: {
+                          ...p.maintenanceSettings,
+                          log: p.maintenanceSettings.log.filter((x) => x.id !== entry.id),
+                        },
+                      }))
+                    }
+                    className="w-8 h-8 rounded-lg grid place-items-center text-zinc-400 hover:text-[var(--accent-color)] cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-medium">Резервная копия настроек и истории ТО</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                Сохраните JSON-файл при смене устройства или браузера
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={exportSettingsJson}
+                className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Экспорт
+              </button>
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Импорт
+              </button>
+            </div>
+          </div>
+          {backupMsg && <div className="text-xs text-zinc-500 dark:text-zinc-400">{backupMsg}</div>}
+          <input
+            ref={importInputRef}
+            type="file"
+            accept="application/json"
+            onChange={handleImportJson}
+            className="hidden"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (activeTab === 'safe') {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            Безопасность
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Режим вождения, оповещения о скорости и пороговые сигналы OBD
+          </p>
+        </div>
+
+        <ToggleCard
+          label="Автоматический режим вождения"
+          hint="Упрощает интерфейс и скрывает сложные разделы на скорости"
+          checked={safety.autoDrivingMode}
+          onChange={(v) =>
+            onUpdateSettings((p) => ({
+              ...p,
+              safetySettings: { ...p.safetySettings, autoDrivingMode: v },
+            }))
+          }
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            Порог включения по скорости
+          </div>
+          <SegmentedSwitch<20 | 30 | 40>
+            value={safety.drivingSpeedThreshold}
+            options={([20, 30, 40] as const).map((kmh) => ({
+              value: kmh,
+              label: `${kmh} км/ч`,
+            }))}
+            onChange={(drivingSpeedThreshold) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                safetySettings: { ...p.safetySettings, drivingSpeedThreshold },
+              }))
+            }
+            size="sm"
+            ariaLabel="Порог включения по скорости"
+          />
+        </div>
+
+        <ToggleCard
+          label="Оповещение о превышении скорости"
+          hint={`Звуковой сигнал (beep) при превышении ${safety.speedLimitKmh} км/ч в режиме вождения`}
+          checked={safety.speedLimitAlert}
+          onChange={(v) =>
+            onUpdateSettings((p) => ({
+              ...p,
+              safetySettings: { ...p.safetySettings, speedLimitAlert: v },
+            }))
+          }
+        />
+
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-medium">Порог скорости для оповещения</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                При превышении этого значения в режиме вождения звучит сигнал
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min={20}
+                max={240}
+                value={safety.speedLimitKmh}
+                onChange={(e) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    safetySettings: {
+                      ...p.safetySettings,
+                      speedLimitKmh: Number(e.target.value) || 60,
+                    },
+                  }))
+                }
+                className="w-20 min-h-[38px] px-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 font-mono-tabular text-xs font-semibold text-center"
+              />
+              <span className="text-xs text-zinc-500">км/ч</span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">Быстрый выбор порога</span>
+            <SegmentedSwitch<number>
+              value={safety.speedLimitKmh}
+              options={[50, 60, 65, 70].map((val) => ({
+                value: val,
+                label: `${val} км/ч`,
+              }))}
+              onChange={(speedLimitKmh) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  safetySettings: { ...p.safetySettings, speedLimitKmh },
+                }))
+              }
+              size="sm"
+              ariaLabel="Быстрый выбор порога скорости"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">
+              Проверить громкость и тон сигнала (beep)
+            </span>
+            <button
+              type="button"
+              onClick={playAlertBeep}
+              className="min-h-[36px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              Проверить сигнал
+            </button>
+          </div>
+        </div>
+
+        <ToggleCard
+          label="Автоматическое управление фарами"
+          checked={settings.vehicleSettings.autoHeadlights}
+          onChange={(v) =>
+            onUpdateSettings((p) => ({
+              ...p,
+              vehicleSettings: { ...p.vehicleSettings, autoHeadlights: v },
+            }))
+          }
+        />
+
+        {/* Пороги показателей OBD */}
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+          <ToggleCard
+            label="Оповещать о показателях"
+            hint="Уведомления, цветовое выделение и запись событий при выходе параметров OBD за пороги"
+            checked={safety.obdAlertsEnabled}
+            onChange={(v) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                safetySettings: { ...p.safetySettings, obdAlertsEnabled: v },
+              }))
+            }
+          />
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              Когда каждый показатель подаёт сигнал
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  safetySettings: {
+                    ...p.safetySettings,
+                    obdThresholds: DEFAULT_OBD_THRESHOLDS,
+                  },
+                }))
+              }
+              className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Сбросить все
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            {OBD_THRESHOLD_META.map((item) => {
+              const cfg = safety.obdThresholds[item.key];
+              const isEditing = editingThreshold === item.key;
+              return (
+                <div
+                  key={item.key}
+                  className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setEditingThreshold(isEditing ? null : item.key)}
+                    className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold">{item.label}</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                        {item.hint}
+                      </div>
+                    </div>
+                    <span className="font-mono-tabular text-xs font-semibold text-[var(--accent-color)] shrink-0">
+                      {cfg.warn} / {cfg.crit} {item.unit}
+                    </span>
+                  </button>
+
+                  {isEditing && (
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800 text-xs">
+                      <label className="space-y-1">
+                        <span className="text-zinc-500">Предупреждение ({item.unit})</span>
+                        <input
+                          type="number"
+                          step={item.step}
+                          min={item.min}
+                          max={item.max}
+                          value={cfg.warn}
+                          onChange={(e) =>
+                            onUpdateSettings((p) => ({
+                              ...p,
+                              safetySettings: {
+                                ...p.safetySettings,
+                                obdThresholds: {
+                                  ...p.safetySettings.obdThresholds,
+                                  [item.key]: {
+                                    ...p.safetySettings.obdThresholds[item.key],
+                                    warn: Number(e.target.value),
+                                  },
+                                },
+                              },
+                            }))
+                          }
+                          className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 font-mono-tabular"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-zinc-500">Критично ({item.unit})</span>
+                        <input
+                          type="number"
+                          step={item.step}
+                          min={item.min}
+                          max={item.max}
+                          value={cfg.crit}
+                          onChange={(e) =>
+                            onUpdateSettings((p) => ({
+                              ...p,
+                              safetySettings: {
+                                ...p.safetySettings,
+                                obdThresholds: {
+                                  ...p.safetySettings.obdThresholds,
+                                  [item.key]: {
+                                    ...p.safetySettings.obdThresholds[item.key],
+                                    crit: Number(e.target.value),
+                                  },
+                                },
+                              },
+                            }))
+                          }
+                          className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 font-mono-tabular"
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Журнал событий */}
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold">Журнал событий</span>
+            <span className="text-xs text-zinc-400">Очистить</span>
+          </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {safety.obdAlertsEnabled
+              ? 'Отклонений параметров OBD пока не зафиксировано.'
+              : 'Запись событий приостановлена — включите «Оповещать о показателях».'}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (activeTab === 'system') {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            Система
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Язык, беспроводные модули, шина OBD-II / CAN, сетка ГУ и резервное копирование
+          </p>
+        </div>
+
+        {/* Язык */}
+        <div className="space-y-2">
+          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Язык</div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {LANGUAGE_OPTIONS.map((opt) => {
+              const supported = opt.code === 'auto' || opt.code === 'ru';
+              const active = sys.language === opt.code;
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  disabled={!supported}
+                  onClick={() =>
+                    supported &&
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      systemSettings: { ...p.systemSettings, language: opt.code },
+                    }))
+                  }
+                  className={`min-h-[44px] px-3 rounded-xl border flex items-center justify-between gap-2 text-xs text-left ${
+                    !supported
+                      ? 'bg-zinc-50/50 dark:bg-zinc-900/50 border-zinc-100 dark:border-zinc-800/50 text-zinc-400 cursor-not-allowed'
+                      : active
+                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white cursor-pointer'
+                      : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 cursor-pointer'
+                  }`}
+                >
+                  <span className="font-medium truncate">{opt.label}</span>
+                  {!supported ? (
+                    <span className="text-[10px] opacity-70 shrink-0">Скоро</span>
+                  ) : active ? (
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Беспроводные модули и шина OBD-II / CAN */}
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Wifi className="w-4 h-4 text-[var(--accent-color)]" />
+              <span>Сеть системы и Wi-Fi</span>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  hardwareModules: {
+                    ...p.hardwareModules,
+                    wifiEnabled: !p.hardwareModules.wifiEnabled,
+                  },
+                }))
+              }
+              className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                settings.hardwareModules.wifiEnabled
+                  ? 'text-white'
+                  : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400'
+              }`}
+              style={
+                settings.hardwareModules.wifiEnabled
+                  ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }
+                  : undefined
+              }
+            >
+              {settings.hardwareModules.wifiEnabled ? 'Wi-Fi Вкл' : 'Wi-Fi Выкл'}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+              <div className="text-zinc-500 dark:text-zinc-400">Текущий статус сети ОС</div>
+              <div className="font-mono-tabular font-semibold text-sm mt-1">
+                {network.online ? 'В сети' : 'Нет подключения'}
+                {network.effectiveType ? ` (${network.effectiveType.toUpperCase()})` : ''}
+                {network.downlinkMbps !== null ? ` · ${network.downlinkMbps} Мбит/с` : ''}
+              </div>
+            </div>
+            <label className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 block">
+              <span className="text-zinc-500 dark:text-zinc-400 block">Имя сети (SSID)</span>
+              <input
+                type="text"
+                maxLength={48}
+                placeholder="Определяется системой или вручную"
+                value={settings.hardwareModules.wifiSsid}
+                onChange={(e) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    hardwareModules: { ...p.hardwareModules, wifiSsid: e.target.value },
+                  }))
+                }
+                className="w-full mt-1 bg-transparent text-sm font-semibold focus:outline-none"
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Bluetooth className="w-4 h-4 text-[var(--accent-color)]" />
+              <span>Устройства Bluetooth (A2DP / HFP / OBD)</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePairBluetooth}
+                className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium cursor-pointer"
+              >
+                Сопрячь устройство
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    hardwareModules: {
+                      ...p.hardwareModules,
+                      bluetoothEnabled: !p.hardwareModules.bluetoothEnabled,
+                    },
+                  }))
+                }
+                className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                  settings.hardwareModules.bluetoothEnabled
+                    ? 'text-white'
+                    : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400'
+                }`}
+                style={
+                  settings.hardwareModules.bluetoothEnabled
+                    ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }
+                    : undefined
+                }
+              >
+                {settings.hardwareModules.bluetoothEnabled ? 'BT Вкл' : 'BT Выкл'}
+              </button>
+            </div>
+          </div>
+          {btProbeMsg && (
+            <div className="text-xs text-zinc-500 bg-zinc-50 dark:bg-zinc-900 p-2.5 rounded-xl">
+              {btProbeMsg}
+            </div>
+          )}
+          {pairedBtDevices.length > 0 && (
+            <div className="space-y-1.5">
+              {pairedBtDevices.map((dev) => (
+                <button
+                  key={dev.id}
+                  type="button"
+                  onClick={() => onToggleBtDevice(dev.id)}
+                  className="w-full min-h-[46px] px-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs cursor-pointer"
+                >
+                  <span className="font-semibold">{dev.name}</span>
+                  <span className={dev.connected ? 'text-emerald-500' : 'text-zinc-400'}>
+                    {dev.connected ? 'Выбрано' : 'Выбрать'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* OBD-II / CAN */}
+          <div className="space-y-2.5 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <Cable className="w-4 h-4 text-[var(--accent-color)]" />
+                <span>Подключение к OBD-II / CAN-шине</span>
+              </div>
+              <span
+                className={`text-xs font-mono-tabular font-semibold ${
+                  canStatus.connected ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400'
+                }`}
+              >
+                {canStatus.connected
+                  ? `${canStatus.adapterName ?? 'Подключено'} · ${canStatus.protocol ?? 'CAN'}`
+                  : 'Шина не подключена'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={onConnectSerialObd}
+                className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Usb className="w-3.5 h-3.5" />
+                OBD-II USB (ELM327)
+              </button>
+              <button
+                type="button"
+                onClick={onConnectBleObd}
+                className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Bluetooth className="w-3.5 h-3.5" />
+                OBD-II BLE (ELM327)
+              </button>
+              {canStatus.connected && (
+                <button
+                  type="button"
+                  onClick={onDisconnectCan}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-xs font-medium text-[var(--accent-color)] cursor-pointer"
+                >
+                  Отключить
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={wsUrlInput}
+                onChange={(e) => setWsUrlInput(e.target.value)}
+                placeholder="ws://127.0.0.1:8765"
+                className="flex-1 min-w-[200px] min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 font-mono-tabular text-xs focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const trimmed = wsUrlInput.trim() || 'ws://127.0.0.1:8765';
+                  onUpdateSettings((p) => ({ ...p, canWsUrl: trimmed }));
+                  onConnectWsCan(trimmed);
+                }}
+                className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <PlugZap className="w-3.5 h-3.5" />
+                CAN WebSocket
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-2">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Signal className="w-4 h-4 text-[var(--accent-color)]" />
+              <span>Встроенный GSM / 4G LTE модем</span>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  hardwareModules: {
+                    ...p.hardwareModules,
+                    gsmEnabled: !p.hardwareModules.gsmEnabled,
+                  },
+                }))
+              }
+              className="min-h-[34px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium cursor-pointer"
+            >
+              {settings.hardwareModules.gsmEnabled ? 'Передача данных Вкл' : 'Выкл'}
+            </button>
+          </div>
+        </div>
+
+        {/* Разрешение ГУ, Android, виджеты */}
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              Профиль разрешения (масштаб сетки)
+            </div>
+            <SegmentedSwitch<ResolutionPreset>
+              value={settings.launcherLayout.resolutionPreset}
+              options={[
+                { id: 'auto', label: 'Авто (100%)' },
+                { id: '1024x600', label: '1024 × 600' },
+                { id: '1280x720', label: '1280 × 720 HD' },
+                { id: '2000x1200', label: '2000 × 1200 2K' },
+              ].map((res) => ({
+                value: res.id as ResolutionPreset,
+                label: res.label,
+              }))}
+              onChange={(resolutionPreset) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  launcherLayout: { ...p.launcherLayout, resolutionPreset },
+                }))
+              }
+              size="sm"
+              className="font-mono-tabular"
+              ariaLabel="Профиль разрешения"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              Целевая версия Android
+            </div>
+            <SegmentedSwitch<AndroidTarget>
+              value={settings.launcherLayout.androidTarget}
+              options={[
+                { value: 'android-6', label: 'Android 6.0 (2 ГБ ОЗУ)' },
+                { value: 'android-7+', label: 'Android 7.1+ (2–4 ГБ ОЗУ)' },
+              ]}
+              onChange={(androidTarget) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  launcherLayout: { ...p.launcherLayout, androidTarget },
+                }))
+              }
+              size="sm"
+              ariaLabel="Целевой Android"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+            <div>
+              <div className="text-sm font-medium">Виджеты и панель быстрого запуска</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                Активных виджетов: {settings.launcherLayout.homeWidgets.length} · Кнопок в доке:{' '}
+                {settings.launcherLayout.dockApps.length}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenWidgetCustomizer}
+              className="min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+              style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
+            >
+              <LayoutGrid className="w-4 h-4" />
+              Настроить виджеты
+            </button>
+          </div>
+        </div>
+
+        {/* Резервная копия */}
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+          <div className="text-sm font-semibold">Резервная копия</div>
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-medium">Сохранить копию</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                Настройки, обслуживание, пробег и история автомобиля в одном файле.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={exportSettingsJson}
+              className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Сохранить
+            </button>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-medium">Восстановить из копии</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                Восстановите всё после сброса экрана или перенесите на другой экран
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+              className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Выбрать файл
+            </button>
+          </div>
+
+          <ToggleCard
+            label="Автоматическая копия"
+            hint={
+              sys.lastBackupAt
+                ? `При каждом изменении копия обновляется на устройстве · сохранено ${new Date(
+                    sys.lastBackupAt,
+                  ).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
+                : 'При каждом изменении копия обновляется на устройстве'
+            }
+            checked={sys.autoBackup}
+            onChange={(v) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                systemSettings: { ...p.systemSettings, autoBackup: v },
+              }))
+            }
+          />
+          {backupMsg && <div className="text-xs text-zinc-500 dark:text-zinc-400">{backupMsg}</div>}
+          <input
+            ref={importInputRef}
+            type="file"
+            accept="application/json"
+            onChange={handleImportJson}
+            className="hidden"
+          />
+        </div>
+
+        {/* При включении */}
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+          <div className="text-sm font-semibold">При включении</div>
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-medium">Лаунчер по умолчанию</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                Тот, что появляется при включении и при нажатии «Домой»
+              </div>
+            </div>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
+              {window.MonoDriveBridge ? 'Нажмите, чтобы сменить' : 'Только Android APK'}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onResetDefaults}
+            className="min-h-[42px] px-4 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-2 cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" />
+            Сбросить локальные настройки
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // activeTab === 'apk' — О программе
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+          О программе
+        </h2>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          Сведения о версии, обновления и системные настройки головного устройства
+        </p>
+      </div>
+
+      <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-display text-base font-bold">MonoDrive</span>
+          <span className="px-2.5 py-0.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-mono-tabular">
+            {window.MonoDriveBridge ? 'Android APK' : 'Веб / PWA'}
+          </span>
+        </div>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          Автомобильный лаунчер с OBD-II телеметрией, навигацией и аудиоплеером
+        </p>
+      </div>
+
+      <div className="space-y-2.5">
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-medium">Обновление с GitHub</div>
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              Проверка актуальной сборки и обновления интерфейса
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="min-h-[38px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
+          >
+            Обновить веб-приложение
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (!window.MonoDriveBridge) {
+              setApkNotice('Доступно только внутри собранного Android APK');
+            }
+          }}
+          className="w-full p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-left cursor-pointer"
+        >
+          <div className="text-sm font-medium">Выбрать лаунчером по умолчанию</div>
+          <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Откроет системное окно Android для назначения лаунчера главным экраном (Home).
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (!window.MonoDriveBridge) {
+              setApkNotice('Доступно только внутри собранного Android APK');
+            }
+          }}
+          className="w-full p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div>
+            <div className="text-sm font-medium">Системные настройки Android</div>
+            <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Быстрый переход в Wi-Fi, Bluetooth и параметры головного устройства.
+            </div>
+          </div>
+          <Sliders className="w-4 h-4 text-zinc-400 shrink-0" />
+        </button>
+
+        {apkNotice && (
+          <div className="text-xs text-zinc-500 dark:text-zinc-400 px-1">{apkNotice}</div>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -1,88 +1,184 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Bluetooth,
   MonitorOff,
   Moon,
   Plane,
+  Power,
   Radio,
+  RotateCw,
   Settings,
   Signal,
-  Sparkles,
   Sun,
-  Trash2,
   Volume2,
   Wifi,
   X,
 } from 'lucide-react';
-import type { AudioSettings, HardwareModules, ThemeMode } from '../types/launcher';
+import type {
+  AudioSettings,
+  HardwareModules,
+  NetworkLiveStatus,
+  ThemeMode,
+} from '../types/launcher';
 
 interface ControlCenterModalProps {
   open: boolean;
   onClose: () => void;
   hardware: HardwareModules;
+  network: NetworkLiveStatus;
+  ramTotalGb: number | null;
   audio: AudioSettings;
   themeMode: ThemeMode;
   isDark: boolean;
-  currentLux: number;
-  onToggleHardware: (key: keyof Pick<HardwareModules, 'wifiEnabled' | 'hotspotEnabled' | 'bluetoothEnabled' | 'gsmEnabled' | 'airplaneMode' | 'gpsEnabled'>) => void;
+  currentLux: number | null;
+  onToggleHardware: (
+    key: keyof Pick<HardwareModules, 'wifiEnabled' | 'hotspotEnabled' | 'bluetoothEnabled' | 'gsmEnabled' | 'airplaneMode' | 'gpsEnabled'>,
+  ) => void;
   onAudioChange: (patch: Partial<AudioSettings>) => void;
   onThemeModeChange: (mode: ThemeMode) => void;
   onDisplayOff: () => void;
   onOpenSettings: () => void;
+  onReboot: () => void;
+  onPowerOff: () => void;
 }
+
+interface WideSliderRowProps {
+  icon: React.ReactNode;
+  value: number;
+  min: number;
+  max: number;
+  ariaLabel: string;
+  onChange: (nextVal: number) => void;
+}
+
+const WideSliderRow: React.FC<WideSliderRowProps> = ({
+  icon,
+  value,
+  min,
+  max,
+  ariaLabel,
+  onChange,
+}) => {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const clamped = Math.min(max, Math.max(min, value));
+  const pct = ((clamped - min) / Math.max(1, max - min)) * 100;
+
+  const updateFromPointer = (clientX: number) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    onChange(Math.round(min + ratio * (max - min)));
+  };
+
+  return (
+    <div className="flex items-center gap-2.5">
+      <div className="w-20 sm:w-22 h-13 shrink-0 flex items-center justify-start gap-2.5 pl-1 text-zinc-900 dark:text-zinc-100">
+        {icon}
+        <span className="font-mono-tabular text-base font-semibold">{clamped}</span>
+      </div>
+
+      <div
+        ref={trackRef}
+        role="slider"
+        tabIndex={0}
+        aria-label={ariaLabel}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={clamped}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          updateFromPointer(e.clientX);
+        }}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            updateFromPointer(e.clientX);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            onChange(Math.min(max, clamped + 5));
+          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            onChange(Math.max(min, clamped - 5));
+          }
+        }}
+        className="relative flex-1 h-13 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden cursor-pointer touch-none select-none focus:outline-none"
+      >
+        <div
+          className="h-full bg-zinc-900 dark:bg-white transition-[width] duration-75"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+};
 
 export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
   open,
   onClose,
   hardware,
+  network,
+  ramTotalGb,
   audio,
   themeMode,
   isDark,
-  currentLux,
   onToggleHardware,
   onAudioChange,
   onThemeModeChange,
   onDisplayOff,
   onOpenSettings,
+  onReboot,
+  onPowerOff,
 }) => {
-  const [cleanupResult, setCleanupResult] = useState<string | null>(null);
+  const [pendingPowerAction, setPendingPowerAction] = useState<'reboot' | 'shutdown' | null>(null);
 
   if (!open) return null;
 
-  const handleRamCleanup = () => {
-    setCleanupResult('Освобождено 340 МБ ОЗУ · Запущено в легком режиме');
-    window.setTimeout(() => setCleanupResult(null), 2600);
+  const cycleThemeMode = () => {
+    const next: ThemeMode =
+      themeMode === 'auto-time' ? 'light' : themeMode === 'light' ? 'dark' : 'auto-time';
+    onThemeModeChange(next);
   };
+
+  const themeLabel =
+    themeMode === 'auto-time' ? 'Авто тема' : themeMode === 'light' ? 'День' : 'Ночь';
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center p-3 sm:p-6 pt-14"
-      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center p-3 sm:p-6 pt-12 sm:pt-14"
+      onClick={() => {
+        setPendingPowerAction(null);
+        onClose();
+      }}
     >
       <div
-        className="w-full max-w-2xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-6 shadow-xl space-y-5"
+        className="w-full max-w-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-4">
+        {/* Minimal Nothing OS Header */}
+        <div className="flex items-center justify-between gap-3 px-0.5">
           <div>
-            <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-              Центр управления модулями
+            <h2 className="font-display text-base sm:text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+              Центр управления
             </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Быстрый доступ к связи, яркости и питанию дисплея
-            </p>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              setPendingPowerAction(null);
+              onClose();
+            }}
             aria-label="Закрыть центр управления"
-            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+            className="w-10 h-10 rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* 5 Module Toggles (DUDU Control Center style) */}
+        {/* Row 1: 5 Connectivity Module Tiles */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
           {[
             {
@@ -93,8 +189,8 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
             },
             {
               key: 'wifiEnabled' as const,
-              label: hardware.wifiEnabled ? hardware.wifiSsid : 'Wi-Fi',
-              active: hardware.wifiEnabled && !hardware.airplaneMode,
+              label: hardware.wifiSsid || (network.online ? 'Wi-Fi' : 'Wi-Fi'),
+              active: hardware.wifiEnabled && !hardware.airplaneMode && network.online,
               icon: <Wifi className="w-5 h-5" />,
             },
             {
@@ -105,13 +201,13 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
             },
             {
               key: 'gsmEnabled' as const,
-              label: hardware.gsmEnabled ? hardware.gsmOperator : '4G Модуль',
-              active: hardware.gsmEnabled && !hardware.airplaneMode,
+              label: network.effectiveType ? network.effectiveType.toUpperCase() : 'Сеть 4G',
+              active: hardware.gsmEnabled && !hardware.airplaneMode && network.online,
               icon: <Signal className="w-5 h-5" />,
             },
             {
               key: 'bluetoothEnabled' as const,
-              label: hardware.bluetoothEnabled ? 'Bluetooth вкл' : 'Bluetooth',
+              label: hardware.bluetoothDevice || 'Bluetooth',
               active: hardware.bluetoothEnabled && !hardware.airplaneMode,
               icon: <Bluetooth className="w-5 h-5" />,
             },
@@ -120,125 +216,179 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
               key={tile.key}
               type="button"
               onClick={() => onToggleHardware(tile.key)}
-              className={`min-h-[76px] p-3 rounded-xl border flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
+              className={`min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
                 tile.active
                   ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                  : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                  : 'bg-zinc-100/90 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
               }`}
             >
               {tile.icon}
-              <span className="text-xs font-medium truncate max-w-full">{tile.label}</span>
+              <span className="text-[11px] font-medium truncate max-w-full">{tile.label}</span>
             </button>
           ))}
         </div>
 
-        {/* Thick Touch Sliders: Volume & Brightness */}
-        <div className="space-y-3">
-          <div className="flex items-center gap-3">
-            <div className="w-24 shrink-0 flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300">
-              <Volume2 className="w-4 h-4" />
-              <span className="font-mono-tabular">{audio.volume}%</span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={audio.volume}
-              onChange={(e) => onAudioChange({ volume: Number(e.target.value) })}
-              aria-label="Громкость мультимедиа"
-              className="flex-1 h-10 accent-[var(--accent-color)] cursor-pointer"
-            />
-          </div>
+        {/* Row 2 & 3: Wide Volume & Brightness Sliders */}
+        <div className="space-y-2.5">
+          <WideSliderRow
+            icon={<Volume2 className="w-5 h-5" />}
+            value={audio.volume}
+            min={0}
+            max={100}
+            ariaLabel="Громкость мультимедиа"
+            onChange={(nextVal) => onAudioChange({ volume: nextVal })}
+          />
 
-          <div className="flex items-center gap-3">
-            <div className="w-24 shrink-0 flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300">
-              <Sun className="w-4 h-4" />
-              <span className="font-mono-tabular">{audio.brightness}%</span>
-            </div>
-            <input
-              type="range"
-              min={15}
-              max={100}
-              value={audio.brightness}
-              onChange={(e) => onAudioChange({ brightness: Number(e.target.value) })}
-              aria-label="Яркость экрана"
-              className="flex-1 h-10 accent-[var(--accent-color)] cursor-pointer"
-            />
-          </div>
+          <WideSliderRow
+            icon={<Sun className="w-5 h-5" />}
+            value={audio.brightness}
+            min={15}
+            max={100}
+            ariaLabel="Яркость экрана"
+            onChange={(nextVal) => onAudioChange({ brightness: nextVal })}
+          />
         </div>
 
-        {/* Day / Night Mode Segmented Switcher + System Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-200 dark:border-zinc-800">
-          <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800">
-            {[
-              { id: 'auto-sensor' as const, label: `Датчик (${currentLux} lx)` },
-              { id: 'auto-time' as const, label: 'По времени' },
-              { id: 'light' as const, label: 'День' },
-              { id: 'dark' as const, label: 'Ночь' },
-            ].map((m) => (
+        {/* Row 4: 5 System Action Tiles (Display Off, Theme, Settings, Reboot, Power Off) */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setPendingPowerAction(null);
+              onClose();
+              onDisplayOff();
+            }}
+            className="min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
+          >
+            <MonitorOff className="w-5 h-5" />
+            <span className="text-[11px] font-medium truncate max-w-full">Экран выкл.</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={cycleThemeMode}
+            className={`min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
+              isDark
+                ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
+                : 'bg-zinc-100/90 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
+            }`}
+          >
+            {isDark ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
+            <span className="text-[11px] font-medium truncate max-w-full">{themeLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setPendingPowerAction(null);
+              onClose();
+              onOpenSettings();
+            }}
+            className="min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
+          >
+            <Settings className="w-5 h-5" />
+            <span className="text-[11px] font-medium truncate max-w-full">Настройки</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setPendingPowerAction((prev) => (prev === 'reboot' ? null : 'reboot'))
+            }
+            className={`min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
+              pendingPowerAction === 'reboot'
+                ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
+                : 'bg-zinc-100/90 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200'
+            }`}
+          >
+            <RotateCw className="w-5 h-5" />
+            <span className="text-[11px] font-medium truncate max-w-full">Перезагрузка</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setPendingPowerAction((prev) => (prev === 'shutdown' ? null : 'shutdown'))
+            }
+            className={`min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer col-span-2 sm:col-span-1 ${
+              pendingPowerAction === 'shutdown'
+                ? ''
+                : 'bg-zinc-100/90 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
+            }`}
+            style={
+              pendingPowerAction === 'shutdown'
+                ? {
+                    backgroundColor: 'var(--accent-color)',
+                    color: 'var(--accent-contrast)',
+                    borderColor: 'var(--accent-color)',
+                  }
+                : undefined
+            }
+          >
+            <Power
+              className={`w-5 h-5 ${
+                pendingPowerAction === 'shutdown' ? '' : 'text-[#D71921]'
+              }`}
+            />
+            <span
+              className={`text-[11px] font-medium truncate max-w-full ${
+                pendingPowerAction === 'shutdown'
+                  ? ''
+                  : 'text-zinc-800 dark:text-zinc-200'
+              }`}
+            >
+              Выключение
+            </span>
+          </button>
+        </div>
+
+        {/* Inline Safe Confirmation for Reboot / Shutdown */}
+        {pendingPowerAction && (
+          <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              {pendingPowerAction === 'reboot'
+                ? 'Перезагрузить головное устройство?'
+                : 'Выключить головное устройство?'}
+            </span>
+            <div className="flex items-center gap-2 ml-auto">
               <button
-                key={m.id}
                 type="button"
-                onClick={() => onThemeModeChange(m.id)}
-                className={`min-h-[38px] px-3 rounded-lg text-xs font-medium car-transition cursor-pointer whitespace-nowrap ${
-                  themeMode === m.id
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
-                    : 'text-zinc-600 dark:text-zinc-400'
-                }`}
+                onClick={() => setPendingPowerAction(null)}
+                className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
               >
-                {m.label}
+                Отмена
               </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleRamCleanup}
-              className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-            >
-              <Trash2 className="w-4 h-4" />
-              Очистить ОЗУ
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onDisplayOff();
-              }}
-              className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-            >
-              <MonitorOff className="w-4 h-4" />
-              Экран выкл.
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenSettings();
-              }}
-              className="min-h-[44px] px-3.5 rounded-xl bg-[#D71921] text-white text-xs font-medium inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-              style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
-            >
-              <Settings className="w-4 h-4" />
-              Настройки
-            </button>
-          </div>
-        </div>
-
-        {cleanupResult && (
-          <div className="flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-            <Sparkles className="w-4 h-4" />
-            <span>{cleanupResult}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const action = pendingPowerAction;
+                  setPendingPowerAction(null);
+                  onClose();
+                  if (action === 'reboot') {
+                    onReboot();
+                  } else {
+                    onPowerOff();
+                  }
+                }}
+                className="min-h-[38px] px-4 rounded-xl text-xs font-semibold cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--accent-color)',
+                  color: 'var(--accent-contrast)',
+                }}
+              >
+                {pendingPowerAction === 'reboot' ? 'Перезагрузить' : 'Выключить'}
+              </button>
+            </div>
           </div>
         )}
 
-        <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+        {/* Footer Info */}
+        <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 pt-1">
           <span className="inline-flex items-center gap-1.5">
             {isDark ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
             Активная тема: {isDark ? 'Ночной режим' : 'Дневной режим'}
           </span>
-          <span>ОЗУ: ~1.1 ГБ / 2–4 ГБ совместимо</span>
+          <span>ОЗУ устройства: {ramTotalGb !== null ? `${ramTotalGb} ГБ` : 'Н/Д'}</span>
         </div>
       </div>
     </div>

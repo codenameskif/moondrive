@@ -1,30 +1,115 @@
 import type {
   AccentColor,
   AndroidTarget,
+  CurrencyCode,
+  DateDisplayMode,
+  DockIconKey,
   DockItemId,
   DriveMode,
+  EffectsMode,
   EqPreset,
+  FontFamilyKey,
+  FontScaleIdx,
+  LanguageCode,
   LauncherSettings,
+  MapColorMode,
+  MapProviderMode,
+  ObdThresholdKey,
+  OsmTileSource,
+  QuickMapAppTarget,
+  QuickMusicAppTarget,
   RegenLevel,
   ResolutionPreset,
+  StatusBarIconId,
+  TempUnit,
   ThemeMode,
+  TimeFormatMode,
+  TireCountryCode,
   TpmsUnit,
   WidgetId,
+  WidgetSize,
 } from '../types/launcher';
 
-const VALID_THEME_MODES: ThemeMode[] = ['auto-time', 'auto-sensor', 'light', 'dark'];
+const VALID_THEME_MODES: ThemeMode[] = ['auto-time', 'light', 'dark'];
 const VALID_ACCENTS: AccentColor[] = ['nothing-red', 'amber-signal', 'ice-blue', 'pure-mono'];
+const VALID_FONT_SCALES: FontScaleIdx[] = [0, 1, 2, 3];
+const VALID_FONT_FAMILIES: FontFamilyKey[] = ['oswald', 'dm-sans', 'noto-sans'];
+const VALID_EFFECTS_MODES: EffectsMode[] = ['auto', 'on', 'off'];
+const VALID_TIME_FORMATS: TimeFormatMode[] = ['auto', '24', '12'];
+const VALID_DATE_DISPLAYS: DateDisplayMode[] = [0, 1, 2, 3];
+const VALID_TEMP_UNITS: TempUnit[] = ['c', 'f'];
+const VALID_MAP_PROVIDERS: MapProviderMode[] = ['vector', 'carto', 'offline', 'google'];
+const VALID_MAP_COLORS: MapColorMode[] = ['auto', 'dark', 'light'];
+const VALID_TILE_SOURCES: OsmTileSource[] = ['openfreemap', 'carto', 'custom'];
+const VALID_QUICK_MAPS: QuickMapAppTarget[] = ['google', 'waze', 'yandex', '2gis'];
+const VALID_QUICK_MUSIC: QuickMusicAppTarget[] = [
+  'builtin',
+  'yandex',
+  'spotify',
+  'youtube_music',
+  'vk_music',
+  'apple_music',
+  'custom',
+];
+const VALID_CURRENCIES: CurrencyCode[] = ['RUB', 'KZT', 'BYN', 'UAH', 'UZS', 'KGS', 'USD', 'EUR'];
+const VALID_TIRE_COUNTRIES: TireCountryCode[] = ['ru', 'kz', 'by', 'ua', 'eu', 'fi', 'ca'];
+const VALID_LANGUAGES: LanguageCode[] = ['auto', 'ru', 'en', 'kk', 'uk'];
 const VALID_EQ_PRESETS: EqPreset[] = ['flat', 'bass', 'vocal', 'stage', 'custom'];
 const VALID_DRIVE_MODES: DriveMode[] = ['eco', 'comfort', 'sport', 'snow'];
 const VALID_REGEN: RegenLevel[] = ['low', 'standard', 'high'];
 const VALID_TPMS: TpmsUnit[] = ['bar', 'psi'];
 const VALID_RESOLUTIONS: ResolutionPreset[] = ['auto', '1024x600', '1280x720', '2000x1200'];
 const VALID_ANDROID_TARGETS: AndroidTarget[] = ['android-6', 'android-7+'];
-const VALID_DOCK_APPS: DockItemId[] = ['media', 'vehicle', 'phone', 'apps', 'settings', 'climate', 'connectivity'];
-const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'connectivity', 'climate', 'clock_weather', 'speed_trip'];
+const VALID_DOCK_APPS: DockItemId[] = [
+  'media',
+  'vehicle',
+  'phone',
+  'apps',
+  'settings',
+  'connectivity',
+  'navi',
+  'radio',
+  'dvr',
+  'compass',
+  'obd',
+  'widgets',
+];
+const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
+  'home',
+  'music',
+  'disc',
+  'headphones',
+  'radio',
+  'car',
+  'gauge',
+  'phone',
+  'grid',
+  'settings',
+  'wifi',
+  'bluetooth',
+  'navigation',
+  'map-pin',
+  'compass',
+  'camera',
+  'activity',
+  'sliders',
+  'shield',
+  'zap',
+  'flame',
+  'volume',
+  'smartphone',
+  'layers',
+];
+const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'connectivity', 'clock_weather', 'speed_trip'];
+const VALID_WIDGET_SIZES: WidgetSize[] = ['compact', 'column', 'full'];
 
 function clampInt(val: unknown, min: number, max: number, fallback: number): number {
   const n = typeof val === 'number' && Number.isFinite(val) ? Math.round(val) : fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function clampNum(val: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
   return Math.min(max, Math.max(min, n));
 }
 
@@ -61,12 +146,27 @@ export function sanitizeLauncherSettings(
     clampInt(eqBandsRaw[4], -12, 12, 0),
   ];
 
-  const dockAppsFiltered = (Array.isArray(input.launcherLayout?.dockApps)
-    ? input.launcherLayout.dockApps
-    : defaults.launcherLayout.dockApps
-  ).filter((item): item is DockItemId => VALID_DOCK_APPS.includes(item));
+  const dockAppsFiltered = Array.from(
+    new Set(
+      (Array.isArray(input.launcherLayout?.dockApps)
+        ? input.launcherLayout.dockApps
+        : defaults.launcherLayout.dockApps
+      ).filter((item): item is DockItemId => VALID_DOCK_APPS.includes(item)),
+    ),
+  );
 
   const dockApps = (dockAppsFiltered.length > 0 ? dockAppsFiltered : defaults.launcherLayout.dockApps).slice(0, 8);
+
+  const dockIconOverrides: Partial<Record<DockItemId, DockIconKey>> = {};
+  const rawOverrides = input.launcherLayout?.dockIconOverrides;
+  if (rawOverrides && typeof rawOverrides === 'object') {
+    for (const appId of VALID_DOCK_APPS) {
+      const candidate = rawOverrides[appId];
+      if (candidate && VALID_DOCK_ICON_KEYS.includes(candidate)) {
+        dockIconOverrides[appId] = candidate;
+      }
+    }
+  }
 
   const widgetsFiltered = (Array.isArray(input.launcherLayout?.homeWidgets)
     ? input.launcherLayout.homeWidgets
@@ -77,12 +177,67 @@ export function sanitizeLauncherSettings(
     widgetsFiltered.length > 0 ? widgetsFiltered : defaults.launcherLayout.homeWidgets
   ).slice(0, 6);
 
+  const validIconSet = new Set<StatusBarIconId>(defaults.statusBarSettings.iconOrder);
+  const rawOrder = Array.isArray(input.statusBarSettings?.iconOrder)
+    ? input.statusBarSettings.iconOrder.filter((id): id is StatusBarIconId => validIconSet.has(id))
+    : [];
+  const iconOrder = Array.from(new Set([...rawOrder, ...defaults.statusBarSettings.iconOrder]));
+  const hiddenIcons = Array.isArray(input.statusBarSettings?.hiddenIcons)
+    ? Array.from(
+        new Set(
+          input.statusBarSettings.hiddenIcons.filter((id): id is StatusBarIconId => validIconSet.has(id)),
+        ),
+      )
+    : defaults.statusBarSettings.hiddenIcons;
+
+  const rawSpeedThreshold = input.safetySettings?.drivingSpeedThreshold;
+  const drivingSpeedThreshold =
+    rawSpeedThreshold === 20 || rawSpeedThreshold === 30 || rawSpeedThreshold === 40
+      ? rawSpeedThreshold
+      : defaults.safetySettings.drivingSpeedThreshold;
+
+  const rawOfflineRadius = input.mapWeatherSettings?.offlineRadiusKm;
+  const offlineRadiusKm =
+    rawOfflineRadius === 5 || rawOfflineRadius === 15 || rawOfflineRadius === 25
+      ? rawOfflineRadius
+      : defaults.mapWeatherSettings.offlineRadiusKm;
+
+  const obdKeys = Object.keys(defaults.safetySettings.obdThresholds) as ObdThresholdKey[];
+  const obdThresholds = obdKeys.reduce(
+    (acc, key) => {
+      const def = defaults.safetySettings.obdThresholds[key];
+      const raw = input.safetySettings?.obdThresholds?.[key];
+      acc[key] = {
+        enabled: Boolean(raw?.enabled ?? def.enabled),
+        warn: typeof raw?.warn === 'number' && Number.isFinite(raw.warn) ? raw.warn : def.warn,
+        crit: typeof raw?.crit === 'number' && Number.isFinite(raw.crit) ? raw.crit : def.crit,
+        ...(def.lowWarn !== undefined
+          ? {
+              lowWarn:
+                typeof raw?.lowWarn === 'number' && Number.isFinite(raw.lowWarn)
+                  ? raw.lowWarn
+                  : def.lowWarn,
+              lowCrit:
+                typeof raw?.lowCrit === 'number' && Number.isFinite(raw.lowCrit)
+                  ? raw.lowCrit
+                  : def.lowCrit,
+            }
+          : {}),
+      };
+      return acc;
+    },
+    {} as LauncherSettings['safetySettings']['obdThresholds'],
+  );
+
   return {
     vehicleName: safeString(input.vehicleName, 64, defaults.vehicleName),
+    driverName: safeBoundedString(input.driverName, 32, defaults.driverName),
+    canWsUrl: safeBoundedString(input.canWsUrl, 128, defaults.canWsUrl),
     themeSettings: {
-      mode: input.themeSettings?.mode && VALID_THEME_MODES.includes(input.themeSettings.mode)
-        ? input.themeSettings.mode
-        : defaults.themeSettings.mode,
+      mode:
+        input.themeSettings?.mode && VALID_THEME_MODES.includes(input.themeSettings.mode)
+          ? input.themeSettings.mode
+          : defaults.themeSettings.mode,
       dayStartHour: clampInt(input.themeSettings?.dayStartHour, 0, 23, defaults.themeSettings.dayStartHour),
       nightStartHour: clampInt(input.themeSettings?.nightStartHour, 0, 23, defaults.themeSettings.nightStartHour),
       luxThreshold: clampInt(input.themeSettings?.luxThreshold, 10, 500, defaults.themeSettings.luxThreshold),
@@ -91,6 +246,24 @@ export function sanitizeLauncherSettings(
           ? input.themeSettings.accentColor
           : defaults.themeSettings.accentColor,
       reduceMotion: Boolean(input.themeSettings?.reduceMotion ?? defaults.themeSettings.reduceMotion),
+      autoBrightness: Boolean(input.themeSettings?.autoBrightness ?? defaults.themeSettings.autoBrightness),
+      fontScale:
+        input.themeSettings?.fontScale !== undefined && VALID_FONT_SCALES.includes(input.themeSettings.fontScale)
+          ? input.themeSettings.fontScale
+          : defaults.themeSettings.fontScale,
+      fontFamily:
+        input.themeSettings?.fontFamily && VALID_FONT_FAMILIES.includes(input.themeSettings.fontFamily)
+          ? input.themeSettings.fontFamily
+          : defaults.themeSettings.fontFamily,
+      wakeLock: Boolean(input.themeSettings?.wakeLock ?? defaults.themeSettings.wakeLock),
+      effectsMode:
+        input.themeSettings?.effectsMode && VALID_EFFECTS_MODES.includes(input.themeSettings.effectsMode)
+          ? input.themeSettings.effectsMode
+          : defaults.themeSettings.effectsMode,
+      lastFps:
+        typeof input.themeSettings?.lastFps === 'number' && Number.isFinite(input.themeSettings.lastFps)
+          ? Math.max(1, Math.round(input.themeSettings.lastFps))
+          : defaults.themeSettings.lastFps,
     },
     hardwareModules: {
       wifiEnabled: Boolean(input.hardwareModules?.wifiEnabled ?? defaults.hardwareModules.wifiEnabled),
@@ -157,7 +330,19 @@ export function sanitizeLauncherSettings(
     },
     launcherLayout: {
       dockApps,
+      dockIconOverrides,
       homeWidgets,
+      widgetSizes: VALID_WIDGETS.reduce(
+        (acc, id) => {
+          const rawSize = input.launcherLayout?.widgetSizes?.[id];
+          acc[id] =
+            rawSize && VALID_WIDGET_SIZES.includes(rawSize)
+              ? rawSize
+              : defaults.launcherLayout.widgetSizes[id];
+          return acc;
+        },
+        {} as Record<WidgetId, WidgetSize>,
+      ),
       showMapTile: Boolean(input.launcherLayout?.showMapTile ?? defaults.launcherLayout.showMapTile),
       resolutionPreset:
         input.launcherLayout?.resolutionPreset && VALID_RESOLUTIONS.includes(input.launcherLayout.resolutionPreset)
@@ -167,6 +352,212 @@ export function sanitizeLauncherSettings(
         input.launcherLayout?.androidTarget && VALID_ANDROID_TARGETS.includes(input.launcherLayout.androidTarget)
           ? input.launcherLayout.androidTarget
           : defaults.launcherLayout.androidTarget,
+    },
+    statusBarSettings: {
+      showClock: Boolean(input.statusBarSettings?.showClock ?? defaults.statusBarSettings.showClock),
+      showSeconds: Boolean(input.statusBarSettings?.showSeconds ?? defaults.statusBarSettings.showSeconds),
+      timeFormat:
+        input.statusBarSettings?.timeFormat && VALID_TIME_FORMATS.includes(input.statusBarSettings.timeFormat)
+          ? input.statusBarSettings.timeFormat
+          : defaults.statusBarSettings.timeFormat,
+      dateDisplay:
+        input.statusBarSettings?.dateDisplay !== undefined &&
+        VALID_DATE_DISPLAYS.includes(input.statusBarSettings.dateDisplay)
+          ? input.statusBarSettings.dateDisplay
+          : defaults.statusBarSettings.dateDisplay,
+      showCityInWeather: Boolean(
+        input.statusBarSettings?.showCityInWeather ?? defaults.statusBarSettings.showCityInWeather,
+      ),
+      iconOrder,
+      hiddenIcons,
+    },
+    mapWeatherSettings: {
+      mapProvider:
+        input.mapWeatherSettings?.mapProvider && VALID_MAP_PROVIDERS.includes(input.mapWeatherSettings.mapProvider)
+          ? input.mapWeatherSettings.mapProvider
+          : defaults.mapWeatherSettings.mapProvider,
+      mapColorMode:
+        input.mapWeatherSettings?.mapColorMode && VALID_MAP_COLORS.includes(input.mapWeatherSettings.mapColorMode)
+          ? input.mapWeatherSettings.mapColorMode
+          : defaults.mapWeatherSettings.mapColorMode,
+      map3d: Boolean(input.mapWeatherSettings?.map3d ?? defaults.mapWeatherSettings.map3d),
+      offlineRadiusKm,
+      quickMapApp:
+        input.mapWeatherSettings?.quickMapApp && VALID_QUICK_MAPS.includes(input.mapWeatherSettings.quickMapApp)
+          ? input.mapWeatherSettings.quickMapApp
+          : defaults.mapWeatherSettings.quickMapApp,
+      tileSource:
+        input.mapWeatherSettings?.tileSource && VALID_TILE_SOURCES.includes(input.mapWeatherSettings.tileSource)
+          ? input.mapWeatherSettings.tileSource
+          : defaults.mapWeatherSettings.tileSource,
+      customTileUrl: safeBoundedString(
+        input.mapWeatherSettings?.customTileUrl,
+        256,
+        defaults.mapWeatherSettings.customTileUrl,
+      ),
+      tileApiKey: safeBoundedString(
+        input.mapWeatherSettings?.tileApiKey,
+        128,
+        defaults.mapWeatherSettings.tileApiKey,
+      ),
+      orsApiKey: safeBoundedString(
+        input.mapWeatherSettings?.orsApiKey,
+        128,
+        defaults.mapWeatherSettings.orsApiKey,
+      ),
+      gmapsApiKey: safeBoundedString(
+        input.mapWeatherSettings?.gmapsApiKey,
+        128,
+        defaults.mapWeatherSettings.gmapsApiKey,
+      ),
+      autoFollow: Boolean(input.mapWeatherSettings?.autoFollow ?? defaults.mapWeatherSettings.autoFollow),
+      showWeatherPanel: Boolean(
+        input.mapWeatherSettings?.showWeatherPanel ?? defaults.mapWeatherSettings.showWeatherPanel,
+      ),
+      tempUnit:
+        input.mapWeatherSettings?.tempUnit && VALID_TEMP_UNITS.includes(input.mapWeatherSettings.tempUnit)
+          ? input.mapWeatherSettings.tempUnit
+          : defaults.mapWeatherSettings.tempUnit,
+    },
+    mediaSettings: {
+      interceptExternalMedia: Boolean(
+        input.mediaSettings?.interceptExternalMedia ?? defaults.mediaSettings.interceptExternalMedia,
+      ),
+      quickMusicApp:
+        input.mediaSettings?.quickMusicApp && VALID_QUICK_MUSIC.includes(input.mediaSettings.quickMusicApp)
+          ? input.mediaSettings.quickMusicApp
+          : defaults.mediaSettings.quickMusicApp,
+      customAppLabel: safeBoundedString(
+        input.mediaSettings?.customAppLabel,
+        48,
+        defaults.mediaSettings.customAppLabel,
+      ),
+      customAppPackage: safeBoundedString(
+        input.mediaSettings?.customAppPackage,
+        96,
+        defaults.mediaSettings.customAppPackage,
+      ),
+    },
+    maintenanceSettings: {
+      currentOdoKm: clampInt(
+        input.maintenanceSettings?.currentOdoKm,
+        0,
+        2_000_000,
+        defaults.maintenanceSettings.currentOdoKm,
+      ),
+      oilIntervalKm: clampInt(
+        input.maintenanceSettings?.oilIntervalKm,
+        1000,
+        50_000,
+        defaults.maintenanceSettings.oilIntervalKm,
+      ),
+      oilLastOdoKm: clampInt(
+        input.maintenanceSettings?.oilLastOdoKm,
+        0,
+        2_000_000,
+        defaults.maintenanceSettings.oilLastOdoKm,
+      ),
+      serviceIntervalKm: clampInt(
+        input.maintenanceSettings?.serviceIntervalKm,
+        1000,
+        100_000,
+        defaults.maintenanceSettings.serviceIntervalKm,
+      ),
+      serviceLastOdoKm: clampInt(
+        input.maintenanceSettings?.serviceLastOdoKm,
+        0,
+        2_000_000,
+        defaults.maintenanceSettings.serviceLastOdoKm,
+      ),
+      tankLiters: clampInt(
+        input.maintenanceSettings?.tankLiters,
+        10,
+        200,
+        defaults.maintenanceSettings.tankLiters,
+      ),
+      fuelPrice: clampNum(
+        input.maintenanceSettings?.fuelPrice,
+        0,
+        10_000,
+        defaults.maintenanceSettings.fuelPrice,
+      ),
+      currency:
+        input.maintenanceSettings?.currency && VALID_CURRENCIES.includes(input.maintenanceSettings.currency)
+          ? input.maintenanceSettings.currency
+          : defaults.maintenanceSettings.currency,
+      tireType:
+        input.maintenanceSettings?.tireType === 'summer' || input.maintenanceSettings?.tireType === 'winter'
+          ? input.maintenanceSettings.tireType
+          : defaults.maintenanceSettings.tireType,
+      tireRuleMode:
+        input.maintenanceSettings?.tireRuleMode === 'custom' || input.maintenanceSettings?.tireRuleMode === 'country'
+          ? input.maintenanceSettings.tireRuleMode
+          : defaults.maintenanceSettings.tireRuleMode,
+      tireCountry:
+        input.maintenanceSettings?.tireCountry && VALID_TIRE_COUNTRIES.includes(input.maintenanceSettings.tireCountry)
+          ? input.maintenanceSettings.tireCountry
+          : defaults.maintenanceSettings.tireCountry,
+      winterStartDay: clampInt(
+        input.maintenanceSettings?.winterStartDay,
+        1,
+        31,
+        defaults.maintenanceSettings.winterStartDay,
+      ),
+      winterStartMonth: clampInt(
+        input.maintenanceSettings?.winterStartMonth,
+        1,
+        12,
+        defaults.maintenanceSettings.winterStartMonth,
+      ),
+      summerStartDay: clampInt(
+        input.maintenanceSettings?.summerStartDay,
+        1,
+        31,
+        defaults.maintenanceSettings.summerStartDay,
+      ),
+      summerStartMonth: clampInt(
+        input.maintenanceSettings?.summerStartMonth,
+        1,
+        12,
+        defaults.maintenanceSettings.summerStartMonth,
+      ),
+      tireWeatherAware: Boolean(
+        input.maintenanceSettings?.tireWeatherAware ?? defaults.maintenanceSettings.tireWeatherAware,
+      ),
+      showOnHome: Boolean(input.maintenanceSettings?.showOnHome ?? defaults.maintenanceSettings.showOnHome),
+      customItems: Array.isArray(input.maintenanceSettings?.customItems)
+        ? input.maintenanceSettings.customItems.slice(0, 20)
+        : defaults.maintenanceSettings.customItems,
+      log: Array.isArray(input.maintenanceSettings?.log)
+        ? input.maintenanceSettings.log.slice(0, 50)
+        : defaults.maintenanceSettings.log,
+    },
+    safetySettings: {
+      autoDrivingMode: Boolean(input.safetySettings?.autoDrivingMode ?? defaults.safetySettings.autoDrivingMode),
+      drivingSpeedThreshold,
+      speedLimitAlert: Boolean(input.safetySettings?.speedLimitAlert ?? defaults.safetySettings.speedLimitAlert),
+      speedLimitKmh: clampInt(
+        input.safetySettings?.speedLimitKmh,
+        20,
+        240,
+        defaults.safetySettings.speedLimitKmh,
+      ),
+      obdAlertsEnabled: Boolean(
+        input.safetySettings?.obdAlertsEnabled ?? defaults.safetySettings.obdAlertsEnabled,
+      ),
+      obdThresholds,
+    },
+    systemSettings: {
+      language:
+        input.systemSettings?.language && VALID_LANGUAGES.includes(input.systemSettings.language)
+          ? input.systemSettings.language
+          : defaults.systemSettings.language,
+      autoBackup: Boolean(input.systemSettings?.autoBackup ?? defaults.systemSettings.autoBackup),
+      lastBackupAt:
+        typeof input.systemSettings?.lastBackupAt === 'number' &&
+        Number.isFinite(input.systemSettings.lastBackupAt)
+          ? input.systemSettings.lastBackupAt
+          : defaults.systemSettings.lastBackupAt,
     },
   };
 }

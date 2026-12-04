@@ -8,15 +8,27 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import type { CarTelemetry, HardwareModules, ThemeMode } from '../types/launcher';
+import type {
+  CanBusStatus,
+  CarTelemetry,
+  HardwareModules,
+  NetworkLiveStatus,
+  StatusBarSettings,
+  TempUnit,
+  ThemeMode,
+} from '../types/launcher';
 
 interface TopStatusBarProps {
   now: Date;
   telemetry: CarTelemetry;
+  canStatus: CanBusStatus;
   hardware: HardwareModules;
+  network: NetworkLiveStatus;
   isDark: boolean;
   themeMode: ThemeMode;
-  currentLux: number;
+  currentLux: number | null;
+  statusBarSettings?: StatusBarSettings;
+  tempUnit?: TempUnit;
   onOpenControlCenter: () => void;
   onQuickToggleNight: () => void;
 }
@@ -63,29 +75,70 @@ const CarBatteryIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h
 export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   now,
   telemetry,
+  canStatus,
   hardware,
+  network,
   isDark,
-  themeMode,
-  currentLux,
+  statusBarSettings,
+  tempUnit = 'c',
   onOpenControlCenter,
   onQuickToggleNight,
 }) => {
-  const timeStr = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const showClock = statusBarSettings?.showClock ?? true;
+  const showSeconds = statusBarSettings?.showSeconds ?? false;
+  const timeFormat = statusBarSettings?.timeFormat ?? 'auto';
+  const hiddenSet = new Set(statusBarSettings?.hiddenIcons ?? []);
+
+  const timeStr = now.toLocaleTimeString('ru-RU', {
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(showSeconds ? { second: '2-digit' } : {}),
+    ...(timeFormat === '12' ? { hour12: true } : timeFormat === '24' ? { hour12: false } : {}),
+  });
+  const netLabel = !network.online
+    ? 'Офлайн'
+    : network.effectiveType
+      ? network.effectiveType.toUpperCase()
+      : 'Сеть';
 
   return (
     <header className="h-10 shrink-0 px-3 flex items-center justify-between gap-3 bg-white/95 dark:bg-[#141417]/95 border-b border-zinc-200 dark:border-zinc-800 select-none z-20">
-      {/* Left: Odometer (road) & 12V (car-battery) */}
+      {/* Left: Odometer & 12V from OBD/CAN */}
       <div className="flex items-center gap-2.5 text-xs text-zinc-600 dark:text-zinc-400 font-mono-tabular whitespace-nowrap min-w-0">
         <span className="inline-flex items-center gap-1.5">
           <RoadIcon className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
-          <span>{telemetry.odometerKm.toLocaleString('ru-RU')} км</span>
+          <span>
+            {telemetry.odometerKm !== null ? `${telemetry.odometerKm.toLocaleString('ru-RU')} км` : '— км'}
+          </span>
         </span>
         <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
           ·
         </span>
         <span className="inline-flex items-center gap-1.5">
           <CarBatteryIcon className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
-          <span>{telemetry.voltage12v.toFixed(1)} В</span>
+          <span>{telemetry.voltage12v !== null ? `${telemetry.voltage12v.toFixed(1)} В` : '— В'}</span>
+        </span>
+        {telemetry.outsideTempC !== null && !hiddenSet.has('outTemp') && (
+          <>
+            <span aria-hidden="true" className="hidden lg:inline text-zinc-300 dark:text-zinc-700">
+              ·
+            </span>
+            <span className="hidden lg:inline">
+              {tempUnit === 'f'
+                ? `${Math.round((telemetry.outsideTempC * 9) / 5 + 32)}°F`
+                : `${telemetry.outsideTempC}°C`}
+            </span>
+          </>
+        )}
+        <span aria-hidden="true" className="hidden sm:inline text-zinc-300 dark:text-zinc-700">
+          ·
+        </span>
+        <span
+          className={`hidden sm:inline text-[11px] ${
+            canStatus.connected ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'
+          }`}
+        >
+          {canStatus.connected ? canStatus.protocol || 'CAN/OBD' : 'CAN не подкл.'}
         </span>
       </div>
 
@@ -101,48 +154,54 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             <Plane className="w-4 h-4 text-[var(--accent-color)]" />
           ) : (
             <>
-              <span className="inline-flex items-center gap-1 text-xs font-mono-tabular">
-                <Signal
-                  className={`w-3.5 h-3.5 ${
-                    hardware.gsmEnabled ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-400 dark:text-zinc-600'
-                  }`}
-                />
-                <span className="hidden md:inline text-[11px]">
-                  {hardware.gsmEnabled ? hardware.gsmOperator : 'Нет SIM'}
+              {!hiddenSet.has('gsm') && (
+                <span className="inline-flex items-center gap-1 text-xs font-mono-tabular">
+                  <Signal
+                    className={`w-3.5 h-3.5 ${
+                      network.online && hardware.gsmEnabled
+                        ? 'text-zinc-900 dark:text-zinc-100'
+                        : 'text-zinc-400 dark:text-zinc-600'
+                    }`}
+                  />
+                  <span className="hidden md:inline text-[11px]">{netLabel}</span>
                 </span>
-              </span>
-
-              {hardware.wifiEnabled ? (
-                <Wifi className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
-              ) : (
-                <WifiOff className="w-4 h-4 text-zinc-400 dark:text-zinc-600" />
               )}
 
-              <Bluetooth
-                className={`w-4 h-4 ${
-                  hardware.bluetoothEnabled ? 'text-[var(--accent-color)]' : 'text-zinc-400 dark:text-zinc-600'
-                }`}
-              />
+              {!hiddenSet.has('wifi') &&
+                (network.online && hardware.wifiEnabled ? (
+                  <Wifi className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
+                ) : (
+                  <WifiOff className="w-4 h-4 text-zinc-400 dark:text-zinc-600" />
+                ))}
+
+              {!hiddenSet.has('bt') && (
+                <Bluetooth
+                  className={`w-4 h-4 ${
+                    hardware.bluetoothEnabled ? 'text-[var(--accent-color)]' : 'text-zinc-400 dark:text-zinc-600'
+                  }`}
+                />
+              )}
             </>
           )}
         </button>
 
-        <button
-          type="button"
-          onClick={onQuickToggleNight}
-          title={isDark ? 'Переключить на дневной режим' : 'Переключить на ночной режим'}
-          aria-label="Переключить тему День / Ночь"
-          className="h-8 px-2 rounded-lg flex items-center gap-1.5 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer whitespace-nowrap"
-        >
-          {isDark ? <Moon className="w-4 h-4 text-[var(--accent-color)]" /> : <Sun className="w-4 h-4" />}
-          <span className="hidden lg:inline font-mono-tabular">
-            {themeMode === 'auto-sensor' ? `${currentLux} lx` : `${telemetry.outsideTempC}°C`}
-          </span>
-        </button>
+        {!hiddenSet.has('theme') && (
+          <button
+            type="button"
+            onClick={onQuickToggleNight}
+            title={isDark ? 'Переключить на дневной режим' : 'Переключить на ночной режим'}
+            aria-label="Переключить тему День / Ночь"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+          >
+            {isDark ? <Moon className="w-4 h-4 text-[var(--accent-color)]" /> : <Sun className="w-4 h-4" />}
+          </button>
+        )}
 
-        <span className="font-mono-tabular text-sm sm:text-base font-semibold text-zinc-900 dark:text-zinc-100 pl-1.5 border-l border-zinc-200 dark:border-zinc-800">
-          {timeStr}
-        </span>
+        {showClock && (
+          <span className="font-mono-tabular text-sm sm:text-base font-semibold text-zinc-900 dark:text-zinc-100 pl-1.5 border-l border-zinc-200 dark:border-zinc-800">
+            {timeStr}
+          </span>
+        )}
       </div>
     </header>
   );

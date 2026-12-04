@@ -16,13 +16,20 @@ declare global {
 }
 
 export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
-  const [simulatedLux, setSimulatedLux] = useState<number>(340);
   const [hardwareLux, setHardwareLux] = useState<number | null>(null);
   const [sensorAvailable, setSensorAvailable] = useState<boolean>(false);
 
   useEffect(() => {
+    const bridgeLux = window.MonoDriveBridge?.getLux?.();
+    if (typeof bridgeLux === 'number') {
+      setHardwareLux(Math.round(bridgeLux));
+      setSensorAvailable(true);
+    }
+
     if (typeof window === 'undefined' || !window.AmbientLightSensor) {
-      setSensorAvailable(false);
+      if (typeof bridgeLux !== 'number') {
+        setSensorAvailable(false);
+      }
       return;
     }
 
@@ -54,11 +61,11 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
     };
   }, []);
 
-  const currentLux = hardwareLux ?? simulatedLux;
+  const currentLux = hardwareLux;
 
   const { isDark, reason } = useMemo(() => {
     const hour = now.getHours();
-    const { mode, dayStartHour, nightStartHour, luxThreshold } = themeSettings;
+    const { mode, dayStartHour, nightStartHour } = themeSettings;
 
     if (mode === 'dark') {
       return { isDark: true, reason: 'Принудительно ночь' };
@@ -66,17 +73,7 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
     if (mode === 'light') {
       return { isDark: false, reason: 'Принудительно день' };
     }
-    if (mode === 'auto-sensor') {
-      const darkByLux = currentLux <= luxThreshold;
-      return {
-        isDark: darkByLux,
-        reason: darkByLux
-          ? `Датчик света: ${currentLux} lx ≤ ${luxThreshold} lx`
-          : `Датчик света: ${currentLux} lx > ${luxThreshold} lx`,
-      };
-    }
 
-    // auto-time
     const isDay =
       dayStartHour < nightStartHour
         ? hour >= dayStartHour && hour < nightStartHour
@@ -98,18 +95,36 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
       root.classList.remove('dark');
     }
     root.setAttribute('data-accent', themeSettings.accentColor);
-    if (themeSettings.reduceMotion) {
+    if (themeSettings.reduceMotion || themeSettings.effectsMode === 'off') {
       root.classList.add('reduce-motion');
     } else {
       root.classList.remove('reduce-motion');
     }
-  }, [isDark, themeSettings.accentColor, themeSettings.reduceMotion]);
+
+    const scaleValues = [0.85, 1, 1.15, 1.28];
+    const scale = scaleValues[themeSettings.fontScale] ?? 1;
+    root.style.fontSize = `${Math.round(scale * 16)}px`;
+
+    const fontMap: Record<string, string> = {
+      oswald: '"Oswald", "Plus Jakarta Sans", system-ui, sans-serif',
+      'dm-sans': '"DM Sans", system-ui, -apple-system, sans-serif',
+      'noto-sans': '"Noto Sans", system-ui, -apple-system, sans-serif',
+    };
+    const chosenFont = fontMap[themeSettings.fontFamily] ?? fontMap['dm-sans'];
+    root.style.setProperty('--font-sans', chosenFont);
+  }, [
+    isDark,
+    themeSettings.accentColor,
+    themeSettings.reduceMotion,
+    themeSettings.effectsMode,
+    themeSettings.fontScale,
+    themeSettings.fontFamily,
+  ]);
 
   return {
     isDark,
     reason,
     currentLux,
     sensorAvailable,
-    setSimulatedLux,
   };
 }

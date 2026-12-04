@@ -5,53 +5,69 @@ interface CarSchematicSvgProps {
   telemetry: CarTelemetry;
   tpmsUnit: TpmsUnit;
   compact?: boolean;
+  mini?: boolean;
 }
 
-function formatPressure(bar: number, unit: TpmsUnit): string {
+function formatPressure(bar: number | null, unit: TpmsUnit): string {
+  if (bar === null) return unit === 'psi' ? '— psi' : '— bar';
   if (unit === 'psi') {
     return `${Math.round(bar * 14.5038)} psi`;
   }
   return `${bar.toFixed(1)} bar`;
 }
 
+function formatTireTemp(tempC: number | null): string {
+  return tempC !== null ? `${tempC}°C` : '—°C';
+}
+
 export const CarSchematicSvg: React.FC<CarSchematicSvgProps> = ({
   telemetry,
   tpmsUnit,
   compact = false,
+  mini = false,
 }) => {
   const { tiresBar, headlightsOn, doorsLocked, trunkOpen } = telemetry;
+
+  const svgSizeClass = mini
+    ? 'w-[54px] h-[98px]'
+    : compact
+      ? 'w-[74px] h-[132px]'
+      : 'w-[104px] h-[188px]';
 
   return (
     <div className="relative flex items-center justify-center w-full h-full select-none">
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 w-full max-w-[300px]">
         {/* Left Tires */}
-        <div className="flex flex-col justify-between h-full py-1 gap-3 text-right">
+        <div className={`flex flex-col justify-between h-full py-1 text-right ${mini ? 'gap-2' : 'gap-3'}`}>
           <div>
             <div className="font-mono-tabular text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               {formatPressure(tiresBar.fl.bar, tpmsUnit)}
             </div>
-            <div className="font-mono-tabular text-[11px] text-zinc-500 dark:text-zinc-400">
-              {tiresBar.fl.tempC}°C
-            </div>
+            {!mini && (
+              <div className="font-mono-tabular text-[11px] text-zinc-500 dark:text-zinc-400">
+                {formatTireTemp(tiresBar.fl.tempC)}
+              </div>
+            )}
           </div>
           <div>
             <div className="font-mono-tabular text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               {formatPressure(tiresBar.rl.bar, tpmsUnit)}
             </div>
-            <div className="font-mono-tabular text-[11px] text-zinc-500 dark:text-zinc-400">
-              {tiresBar.rl.tempC}°C
-            </div>
+            {!mini && (
+              <div className="font-mono-tabular text-[11px] text-zinc-500 dark:text-zinc-400">
+                {formatTireTemp(tiresBar.rl.tempC)}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Minimalist Top-Down Car Vector */}
         <svg
           viewBox="0 0 120 220"
-          className={compact ? 'w-[68px] h-[122px]' : 'w-[104px] h-[188px]'}
+          className={svgSizeClass}
           aria-label="Схема автомобиля и датчиков давления в шинах"
         >
-          {/* Headlight beams when active */}
-          {headlightsOn && (
+          {headlightsOn === true && (
             <g opacity="0.22">
               <polygon points="22,22 8,0 44,0 38,22" fill="var(--accent-color)" />
               <polygon points="82,22 76,0 112,0 98,22" fill="var(--accent-color)" />
@@ -130,7 +146,7 @@ export const CarSchematicSvg: React.FC<CarSchematicSvgProps> = ({
             height="4"
             rx="2"
             fill={trunkOpen ? 'var(--accent-color)' : '#D71921'}
-            opacity={trunkOpen ? 1 : 0.65}
+            opacity={trunkOpen ? 1 : 0.45}
           />
 
           {/* Center Lock Dot */}
@@ -138,27 +154,31 @@ export const CarSchematicSvg: React.FC<CarSchematicSvgProps> = ({
             cx="60"
             cy="124"
             r="4"
-            fill={doorsLocked ? '#16A34A' : 'var(--accent-color)'}
+            fill={doorsLocked === null ? '#71717A' : doorsLocked ? '#16A34A' : 'var(--accent-color)'}
           />
         </svg>
 
         {/* Right Tires */}
-        <div className="flex flex-col justify-between h-full py-1 gap-3 text-left">
+        <div className={`flex flex-col justify-between h-full py-1 text-left ${mini ? 'gap-2' : 'gap-3'}`}>
           <div>
             <div className="font-mono-tabular text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               {formatPressure(tiresBar.fr.bar, tpmsUnit)}
             </div>
-            <div className="font-mono-tabular text-[11px] text-zinc-500 dark:text-zinc-400">
-              {tiresBar.fr.tempC}°C
-            </div>
+            {!mini && (
+              <div className="font-mono-tabular text-[11px] text-zinc-500 dark:text-zinc-400">
+                {formatTireTemp(tiresBar.fr.tempC)}
+              </div>
+            )}
           </div>
           <div>
             <div className="font-mono-tabular text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               {formatPressure(tiresBar.rr.bar, tpmsUnit)}
             </div>
-            <div className="font-mono-tabular text-[11px] text-zinc-500 dark:text-zinc-400">
-              {tiresBar.rr.tempC}°C
-            </div>
+            {!mini && (
+              <div className="font-mono-tabular text-[11px] text-zinc-500 dark:text-zinc-400">
+                {formatTireTemp(tiresBar.rr.tempC)}
+              </div>
+            )}
           </div>
         </div>
       </div>

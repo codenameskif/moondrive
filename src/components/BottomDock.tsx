@@ -1,197 +1,666 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Car,
+  Check,
+  ChevronLeft,
+  ChevronRight,
   Circle,
-  Grid,
-  Home,
+  Map as MapIcon,
   Minus,
-  Music2,
-  Pause,
-  Phone,
-  Play,
+  Music,
+  Palette,
+  PinOff,
   Plus,
-  Settings,
-  Thermometer,
-  Wifi,
+  RotateCcw,
+  Sliders,
 } from 'lucide-react';
 import { DOCK_CATALOG } from '../data/defaults';
-import type { ActiveScreen, DockItemId, MediaTrack } from '../types/launcher';
+import {
+  ALL_DOCK_APP_IDS,
+  DOCK_ICON_CHOICES,
+  MAX_DOCK_APPS,
+  renderDockIcon,
+  renderDockIconByKey,
+  resolveDockIconKey,
+} from '../data/dockIcons';
+import type { ActiveScreen, DockIconKey, DockItemId } from '../types/launcher';
 
 interface BottomDockProps {
   activeScreen: ActiveScreen;
+  activeUtility?: 'none' | 'obd' | 'dvr' | 'compass';
   dockApps: DockItemId[];
+  dockIconOverrides?: Partial<Record<DockItemId, DockIconKey>>;
   volume: number;
-  isPlaying: boolean;
-  currentTrack: MediaTrack;
-  onNavigate: (screen: ActiveScreen) => void;
+  onDockAction: (id: DockItemId) => void;
+  onChangeDock: (
+    nextApps: DockItemId[],
+    nextOverrides?: Partial<Record<DockItemId, DockIconKey>>,
+  ) => void;
+  onConfigureQuickLaunch?: (target: 'navi' | 'media') => void;
   onBackHome: () => void;
   onVolumeDelta: (delta: number) => void;
-  onTogglePlay: () => void;
-  onOpenControlCenter: () => void;
-}
-
-function renderDockIcon(id: DockItemId) {
-  switch (id) {
-    case 'home':
-      return <Home className="w-5 h-5" />;
-    case 'media':
-      return <Music2 className="w-5 h-5" />;
-    case 'vehicle':
-      return <Car className="w-5 h-5" />;
-    case 'phone':
-      return <Phone className="w-5 h-5" />;
-    case 'apps':
-      return <Grid className="w-5 h-5" />;
-    case 'settings':
-      return <Settings className="w-5 h-5" />;
-    case 'climate':
-      return <Thermometer className="w-5 h-5" />;
-    case 'connectivity':
-      return <Wifi className="w-5 h-5" />;
-  }
 }
 
 export const BottomDock: React.FC<BottomDockProps> = ({
   activeScreen,
+  activeUtility = 'none',
   dockApps,
+  dockIconOverrides,
   volume,
-  isPlaying,
-  currentTrack,
-  onNavigate,
+  onDockAction,
+  onChangeDock,
+  onConfigureQuickLaunch,
   onBackHome,
   onVolumeDelta,
-  onTogglePlay,
-  onOpenControlCenter,
 }) => {
-  const handleDockPress = (id: DockItemId) => {
-    if (id === 'climate') {
-      onNavigate('vehicle');
-    } else if (id === 'connectivity') {
-      onOpenControlCenter();
-    } else {
-      onNavigate(id);
+  const [quickMenu, setQuickMenu] = useState<{
+    slot: number;
+    appId: DockItemId;
+    left: number;
+    bottom: number;
+  } | null>(null);
+  const [pickerState, setPickerState] = useState<{
+    mode: 'add' | 'replace';
+    slot: number;
+  } | null>(null);
+  const [iconPickerFor, setIconPickerFor] = useState<DockItemId | null>(null);
+  const [draggingId, setDraggingId] = useState<DockItemId | null>(null);
+
+  const visibleDockApps: DockItemId[] = dockApps
+    .filter((item): item is DockItemId => item !== 'home')
+    .slice(0, MAX_DOCK_APPS);
+
+  const itemRefs = useRef<Map<DockItemId, HTMLButtonElement>>(new Map());
+  const latestAppsRef = useRef<DockItemId[]>(visibleDockApps);
+  latestAppsRef.current = visibleDockApps;
+  const latestOverridesRef = useRef(dockIconOverrides);
+  latestOverridesRef.current = dockIconOverrides;
+
+  const lpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lpFired = useRef(false);
+  const suppressClick = useRef(false);
+  const dragState = useRef<{
+    id: DockItemId | null;
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    didDrag: boolean;
+  }>({
+    id: null,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    didDrag: false,
+  });
+
+  const clearLongPressTimer = () => {
+    if (lpTimer.current) {
+      clearTimeout(lpTimer.current);
+      lpTimer.current = null;
     }
   };
 
-  const isDockItemActive = (id: DockItemId) => {
-    if (id === 'climate') return activeScreen === 'vehicle';
-    if (id === 'connectivity') return false;
-    return activeScreen === id;
+  const openMenuForButton = (btn: HTMLElement, slot: number, appId: DockItemId) => {
+    const r = btn.getBoundingClientRect();
+    const w = 248;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    const bottom = window.innerHeight - r.top + 10;
+    setQuickMenu({ slot, appId, left, bottom });
   };
 
-  const visibleDockApps = dockApps.filter((item) => item !== 'home').slice(0, 6);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setQuickMenu(null);
+        setPickerState(null);
+        setIconPickerFor(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const reorderByPointerX = useCallback(
+    (activeId: DockItemId, clientX: number) => {
+      const current = latestAppsRef.current;
+      const fromIndex = current.indexOf(activeId);
+      if (fromIndex === -1) return;
+
+      let targetIndex = fromIndex;
+      for (let i = 0; i < current.length; i++) {
+        const el = itemRefs.current.get(current[i]);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        const midX = rect.left + rect.width / 2;
+        if (i < fromIndex && clientX < midX) {
+          targetIndex = i;
+          break;
+        }
+        if (i > fromIndex && clientX > midX) {
+          targetIndex = i;
+        }
+      }
+
+      if (targetIndex !== fromIndex) {
+        const next = [...current];
+        const [moved] = next.splice(fromIndex, 1);
+        next.splice(targetIndex, 0, moved);
+        latestAppsRef.current = next;
+        onChangeDock(next, latestOverridesRef.current);
+      }
+    },
+    [onChangeDock],
+  );
+
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const st = dragState.current;
+      if (!st.id || st.pointerId !== e.pointerId || lpFired.current) return;
+
+      const dist = Math.hypot(e.clientX - st.startX, e.clientY - st.startY);
+      if (!st.didDrag && dist > 10) {
+        clearLongPressTimer();
+        st.didDrag = true;
+        setDraggingId(st.id);
+        setQuickMenu(null);
+      }
+      if (st.didDrag) {
+        reorderByPointerX(st.id, e.clientX);
+      }
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      const st = dragState.current;
+      if (st.pointerId !== null && st.pointerId !== e.pointerId) return;
+      clearLongPressTimer();
+      if (st.didDrag) {
+        suppressClick.current = true;
+        window.setTimeout(() => {
+          suppressClick.current = false;
+        }, 0);
+      }
+      st.id = null;
+      st.pointerId = null;
+      st.didDrag = false;
+      setDraggingId(null);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [reorderByPointerX]);
+
+  const handleReplaceSlot = (slot: number, appId: DockItemId) => {
+    if (visibleDockApps[slot] === appId) {
+      setPickerState(null);
+      return;
+    }
+    const next = visibleDockApps.filter((d) => d !== appId);
+    const insertIdx = Math.min(slot, next.length);
+    next.splice(insertIdx, 0, appId);
+    onChangeDock(next.slice(0, MAX_DOCK_APPS), dockIconOverrides);
+    setPickerState(null);
+  };
+
+  const handleAddApp = (appId: DockItemId) => {
+    if (visibleDockApps.length >= MAX_DOCK_APPS || visibleDockApps.includes(appId)) {
+      setPickerState(null);
+      return;
+    }
+    onChangeDock([...visibleDockApps, appId], dockIconOverrides);
+    setPickerState(null);
+  };
+
+  const handleUnpinSlot = (slot: number) => {
+    if (visibleDockApps.length <= 1) return;
+    const next = visibleDockApps.slice();
+    next.splice(slot, 1);
+    onChangeDock(next, dockIconOverrides);
+  };
+
+  const handleShiftSlot = (slot: number, dir: -1 | 1) => {
+    const target = slot + dir;
+    if (target < 0 || target >= visibleDockApps.length) return;
+    const next = [...visibleDockApps];
+    [next[slot], next[target]] = [next[target], next[slot]];
+    onChangeDock(next, dockIconOverrides);
+    setQuickMenu((prev) => (prev ? { ...prev, slot: target } : null));
+  };
+
+  const handleSelectIcon = (appId: DockItemId, iconKey: DockIconKey) => {
+    onChangeDock(visibleDockApps, {
+      ...(dockIconOverrides ?? {}),
+      [appId]: iconKey,
+    });
+    setIconPickerFor(null);
+  };
+
+  const handleResetIcon = (appId: DockItemId) => {
+    if (!dockIconOverrides?.[appId]) {
+      setIconPickerFor(null);
+      return;
+    }
+    const nextOverrides = { ...dockIconOverrides };
+    delete nextOverrides[appId];
+    onChangeDock(visibleDockApps, nextOverrides);
+    setIconPickerFor(null);
+  };
+
+  const isDockItemActive = (id: DockItemId) => {
+    switch (id) {
+      case 'media':
+      case 'radio':
+        return activeScreen === 'media';
+      case 'vehicle':
+        return activeScreen === 'vehicle';
+      case 'phone':
+        return activeScreen === 'phone';
+      case 'apps':
+        return activeScreen === 'apps' && activeUtility === 'none';
+      case 'dvr':
+        return activeScreen === 'apps' && activeUtility === 'dvr';
+      case 'compass':
+        return activeScreen === 'apps' && activeUtility === 'compass';
+      case 'obd':
+        return activeScreen === 'apps' && activeUtility === 'obd';
+      case 'settings':
+        return activeScreen === 'settings';
+      default:
+        return false;
+    }
+  };
+
+  const availableForPicker = pickerState
+    ? ALL_DOCK_APP_IDS.filter(
+        (k) =>
+          (pickerState.mode === 'replace' && k === visibleDockApps[pickerState.slot]) ||
+          !visibleDockApps.includes(k),
+      )
+    : [];
 
   return (
-    <footer className="h-13 shrink-0 px-2 sm:px-3 flex items-center justify-between gap-2 bg-white/95 dark:bg-[#141417]/95 border-t border-zinc-200 dark:border-zinc-800 select-none z-20">
-      {/* Left: Home (Circle) + Volume Touch Controls */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={onBackHome}
-          title="Домой"
-          aria-label="Домой"
-          className={`min-w-[44px] min-h-[42px] rounded-xl flex items-center justify-center car-transition cursor-pointer ${
-            activeScreen === 'home'
-              ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-              : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-          }`}
-        >
-          <Circle className="w-5 h-5" />
-        </button>
-
-        <span
-          aria-hidden="true"
-          className="hidden sm:block h-6 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0"
-        />
-
-        <div className="hidden sm:flex items-center">
+    <>
+      <footer className="h-13 shrink-0 px-2 sm:px-3 flex items-center justify-between gap-2 bg-white/95 dark:bg-[#141417]/95 border-t border-zinc-200 dark:border-zinc-800 select-none z-20">
+        {/* Left: Home (Circle) + Volume Touch Controls */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => onVolumeDelta(-5)}
-            aria-label="Уменьшить громкость"
-            className="min-w-[38px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+            onClick={onBackHome}
+            title="Домой"
+            aria-label="Домой"
+            className={`min-w-[40px] sm:min-w-[44px] min-h-[42px] rounded-xl flex items-center justify-center car-transition cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 ${
+              activeScreen === 'home'
+                ? 'text-zinc-900 dark:text-white'
+                : 'text-zinc-500 dark:text-zinc-400'
+            }`}
           >
-            <Minus className="w-4 h-4" />
+            <Circle className="w-7 h-7" />
           </button>
-          <span className="font-mono-tabular text-xs font-semibold w-8 text-center text-zinc-800 dark:text-zinc-200">
-            {volume}
-          </span>
-          <button
-            type="button"
-            onClick={() => onVolumeDelta(5)}
-            aria-label="Увеличить громкость"
-            className="min-w-[38px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
 
-      <span
-        aria-hidden="true"
-        className="hidden md:block h-6 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0"
-      />
-
-      {/* Center: Persistent Mini Media Bar (no background/border, separated by dividers) */}
-      <div className="flex items-center gap-2 min-w-0 max-w-[260px] md:max-w-[300px] px-1">
-        <button
-          type="button"
-          onClick={() => onNavigate('media')}
-          className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer min-h-[38px]"
-        >
           <span
-            className="w-8 h-8 rounded-lg shrink-0 flex items-center justify-center text-white text-xs font-bold"
-            style={{ backgroundColor: currentTrack.coverTint }}
-          >
-            <Music2 className="w-4 h-4" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-              {currentTrack.title}
-            </span>
-            <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-              {currentTrack.artist}
-            </span>
-          </span>
-        </button>
+            aria-hidden="true"
+            className="hidden sm:block h-6 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0"
+          />
 
-        <button
-          type="button"
-          onClick={onTogglePlay}
-          aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-          className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer shrink-0"
-        >
-          {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-        </button>
-      </div>
-
-      <span
-        aria-hidden="true"
-        className="hidden md:block h-6 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0"
-      />
-
-      {/* Right: Primary Navigation Dock (without duplicate Home icon and without red dot) */}
-      <nav aria-label="Нижняя панель лаунчера" className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-        {visibleDockApps.map((item) => {
-          const active = isDockItemActive(item);
-          return (
+          <div className="hidden sm:flex items-center">
             <button
-              key={item}
               type="button"
-              onClick={() => handleDockPress(item)}
-              title={DOCK_CATALOG[item].label}
-              aria-label={DOCK_CATALOG[item].label}
-              className={`min-w-[44px] sm:min-w-[50px] min-h-[42px] px-2 rounded-xl flex items-center justify-center car-transition cursor-pointer whitespace-nowrap shrink-0 ${
-                active
-                  ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-              }`}
+              onClick={() => onVolumeDelta(-5)}
+              aria-label="Уменьшить громкость"
+              className="min-w-[36px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
             >
-              {renderDockIcon(item)}
+              <Minus className="w-4 h-4" />
             </button>
-          );
-        })}
-      </nav>
-    </footer>
+            <span className="font-mono-tabular text-xs font-semibold w-7 text-center text-zinc-800 dark:text-zinc-200">
+              {volume}
+            </span>
+            <button
+              type="button"
+              onClick={() => onVolumeDelta(5)}
+              aria-label="Увеличить громкость"
+              className="min-w-[36px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Right: Clean TRON-style Dock (dashed "+" button on left when < 8 + up to 8 apps) */}
+        <nav
+          aria-label="Нижняя панель лаунчера"
+          className="flex items-center gap-1 sm:gap-1.5 min-w-0 overflow-x-auto car-scroll"
+        >
+          {visibleDockApps.length < MAX_DOCK_APPS && (
+            <button
+              type="button"
+              onClick={() => setPickerState({ mode: 'add', slot: visibleDockApps.length })}
+              aria-label="Добавить программу"
+              title={`Добавить программу (${visibleDockApps.length}/${MAX_DOCK_APPS})`}
+              className="min-w-[40px] sm:min-w-[48px] min-h-[42px] px-2 rounded-xl flex items-center justify-center text-zinc-400 dark:text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer shrink-0"
+            >
+              <span className="p-1.5 rounded-full border-2 border-dashed border-zinc-300 dark:border-zinc-700">
+                <Plus className="w-4 h-4" />
+              </span>
+            </button>
+          )}
+
+          {visibleDockApps.map((item, slot) => {
+            const active = isDockItemActive(item);
+            const isDragging = draggingId === item;
+            return (
+              <button
+                key={item}
+                ref={(el) => {
+                  if (el) itemRefs.current.set(item, el);
+                  else itemRefs.current.delete(item);
+                }}
+                type="button"
+                aria-label={DOCK_CATALOG[item].label}
+                title={`${DOCK_CATALOG[item].label} (удерживайте или перетащите для настройки)`}
+                onPointerDown={(e) => {
+                  if (e.button > 0) return;
+                  lpFired.current = false;
+                  dragState.current = {
+                    id: item,
+                    pointerId: e.pointerId,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    didDrag: false,
+                  };
+                  const target = e.currentTarget;
+                  clearLongPressTimer();
+                  lpTimer.current = setTimeout(() => {
+                    lpFired.current = true;
+                    if (navigator.vibrate) navigator.vibrate(15);
+                    openMenuForButton(target, slot, item);
+                  }, 520);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  clearLongPressTimer();
+                  lpFired.current = true;
+                  dragState.current.id = null;
+                  openMenuForButton(e.currentTarget, slot, item);
+                }}
+                onClick={() => {
+                  if (lpFired.current || suppressClick.current) {
+                    lpFired.current = false;
+                    suppressClick.current = false;
+                    return;
+                  }
+                  onDockAction(item);
+                }}
+                style={{ touchAction: 'none' }}
+                className={`min-w-[40px] sm:min-w-[48px] min-h-[42px] px-2 rounded-xl flex items-center justify-center car-transition cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${
+                  isDragging
+                    ? 'scale-110 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 ring-2 ring-[var(--accent-color)] shadow-md'
+                    : active
+                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                }`}
+              >
+                {renderDockIcon(item, dockIconOverrides, 'w-5 h-5')}
+              </button>
+            );
+          })}
+        </nav>
+      </footer>
+
+      {/* TRON-style Long-Press / Context Menu */}
+      {quickMenu && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setQuickMenu(null)} />
+          <div
+            role="menu"
+            style={{ left: quickMenu.left, bottom: quickMenu.bottom }}
+            className="fixed z-50 w-62 p-1.5 rounded-2xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col"
+          >
+            <div className="px-3 py-2 flex items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800/80 mb-1">
+              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 truncate">
+                {DOCK_CATALOG[quickMenu.appId].label}
+              </span>
+              {visibleDockApps.length > 1 && (
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={quickMenu.slot <= 0}
+                    onClick={() => handleShiftSlot(quickMenu.slot, -1)}
+                    aria-label="Сдвинуть влево"
+                    title="Сдвинуть влево"
+                    className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={quickMenu.slot >= visibleDockApps.length - 1}
+                    onClick={() => handleShiftSlot(quickMenu.slot, 1)}
+                    aria-label="Сдвинуть вправо"
+                    title="Сдвинуть вправо"
+                    className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {onConfigureQuickLaunch &&
+              (quickMenu.appId === 'media' || quickMenu.appId === 'navi') && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    const target = quickMenu.appId === 'media' ? 'media' : 'navi';
+                    setQuickMenu(null);
+                    onConfigureQuickLaunch(target);
+                  }}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-left cursor-pointer"
+                >
+                  {quickMenu.appId === 'media' ? (
+                    <Music className="w-4 h-4 text-[var(--accent-color)]" />
+                  ) : (
+                    <MapIcon className="w-4 h-4 text-[var(--accent-color)]" />
+                  )}
+                  {quickMenu.appId === 'media'
+                    ? 'Какой плеер открывать'
+                    : 'Какую карту открывать'}
+                </button>
+              )}
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const s = quickMenu.slot;
+                setQuickMenu(null);
+                setPickerState({ mode: 'replace', slot: s });
+              }}
+              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-left cursor-pointer"
+            >
+              <Sliders className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+              Сменить приложение
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const targetId = quickMenu.appId;
+                setQuickMenu(null);
+                setIconPickerFor(targetId);
+              }}
+              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-left cursor-pointer"
+            >
+              <Palette className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+              Сменить иконку
+            </button>
+
+            {visibleDockApps.length > 1 && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const s = quickMenu.slot;
+                  setQuickMenu(null);
+                  handleUnpinSlot(s);
+                }}
+                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-left cursor-pointer"
+              >
+                <PinOff className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+                Открепить
+              </button>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* TRON-style App Picker Dialog (Add / Replace) */}
+      {pickerState !== null && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 grid place-items-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPickerState(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Выбор программы"
+            className="w-full max-w-md max-h-[85vh] overflow-y-auto car-scroll p-5 rounded-3xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col gap-2"
+          >
+            <div className="flex items-center justify-between mb-1">
+              <h4 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                {pickerState.mode === 'replace' ? 'Сменить приложение' : 'Добавить программу'}
+              </h4>
+              <span className="font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400">
+                {visibleDockApps.length}/{MAX_DOCK_APPS}
+              </span>
+            </div>
+
+            {availableForPicker.length === 0 ? (
+              <p className="text-sm text-zinc-500 dark:text-zinc-400 py-4 text-center">
+                Все приложения уже закреплены в доке.
+              </p>
+            ) : (
+              availableForPicker.map((k) => {
+                const cur =
+                  pickerState.mode === 'replace' && visibleDockApps[pickerState.slot] === k;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => {
+                      if (pickerState.mode === 'replace') {
+                        handleReplaceSlot(pickerState.slot, k);
+                      } else {
+                        handleAddApp(k);
+                      }
+                    }}
+                    className={`flex items-center gap-3.5 p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800/90 car-transition cursor-pointer ${
+                      cur ? 'ring-2 ring-[var(--accent-color)]' : ''
+                    }`}
+                  >
+                    <span className="text-[var(--accent-color)] shrink-0">
+                      {renderDockIcon(k, dockIconOverrides, 'w-6 h-6')}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <b className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                        {DOCK_CATALOG[k].label}
+                      </b>
+                      <small className="block text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                        {DOCK_CATALOG[k].sub}
+                      </small>
+                    </div>
+                    {cur && <Check className="w-5 h-5 text-[var(--accent-color)] shrink-0" />}
+                  </button>
+                );
+              })
+            )}
+
+            <button
+              type="button"
+              onClick={() => setPickerState(null)}
+              className="mt-2 py-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer"
+            >
+              Отмена
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Icon Picker Dialog */}
+      {iconPickerFor !== null && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 grid place-items-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIconPickerFor(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Сменить иконку"
+            className="w-full max-w-md max-h-[85vh] overflow-y-auto car-scroll p-5 rounded-3xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col gap-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h4 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                  Сменить иконку
+                </h4>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {DOCK_CATALOG[iconPickerFor].label}
+                </p>
+              </div>
+              {dockIconOverrides?.[iconPickerFor] && (
+                <button
+                  type="button"
+                  onClick={() => handleResetIcon(iconPickerFor)}
+                  className="min-h-[34px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Сбросить
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-6 gap-2">
+              {DOCK_ICON_CHOICES.map((choice) => {
+                const selected =
+                  resolveDockIconKey(iconPickerFor, dockIconOverrides) === choice.key;
+                return (
+                  <button
+                    key={choice.key}
+                    type="button"
+                    onClick={() => handleSelectIcon(iconPickerFor, choice.key)}
+                    title={choice.label}
+                    aria-label={choice.label}
+                    className={`h-12 rounded-2xl flex items-center justify-center border car-transition cursor-pointer ${
+                      selected
+                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white ring-2 ring-[var(--accent-color)]'
+                        : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600'
+                    }`}
+                  >
+                    {renderDockIconByKey(choice.key, 'w-5 h-5')}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIconPickerFor(null)}
+              className="mt-1 py-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer"
+            >
+              Отмена
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 };

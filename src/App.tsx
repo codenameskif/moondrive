@@ -7,30 +7,36 @@ import { AppsView } from './components/views/AppsView';
 import { HomeView } from './components/views/HomeView';
 import { MediaView } from './components/views/MediaView';
 import { PhoneView } from './components/views/PhoneView';
-import { SettingsView } from './components/views/SettingsView';
+import { SettingsView, type SettingsCategory } from './components/views/SettingsView';
 import { VehicleView } from './components/views/VehicleView';
-import { INITIAL_TELEMETRY } from './data/defaults';
+import { MAX_DOCK_APPS } from './data/dockIcons';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { useAutoNightMode } from './hooks/useAutoNightMode';
+import { useHeadUnitHardware } from './hooks/useHeadUnitHardware';
 import { useLocalSettings } from './hooks/useLocalSettings';
+import { useVehicleBridge } from './hooks/useVehicleBridge';
+import { useWeather } from './hooks/useWeather';
+import { applyWidgetSizeChange } from './utils/gridLayout';
 import type {
   ActiveScreen,
-  CarTelemetry,
-  DriveMode,
+  DockIconKey,
+  DockItemId,
   HardwareModules,
   ThemeMode,
+  WidgetId,
+  WidgetSize,
 } from './types/launcher';
-
-const DRIVE_MODES: DriveMode[] = ['eco', 'comfort', 'sport', 'snow'];
 
 export default function App() {
   const [now, setNow] = useState<Date>(() => new Date());
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
+  const [appsUtility, setAppsUtility] = useState<'none' | 'obd' | 'dvr' | 'compass'>('none');
+  const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('view');
   const [controlCenterOpen, setControlCenterOpen] = useState<boolean>(false);
   const [widgetCustomizerOpen, setWidgetCustomizerOpen] = useState<boolean>(false);
   const [displayOff, setDisplayOff] = useState<boolean>(false);
-  const [telemetry, setTelemetry] = useState<CarTelemetry>(INITIAL_TELEMETRY);
-  const [driveSimActive, setDriveSimActive] = useState<boolean>(false);
+  const [powerOff, setPowerOff] = useState<boolean>(false);
+  const [rebooting, setRebooting] = useState<boolean>(false);
 
   const {
     settings: profile,
@@ -38,10 +44,36 @@ export default function App() {
     resetDefaults,
   } = useLocalSettings();
 
-  const { isDark, reason, currentLux, sensorAvailable, setSimulatedLux } = useAutoNightMode(
+  const {
+    telemetry,
+    canStatus,
+    connectWsCan,
+    connectSerialObd,
+    connectBleObd,
+    disconnectCan,
+    sendCanCommand,
+    resetTrip,
+  } = useVehicleBridge();
+
+  const {
+    network,
+    gps,
+    pairedBtDevices,
+    setPairedBtDevices,
+    pairRealBluetoothDevice,
+    ramTotalGb,
+    readJsHeapMb,
+  } = useHeadUnitHardware(
+    profile.hardwareModules.gpsEnabled,
+    profile.hardwareModules.airplaneMode,
+  );
+
+  const { isDark, reason, currentLux } = useAutoNightMode(
     profile.themeSettings,
     now,
   );
+
+  const weatherState = useWeather(gps, network.online && !profile.hardwareModules.airplaneMode);
 
   const audio = useAudioEngine(profile.audioSettings, telemetry.speedKmh);
 
@@ -51,33 +83,35 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Optional Drive Simulation tick
+  // Screen Wake Lock when enabled
   useEffect(() => {
-    if (!driveSimActive) return;
-    const id = window.setInterval(() => {
-      setTelemetry((prev) => {
-        const nextSpeed = prev.gear === 'D' ? Math.max(36, Math.min(82, prev.speedKmh + (Math.random() > 0.45 ? 2 : -2))) : 0;
-        return {
-          ...prev,
-          speedKmh: nextSpeed,
-          tripKm: Number((prev.tripKm + nextSpeed / 3600).toFixed(2)),
-        };
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [driveSimActive]);
-
-  const handleToggleDriveSim = useCallback(() => {
-    setDriveSimActive((prev) => {
-      const next = !prev;
-      setTelemetry((t) => ({
-        ...t,
-        gear: next ? 'D' : 'P',
-        speedKmh: next ? 62 : 0,
-      }));
-      return next;
-    });
-  }, []);
+    if (!profile.themeSettings.wakeLock) return;
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+    };
+    if (!nav.wakeLock) return;
+    let sentinel: { release: () => Promise<void> } | null = null;
+    let active = true;
+    const acquire = async () => {
+      try {
+        const s = await nav.wakeLock!.request('screen');
+        if (active) sentinel = s;
+        else void s.release();
+      } catch {
+        // Ignore browser permission/visibility denial
+      }
+    };
+    void acquire();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void acquire();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVis);
+      if (sentinel) void sentinel.release().catch(() => {});
+    };
+  }, [profile.themeSettings.wakeLock]);
 
   const handleToggleHardware = useCallback(
     (
@@ -133,26 +167,104 @@ export default function App() {
     }));
   }, [isDark, updateProfile]);
 
-  const handleCycleDriveMode = useCallback(() => {
-    updateProfile((p) => {
-      const idx = DRIVE_MODES.indexOf(p.vehicleSettings.driveMode);
-      return {
-        ...p,
-        vehicleSettings: {
-          ...p.vehicleSettings,
-          driveMode: DRIVE_MODES[(idx + 1) % DRIVE_MODES.length],
-        },
-      };
-    });
-  }, [updateProfile]);
+  const handleToggleBtDevice = useCallback(
+    (id: string) => {
+      setPairedBtDevices((prev) =>
+        prev.map((d) => (d.id === id ? { ...d, connected: !d.connected } : d)),
+      );
+    },
+    [setPairedBtDevices],
+  );
 
-  const handleCycleSeatHeat = useCallback((side: 'left' | 'right') => {
-    setTelemetry((prev) => {
-      const key = side === 'left' ? 'seatHeatLeft' : 'seatHeatRight';
-      const next = ((prev[key] + 1) % 4) as 0 | 1 | 2 | 3;
-      return { ...prev, [key]: next };
-    });
-  }, []);
+  const handleDockAction = useCallback(
+    (id: DockItemId) => {
+      switch (id) {
+        case 'home':
+          setActiveScreen('home');
+          break;
+        case 'connectivity':
+          setControlCenterOpen(true);
+          break;
+        case 'media':
+          setActiveScreen('media');
+          break;
+        case 'radio':
+          audio.setActiveSource('fm');
+          setActiveScreen('media');
+          break;
+        case 'vehicle':
+          setActiveScreen('vehicle');
+          break;
+        case 'phone':
+          setActiveScreen('phone');
+          break;
+        case 'settings':
+          setActiveScreen('settings');
+          break;
+        case 'apps':
+          setAppsUtility('none');
+          setActiveScreen('apps');
+          break;
+        case 'dvr':
+          setAppsUtility('dvr');
+          setActiveScreen('apps');
+          break;
+        case 'compass':
+          setAppsUtility('compass');
+          setActiveScreen('apps');
+          break;
+        case 'obd':
+          setAppsUtility('obd');
+          setActiveScreen('apps');
+          break;
+        case 'navi': {
+          const bridge = window.MonoDriveBridge as
+            | { openNavigation?: (target: string, lat?: number | null, lon?: number | null) => void }
+            | undefined;
+          if (bridge?.openNavigation) {
+            bridge.openNavigation(profile.mapWeatherSettings.quickMapApp, gps.latitude, gps.longitude);
+          } else {
+            setAppsUtility('compass');
+            setActiveScreen('apps');
+          }
+          break;
+        }
+        case 'widgets':
+          setWidgetCustomizerOpen(true);
+          break;
+      }
+    },
+    [audio, gps.latitude, gps.longitude, profile.mapWeatherSettings.quickMapApp],
+  );
+
+  const handleTogglePinDockApp = useCallback(
+    (id: DockItemId) => {
+      updateProfile((p) => {
+        const current = p.launcherLayout.dockApps
+          .filter((d): d is DockItemId => d !== 'home')
+          .slice(0, MAX_DOCK_APPS);
+        if (current.includes(id)) {
+          if (current.length <= 1) return p;
+          return {
+            ...p,
+            launcherLayout: {
+              ...p.launcherLayout,
+              dockApps: current.filter((d) => d !== id),
+            },
+          };
+        }
+        if (current.length >= MAX_DOCK_APPS) return p;
+        return {
+          ...p,
+          launcherLayout: {
+            ...p.launcherLayout,
+            dockApps: [...current, id],
+          },
+        };
+      });
+    },
+    [updateProfile],
+  );
 
   const resolutionStyle = (() => {
     switch (profile.launcherLayout.resolutionPreset) {
@@ -167,7 +279,10 @@ export default function App() {
     }
   })();
 
-  const brightnessOverlayOpacity = Math.max(0, Math.min(0.65, (100 - profile.audioSettings.brightness) / 115));
+  const brightnessOverlayOpacity = Math.max(
+    0,
+    Math.min(0.65, (100 - profile.audioSettings.brightness) / 115),
+  );
 
   return (
     <div className="h-screen w-screen bg-zinc-200 dark:bg-black flex items-center justify-center overflow-hidden">
@@ -178,10 +293,14 @@ export default function App() {
         <TopStatusBar
           now={now}
           telemetry={telemetry}
+          canStatus={canStatus}
           hardware={profile.hardwareModules}
+          network={network}
           isDark={isDark}
           themeMode={profile.themeSettings.mode}
           currentLux={currentLux}
+          statusBarSettings={profile.statusBarSettings}
+          tempUnit={profile.mapWeatherSettings.tempUnit}
           onOpenControlCenter={() => setControlCenterOpen(true)}
           onQuickToggleNight={handleQuickToggleNight}
         />
@@ -193,50 +312,52 @@ export default function App() {
               layout={profile.launcherLayout}
               vehicleName={profile.vehicleName}
               telemetry={telemetry}
+              canStatus={canStatus}
               hardware={profile.hardwareModules}
+              network={network}
+              gps={gps}
               vehicleSettings={profile.vehicleSettings}
               audioSettings={profile.audioSettings}
-              isDark={isDark}
-              themeMode={profile.themeSettings.mode}
-              currentLux={currentLux}
               reduceMotion={profile.themeSettings.reduceMotion}
+              tracks={audio.tracks}
               currentTrack={audio.currentTrack}
               isPlaying={audio.isPlaying}
               elapsedSec={audio.elapsedSec}
               activeSource={audio.activeSource}
               fmFrequency={audio.fmFrequency}
-              isLiked={audio.likedIds.includes(audio.currentTrack.id)}
+              fmPresets={audio.fmPresets}
+              isLiked={audio.currentTrack ? audio.likedIds.includes(audio.currentTrack.id) : false}
+              weather={weatherState.weather}
+              weatherLoading={weatherState.loading}
+              weatherError={weatherState.error}
+              onRefreshWeather={weatherState.refreshWeather}
               onTogglePlay={audio.togglePlay}
               onPrevTrack={audio.prevTrack}
               onNextTrack={audio.nextTrack}
               onSeekTrack={audio.setElapsedSec}
-              onToggleLike={() => audio.toggleLike(audio.currentTrack.id)}
+              onToggleLike={() => {
+                if (audio.currentTrack) audio.toggleLike(audio.currentTrack.id);
+              }}
               onSourceChange={audio.setActiveSource}
+              onSelectTrack={audio.selectTrack}
+              onAddAudioFiles={audio.addAudioFiles}
+              onAudioChange={(patch) =>
+                updateProfile((p) => ({
+                  ...p,
+                  audioSettings: { ...p.audioSettings, ...patch },
+                }))
+              }
+              readSpectrum={audio.readSpectrum}
               onOpenFullMedia={() => setActiveScreen('media')}
-              onToggleLock={() =>
-                setTelemetry((t) => ({ ...t, doorsLocked: !t.doorsLocked }))
-              }
-              onToggleTrunk={() =>
-                setTelemetry((t) => ({ ...t, trunkOpen: !t.trunkOpen }))
-              }
-              onToggleHeadlights={() =>
-                setTelemetry((t) => ({ ...t, headlightsOn: !t.headlightsOn }))
-              }
-              onCycleDriveMode={handleCycleDriveMode}
               onOpenVehicleView={() => setActiveScreen('vehicle')}
               onToggleHardware={(k) => handleToggleHardware(k)}
               onOpenWirelessSettings={() => setActiveScreen('settings')}
-              onUpdateClimate={(patch) =>
+              onResetTrip={resetTrip}
+              onSetWidgetSize={(id: WidgetId, nextSize: WidgetSize) =>
                 updateProfile((p) => ({
                   ...p,
-                  vehicleSettings: { ...p.vehicleSettings, ...patch },
+                  launcherLayout: applyWidgetSizeChange(p.launcherLayout, id, nextSize),
                 }))
-              }
-              onCycleSeatHeat={handleCycleSeatHeat}
-              onQuickToggleNight={handleQuickToggleNight}
-              onToggleDriveSim={handleToggleDriveSim}
-              onResetTrip={() =>
-                setTelemetry((t) => ({ ...t, tripKm: 0, driveMinutes: 0, avgSpeedKmh: 0 }))
               }
             />
           )}
@@ -253,9 +374,9 @@ export default function App() {
               likedIds={audio.likedIds}
               activeSource={audio.activeSource}
               fmFrequency={audio.fmFrequency}
+              fmPresets={audio.fmPresets}
               audioSettings={profile.audioSettings}
               effectiveVolume={audio.effectiveVolume}
-              soundPreviewActive={audio.soundPreviewActive}
               reduceMotion={profile.themeSettings.reduceMotion}
               onTogglePlay={audio.togglePlay}
               onPrev={audio.prevTrack}
@@ -265,9 +386,11 @@ export default function App() {
               onToggleRepeat={() => audio.setRepeat((r) => !r)}
               onToggleLike={audio.toggleLike}
               onSelectTrack={audio.selectTrack}
+              onAddAudioFiles={audio.addAudioFiles}
               onSourceChange={audio.setActiveSource}
               onFmChange={audio.setFmFrequency}
-              onToggleSoundPreview={audio.toggleSoundPreview}
+              onSaveFmPreset={audio.saveFmPreset}
+              onRemoveFmPreset={audio.removeFmPreset}
               onAudioChange={(patch) =>
                 updateProfile((p) => ({
                   ...p,
@@ -281,40 +404,36 @@ export default function App() {
             <VehicleView
               vehicleName={profile.vehicleName}
               telemetry={telemetry}
+              canStatus={canStatus}
+              canWsUrl={profile.canWsUrl}
               vehicleSettings={profile.vehicleSettings}
-              onUpdateVehicleSettings={(patch) =>
+              onUpdateVehicleSettings={(patch) => {
+                sendCanCommand('set_vehicle_settings', patch);
                 updateProfile((p) => ({
                   ...p,
                   vehicleSettings: { ...p.vehicleSettings, ...patch },
+                }));
+              }}
+              onUpdateCanWsUrl={(url) =>
+                updateProfile((p) => ({
+                  ...p,
+                  canWsUrl: url,
                 }))
               }
+              onConnectSerialObd={connectSerialObd}
+              onConnectBleObd={connectBleObd}
+              onConnectWsCan={connectWsCan}
+              onDisconnectCan={disconnectCan}
               onToggleLock={() =>
-                setTelemetry((t) => ({ ...t, doorsLocked: !t.doorsLocked }))
+                sendCanCommand('set_doors_lock', { locked: !(telemetry.doorsLocked ?? false) })
               }
               onToggleTrunk={() =>
-                setTelemetry((t) => ({ ...t, trunkOpen: !t.trunkOpen }))
+                sendCanCommand('set_trunk', { open: !(telemetry.trunkOpen ?? false) })
               }
               onToggleHeadlights={() =>
-                setTelemetry((t) => ({ ...t, headlightsOn: !t.headlightsOn }))
+                sendCanCommand('set_headlights', { on: !(telemetry.headlightsOn ?? false) })
               }
-              onCycleSeatHeat={handleCycleSeatHeat}
-              onToggleRecirculation={() =>
-                setTelemetry((t) => ({ ...t, recirculation: !t.recirculation }))
-              }
-              onToggleDefrost={() =>
-                setTelemetry((t) => ({ ...t, defrostFront: !t.defrostFront }))
-              }
-              onCalibrateTpms={() =>
-                setTelemetry((t) => ({
-                  ...t,
-                  tiresBar: {
-                    fl: { bar: 2.5, tempC: 23 },
-                    fr: { bar: 2.5, tempC: 23 },
-                    rl: { bar: 2.5, tempC: 22 },
-                    rr: { bar: 2.5, tempC: 22 },
-                  },
-                }))
-              }
+              onCalibrateTpms={() => sendCanCommand('calibrate_tpms')}
             />
           )}
 
@@ -339,7 +458,20 @@ export default function App() {
               androidTarget={profile.launcherLayout.androidTarget}
               resolutionPreset={profile.launcherLayout.resolutionPreset}
               telemetry={telemetry}
-              onNavigate={setActiveScreen}
+              canStatus={canStatus}
+              gps={gps}
+              ramTotalGb={ramTotalGb}
+              readJsHeapMb={readJsHeapMb}
+              activeUtility={appsUtility}
+              onUtilityChange={setAppsUtility}
+              dockApps={profile.launcherLayout.dockApps}
+              onTogglePinApp={handleTogglePinDockApp}
+              onConnectSerialObd={connectSerialObd}
+              onConnectBleObd={connectBleObd}
+              onNavigate={(screen) => {
+                if (screen !== 'apps') setAppsUtility('none');
+                setActiveScreen(screen);
+              }}
               onOpenControlCenter={() => setControlCenterOpen(true)}
               onOpenWidgets={() => setWidgetCustomizerOpen(true)}
             />
@@ -350,9 +482,23 @@ export default function App() {
               settings={profile}
               isDark={isDark}
               nightReason={reason}
-              currentLux={currentLux}
-              sensorAvailable={sensorAvailable}
-              onSetSimulatedLux={setSimulatedLux}
+              network={network}
+              canStatus={canStatus}
+              pairedBtDevices={pairedBtDevices}
+              savedCityName={weatherState.savedCityName}
+              gpsActive={gps.available}
+              activeCategory={settingsCategory}
+              onCategoryChange={setSettingsCategory}
+              onSearchCities={weatherState.searchCities}
+              onSelectCity={weatherState.selectCity}
+              onUseAutoLocation={weatherState.useAutoLocation}
+              onRefreshWeather={weatherState.refreshWeather}
+              onPairBluetooth={pairRealBluetoothDevice}
+              onToggleBtDevice={handleToggleBtDevice}
+              onConnectSerialObd={connectSerialObd}
+              onConnectBleObd={connectBleObd}
+              onConnectWsCan={connectWsCan}
+              onDisconnectCan={disconnectCan}
               onUpdateSettings={updateProfile}
               onResetDefaults={resetDefaults}
               onOpenWidgetCustomizer={() => setWidgetCustomizerOpen(true)}
@@ -362,15 +508,30 @@ export default function App() {
 
         <BottomDock
           activeScreen={activeScreen}
+          activeUtility={appsUtility}
           dockApps={profile.launcherLayout.dockApps}
+          dockIconOverrides={profile.launcherLayout.dockIconOverrides}
           volume={profile.audioSettings.volume}
-          isPlaying={audio.isPlaying}
-          currentTrack={audio.currentTrack}
-          onNavigate={setActiveScreen}
+          onDockAction={handleDockAction}
+          onChangeDock={(
+            nextApps: DockItemId[],
+            nextOverrides?: Partial<Record<DockItemId, DockIconKey>>,
+          ) =>
+            updateProfile((p) => ({
+              ...p,
+              launcherLayout: {
+                ...p.launcherLayout,
+                dockApps: nextApps,
+                ...(nextOverrides !== undefined ? { dockIconOverrides: nextOverrides } : {}),
+              },
+            }))
+          }
+          onConfigureQuickLaunch={(target) => {
+            setSettingsCategory(target === 'media' ? 'media' : 'wx');
+            setActiveScreen('settings');
+          }}
           onBackHome={() => setActiveScreen('home')}
           onVolumeDelta={handleVolumeDelta}
-          onTogglePlay={audio.togglePlay}
-          onOpenControlCenter={() => setControlCenterOpen(true)}
         />
 
         {/* Quick Control Center */}
@@ -378,6 +539,8 @@ export default function App() {
           open={controlCenterOpen}
           onClose={() => setControlCenterOpen(false)}
           hardware={profile.hardwareModules}
+          network={network}
+          ramTotalGb={ramTotalGb}
           audio={profile.audioSettings}
           themeMode={profile.themeSettings.mode}
           isDark={isDark}
@@ -397,6 +560,21 @@ export default function App() {
           }
           onDisplayOff={() => setDisplayOff(true)}
           onOpenSettings={() => setActiveScreen('settings')}
+          onReboot={() => {
+            const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+            bridge?.reboot?.();
+            sendCanCommand('reboot');
+            setRebooting(true);
+            window.setTimeout(() => {
+              window.location.reload();
+            }, 900);
+          }}
+          onPowerOff={() => {
+            const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+            bridge?.shutdown?.();
+            sendCanCommand('shutdown');
+            setPowerOff(true);
+          }}
         />
 
         {/* Aggregated Widget Customizer */}
@@ -431,6 +609,28 @@ export default function App() {
             <span className="text-xs text-zinc-500">
               Режим ожидания · Коснитесь экрана для включения
             </span>
+          </button>
+        )}
+
+        {/* Rebooting Overlay */}
+        {rebooting && (
+          <div className="absolute inset-0 z-50 bg-black text-white flex flex-col items-center justify-center gap-3">
+            <div className="w-9 h-9 rounded-full border-2 border-zinc-700 border-t-[var(--accent-color)] animate-spin" />
+            <span className="font-display text-sm tracking-wide text-zinc-300">
+              Перезагрузка системы...
+            </span>
+          </div>
+        )}
+
+        {/* Powered Off Overlay */}
+        {powerOff && (
+          <button
+            type="button"
+            onClick={() => setPowerOff(false)}
+            className="absolute inset-0 z-50 bg-black text-zinc-500 flex flex-col items-center justify-center gap-2 cursor-pointer"
+          >
+            <span className="text-sm font-medium text-zinc-400">Устройство выключено</span>
+            <span className="text-xs text-zinc-600">Коснитесь экрана для включения</span>
           </button>
         )}
       </div>

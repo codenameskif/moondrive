@@ -1,119 +1,206 @@
 import React from 'react';
-import { ChevronRight, DoorOpen, Lightbulb, Lock, Unlock } from 'lucide-react';
-import type { CarTelemetry, DriveMode, TpmsUnit } from '../../types/launcher';
+import { Activity, BatteryCharging, ChevronRight, Gauge } from 'lucide-react';
+import type { CanBusStatus, CarTelemetry, TpmsUnit, WidgetSize } from '../../types/launcher';
 import { CarSchematicSvg } from '../CarSchematicSvg';
+import { WidgetSizeButton } from './WidgetSizeButton';
 
 interface VehicleTpmsWidgetProps {
+  size: WidgetSize;
   telemetry: CarTelemetry;
+  canStatus: CanBusStatus;
   tpmsUnit: TpmsUnit;
-  driveMode: DriveMode;
   vehicleName: string;
-  onToggleLock: () => void;
-  onToggleTrunk: () => void;
-  onToggleHeadlights: () => void;
-  onCycleDriveMode: () => void;
   onOpenVehicleView: () => void;
+  onCycleSize: () => void;
 }
 
-const DRIVE_MODE_LABELS: Record<DriveMode, string> = {
-  eco: 'Эко',
-  comfort: 'Комфорт',
-  sport: 'Спорт',
-  snow: 'Снег',
-};
-
 export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
+  size,
   telemetry,
+  canStatus,
   tpmsUnit,
-  driveMode,
   vehicleName,
-  onToggleLock,
-  onToggleTrunk,
-  onToggleHeadlights,
-  onCycleDriveMode,
   onOpenVehicleView,
+  onCycleSize,
 }) => {
+  const statusSubtitle = canStatus.connected
+    ? `CAN: ${canStatus.protocol || 'Подключено'} · Заряд ${
+        telemetry.batterySoc !== null ? `${telemetry.batterySoc}%` : '—'
+      }`
+    : 'CAN / OBD-II не подключен';
+
   return (
-    <section className="bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3 flex flex-col justify-between gap-2 h-full min-h-0 overflow-hidden">
+    <section
+      className={`bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col justify-between gap-2 h-full min-h-0 overflow-hidden ${
+        size === 'full' ? 'p-4 sm:p-6' : 'p-3'
+      }`}
+    >
       {/* Top Header */}
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
-          <h3 className="font-display text-sm sm:text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+          <h3
+            className={`font-display font-semibold text-zinc-900 dark:text-zinc-100 truncate ${
+              size === 'full' ? 'text-xl' : 'text-sm sm:text-base'
+            }`}
+          >
             {vehicleName}
           </h3>
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono-tabular truncate">
-            TPMS в норме · Заряд {telemetry.batterySoc}%
-          </p>
+          {size !== 'compact' && (
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono-tabular truncate">
+              {statusSubtitle}
+            </p>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenVehicleView}
-          className="min-h-[34px] px-2.5 rounded-xl text-[11px] font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-        >
-          Настройки
-          <ChevronRight className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <WidgetSizeButton size={size} onCycle={onCycleSize} />
+          {size !== 'compact' && (
+            <button
+              type="button"
+              onClick={onOpenVehicleView}
+              className="min-h-[32px] px-2.5 rounded-xl text-[11px] font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              OBD/CAN
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Center Car Schematic */}
-      <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
-        <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} compact />
-      </div>
+      {/* COMPACT (1/6): Mini Schematic + Tire pressures only */}
+      {size === 'compact' && (
+        <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
+          <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} mini />
+        </div>
+      )}
 
-      {/* Quick Action Row */}
-      <div className="grid grid-cols-4 gap-1.5 pt-1.5 border-t border-zinc-100 dark:border-zinc-800/80 shrink-0">
-        <button
-          type="button"
-          onClick={onToggleLock}
-          className={`min-h-[38px] px-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium car-transition cursor-pointer ${
-            telemetry.doorsLocked
-              ? 'bg-zinc-100 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200'
-              : 'bg-[var(--accent-color)] text-white'
-          }`}
-        >
-          {telemetry.doorsLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-          <span className="truncate max-w-full">{telemetry.doorsLocked ? 'Закрыто' : 'Открыто'}</span>
-        </button>
+      {/* COLUMN (1/3): Schematic with temps + SOC / 12V + Doors/Lights summary */}
+      {size === 'column' && (
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-between gap-2 overflow-hidden">
+          <div className="flex-1 min-h-0 flex items-center justify-center w-full">
+            <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} compact={false} />
+          </div>
 
-        <button
-          type="button"
-          onClick={onToggleTrunk}
-          className={`min-h-[38px] px-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium car-transition cursor-pointer ${
-            telemetry.trunkOpen
-              ? 'bg-[var(--accent-color)] text-white'
-              : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200'
-          }`}
-        >
-          <DoorOpen className="w-3.5 h-3.5" />
-          <span className="truncate max-w-full">Багажник</span>
-        </button>
+          <div className="grid grid-cols-2 gap-1.5 w-full shrink-0">
+            <div className="bg-zinc-50 dark:bg-zinc-900 rounded-xl p-2 text-center">
+              <div className="text-[10px] text-zinc-500 dark:text-zinc-400">Заряд / Обороты</div>
+              <div className="font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                {telemetry.batterySoc !== null
+                  ? `${telemetry.batterySoc}%`
+                  : telemetry.rpm !== null
+                    ? `${telemetry.rpm} rpm`
+                    : '—'}
+              </div>
+            </div>
+            <div className="bg-zinc-50 dark:bg-zinc-900 rounded-xl p-2 text-center">
+              <div className="text-[10px] text-zinc-500 dark:text-zinc-400">Сеть 12V</div>
+              <div className="font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                {telemetry.voltage12v !== null ? `${telemetry.voltage12v.toFixed(1)} В` : '— В'}
+              </div>
+            </div>
+            <div className="col-span-2 bg-zinc-50 dark:bg-zinc-900 rounded-xl px-2.5 py-1.5 flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400">
+              <span>
+                Двери:{' '}
+                <strong className="text-zinc-900 dark:text-zinc-100">
+                  {telemetry.doorsLocked === null ? '—' : telemetry.doorsLocked ? 'Закрыты' : 'Открыты'}
+                </strong>
+              </span>
+              <span>
+                Свет:{' '}
+                <strong className="text-zinc-900 dark:text-zinc-100">
+                  {telemetry.headlightsOn === null ? '—' : telemetry.headlightsOn ? 'Вкл' : 'Выкл'}
+                </strong>
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
-        <button
-          type="button"
-          onClick={onToggleHeadlights}
-          className={`min-h-[38px] px-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium car-transition cursor-pointer ${
-            telemetry.headlightsOn
-              ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-              : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200'
-          }`}
-        >
-          <Lightbulb className="w-3.5 h-3.5" />
-          <span className="truncate max-w-full">Свет</span>
-        </button>
+      {/* FULL (6/6): Complete Vehicle & CAN Diagnostic Dashboard */}
+      {size === 'full' && (
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-6 py-2">
+          <div className="grid grid-cols-2 md:grid-cols-1 gap-2.5">
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <BatteryCharging className="w-4 h-4 text-[var(--accent-color)]" />
+                Батарея / Заряд
+              </div>
+              <div className="font-mono-tabular text-2xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
+                {telemetry.batterySoc !== null ? `${telemetry.batterySoc}%` : '—'}
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                Бортсеть 12V: {telemetry.voltage12v !== null ? `${telemetry.voltage12v.toFixed(1)} В` : '— В'}
+              </div>
+            </div>
 
-        <button
-          type="button"
-          onClick={onCycleDriveMode}
-          className="min-h-[38px] px-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium bg-zinc-100 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800 car-transition cursor-pointer"
-        >
-          <span
-            className="w-2 h-2 rounded-full"
-            style={{ backgroundColor: 'var(--accent-color)' }}
-          />
-          <span className="truncate max-w-full">{DRIVE_MODE_LABELS[driveMode]}</span>
-        </button>
-      </div>
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <Activity className="w-4 h-4 text-[var(--accent-color)]" />
+                Шина CAN / OBD-II
+              </div>
+              <div className="font-mono-tabular text-base font-semibold text-zinc-900 dark:text-zinc-100 mt-1 truncate">
+                {canStatus.connected ? canStatus.adapterName : 'Не подключено'}
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                DTC:{' '}
+                {canStatus.dtcCount === null
+                  ? '—'
+                  : canStatus.dtcCount === 0
+                    ? '0 ошибок'
+                    : canStatus.dtcCodes.join(', ')}{' '}
+                · Одометр:{' '}
+                {telemetry.odometerKm !== null
+                  ? `${telemetry.odometerKm.toLocaleString('ru-RU')} км`
+                  : '—'}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-center">
+            <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} compact={false} />
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-1 gap-2.5">
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <Gauge className="w-4 h-4 text-[var(--accent-color)]" />
+                Трансмиссия и температуры
+              </div>
+              <div className="font-mono-tabular text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
+                Селектор: {telemetry.gear ?? '—'} ·{' '}
+                {telemetry.rpm !== null ? `${telemetry.rpm} rpm` : '— rpm'}
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                ОЖ: {telemetry.coolantTempC !== null ? `${telemetry.coolantTempC}°C` : '—'} · Улица:{' '}
+                {telemetry.outsideTempC !== null ? `${telemetry.outsideTempC}°C` : '—'} · Салон:{' '}
+                {telemetry.cabinTempC !== null ? `${telemetry.cabinTempC}°C` : '—'}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">Периметр и оптика CAN</div>
+              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mt-1">
+                Двери:{' '}
+                {telemetry.doorsLocked === null
+                  ? '—'
+                  : telemetry.doorsLocked
+                    ? 'Закрыты'
+                    : 'Открыты'}{' '}
+                · Багажник:{' '}
+                {telemetry.trunkOpen === null ? '—' : telemetry.trunkOpen ? 'Открыт' : 'Закрыт'}
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                Фары:{' '}
+                {telemetry.headlightsOn === null
+                  ? '—'
+                  : telemetry.headlightsOn
+                    ? 'Включены'
+                    : 'Выключены'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

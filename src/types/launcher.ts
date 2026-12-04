@@ -1,4 +1,4 @@
-export type ThemeMode = 'auto-time' | 'auto-sensor' | 'light' | 'dark';
+export type ThemeMode = 'auto-time' | 'light' | 'dark';
 export type AccentColor = 'nothing-red' | 'amber-signal' | 'ice-blue' | 'pure-mono';
 export type EqPreset = 'flat' | 'bass' | 'vocal' | 'stage' | 'custom';
 export type DriveMode = 'eco' | 'comfort' | 'sport' | 'snow';
@@ -11,9 +11,10 @@ export type WidgetId =
   | 'media'
   | 'vehicle_tpms'
   | 'connectivity'
-  | 'climate'
   | 'clock_weather'
   | 'speed_trip';
+
+export type WidgetSize = 'compact' | 'column' | 'full';
 
 export type DockItemId =
   | 'home'
@@ -22,12 +23,204 @@ export type DockItemId =
   | 'phone'
   | 'apps'
   | 'settings'
-  | 'climate'
-  | 'connectivity';
+  | 'connectivity'
+  | 'navi'
+  | 'radio'
+  | 'dvr'
+  | 'compass'
+  | 'obd'
+  | 'widgets';
+
+export type DockIconKey =
+  | 'home'
+  | 'music'
+  | 'disc'
+  | 'headphones'
+  | 'radio'
+  | 'car'
+  | 'gauge'
+  | 'phone'
+  | 'grid'
+  | 'settings'
+  | 'wifi'
+  | 'bluetooth'
+  | 'navigation'
+  | 'map-pin'
+  | 'compass'
+  | 'camera'
+  | 'activity'
+  | 'sliders'
+  | 'shield'
+  | 'zap'
+  | 'flame'
+  | 'volume'
+  | 'smartphone'
+  | 'layers';
 
 export type ActiveScreen = 'home' | 'media' | 'vehicle' | 'phone' | 'apps' | 'settings';
 
 export type MediaSource = 'local' | 'bluetooth' | 'fm' | 'usb';
+
+export type CanBusSource = 'disconnected' | 'android-bridge' | 'obd-serial' | 'obd-ble' | 'can-ws';
+
+export interface CanBusStatus {
+  connected: boolean;
+  source: CanBusSource;
+  adapterName: string | null;
+  protocol: string | null;
+  baudRate: number | null;
+  dtcCount: number | null;
+  dtcCodes: string[];
+  lastFrameAt: number | null;
+  error: string | null;
+}
+
+export type FontScaleIdx = 0 | 1 | 2 | 3;
+export type FontFamilyKey = 'oswald' | 'dm-sans' | 'noto-sans';
+export type EffectsMode = 'auto' | 'on' | 'off';
+export type TimeFormatMode = 'auto' | '24' | '12';
+export type DateDisplayMode = 0 | 1 | 2 | 3;
+export type TempUnit = 'c' | 'f';
+export type MapProviderMode = 'vector' | 'carto' | 'offline' | 'google';
+export type MapColorMode = 'auto' | 'dark' | 'light';
+export type OsmTileSource = 'openfreemap' | 'carto' | 'custom';
+export type QuickMapAppTarget = 'google' | 'waze' | 'yandex' | '2gis';
+export type QuickMusicAppTarget =
+  | 'builtin'
+  | 'yandex'
+  | 'spotify'
+  | 'youtube_music'
+  | 'vk_music'
+  | 'apple_music'
+  | 'custom';
+export type CurrencyCode = 'RUB' | 'KZT' | 'BYN' | 'UAH' | 'UZS' | 'KGS' | 'USD' | 'EUR';
+export type TireCountryCode = 'ru' | 'kz' | 'by' | 'ua' | 'eu' | 'fi' | 'ca';
+export type LanguageCode = 'auto' | 'ru' | 'en' | 'kk' | 'uk';
+export type StatusBarIconId =
+  | 'fuel'
+  | 'coolant'
+  | 'voltage'
+  | 'rpm'
+  | 'speed'
+  | 'oilTemp'
+  | 'oilPress'
+  | 'cons'
+  | 'load'
+  | 'iat'
+  | 'outTemp'
+  | 'weather'
+  | 'maint'
+  | 'data'
+  | 'gsm'
+  | 'wifi'
+  | 'bt'
+  | 'gps'
+  | 'hotspot'
+  | 'alerts'
+  | 'wakelock'
+  | 'theme';
+
+export type ObdThresholdKey =
+  | 'coolant'
+  | 'voltage'
+  | 'rpm'
+  | 'load'
+  | 'iat'
+  | 'fuel'
+  | 'stft'
+  | 'ltft'
+  | 'oil';
+
+export interface CustomMaintenanceItem {
+  id: string;
+  title: string;
+  mode: 'mileage' | 'time' | 'both';
+  intervalKm: number;
+  lastOdoKm: number;
+  intervalDays: number;
+  lastDateIso: string;
+}
+
+export interface MaintenanceLogEntry {
+  id: string;
+  title: string;
+  note: string;
+  odoKm: number;
+  dateIso: string;
+}
+
+export interface StatusBarSettings {
+  showClock: boolean;
+  showSeconds: boolean;
+  timeFormat: TimeFormatMode;
+  dateDisplay: DateDisplayMode;
+  showCityInWeather: boolean;
+  iconOrder: StatusBarIconId[];
+  hiddenIcons: StatusBarIconId[];
+}
+
+export interface MapWeatherSettings {
+  mapProvider: MapProviderMode;
+  mapColorMode: MapColorMode;
+  map3d: boolean;
+  offlineRadiusKm: 5 | 15 | 25;
+  quickMapApp: QuickMapAppTarget;
+  tileSource: OsmTileSource;
+  customTileUrl: string;
+  tileApiKey: string;
+  orsApiKey: string;
+  gmapsApiKey: string;
+  autoFollow: boolean;
+  showWeatherPanel: boolean;
+  tempUnit: TempUnit;
+}
+
+export interface MediaSettingsConfig {
+  interceptExternalMedia: boolean;
+  quickMusicApp: QuickMusicAppTarget;
+  customAppLabel: string;
+  customAppPackage: string;
+}
+
+export interface MaintenanceSettings {
+  currentOdoKm: number;
+  oilIntervalKm: number;
+  oilLastOdoKm: number;
+  serviceIntervalKm: number;
+  serviceLastOdoKm: number;
+  tankLiters: number;
+  fuelPrice: number;
+  currency: CurrencyCode;
+  tireType: 'winter' | 'summer';
+  tireRuleMode: 'country' | 'custom';
+  tireCountry: TireCountryCode;
+  winterStartDay: number;
+  winterStartMonth: number;
+  summerStartDay: number;
+  summerStartMonth: number;
+  tireWeatherAware: boolean;
+  showOnHome: boolean;
+  customItems: CustomMaintenanceItem[];
+  log: MaintenanceLogEntry[];
+}
+
+export interface SafetySettings {
+  autoDrivingMode: boolean;
+  drivingSpeedThreshold: 20 | 30 | 40;
+  speedLimitAlert: boolean;
+  speedLimitKmh: number;
+  obdAlertsEnabled: boolean;
+  obdThresholds: Record<
+    ObdThresholdKey,
+    { enabled: boolean; warn: number; crit: number; lowWarn?: number; lowCrit?: number }
+  >;
+}
+
+export interface SystemSettings {
+  language: LanguageCode;
+  autoBackup: boolean;
+  lastBackupAt: number | null;
+}
 
 export interface ThemeSettings {
   mode: ThemeMode;
@@ -36,6 +229,12 @@ export interface ThemeSettings {
   luxThreshold: number;
   accentColor: AccentColor;
   reduceMotion: boolean;
+  autoBrightness: boolean;
+  fontScale: FontScaleIdx;
+  fontFamily: FontFamilyKey;
+  wakeLock: boolean;
+  effectsMode: EffectsMode;
+  lastFps: number | null;
 }
 
 export interface HardwareModules {
@@ -75,7 +274,9 @@ export interface VehicleSettings {
 
 export interface LauncherLayout {
   dockApps: DockItemId[];
+  dockIconOverrides?: Partial<Record<DockItemId, DockIconKey>>;
   homeWidgets: WidgetId[];
+  widgetSizes: Record<WidgetId, WidgetSize>;
   showMapTile: boolean;
   resolutionPreset: ResolutionPreset;
   androidTarget: AndroidTarget;
@@ -83,11 +284,19 @@ export interface LauncherLayout {
 
 export interface LauncherSettings {
   vehicleName: string;
+  driverName: string;
+  canWsUrl: string;
   themeSettings: ThemeSettings;
   hardwareModules: HardwareModules;
   audioSettings: AudioSettings;
   vehicleSettings: VehicleSettings;
   launcherLayout: LauncherLayout;
+  statusBarSettings: StatusBarSettings;
+  mapWeatherSettings: MapWeatherSettings;
+  mediaSettings: MediaSettingsConfig;
+  maintenanceSettings: MaintenanceSettings;
+  safetySettings: SafetySettings;
+  systemSettings: SystemSettings;
 }
 
 export interface MediaTrack {
@@ -97,16 +306,8 @@ export interface MediaTrack {
   album: string;
   durationSec: number;
   source: MediaSource;
-  bpm: number;
-  baseFreq: number;
+  url?: string;
   coverTint: string;
-}
-
-export interface WifiNetwork {
-  ssid: string;
-  signal: number;
-  secured: boolean;
-  band: '2.4 GHz' | '5 GHz';
 }
 
 export interface BluetoothDevice {
@@ -126,27 +327,60 @@ export interface CallLogItem {
   direction: 'incoming' | 'outgoing' | 'missed';
 }
 
+export interface PhoneContact {
+  id: string;
+  name: string;
+  number: string;
+  favorite?: boolean;
+}
+
+export interface TireReading {
+  bar: number | null;
+  tempC: number | null;
+}
+
 export interface CarTelemetry {
-  gear: 'P' | 'R' | 'N' | 'D';
-  speedKmh: number;
-  avgSpeedKmh: number;
-  tripKm: number;
-  odometerKm: number;
-  driveMinutes: number;
-  batterySoc: number;
-  voltage12v: number;
-  outsideTempC: number;
-  doorsLocked: boolean;
-  trunkOpen: boolean;
-  headlightsOn: boolean;
-  seatHeatLeft: 0 | 1 | 2 | 3;
-  seatHeatRight: 0 | 1 | 2 | 3;
-  recirculation: boolean;
-  defrostFront: boolean;
+  gear: 'P' | 'R' | 'N' | 'D' | null;
+  speedKmh: number | null;
+  rpm: number | null;
+  avgSpeedKmh: number | null;
+  tripKm: number | null;
+  odometerKm: number | null;
+  driveMinutes: number | null;
+  batterySoc: number | null;
+  voltage12v: number | null;
+  coolantTempC: number | null;
+  outsideTempC: number | null;
+  cabinTempC: number | null;
+  doorsLocked: boolean | null;
+  trunkOpen: boolean | null;
+  headlightsOn: boolean | null;
+  seatHeatLeft: 0 | 1 | 2 | 3 | null;
+  seatHeatRight: 0 | 1 | 2 | 3 | null;
+  recirculation: boolean | null;
+  defrostFront: boolean | null;
   tiresBar: {
-    fl: { bar: number; tempC: number };
-    fr: { bar: number; tempC: number };
-    rl: { bar: number; tempC: number };
-    rr: { bar: number; tempC: number };
+    fl: TireReading;
+    fr: TireReading;
+    rl: TireReading;
+    rr: TireReading;
   };
+}
+
+export interface GpsReading {
+  available: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  headingDeg: number | null;
+  altitudeM: number | null;
+  speedKmh: number | null;
+  accuracyM: number | null;
+  error: string | null;
+}
+
+export interface NetworkLiveStatus {
+  online: boolean;
+  connectionType: string | null;
+  effectiveType: string | null;
+  downlinkMbps: number | null;
 }

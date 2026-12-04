@@ -2,76 +2,250 @@ import React, { useEffect, useState } from 'react';
 import {
   Bluetooth,
   Delete,
-  Mic,
-  MicOff,
   Phone,
   PhoneIncoming,
   PhoneMissed,
-  PhoneOff,
   PhoneOutgoing,
+  Plus,
+  RefreshCw,
   Search,
-  Volume2,
+  Star,
+  Trash2,
+  UserPlus,
+  X,
 } from 'lucide-react';
-import { INITIAL_CALL_LOGS } from '../../data/defaults';
-import type { CallLogItem, HardwareModules } from '../../types/launcher';
+import type { CallLogItem, HardwareModules, PhoneContact } from '../../types/launcher';
 
 interface PhoneViewProps {
   hardware: HardwareModules;
   onEnableBluetooth: () => void;
 }
 
-const DIAL_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+const DIAL_PAD: { key: string; sub?: string }[] = [
+  { key: '1' },
+  { key: '2', sub: 'ABC' },
+  { key: '3', sub: 'DEF' },
+  { key: '4', sub: 'GHI' },
+  { key: '5', sub: 'JKL' },
+  { key: '6', sub: 'MNO' },
+  { key: '7', sub: 'PQRS' },
+  { key: '8', sub: 'TUV' },
+  { key: '9', sub: 'WXYZ' },
+  { key: '*' },
+  { key: '0', sub: '+' },
+  { key: '#' },
+];
+
+const CALL_LOGS_KEY = 'monodrive_call_logs_v1';
+const CONTACTS_KEY = 'monodrive_contacts_v1';
+
+type PhoneTab = 'recent' | 'favorites' | 'contacts';
+
+function loadCallLogs(): CallLogItem[] {
+  try {
+    const raw = localStorage.getItem(CALL_LOGS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as CallLogItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadContacts(): PhoneContact[] {
+  try {
+    const raw = localStorage.getItem(CONTACTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PhoneContact[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function getInitial(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return '#';
+  const ch = trimmed[0];
+  return /[0-9+]/.test(ch) ? ch : ch.toUpperCase();
+}
 
 export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetooth }) => {
   const [dialed, setDialed] = useState<string>('');
-  const [filter, setFilter] = useState<'all' | 'incoming' | 'missed'>('all');
+  const [activeTab, setActiveTab] = useState<PhoneTab>('recent');
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [search, setSearch] = useState<string>('');
-  const [activeCall, setActiveCall] = useState<{ name: string; number: string; muted: boolean; speaker: boolean } | null>(null);
-  const [callSeconds, setCallSeconds] = useState<number>(0);
+  const [addFormOpen, setAddFormOpen] = useState<boolean>(false);
+  const [newName, setNewName] = useState<string>('');
+  const [newNumber, setNewNumber] = useState<string>('');
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [callLogs, setCallLogs] = useState<CallLogItem[]>(() => loadCallLogs());
+  const [contacts, setContacts] = useState<PhoneContact[]>(() => loadContacts());
 
   useEffect(() => {
-    if (!activeCall) {
-      setCallSeconds(0);
-      return;
-    }
-    const id = window.setInterval(() => setCallSeconds((s) => s + 1), 1000);
-    return () => window.clearInterval(id);
-  }, [activeCall]);
+    localStorage.setItem(CALL_LOGS_KEY, JSON.stringify(callLogs));
+  }, [callLogs]);
 
-  const startCall = (name: string, number: string) => {
-    if (!hardware.bluetoothEnabled || hardware.airplaneMode || !number.trim()) return;
-    setActiveCall({ name, number, muted: false, speaker: true });
-  };
-
-  const filteredLogs = INITIAL_CALL_LOGS.filter((item) => {
-    const matchFilter = filter === 'all' || item.direction === filter;
-    const q = search.trim().toLowerCase();
-    const matchSearch =
-      !q || item.name.toLowerCase().includes(q) || item.number.toLowerCase().includes(q);
-    return matchFilter && matchSearch;
-  });
+  useEffect(() => {
+    localStorage.setItem(CONTACTS_KEY, JSON.stringify(contacts));
+  }, [contacts]);
 
   const btReady = hardware.bluetoothEnabled && !hardware.airplaneMode;
 
+  const startCall = (name: string, number: string) => {
+    if (!btReady || !number.trim()) return;
+    const nowTime = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    const entry: CallLogItem = {
+      id: `call-${Date.now()}`,
+      name: name.trim() || number.trim(),
+      number: number.trim(),
+      time: nowTime,
+      direction: 'outgoing',
+    };
+    setCallLogs((prev) => [entry, ...prev].slice(0, 50));
+
+    const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+    if (bridge?.dial) {
+      bridge.dial(number.trim());
+    } else {
+      window.location.href = `tel:${encodeURIComponent(number.trim())}`;
+    }
+  };
+
+  const syncFromHeadUnitOrBrowser = async () => {
+    setSyncNotice(null);
+    const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+    let syncedAnything = false;
+
+    if (bridge?.getCallLogs) {
+      try {
+        const raw = bridge.getCallLogs();
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (Array.isArray(parsed)) {
+          setCallLogs(parsed as CallLogItem[]);
+          syncedAnything = true;
+        }
+      } catch {
+        // Ignore malformed bridge response
+      }
+    }
+
+    if (bridge?.getContacts) {
+      try {
+        const raw = bridge.getContacts();
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (Array.isArray(parsed)) {
+          setContacts(parsed as PhoneContact[]);
+          syncedAnything = true;
+        }
+      } catch {
+        // Ignore malformed bridge response
+      }
+    }
+
+    if (syncedAnything) {
+      setSyncNotice('Синхронизировано по Bluetooth HFP / PBAP');
+      return;
+    }
+
+    // Try Web Contact Picker API on Android Chrome / WebView if available
+    const nav = navigator as unknown as {
+      contacts?: {
+        select: (
+          props: string[],
+          opts?: { multiple?: boolean },
+        ) => Promise<Array<{ name?: string[]; tel?: string[] }>>;
+      };
+    };
+
+    if (nav.contacts?.select) {
+      try {
+        const picked = await nav.contacts.select(['name', 'tel'], { multiple: true });
+        if (Array.isArray(picked) && picked.length > 0) {
+          const imported: PhoneContact[] = picked
+            .filter((p) => p.tel && p.tel.length > 0)
+            .map((p, i) => ({
+              id: `ct-${Date.now()}-${i}`,
+              name: p.name?.[0]?.trim() || p.tel?.[0] || 'Контакт',
+              number: p.tel?.[0]?.trim() || '',
+              favorite: false,
+            }));
+          if (imported.length > 0) {
+            setContacts((prev) => {
+              const existingNums = new Set(prev.map((c) => c.number));
+              const unique = imported.filter((c) => !existingNums.has(c.number));
+              return [...unique, ...prev];
+            });
+            setActiveTab('contacts');
+            setSyncNotice(`Импортировано контактов: ${imported.length}`);
+            return;
+          }
+        }
+      } catch {
+        setSyncNotice('Выбор контактов отменён');
+        return;
+      }
+    }
+
+    setSyncNotice(
+      btReady
+        ? 'Подключите телефон с профилем PBAP в Android ГУ для автосинхронизации'
+        : 'Включите Bluetooth HFP для синхронизации с телефоном',
+    );
+  };
+
+  const handleAddContact = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newNumber.trim()) return;
+    const item: PhoneContact = {
+      id: `ct-${Date.now()}`,
+      name: newName.trim() || newNumber.trim(),
+      number: newNumber.trim(),
+      favorite: activeTab === 'favorites',
+    };
+    setContacts((prev) => [item, ...prev]);
+    setNewName('');
+    setNewNumber('');
+    setAddFormOpen(false);
+  };
+
+  const toggleFavoriteContact = (id: string) => {
+    setContacts((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, favorite: !c.favorite } : c)),
+    );
+  };
+
+  const removeContact = (id: string) => {
+    setContacts((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  const q = search.trim().toLowerCase();
+
+  const filteredLogs = callLogs.filter(
+    (item) =>
+      !q || item.name.toLowerCase().includes(q) || item.number.toLowerCase().includes(q),
+  );
+
+  const filteredContacts = contacts.filter((c) => {
+    const matchTab = activeTab === 'favorites' ? Boolean(c.favorite) : true;
+    const matchQ = !q || c.name.toLowerCase().includes(q) || c.number.toLowerCase().includes(q);
+    return matchTab && matchQ;
+  });
+
   return (
-    <div className="h-full p-3 sm:p-5 overflow-y-auto car-scroll">
+    <div className="h-full p-3 sm:p-5 overflow-hidden flex flex-col gap-3">
       {!btReady && (
-        <div className="mb-4 bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Bluetooth className="w-5 h-5 text-[var(--accent-color)]" />
-            <div>
-              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                Bluetooth HFP отключен
-              </div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                Включите Bluetooth для звонков через громкую связь автомобиля
-              </div>
-            </div>
+        <div className="shrink-0 bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Bluetooth className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
+            <span className="text-xs sm:text-sm font-medium text-zinc-800 dark:text-zinc-200">
+              Bluetooth HFP отключен · включите для звонков по громкой связи
+            </span>
           </div>
           <button
             type="button"
             onClick={onEnableBluetooth}
-            className="min-h-[44px] px-4 rounded-xl text-xs font-semibold cursor-pointer"
+            className="min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
           >
             Включить Bluetooth
@@ -79,170 +253,391 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
         </div>
       )}
 
-      {activeCall && (
-        <div className="mb-4 bg-zinc-900 dark:bg-zinc-950 text-white border border-zinc-700 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="text-xs text-zinc-400">Bluetooth Hands-Free · Идет вызов</div>
-            <div className="font-display text-lg font-semibold">
-              {activeCall.name} ·{' '}
-              <span className="font-mono-tabular text-sm text-zinc-300">
-                {String(Math.floor(callSeconds / 60)).padStart(2, '0')}:
-                {String(callSeconds % 60).padStart(2, '0')}
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveCall((c) => (c ? { ...c, muted: !c.muted } : null))}
-              className={`min-w-[44px] min-h-[44px] px-3 rounded-xl flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
-                activeCall.muted ? 'bg-white text-zinc-900' : 'bg-zinc-800 text-zinc-200'
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[0.82fr_1.45fr] gap-4 sm:gap-6 items-stretch">
+        {/* Left: Clean Automotive Touch Dialer */}
+        <section className="min-h-0 flex flex-col items-center justify-center gap-3 sm:gap-4 px-2 py-2">
+          {/* Number Display */}
+          <div className="w-full max-w-[290px] h-11 flex items-center justify-center px-2">
+            <span
+              className={`font-mono-tabular tracking-wider truncate ${
+                dialed
+                  ? 'text-2xl sm:text-3xl font-semibold text-zinc-900 dark:text-zinc-100'
+                  : 'text-sm text-zinc-400 dark:text-zinc-500'
               }`}
             >
-              {activeCall.muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              Микрофон
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveCall((c) => (c ? { ...c, speaker: !c.speaker } : null))}
-              className={`min-w-[44px] min-h-[44px] px-3 rounded-xl flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
-                activeCall.speaker ? 'bg-zinc-800 text-white' : 'bg-zinc-700 text-zinc-300'
-              }`}
-            >
-              <Volume2 className="w-4 h-4" />
-              Салон
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveCall(null)}
-              className="min-h-[44px] px-4 rounded-xl bg-[#D71921] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <PhoneOff className="w-4 h-4" />
-              Сброс
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-[0.95fr_1.25fr] gap-4">
-        {/* Left: Touch Dialer Keypad */}
-        <section className="bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col justify-between gap-4">
-          <div className="h-14 px-4 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
-            <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-zinc-900 dark:text-zinc-100 truncate">
               {dialed || 'Введите номер'}
             </span>
-            {dialed && (
-              <button
-                type="button"
-                onClick={() => setDialed((prev) => prev.slice(0, -1))}
-                aria-label="Удалить цифру"
-                className="min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
-              >
-                <Delete className="w-5 h-5" />
-              </button>
-            )}
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
-            {DIAL_KEYS.map((key) => (
+          {/* 3x4 T9 Keypad */}
+          <div className="w-full max-w-[290px] grid grid-cols-3 gap-2.5 sm:gap-3">
+            {DIAL_PAD.map((item) => (
               <button
-                key={key}
+                key={item.key}
                 type="button"
-                onClick={() => setDialed((prev) => (prev.length < 18 ? prev + key : prev))}
-                className="min-h-[54px] rounded-xl bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 font-mono-tabular text-xl font-semibold text-zinc-900 dark:text-zinc-100 car-transition cursor-pointer"
+                onClick={() => setDialed((prev) => (prev.length < 18 ? prev + item.key : prev))}
+                onContextMenu={
+                  item.key === '0'
+                    ? (e) => {
+                        e.preventDefault();
+                        setDialed((prev) => (prev.length < 18 ? prev + '+' : prev));
+                      }
+                    : undefined
+                }
+                className="h-14 sm:h-15 rounded-2xl bg-white dark:bg-[#141417] hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200/90 dark:border-zinc-800 flex flex-col items-center justify-center leading-none car-transition cursor-pointer active:scale-[0.97]"
               >
-                {key}
+                <span className="font-mono-tabular text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+                  {item.key}
+                </span>
+                {item.sub && (
+                  <span className="font-mono-tabular text-[9px] tracking-widest text-zinc-400 dark:text-zinc-500 mt-1">
+                    {item.sub}
+                  </span>
+                )}
               </button>
             ))}
           </div>
 
-          <button
-            type="button"
-            disabled={!btReady || !dialed}
-            onClick={() => startCall(dialed, dialed)}
-            className="min-h-[52px] w-full rounded-xl font-semibold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-40 cursor-pointer"
-            style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
-          >
-            <Phone className="w-4 h-4" />
-            Позвонить ({hardware.bluetoothDevice})
-          </button>
-        </section>
-
-        {/* Right: Recent Calls & Contacts */}
-        <section className="bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-xl">
-              {(
-                [
-                  { id: 'all', label: 'Все' },
-                  { id: 'incoming', label: 'Входящие' },
-                  { id: 'missed', label: 'Пропущенные' },
-                ] as const
-              ).map((tab) => (
+          {/* Bottom Row: Spacer / Circular Call Button / Backspace */}
+          <div className="w-full max-w-[290px] grid grid-cols-3 items-center pt-1">
+            <div className="flex justify-center">
+              {!dialed && (
                 <button
-                  key={tab.id}
                   type="button"
-                  onClick={() => setFilter(tab.id)}
-                  className={`min-h-[36px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
-                    filter === tab.id
-                      ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs'
-                      : 'text-zinc-500 dark:text-zinc-400'
-                  }`}
+                  onClick={() => setDialed('+')}
+                  aria-label="Ввести плюс"
+                  title="+"
+                  className="w-11 h-11 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-white dark:hover:bg-zinc-800 cursor-pointer"
                 >
-                  {tab.label}
+                  <Plus className="w-4 h-4" />
                 </button>
-              ))}
+              )}
             </div>
 
-            <div className="relative flex-1 min-w-[180px] max-w-xs">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <div className="flex justify-center">
+              <button
+                type="button"
+                disabled={!btReady || !dialed}
+                onClick={() => startCall(dialed, dialed)}
+                aria-label="Позвонить"
+                title={
+                  hardware.bluetoothDevice
+                    ? `Позвонить (${hardware.bluetoothDevice})`
+                    : 'Позвонить'
+                }
+                className="w-14 h-14 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shadow-sm"
+                style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
+              >
+                <Phone className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex justify-center">
+              {dialed && (
+                <button
+                  type="button"
+                  onClick={() => setDialed((prev) => prev.slice(0, -1))}
+                  onDoubleClick={() => setDialed('')}
+                  aria-label="Удалить цифру"
+                  title="Удалить цифру"
+                  className="w-11 h-11 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  <Delete className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Right: Underline Tabs + Sync/Search Toolbar + Call / Contact Rows */}
+        <section className="min-h-0 flex flex-col gap-3">
+          {/* Header Tabs & Actions */}
+          <div className="flex items-center justify-between gap-3 border-b border-zinc-200/80 dark:border-zinc-800 px-1 shrink-0">
+            <div className="flex items-center gap-5 sm:gap-7">
+              {(
+                [
+                  { id: 'recent', label: 'Недавние' },
+                  { id: 'favorites', label: 'Избранное' },
+                  { id: 'contacts', label: 'Контакты' },
+                ] as { id: PhoneTab; label: string }[]
+              ).map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`relative pb-2.5 text-xs sm:text-sm font-medium car-transition cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'text-zinc-900 dark:text-zinc-100 font-semibold'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    {tab.label}
+                    {active && (
+                      <span
+                        className="absolute left-0 right-0 bottom-0 h-[2px] rounded-full"
+                        style={{ backgroundColor: 'var(--accent-color)' }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1 pb-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchOpen((v) => !v);
+                  if (searchOpen) setSearch('');
+                }}
+                title="Поиск"
+                aria-label="Поиск"
+                className={`w-9 h-9 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
+                  searchOpen
+                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800'
+                }`}
+              >
+                <Search className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void syncFromHeadUnitOrBrowser()}
+                title="Синхронизировать с телефоном"
+                aria-label="Синхронизировать с телефоном"
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
+
+              {activeTab === 'recent' ? (
+                callLogs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCallLogs([])}
+                    title="Очистить недавние"
+                    aria-label="Очистить недавние"
+                    className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setAddFormOpen((v) => !v)}
+                  title="Добавить контакт"
+                  aria-label="Добавить контакт"
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
+                    addFormOpen
+                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  <UserPlus className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Optional Search Input */}
+          {searchOpen && (
+            <div className="relative shrink-0">
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Поиск контакта..."
-                className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none"
+                placeholder="Поиск по имени или номеру..."
+                className="w-full h-10 pl-10 pr-9 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Очистить поиск"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
-          </div>
+          )}
 
-          <div className="space-y-2 flex-1 overflow-y-auto car-scroll">
-            {filteredLogs.length === 0 ? (
-              <div className="py-12 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                Нет записей по выбранному фильтру
+          {/* Optional Add Contact Form */}
+          {addFormOpen && activeTab !== 'recent' && (
+            <form
+              onSubmit={handleAddContact}
+              className="shrink-0 p-3 rounded-2xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center gap-2"
+            >
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Имя контакта"
+                className="flex-1 min-w-[130px] h-9 px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none"
+              />
+              <input
+                type="tel"
+                value={newNumber}
+                onChange={(e) => setNewNumber(e.target.value)}
+                placeholder="Номер телефона"
+                className="flex-1 min-w-[130px] h-9 px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-mono-tabular text-zinc-900 dark:text-zinc-100 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!newNumber.trim()}
+                className="h-9 px-3.5 rounded-xl text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
+              >
+                Сохранить
+              </button>
+            </form>
+          )}
+
+          {syncNotice && (
+            <div className="shrink-0 text-[11px] text-zinc-500 dark:text-zinc-400 px-1 flex items-center justify-between gap-2">
+              <span>{syncNotice}</span>
+              <button
+                type="button"
+                onClick={() => setSyncNotice(null)}
+                className="text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                aria-label="Скрыть уведомление"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Rows */}
+          <div className="flex-1 min-h-0 overflow-y-auto car-scroll space-y-2 pr-0.5">
+            {activeTab === 'recent' ? (
+              filteredLogs.length === 0 ? (
+                <div className="h-full min-h-[180px] flex flex-col items-center justify-center text-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                  <Phone className="w-7 h-7 opacity-35" />
+                  <span>История вызовов пуста · наберите номер или синхронизируйте HFP</span>
+                </div>
+              ) : (
+                filteredLogs.map((log) => {
+                  const isMissed = log.direction === 'missed';
+                  return (
+                    <button
+                      key={log.id}
+                      type="button"
+                      disabled={!btReady}
+                      onClick={() => startCall(log.name, log.number)}
+                      className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#141417] border border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900 disabled:opacity-50 flex items-center gap-3.5 text-left car-transition cursor-pointer"
+                    >
+                      <span className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800 flex items-center justify-center text-xs font-semibold text-zinc-700 dark:text-zinc-300 shrink-0">
+                        {getInitial(log.name)}
+                      </span>
+
+                      <span
+                        className={`flex-1 min-w-0 text-sm font-medium truncate ${
+                          isMissed
+                            ? 'text-[var(--accent-color)]'
+                            : 'text-zinc-900 dark:text-zinc-100'
+                        }`}
+                      >
+                        {log.name}
+                      </span>
+
+                      <span
+                        className={`font-mono-tabular text-xs sm:text-sm shrink-0 ${
+                          isMissed
+                            ? 'text-[var(--accent-color)]'
+                            : 'text-zinc-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        {log.number}
+                      </span>
+
+                      <span className="font-mono-tabular text-xs text-zinc-400 dark:text-zinc-500 w-11 text-right shrink-0">
+                        {log.time}
+                      </span>
+
+                      <span className="shrink-0">
+                        {log.direction === 'missed' ? (
+                          <PhoneMissed className="w-4 h-4 text-[var(--accent-color)]" />
+                        ) : log.direction === 'incoming' ? (
+                          <PhoneIncoming className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <PhoneOutgoing className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })
+              )
+            ) : filteredContacts.length === 0 ? (
+              <div className="h-full min-h-[180px] flex flex-col items-center justify-center text-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <UserPlus className="w-7 h-7 opacity-35" />
+                <span>
+                  {activeTab === 'favorites'
+                    ? 'Избранных контактов пока нет'
+                    : 'Список контактов пуст · добавьте контакт или синхронизируйте с телефоном'}
+                </span>
               </div>
             ) : (
-              filteredLogs.map((log: CallLogItem) => (
-                <button
-                  key={log.id}
-                  type="button"
-                  disabled={!btReady}
-                  onClick={() => startCall(log.name, log.number)}
-                  className="w-full min-h-[60px] p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 car-transition cursor-pointer"
+              filteredContacts.map((contact) => (
+                <div
+                  key={contact.id}
+                  className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#141417] border border-zinc-200/80 dark:border-zinc-800 flex items-center gap-3.5"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-10 h-10 rounded-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shrink-0">
-                      {log.direction === 'missed' ? (
-                        <PhoneMissed className="w-4 h-4 text-[var(--accent-color)]" />
-                      ) : log.direction === 'incoming' ? (
-                        <PhoneIncoming className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                      ) : (
-                        <PhoneOutgoing className="w-4 h-4 text-zinc-500" />
-                      )}
+                  <button
+                    type="button"
+                    disabled={!btReady}
+                    onClick={() => startCall(contact.name, contact.number)}
+                    className="flex-1 min-w-0 flex items-center gap-3.5 text-left disabled:opacity-50 cursor-pointer"
+                  >
+                    <span className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800 flex items-center justify-center text-xs font-semibold text-zinc-700 dark:text-zinc-300 shrink-0">
+                      {getInitial(contact.name)}
                     </span>
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                        {log.name}
-                      </div>
-                      <div className="font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400">
-                        {log.number}
-                      </div>
-                    </div>
-                  </div>
-                  <span className="font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
-                    {log.time}
-                  </span>
-                </button>
+
+                    <span className="flex-1 min-w-0 text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                      {contact.name}
+                    </span>
+
+                    <span className="font-mono-tabular text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 shrink-0">
+                      {contact.number}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => toggleFavoriteContact(contact.id)}
+                    aria-label={contact.favorite ? 'Убрать из избранного' : 'В избранное'}
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer shrink-0 ${
+                      contact.favorite
+                        ? 'text-[var(--accent-color)]'
+                        : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    <Star className={`w-4 h-4 ${contact.favorite ? 'fill-current' : ''}`} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => removeContact(contact.id)}
+                    aria-label="Удалить контакт"
+                    className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!btReady}
+                    onClick={() => startCall(contact.name, contact.number)}
+                    aria-label={`Позвонить ${contact.name}`}
+                    className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 cursor-pointer shrink-0"
+                  >
+                    <Phone className="w-4 h-4" />
+                  </button>
+                </div>
               ))
             )}
           </div>
