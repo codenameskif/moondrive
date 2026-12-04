@@ -89,6 +89,31 @@ function formatDayLabel(dateStr: string, index: number): string {
   return `${wd.charAt(0).toUpperCase()}${wd.slice(1)}, ${d}`;
 }
 
+async function resolveCityNameFromCoords(
+  lat: number,
+  lon: number,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
+        lat,
+      )}&longitude=${encodeURIComponent(lon)}&localityLanguage=ru`,
+      { signal },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      city?: string;
+      locality?: string;
+      principalSubdivision?: string;
+    };
+    const name = (data.city || data.locality || data.principalSubdivision || '').trim();
+    return name || null;
+  } catch {
+    return null;
+  }
+}
+
 export function useWeather(gps: GpsReading, online: boolean) {
   const [savedLocation, setSavedLocation] = useState<SavedWeatherLocation | null>(() =>
     loadSavedLocation(),
@@ -213,7 +238,8 @@ export function useWeather(gps: GpsReading, online: boolean) {
         }
 
         if (gps.available && gps.latitude !== null && gps.longitude !== null) {
-          await fetchForecast(gps.latitude, gps.longitude, 'По GPS', signal);
+          const cityName = await resolveCityNameFromCoords(gps.latitude, gps.longitude, signal);
+          await fetchForecast(gps.latitude, gps.longitude, cityName ?? 'По GPS', signal);
           return;
         }
 
@@ -231,7 +257,8 @@ export function useWeather(gps: GpsReading, online: boolean) {
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
           throw new Error('Укажите город в настройках');
         }
-        await fetchForecast(lat, lon, ipData.city || 'По сети', signal);
+        const localizedCity = await resolveCityNameFromCoords(lat, lon, signal);
+        await fetchForecast(lat, lon, localizedCity || ipData.city || 'По сети', signal);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setError(err instanceof Error ? err.message : 'Нет данных погоды');

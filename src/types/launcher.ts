@@ -45,6 +45,7 @@ export type DockIconKey =
   | 'wifi'
   | 'bluetooth'
   | 'navigation'
+  | 'map-pinned'
   | 'map-pin'
   | 'compass'
   | 'camera'
@@ -57,11 +58,17 @@ export type DockIconKey =
   | 'smartphone'
   | 'layers';
 
-export type ActiveScreen = 'home' | 'media' | 'vehicle' | 'phone' | 'apps' | 'settings';
+export type ActiveScreen = 'home' | 'media' | 'phone' | 'apps' | 'settings';
 
 export type MediaSource = 'local' | 'bluetooth' | 'fm' | 'usb';
 
-export type CanBusSource = 'disconnected' | 'android-bridge' | 'obd-serial' | 'obd-ble' | 'can-ws';
+export type CanBusSource =
+  | 'disconnected'
+  | 'android-bridge'
+  | 'obd-serial'
+  | 'obd-ble'
+  | 'can-ws'
+  | 'demo-emu';
 
 export interface CanBusStatus {
   connected: boolean;
@@ -297,6 +304,7 @@ export interface LauncherSettings {
   maintenanceSettings: MaintenanceSettings;
   safetySettings: SafetySettings;
   systemSettings: SystemSettings;
+  customPids: CustomPidDef[];
 }
 
 export interface MediaTrack {
@@ -383,4 +391,71 @@ export interface NetworkLiveStatus {
   connectionType: string | null;
   effectiveType: string | null;
   downlinkMbps: number | null;
+}
+
+export interface CustomPidDef {
+  id: string;
+  name: string;
+  header: string;
+  cmd: string;
+  formula: string;
+  unit: string;
+  decimals: number;
+  max: number;
+  enabled: boolean;
+}
+
+export interface ObdLogEntry {
+  t: number;
+  kind: 'tx' | 'rx' | 'err' | 'mark';
+  src: 'app' | 'poll';
+  msg: string;
+}
+
+export interface ObdDtcGroups {
+  st: string[];
+  pe: string[];
+  pm: string[];
+  at: number;
+}
+
+export interface ObdFreezeFrame {
+  code?: string;
+  vals?: Array<[string, string]>;
+  none?: boolean;
+}
+
+export interface ObdReadinessMonitor {
+  name: string;
+  ready: boolean;
+}
+
+export interface ObdDiagnosticsState {
+  demo: boolean;
+  vin: string;
+  mil: { on: boolean; n: number } | null;
+  readiness: { diesel: boolean; items: ObdReadinessMonitor[] } | null;
+  dtc: ObdDtcGroups | null;
+  dtcBusy: boolean;
+  ff: ObdFreezeFrame | null;
+  ffBusy: boolean;
+  values: Record<string, number | null>;
+  history: Record<string, number[]>;
+  minMax: Record<string, { min: number; max: number }>;
+  log: ObdLogEntry[];
+  showPoll: boolean;
+  counters: {
+    tx: number;
+    rx: number;
+    timeouts: number;
+  };
+}
+
+export interface ObdAlertEvent {
+  id: string;
+  at: number;
+  severity: 'warn' | 'crit';
+  metricKey: ObdThresholdKey | 'oilp' | 'dtc';
+  title: string;
+  detail: string;
 }

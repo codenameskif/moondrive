@@ -211,3 +211,19 @@ export const LANGUAGE_OPTIONS: { code: LanguageCode; label: string; sub: string 
   { code: 'kk', label: 'Қазақша', sub: 'Қазақша интерфейс' },
   { code: 'uk', label: 'Українська', sub: 'Український інтерфейс' },
 ];
+
+export const DEFAULT_CUSTOM_PID_PRESETS: Array<{
+  name: string;
+  header: string;
+  cmd: string;
+  formula: string;
+  unit: string;
+  decimals: number;
+  max: number;
+}> = [
+  { name: 'Температура АКПП (ATF)', header: '7E1', cmd: '221E1C', formula: 'A-40', unit: '°C', decimals: 0, max: 140 },
+  { name: 'Давление масла (ЭБУ)', header: '7E0', cmd: '221470', formula: '(A*256+B)*0.01', unit: 'бар', decimals: 2, max: 7 },
+  { name: 'Давление в шине ПЛ (TPMS)', header: '750', cmd: '2110', formula: 'A*1.373/100', unit: 'бар', decimals: 1, max: 3.5 },
+  { name: 'Уровень заряда гибрида / SoC', header: '7E4', cmd: '220105', formula: 'A*100/255', unit: '%', decimals: 1, max: 100 },
+  { name: 'Давление топлива (Rail)', header: '', cmd: '0123', formula: '(A*256+B)*10', unit: 'кПа', decimals: 0, max: 200000 },
+];

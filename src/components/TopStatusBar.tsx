@@ -1,29 +1,62 @@
 import React from 'react';
 import {
+  Activity,
+  ArrowUpDown,
+  Bell,
   Bluetooth,
+  CloudSun,
+  Cpu,
+  Droplets,
+  Flame,
+  Fuel,
+  Gauge,
+  Lock,
+  MapPin,
   Moon,
   Plane,
+  Radio,
   Signal,
   Sun,
+  Thermometer,
+  ThermometerSnowflake,
   Wifi,
   WifiOff,
+  Wind,
+  Wrench,
 } from 'lucide-react';
+import { DEFAULT_STATUS_BAR_ICON_ORDER } from '../data/defaults';
+import type { WeatherData } from '../hooks/useWeather';
 import type {
   CanBusStatus,
   CarTelemetry,
+  DateDisplayMode,
+  GpsReading,
   HardwareModules,
+  LanguageCode,
+  MaintenanceSettings,
   NetworkLiveStatus,
+  ObdDiagnosticsState,
+  StatusBarIconId,
   StatusBarSettings,
   TempUnit,
   ThemeMode,
 } from '../types/launcher';
+import { convTemp, tempUnitLabel } from '../utils/obdDiagnostics';
 
 interface TopStatusBarProps {
   now: Date;
   telemetry: CarTelemetry;
   canStatus: CanBusStatus;
+  obdState?: ObdDiagnosticsState;
+  obdAlertsCount?: number;
   hardware: HardwareModules;
   network: NetworkLiveStatus;
+  gps?: GpsReading;
+  weather?: WeatherData | null;
+  savedCityName?: string | null;
+  maintenanceSettings?: MaintenanceSettings;
+  wakeLock?: boolean;
+  language?: LanguageCode;
   isDark: boolean;
   themeMode: ThemeMode;
   currentLux: number | null;
@@ -31,7 +64,24 @@ interface TopStatusBarProps {
   tempUnit?: TempUnit;
   onOpenControlCenter: () => void;
   onQuickToggleNight: () => void;
+  onOpenTelemetry?: () => void;
+  onOpenMaintenance?: () => void;
+  onOpenWeatherSettings?: () => void;
 }
+
+const OBD_ICON_IDS = new Set<StatusBarIconId>([
+  'fuel',
+  'coolant',
+  'voltage',
+  'rpm',
+  'speed',
+  'oilTemp',
+  'oilPress',
+  'cons',
+  'load',
+  'iat',
+  'outTemp',
+]);
 
 const RoadIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
   <svg
@@ -72,135 +122,521 @@ const CarBatteryIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h
   </svg>
 );
 
+function resolveLocale(language?: LanguageCode): string | undefined {
+  switch (language) {
+    case 'ru':
+      return 'ru-RU';
+    case 'en':
+      return 'en-US';
+    case 'kk':
+      return 'kk-KZ';
+    case 'uk':
+      return 'uk-UA';
+    default:
+      return undefined;
+  }
+}
+
+function formatDateByMode(now: Date, mode: DateDisplayMode, language?: LanguageCode): string | null {
+  if (mode === 3) return null;
+  const locale = resolveLocale(language) ?? 'ru-RU';
+  const clean = (s: string) => s.replace(/\.$/, '').trim();
+  if (mode === 1) {
+    const day = clean(now.toLocaleDateString(locale, { weekday: 'short' }));
+    return day ? day[0].toUpperCase() + day.slice(1) : '';
+  }
+  if (mode === 2) {
+    return clean(now.toLocaleDateString(locale, { day: 'numeric', month: 'short' }));
+  }
+  const weekday = clean(now.toLocaleDateString(locale, { weekday: 'short' }));
+  const capWeekday = weekday ? weekday[0].toUpperCase() + weekday.slice(1) : '';
+  const datePart = clean(now.toLocaleDateString(locale, { day: 'numeric', month: 'short' }));
+  return `${capWeekday}, ${datePart}`;
+}
+
 export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   now,
   telemetry,
   canStatus,
+  obdState,
+  obdAlertsCount = 0,
   hardware,
   network,
+  gps,
+  weather,
+  savedCityName,
+  maintenanceSettings,
+  wakeLock = false,
+  language = 'auto',
   isDark,
   statusBarSettings,
   tempUnit = 'c',
   onOpenControlCenter,
   onQuickToggleNight,
+  onOpenTelemetry,
+  onOpenMaintenance,
+  onOpenWeatherSettings,
 }) => {
   const showClock = statusBarSettings?.showClock ?? true;
   const showSeconds = statusBarSettings?.showSeconds ?? false;
   const timeFormat = statusBarSettings?.timeFormat ?? 'auto';
+  const dateDisplay = statusBarSettings?.dateDisplay ?? 0;
+  const showCityInWeather = statusBarSettings?.showCityInWeather ?? false;
   const hiddenSet = new Set(statusBarSettings?.hiddenIcons ?? []);
+  const iconOrder =
+    statusBarSettings?.iconOrder && statusBarSettings.iconOrder.length > 0
+      ? statusBarSettings.iconOrder
+      : DEFAULT_STATUS_BAR_ICON_ORDER;
 
-  const timeStr = now.toLocaleTimeString('ru-RU', {
+  const visibleOrder = iconOrder.filter((id) => !hiddenSet.has(id));
+  const obdVisibleIds = visibleOrder.filter((id) => OBD_ICON_IDS.has(id));
+  const systemVisibleIds = visibleOrder.filter((id) => !OBD_ICON_IDS.has(id));
+
+  const timeLocale =
+    timeFormat === '12'
+      ? 'en-US'
+      : timeFormat === '24'
+        ? 'ru-RU'
+        : resolveLocale(language);
+
+  const timeStr = now.toLocaleTimeString(timeLocale, {
     hour: '2-digit',
     minute: '2-digit',
     ...(showSeconds ? { second: '2-digit' } : {}),
     ...(timeFormat === '12' ? { hour12: true } : timeFormat === '24' ? { hour12: false } : {}),
   });
+
+  const dateStr = formatDateByMode(now, dateDisplay, language);
+
   const netLabel = !network.online
     ? 'Офлайн'
     : network.effectiveType
       ? network.effectiveType.toUpperCase()
       : 'Сеть';
 
-  return (
-    <header className="h-10 shrink-0 px-3 flex items-center justify-between gap-3 bg-white/95 dark:bg-[#141417]/95 border-b border-zinc-200 dark:border-zinc-800 select-none z-20">
-      {/* Left: Odometer & 12V from OBD/CAN */}
-      <div className="flex items-center gap-2.5 text-xs text-zinc-600 dark:text-zinc-400 font-mono-tabular whitespace-nowrap min-w-0">
-        <span className="inline-flex items-center gap-1.5">
-          <RoadIcon className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
-          <span>
-            {telemetry.odometerKm !== null ? `${telemetry.odometerKm.toLocaleString('ru-RU')} км` : '— км'}
+  const vals = obdState?.values ?? {};
+  const tempSuffix = tempUnitLabel(tempUnit);
+
+  const formatObdTemp = (cVal: number | null | undefined) => {
+    if (typeof cVal !== 'number' || !Number.isFinite(cVal)) return `—${tempSuffix}`;
+    return `${Math.round(convTemp(cVal, tempUnit))}${tempSuffix}`;
+  };
+
+  const renderObdMetric = (id: StatusBarIconId): React.ReactNode => {
+    switch (id) {
+      case 'fuel': {
+        const v = vals.fuel ?? null;
+        return (
+          <span key={id} title="Уровень топлива" className="inline-flex items-center gap-1">
+            <Fuel className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <span>{v !== null ? `${Math.round(v)}%` : '—%'}</span>
           </span>
+        );
+      }
+      case 'coolant': {
+        const v = vals.tmp ?? telemetry.coolantTempC ?? null;
+        return (
+          <span key={id} title="Температура ОЖ" className="inline-flex items-center gap-1">
+            <Thermometer className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <span>{formatObdTemp(v)}</span>
+          </span>
+        );
+      }
+      case 'voltage': {
+        const v = vals.volt ?? telemetry.voltage12v ?? null;
+        return (
+          <span key={id} title="Напряжение АКБ" className="inline-flex items-center gap-1">
+            <CarBatteryIcon className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <span>{v !== null ? `${v.toFixed(1)} В` : '— В'}</span>
+          </span>
+        );
+      }
+      case 'rpm': {
+        const v = vals.rpm ?? telemetry.rpm ?? null;
+        return (
+          <span key={id} title="Обороты двигателя" className="inline-flex items-center gap-1">
+            <Gauge className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <span>{v !== null ? `${Math.round(v)} об` : '— об'}</span>
+          </span>
+        );
+      }
+      case 'speed': {
+        const v = vals.spd ?? telemetry.speedKmh ?? null;
+        return (
+          <span key={id} title="Скорость (ЭБУ)" className="inline-flex items-center gap-1">
+            <Gauge className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <span>{v !== null ? `${Math.round(v)} км/ч` : '— км/ч'}</span>
+          </span>
+        );
+      }
+      case 'oilTemp': {
+        const v = vals.oil ?? null;
+        return (
+          <span key={id} title="Температура масла" className="inline-flex items-center gap-1">
+            <Droplets className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <span>Масло {formatObdTemp(v)}</span>
+          </span>
+        );
+      }
+      case 'oilPress': {
+        const v = vals.oilp ?? null;
+        return (
+          <span key={id} title="Давление масла" className="inline-flex items-center gap-1">
+            <Activity className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <span>{v !== null ? `${v.toFixed(1)} бар` : '— бар'}</span>
+          </span>
+        );
+      }
+      case 'cons': {
+        const v = vals.cons ?? null;
+        return (
+          <span key={id} title="Мгновенный расход" className="inline-flex items-center gap-1">
+            <Flame className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <span>{v !== null ? `${v.toFixed(1)} л` : '— л'}</span>
+          </span>
+        );
+      }
+      case 'load': {
+        const v = vals.load ?? null;
+        return (
+          <span key={id} title="Нагрузка двигателя" className="inline-flex items-center gap-1">
+            <Cpu className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <span>{v !== null ? `${Math.round(v)}%` : '—%'}</span>
+          </span>
+        );
+      }
+      case 'iat': {
+        const v = vals.iat ?? null;
+        return (
+          <span key={id} title="Температура впуска" className="inline-flex items-center gap-1">
+            <Wind className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <span>Впуск {formatObdTemp(v)}</span>
+          </span>
+        );
+      }
+      case 'outTemp': {
+        const v = vals.out ?? telemetry.outsideTempC ?? null;
+        return (
+          <span key={id} title="За бортом (ЭБУ)" className="inline-flex items-center gap-1">
+            <ThermometerSnowflake className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <span>{formatObdTemp(v)}</span>
+          </span>
+        );
+      }
+      default:
+        return null;
+    }
+  };
+
+  const totalAlerts = obdAlertsCount + (canStatus.dtcCount ?? 0);
+
+  const renderMaintenanceBadge = () => {
+    const odo = telemetry.odometerKm ?? maintenanceSettings?.currentOdoKm ?? 0;
+    const oilLeft = maintenanceSettings
+      ? maintenanceSettings.oilIntervalKm - Math.max(0, odo - maintenanceSettings.oilLastOdoKm)
+      : null;
+    const serviceLeft = maintenanceSettings
+      ? maintenanceSettings.serviceIntervalKm - Math.max(0, odo - maintenanceSettings.serviceLastOdoKm)
+      : null;
+    const minLeft =
+      oilLeft !== null && serviceLeft !== null
+        ? Math.min(oilLeft, serviceLeft)
+        : oilLeft ?? serviceLeft;
+    const warn = minLeft !== null && minLeft <= 500;
+    return (
+      <button
+        key="maint"
+        type="button"
+        onClick={onOpenMaintenance}
+        title="Статус обслуживания"
+        className={`h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer ${
+          warn
+            ? 'text-[var(--accent-color)] font-semibold'
+            : 'text-zinc-600 dark:text-zinc-400'
+        }`}
+      >
+        <Wrench className="w-3.5 h-3.5 shrink-0" />
+        <span className="hidden md:inline">
+          {minLeft !== null
+            ? minLeft <= 0
+              ? 'ТО просрочено'
+              : `ТО ${minLeft.toLocaleString('ru-RU')} км`
+            : 'ТО'}
         </span>
-        <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
-          ·
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <CarBatteryIcon className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
-          <span>{telemetry.voltage12v !== null ? `${telemetry.voltage12v.toFixed(1)} В` : '— В'}</span>
-        </span>
-        {telemetry.outsideTempC !== null && !hiddenSet.has('outTemp') && (
-          <>
-            <span aria-hidden="true" className="hidden lg:inline text-zinc-300 dark:text-zinc-700">
-              ·
-            </span>
+      </button>
+    );
+  };
+
+  const renderSystemItem = (id: StatusBarIconId): React.ReactNode => {
+    switch (id) {
+      case 'weather': {
+        const tempVal =
+          weather && Number.isFinite(weather.temperatureC)
+            ? tempUnit === 'f'
+              ? `${Math.round((weather.temperatureC * 9) / 5 + 32)}°F`
+              : `${weather.temperatureC > 0 ? '+' : ''}${Math.round(weather.temperatureC)}°C`
+            : '—°';
+        const cityLabel = savedCityName || weather?.locationLabel || '';
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenWeatherSettings}
+            title={cityLabel ? `${cityLabel}: ${tempVal}` : 'Погода'}
+            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-xs font-mono-tabular text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+          >
+            <CloudSun className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <span>{tempVal}</span>
+            {showCityInWeather && cityLabel && (
+              <span className="font-sans text-[11px] text-zinc-500 dark:text-zinc-400 max-w-[90px] sm:max-w-[120px] truncate">
+                {cityLabel}
+              </span>
+            )}
+          </button>
+        );
+      }
+      case 'maint':
+        return renderMaintenanceBadge();
+      case 'alerts':
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenTelemetry}
+            title={totalAlerts > 0 ? `Уведомления и ошибки: ${totalAlerts}` : 'Уведомления OBD'}
+            aria-label="Уведомления"
+            className={`h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer ${
+              totalAlerts > 0
+                ? 'text-[var(--accent-color)] font-semibold'
+                : 'text-zinc-400 dark:text-zinc-500'
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5 shrink-0" />
+            {totalAlerts > 0 && <span>{totalAlerts}</span>}
+          </button>
+        );
+      case 'data':
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenControlCenter}
+            title="Передача данных"
+            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+          >
+            <ArrowUpDown
+              className={`w-3.5 h-3.5 shrink-0 ${
+                network.online && !hardware.airplaneMode
+                  ? 'text-zinc-900 dark:text-zinc-100'
+                  : 'text-zinc-400 dark:text-zinc-600'
+              }`}
+            />
             <span className="hidden lg:inline">
-              {tempUnit === 'f'
-                ? `${Math.round((telemetry.outsideTempC * 9) / 5 + 32)}°F`
-                : `${telemetry.outsideTempC}°C`}
+              {network.online && !hardware.airplaneMode
+                ? network.downlinkMbps
+                  ? `${network.downlinkMbps} Мб`
+                  : 'Онлайн'
+                : 'Нет сети'}
             </span>
-          </>
-        )}
-        <span aria-hidden="true" className="hidden sm:inline text-zinc-300 dark:text-zinc-700">
-          ·
-        </span>
-        <span
-          className={`hidden sm:inline text-[11px] ${
-            canStatus.connected ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-500'
-          }`}
-        >
-          {canStatus.connected ? canStatus.protocol || 'CAN/OBD' : 'CAN не подкл.'}
-        </span>
-      </div>
-
-      {/* Right: Hardware Modules, Day/Night Toggle, Clock */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={onOpenControlCenter}
-          aria-label="Открыть панель модулей связи"
-          className="h-8 px-2 rounded-lg flex items-center gap-2 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
-        >
-          {hardware.airplaneMode ? (
-            <Plane className="w-4 h-4 text-[var(--accent-color)]" />
-          ) : (
-            <>
-              {!hiddenSet.has('gsm') && (
-                <span className="inline-flex items-center gap-1 text-xs font-mono-tabular">
-                  <Signal
-                    className={`w-3.5 h-3.5 ${
-                      network.online && hardware.gsmEnabled
-                        ? 'text-zinc-900 dark:text-zinc-100'
-                        : 'text-zinc-400 dark:text-zinc-600'
-                    }`}
-                  />
-                  <span className="hidden md:inline text-[11px]">{netLabel}</span>
-                </span>
-              )}
-
-              {!hiddenSet.has('wifi') &&
-                (network.online && hardware.wifiEnabled ? (
-                  <Wifi className="w-4 h-4 text-zinc-900 dark:text-zinc-100" />
-                ) : (
-                  <WifiOff className="w-4 h-4 text-zinc-400 dark:text-zinc-600" />
-                ))}
-
-              {!hiddenSet.has('bt') && (
-                <Bluetooth
-                  className={`w-4 h-4 ${
-                    hardware.bluetoothEnabled ? 'text-[var(--accent-color)]' : 'text-zinc-400 dark:text-zinc-600'
+          </button>
+        );
+      case 'gsm':
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenControlCenter}
+            title={hardware.airplaneMode ? 'Режим полёта' : `Сеть: ${netLabel}`}
+            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-xs font-mono-tabular text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+          >
+            {hardware.airplaneMode ? (
+              <Plane className="w-3.5 h-3.5 text-[var(--accent-color)]" />
+            ) : (
+              <>
+                <Signal
+                  className={`w-3.5 h-3.5 ${
+                    network.online && hardware.gsmEnabled
+                      ? 'text-zinc-900 dark:text-zinc-100'
+                      : 'text-zinc-400 dark:text-zinc-600'
                   }`}
                 />
-              )}
-            </>
-          )}
-        </button>
-
-        {!hiddenSet.has('theme') && (
+                <span className="hidden md:inline text-[11px]">{netLabel}</span>
+              </>
+            )}
+          </button>
+        );
+      case 'wifi':
+        return (
           <button
+            key={id}
+            type="button"
+            onClick={onOpenControlCenter}
+            title="Wi-Fi"
+            aria-label="Wi-Fi"
+            className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+          >
+            {network.online && hardware.wifiEnabled && !hardware.airplaneMode ? (
+              <Wifi className="w-3.5 h-3.5 text-zinc-900 dark:text-zinc-100" />
+            ) : (
+              <WifiOff className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-600" />
+            )}
+          </button>
+        );
+      case 'bt':
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenControlCenter}
+            title="Bluetooth"
+            aria-label="Bluetooth"
+            className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+          >
+            <Bluetooth
+              className={`w-3.5 h-3.5 ${
+                hardware.bluetoothEnabled && !hardware.airplaneMode
+                  ? 'text-[var(--accent-color)]'
+                  : 'text-zinc-400 dark:text-zinc-600'
+              }`}
+            />
+          </button>
+        );
+      case 'gps':
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenControlCenter}
+            title={gps?.available ? 'GPS активен' : 'GPS ожидание'}
+            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-0.5 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+          >
+            <MapPin
+              className={`w-3.5 h-3.5 ${
+                gps?.available && hardware.gpsEnabled && !hardware.airplaneMode
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-zinc-400 dark:text-zinc-600'
+              }`}
+            />
+            <span className="hidden lg:inline text-zinc-500 dark:text-zinc-400">GPS</span>
+          </button>
+        );
+      case 'hotspot':
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenControlCenter}
+            title="Точка доступа"
+            aria-label="Точка доступа"
+            className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+          >
+            <Radio
+              className={`w-3.5 h-3.5 ${
+                hardware.hotspotEnabled && !hardware.airplaneMode
+                  ? 'text-[var(--accent-color)]'
+                  : 'text-zinc-400 dark:text-zinc-600'
+              }`}
+            />
+          </button>
+        );
+      case 'wakelock':
+        return (
+          <span
+            key={id}
+            title={wakeLock ? 'Экран удерживается активным' : 'Wake Lock выкл.'}
+            className="w-6 h-7 inline-flex items-center justify-center"
+          >
+            <Lock
+              className={`w-3.5 h-3.5 ${
+                wakeLock ? 'text-zinc-700 dark:text-zinc-300' : 'text-zinc-400 dark:text-zinc-600'
+              }`}
+            />
+          </span>
+        );
+      case 'theme':
+        return (
+          <button
+            key={id}
             type="button"
             onClick={onQuickToggleNight}
             title={isDark ? 'Переключить на дневной режим' : 'Переключить на ночной режим'}
             aria-label="Переключить тему День / Ночь"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
           >
-            {isDark ? <Moon className="w-4 h-4 text-[var(--accent-color)]" /> : <Sun className="w-4 h-4" />}
+            {isDark ? (
+              <Moon className="w-3.5 h-3.5 text-[var(--accent-color)]" />
+            ) : (
+              <Sun className="w-3.5 h-3.5" />
+            )}
           </button>
+        );
+      default:
+        return null;
+    }
+  };
+
+  const hasDateOrClock = Boolean(dateStr) || showClock;
+
+  return (
+    <header className="h-10 shrink-0 px-3 flex items-center justify-between gap-2 bg-white/95 dark:bg-[#141417]/95 border-b border-zinc-200 dark:border-zinc-800 select-none z-20">
+      {/* Left: Odometer & Active OBD Telemetry Metrics in configured order */}
+      <button
+        type="button"
+        onClick={onOpenTelemetry}
+        disabled={!onOpenTelemetry}
+        className={`flex-1 min-w-0 flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400 font-mono-tabular whitespace-nowrap overflow-x-auto no-scrollbar text-left ${
+          onOpenTelemetry ? 'cursor-pointer hover:text-zinc-900 dark:hover:text-zinc-200' : ''
+        }`}
+      >
+        {telemetry.odometerKm !== null && (
+          <span className="inline-flex items-center gap-1 shrink-0">
+            <RoadIcon className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <span>{telemetry.odometerKm.toLocaleString('ru-RU')} км</span>
+          </span>
         )}
 
-        {showClock && (
-          <span className="font-mono-tabular text-sm sm:text-base font-semibold text-zinc-900 dark:text-zinc-100 pl-1.5 border-l border-zinc-200 dark:border-zinc-800">
-            {timeStr}
-          </span>
+        {obdVisibleIds.map((id, idx) => (
+          <React.Fragment key={id}>
+            {(telemetry.odometerKm !== null || idx > 0) && (
+              <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700 shrink-0">
+                ·
+              </span>
+            )}
+            <span className="shrink-0">{renderObdMetric(id)}</span>
+          </React.Fragment>
+        ))}
+
+        {canStatus.connected && canStatus.protocol && (
+          <>
+            {(telemetry.odometerKm !== null || obdVisibleIds.length > 0) && (
+              <span aria-hidden="true" className="hidden md:inline text-zinc-300 dark:text-zinc-700 shrink-0">
+                ·
+              </span>
+            )}
+            <span className="hidden md:inline text-[11px] text-emerald-600 dark:text-emerald-400 shrink-0">
+              {canStatus.protocol}
+            </span>
+          </>
+        )}
+      </button>
+
+      {/* Right: System Icons in configured order + Date & Clock */}
+      <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+        {systemVisibleIds.map((id) => renderSystemItem(id))}
+
+        {hasDateOrClock && (
+          <div className="flex items-center gap-2 pl-2 ml-0.5 border-l border-zinc-200 dark:border-zinc-800 whitespace-nowrap">
+            {dateStr && (
+              <span className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                {dateStr}
+              </span>
+            )}
+            {showClock && (
+              <span className="font-mono-tabular text-sm sm:text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                {timeStr}
+              </span>
+            )}
+          </div>
         )}
       </div>
     </header>

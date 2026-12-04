@@ -2,6 +2,7 @@ import type {
   AccentColor,
   AndroidTarget,
   CurrencyCode,
+  CustomPidDef,
   DateDisplayMode,
   DockIconKey,
   DockItemId,
@@ -61,18 +62,12 @@ const VALID_TPMS: TpmsUnit[] = ['bar', 'psi'];
 const VALID_RESOLUTIONS: ResolutionPreset[] = ['auto', '1024x600', '1280x720', '2000x1200'];
 const VALID_ANDROID_TARGETS: AndroidTarget[] = ['android-6', 'android-7+'];
 const VALID_DOCK_APPS: DockItemId[] = [
+  'navi',
   'media',
-  'vehicle',
+  'obd',
   'phone',
   'apps',
   'settings',
-  'connectivity',
-  'navi',
-  'radio',
-  'dvr',
-  'compass',
-  'obd',
-  'widgets',
 ];
 const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'home',
@@ -88,6 +83,7 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'wifi',
   'bluetooth',
   'navigation',
+  'map-pinned',
   'map-pin',
   'compass',
   'camera',
@@ -559,5 +555,21 @@ export function sanitizeLauncherSettings(
           ? input.systemSettings.lastBackupAt
           : defaults.systemSettings.lastBackupAt,
     },
+    customPids: Array.isArray(input.customPids)
+      ? input.customPids
+          .slice(0, 24)
+          .filter((item): item is CustomPidDef => Boolean(item && typeof item === 'object' && item.id && item.cmd))
+          .map((item) => ({
+            id: safeString(item.id, 48, `pid-${Date.now()}`),
+            name: safeString(item.name, 48, 'PID'),
+            header: safeBoundedString(item.header, 8, '').toUpperCase(),
+            cmd: safeString(item.cmd, 12, '0100').replace(/\s+/g, '').toUpperCase(),
+            formula: safeString(item.formula, 64, 'A'),
+            unit: safeBoundedString(item.unit, 16, ''),
+            decimals: clampInt(item.decimals, 0, 3, 0),
+            max: clampNum(item.max, 1, 1_000_000, 100),
+            enabled: Boolean(item.enabled ?? true),
+          }))
+      : defaults.customPids,
   };
 }

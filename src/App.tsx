@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BottomDock } from './components/BottomDock';
 import { ControlCenterModal } from './components/ControlCenterModal';
+import { DrivingSpeedScreen } from './components/DrivingSpeedScreen';
+import { TelemetryModal } from './components/TelemetryModal';
 import { TopStatusBar } from './components/TopStatusBar';
-import { WidgetCustomizerModal } from './components/WidgetCustomizerModal';
 import { AppsView } from './components/views/AppsView';
 import { HomeView } from './components/views/HomeView';
 import { MediaView } from './components/views/MediaView';
 import { PhoneView } from './components/views/PhoneView';
 import { SettingsView, type SettingsCategory } from './components/views/SettingsView';
-import { VehicleView } from './components/views/VehicleView';
 import { MAX_DOCK_APPS } from './data/dockIcons';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { useAutoNightMode } from './hooks/useAutoNightMode';
@@ -17,6 +17,7 @@ import { useLocalSettings } from './hooks/useLocalSettings';
 import { useVehicleBridge } from './hooks/useVehicleBridge';
 import { useWeather } from './hooks/useWeather';
 import { applyWidgetSizeChange } from './utils/gridLayout';
+import { launchExternalNavigator } from './utils/navigation';
 import type {
   ActiveScreen,
   DockIconKey,
@@ -33,10 +34,13 @@ export default function App() {
   const [appsUtility, setAppsUtility] = useState<'none' | 'obd' | 'dvr' | 'compass'>('none');
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('view');
   const [controlCenterOpen, setControlCenterOpen] = useState<boolean>(false);
-  const [widgetCustomizerOpen, setWidgetCustomizerOpen] = useState<boolean>(false);
+  const [telemetryModalOpen, setTelemetryModalOpen] = useState<boolean>(false);
   const [displayOff, setDisplayOff] = useState<boolean>(false);
   const [powerOff, setPowerOff] = useState<boolean>(false);
   const [rebooting, setRebooting] = useState<boolean>(false);
+  const [drivingScreenMode, setDrivingScreenMode] = useState<'closed' | 'test' | 'auto'>('closed');
+  const [drivingBypassed, setDrivingBypassed] = useState<boolean>(false);
+  const lastNonZeroVolumeRef = useRef<number>(40);
 
   const {
     settings: profile,
@@ -47,13 +51,29 @@ export default function App() {
   const {
     telemetry,
     canStatus,
+    obdState,
+    obdEvents,
     connectWsCan,
     connectSerialObd,
     connectBleObd,
+    startDemoObd,
+    toggleDemoObd,
     disconnectCan,
     sendCanCommand,
+    readDtc,
+    clearDtc,
+    readFreezeFrame,
+    sendRawObdCommand,
+    clearObdLog,
+    toggleShowPoll,
+    clearObdEvents,
     resetTrip,
-  } = useVehicleBridge();
+  } = useVehicleBridge({
+    customPids: profile.customPids,
+    tempUnit: profile.mapWeatherSettings.tempUnit,
+    thresholds: profile.safetySettings.obdThresholds,
+    obdAlertsEnabled: profile.safetySettings.obdAlertsEnabled,
+  });
 
   const {
     network,
@@ -76,6 +96,42 @@ export default function App() {
   const weatherState = useWeather(gps, network.online && !profile.hardwareModules.airplaneMode);
 
   const audio = useAudioEngine(profile.audioSettings, telemetry.speedKmh);
+
+  const liveSpeedKmh = telemetry.speedKmh ?? gps.speedKmh;
+
+  // Track last non-zero volume for clean mute/unmute toggle on the Speed Screen
+  useEffect(() => {
+    if (profile.audioSettings.volume > 0) {
+      lastNonZeroVolumeRef.current = profile.audioSettings.volume;
+    }
+  }, [profile.audioSettings.volume]);
+
+  // Automatic Driving Mode based on speed threshold
+  useEffect(() => {
+    const { autoDrivingMode, drivingSpeedThreshold } = profile.safetySettings;
+    if (!autoDrivingMode) {
+      if (drivingScreenMode === 'auto') setDrivingScreenMode('closed');
+      if (drivingBypassed) setDrivingBypassed(false);
+      return;
+    }
+    if (liveSpeedKmh === null) return;
+
+    if (liveSpeedKmh >= drivingSpeedThreshold) {
+      if (!drivingBypassed && drivingScreenMode === 'closed') {
+        setDrivingScreenMode('auto');
+      }
+    } else if (liveSpeedKmh < Math.max(5, drivingSpeedThreshold - 5)) {
+      if (drivingBypassed) setDrivingBypassed(false);
+      if (drivingScreenMode === 'auto' && liveSpeedKmh < 5) {
+        setDrivingScreenMode('closed');
+      }
+    }
+  }, [
+    drivingBypassed,
+    drivingScreenMode,
+    liveSpeedKmh,
+    profile.safetySettings,
+  ]);
 
   // Live clock
   useEffect(() => {
@@ -157,6 +213,20 @@ export default function App() {
     [updateProfile],
   );
 
+  const handleToggleMute = useCallback(() => {
+    updateProfile((p) => {
+      const current = p.audioSettings.volume;
+      const nextVolume = current > 0 ? 0 : Math.max(10, lastNonZeroVolumeRef.current || 40);
+      return {
+        ...p,
+        audioSettings: {
+          ...p.audioSettings,
+          volume: nextVolume,
+        },
+      };
+    });
+  }, [updateProfile]);
+
   const handleQuickToggleNight = useCallback(() => {
     updateProfile((p) => ({
       ...p,
@@ -193,7 +263,7 @@ export default function App() {
           setActiveScreen('media');
           break;
         case 'vehicle':
-          setActiveScreen('vehicle');
+          setTelemetryModalOpen(true);
           break;
         case 'phone':
           setActiveScreen('phone');
@@ -206,11 +276,8 @@ export default function App() {
           setActiveScreen('apps');
           break;
         case 'dvr':
-          setAppsUtility('dvr');
-          setActiveScreen('apps');
-          break;
         case 'compass':
-          setAppsUtility('compass');
+          setAppsUtility('none');
           setActiveScreen('apps');
           break;
         case 'obd':
@@ -218,19 +285,11 @@ export default function App() {
           setActiveScreen('apps');
           break;
         case 'navi': {
-          const bridge = window.MonoDriveBridge as
-            | { openNavigation?: (target: string, lat?: number | null, lon?: number | null) => void }
-            | undefined;
-          if (bridge?.openNavigation) {
-            bridge.openNavigation(profile.mapWeatherSettings.quickMapApp, gps.latitude, gps.longitude);
-          } else {
-            setAppsUtility('compass');
-            setActiveScreen('apps');
-          }
+          launchExternalNavigator(profile.mapWeatherSettings.quickMapApp, gps.latitude, gps.longitude);
           break;
         }
         case 'widgets':
-          setWidgetCustomizerOpen(true);
+          setActiveScreen('home');
           break;
       }
     },
@@ -294,8 +353,16 @@ export default function App() {
           now={now}
           telemetry={telemetry}
           canStatus={canStatus}
+          obdState={obdState}
+          obdAlertsCount={obdEvents.length}
           hardware={profile.hardwareModules}
           network={network}
+          gps={gps}
+          weather={weatherState.weather}
+          savedCityName={weatherState.savedCityName}
+          maintenanceSettings={profile.maintenanceSettings}
+          wakeLock={profile.themeSettings.wakeLock}
+          language={profile.systemSettings.language}
           isDark={isDark}
           themeMode={profile.themeSettings.mode}
           currentLux={currentLux}
@@ -303,6 +370,15 @@ export default function App() {
           tempUnit={profile.mapWeatherSettings.tempUnit}
           onOpenControlCenter={() => setControlCenterOpen(true)}
           onQuickToggleNight={handleQuickToggleNight}
+          onOpenTelemetry={() => setTelemetryModalOpen(true)}
+          onOpenMaintenance={() => {
+            setSettingsCategory('maint');
+            setActiveScreen('settings');
+          }}
+          onOpenWeatherSettings={() => {
+            setSettingsCategory('wx');
+            setActiveScreen('settings');
+          }}
         />
 
         <main className="flex-1 min-h-0 overflow-hidden">
@@ -349,9 +425,10 @@ export default function App() {
               }
               readSpectrum={audio.readSpectrum}
               onOpenFullMedia={() => setActiveScreen('media')}
-              onOpenVehicleView={() => setActiveScreen('vehicle')}
+              onOpenVehicleView={() => setTelemetryModalOpen(true)}
               onToggleHardware={(k) => handleToggleHardware(k)}
               onOpenWirelessSettings={() => setActiveScreen('settings')}
+              onOpenSpeedScreen={() => setDrivingScreenMode('test')}
               onResetTrip={resetTrip}
               onSetWidgetSize={(id: WidgetId, nextSize: WidgetSize) =>
                 updateProfile((p) => ({
@@ -400,43 +477,6 @@ export default function App() {
             />
           )}
 
-          {activeScreen === 'vehicle' && (
-            <VehicleView
-              vehicleName={profile.vehicleName}
-              telemetry={telemetry}
-              canStatus={canStatus}
-              canWsUrl={profile.canWsUrl}
-              vehicleSettings={profile.vehicleSettings}
-              onUpdateVehicleSettings={(patch) => {
-                sendCanCommand('set_vehicle_settings', patch);
-                updateProfile((p) => ({
-                  ...p,
-                  vehicleSettings: { ...p.vehicleSettings, ...patch },
-                }));
-              }}
-              onUpdateCanWsUrl={(url) =>
-                updateProfile((p) => ({
-                  ...p,
-                  canWsUrl: url,
-                }))
-              }
-              onConnectSerialObd={connectSerialObd}
-              onConnectBleObd={connectBleObd}
-              onConnectWsCan={connectWsCan}
-              onDisconnectCan={disconnectCan}
-              onToggleLock={() =>
-                sendCanCommand('set_doors_lock', { locked: !(telemetry.doorsLocked ?? false) })
-              }
-              onToggleTrunk={() =>
-                sendCanCommand('set_trunk', { open: !(telemetry.trunkOpen ?? false) })
-              }
-              onToggleHeadlights={() =>
-                sendCanCommand('set_headlights', { on: !(telemetry.headlightsOn ?? false) })
-              }
-              onCalibrateTpms={() => sendCanCommand('calibrate_tpms')}
-            />
-          )}
-
           {activeScreen === 'phone' && (
             <PhoneView
               hardware={profile.hardwareModules}
@@ -457,23 +497,47 @@ export default function App() {
             <AppsView
               androidTarget={profile.launcherLayout.androidTarget}
               resolutionPreset={profile.launcherLayout.resolutionPreset}
-              telemetry={telemetry}
               canStatus={canStatus}
-              gps={gps}
+              obdState={obdState}
+              customPids={profile.customPids}
+              tempUnit={profile.mapWeatherSettings.tempUnit}
+              thresholds={profile.safetySettings.obdThresholds}
+              obdAlertsEnabled={profile.safetySettings.obdAlertsEnabled}
               ramTotalGb={ramTotalGb}
               readJsHeapMb={readJsHeapMb}
               activeUtility={appsUtility}
               onUtilityChange={setAppsUtility}
               dockApps={profile.launcherLayout.dockApps}
               onTogglePinApp={handleTogglePinDockApp}
+              onStartDemoObd={startDemoObd}
+              onToggleDemoObd={toggleDemoObd}
               onConnectSerialObd={connectSerialObd}
               onConnectBleObd={connectBleObd}
+              onDisconnectCan={disconnectCan}
+              onReadDtc={readDtc}
+              onClearDtc={clearDtc}
+              onReadFreezeFrame={readFreezeFrame}
+              onSendRawCommand={sendRawObdCommand}
+              onClearObdLog={clearObdLog}
+              onToggleShowPoll={toggleShowPoll}
+              onUpdateCustomPids={(updater) =>
+                updateProfile((p) => ({
+                  ...p,
+                  customPids: updater(p.customPids),
+                }))
+              }
               onNavigate={(screen) => {
                 if (screen !== 'apps') setAppsUtility('none');
                 setActiveScreen(screen);
               }}
-              onOpenControlCenter={() => setControlCenterOpen(true)}
-              onOpenWidgets={() => setWidgetCustomizerOpen(true)}
+              quickMapApp={profile.mapWeatherSettings.quickMapApp}
+              onOpenMaps={() =>
+                launchExternalNavigator(
+                  profile.mapWeatherSettings.quickMapApp,
+                  gps.latitude,
+                  gps.longitude,
+                )
+              }
             />
           )}
 
@@ -484,8 +548,11 @@ export default function App() {
               nightReason={reason}
               network={network}
               canStatus={canStatus}
+              obdEvents={obdEvents}
               pairedBtDevices={pairedBtDevices}
               savedCityName={weatherState.savedCityName}
+              weatherData={weatherState.weather}
+              weatherLoading={weatherState.loading}
               gpsActive={gps.available}
               activeCategory={settingsCategory}
               onCategoryChange={setSettingsCategory}
@@ -497,11 +564,14 @@ export default function App() {
               onToggleBtDevice={handleToggleBtDevice}
               onConnectSerialObd={connectSerialObd}
               onConnectBleObd={connectBleObd}
+              onToggleDemoObd={toggleDemoObd}
+              onOpenTelemetryModal={() => setTelemetryModalOpen(true)}
               onConnectWsCan={connectWsCan}
               onDisconnectCan={disconnectCan}
+              onClearObdEvents={clearObdEvents}
               onUpdateSettings={updateProfile}
               onResetDefaults={resetDefaults}
-              onOpenWidgetCustomizer={() => setWidgetCustomizerOpen(true)}
+              onTestDrivingMode={() => setDrivingScreenMode('test')}
             />
           )}
         </main>
@@ -532,6 +602,33 @@ export default function App() {
           }}
           onBackHome={() => setActiveScreen('home')}
           onVolumeDelta={handleVolumeDelta}
+        />
+
+        {/* Fullscreen Driving / Speed Screen */}
+        <DrivingSpeedScreen
+          open={drivingScreenMode !== 'closed'}
+          isTestMode={drivingScreenMode === 'test'}
+          now={now}
+          timeFormat={profile.statusBarSettings.timeFormat}
+          showSeconds={profile.statusBarSettings.showSeconds}
+          speedKmh={liveSpeedKmh}
+          speedLimitAlert={profile.safetySettings.speedLimitAlert}
+          speedLimitKmh={profile.safetySettings.speedLimitKmh}
+          reduceMotion={profile.themeSettings.reduceMotion}
+          volume={profile.audioSettings.volume}
+          isPlaying={audio.isPlaying}
+          currentTrack={audio.currentTrack}
+          onToggleMute={handleToggleMute}
+          onTogglePlay={audio.togglePlay}
+          onPrevTrack={audio.prevTrack}
+          onNextTrack={audio.nextTrack}
+          onExitTest={() => setDrivingScreenMode('closed')}
+          onUnlock={() => {
+            if (drivingScreenMode === 'auto') {
+              setDrivingBypassed(true);
+            }
+            setDrivingScreenMode('closed');
+          }}
         />
 
         {/* Quick Control Center */}
@@ -577,13 +674,32 @@ export default function App() {
           }}
         />
 
-        {/* Aggregated Widget Customizer */}
-        <WidgetCustomizerModal
-          open={widgetCustomizerOpen}
-          onClose={() => setWidgetCustomizerOpen(false)}
-          layout={profile.launcherLayout}
-          onChangeLayout={(nextLayout) =>
-            updateProfile((p) => ({ ...p, launcherLayout: nextLayout }))
+        {/* Fullscreen / Modal OBD-II Telemetry Console */}
+        <TelemetryModal
+          open={telemetryModalOpen}
+          onClose={() => setTelemetryModalOpen(false)}
+          canStatus={canStatus}
+          obdState={obdState}
+          customPids={profile.customPids}
+          tempUnit={profile.mapWeatherSettings.tempUnit}
+          thresholds={profile.safetySettings.obdThresholds}
+          obdAlertsEnabled={profile.safetySettings.obdAlertsEnabled}
+          onStartDemo={startDemoObd}
+          onToggleDemo={toggleDemoObd}
+          onConnectSerialObd={connectSerialObd}
+          onConnectBleObd={connectBleObd}
+          onDisconnectCan={disconnectCan}
+          onReadDtc={readDtc}
+          onClearDtc={clearDtc}
+          onReadFreezeFrame={readFreezeFrame}
+          onSendRawCommand={sendRawObdCommand}
+          onClearLog={clearObdLog}
+          onToggleShowPoll={toggleShowPoll}
+          onUpdateCustomPids={(updater) =>
+            updateProfile((p) => ({
+              ...p,
+              customPids: updater(p.customPids),
+            }))
           }
         />
 

@@ -1,6 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EMPTY_TELEMETRY, INITIAL_CAN_STATUS } from '../data/defaults';
-import type { CallLogItem, CanBusStatus, CarTelemetry, PhoneContact } from '../types/launcher';
+import type {
+  CallLogItem,
+  CanBusStatus,
+  CarTelemetry,
+  CustomPidDef,
+  ObdAlertEvent,
+  ObdDiagnosticsState,
+  ObdLogEntry,
+  ObdThresholdKey,
+  PhoneContact,
+  SafetySettings,
+  TempUnit,
+} from '../types/launcher';
+import {
+  convTemp,
+  createInitialObdState,
+  dtcText,
+  Elm327DemoEmulator,
+  evalPidFormula,
+  evaluateObdMetricLevel,
+  FREEZE_FRAME_PIDS,
+  OBD_PID_BY_KEY,
+  OBD_PIDS,
+  obBytes,
+  obCode,
+  obMsgs,
+  parseDtcService,
+  parseMilAndReadiness,
+  tempUnitLabel,
+} from '../utils/obdDiagnostics';
 
 export interface ActiveMediaAppInfo {
   name?: string;
@@ -58,6 +87,18 @@ interface BluetoothGattServerLike {
   }>;
 }
 
+interface ObdTransport {
+  sendCmd: (cmd: string) => Promise<string>;
+  close: () => Promise<void> | void;
+}
+
+export interface UseVehicleBridgeOptions {
+  customPids?: CustomPidDef[];
+  tempUnit?: TempUnit;
+  thresholds?: SafetySettings['obdThresholds'];
+  obdAlertsEnabled?: boolean;
+}
+
 function getNativeBridge(): MonoDriveNativeBridge | null {
   if (typeof window === 'undefined') return null;
   return window.MonoDriveBridge ?? window.CarCanBridge ?? window.AndroidBridge ?? null;
@@ -77,41 +118,173 @@ function parseObdHexBytes(raw: string, pidPrefix: string): number[] | null {
   return bytes;
 }
 
-function parseDtcCodes(raw: string): string[] {
-  const clean = raw.replace(/[\r\n> ]+/g, '').toUpperCase();
-  const idx = clean.indexOf('43');
-  if (idx === -1) return [];
-  const hex = clean.slice(idx + 2);
-  const codes: string[] = [];
-  const prefixes = ['P', 'C', 'B', 'U'];
-  for (let i = 0; i + 3 < hex.length; i += 4) {
-    const b1 = Number.parseInt(hex.slice(i, i + 2), 16);
-    const b2 = Number.parseInt(hex.slice(i + 2, i + 4), 16);
-    if (Number.isNaN(b1) || Number.isNaN(b2) || (b1 === 0 && b2 === 0)) continue;
-    const p = prefixes[(b1 & 0xc0) >> 6];
-    const d1 = (b1 & 0x30) >> 4;
-    const d2 = (b1 & 0x0f).toString(16).toUpperCase();
-    const d3 = ((b2 & 0xf0) >> 4).toString(16).toUpperCase();
-    const d4 = (b2 & 0x0f).toString(16).toUpperCase();
-    codes.push(`${p}${d1}${d2}${d3}${d4}`);
+function parseVinFromRaw(raw: string): string {
+  const msgs = obMsgs(raw);
+  for (const m of msgs) {
+    if (m.startsWith('4902')) {
+      const hex = m.slice(6);
+      const bytes = obBytes(hex);
+      const chars = bytes
+        .filter((b) => b >= 32 && b <= 126)
+        .map((b) => String.fromCharCode(b))
+        .join('')
+        .trim();
+      if (chars.length >= 10) return chars.slice(0, 17);
+    }
   }
-  return codes;
+  return '';
 }
 
-export function useVehicleBridge() {
+function extractCustomPidBytes(raw: string, cleanCmd: string): number[] | null {
+  const msgs = obMsgs(raw);
+  const modeNum = Number.parseInt(cleanCmd.slice(0, 2), 16);
+  const respPrefix = Number.isNaN(modeNum)
+    ? ''
+    : `0${(modeNum + 0x40).toString(16)}`.slice(-2).toUpperCase() + cleanCmd.slice(2);
+  for (const m of msgs) {
+    if (respPrefix && m.startsWith(respPrefix)) {
+      return obBytes(m.slice(respPrefix.length));
+    }
+  }
+  const clean = raw.replace(/[\r\n> ]+/g, '').toUpperCase();
+  if (respPrefix) {
+    const idx = clean.indexOf(respPrefix);
+    if (idx !== -1) return obBytes(clean.slice(idx + respPrefix.length));
+  }
+  return null;
+}
+
+const ALERT_META: Record<ObdThresholdKey, { pidKey: string; label: string; unit: string }> = {
+  coolant: { pidKey: 'tmp', label: 'Температура ОЖ', unit: '°C' },
+  voltage: { pidKey: 'volt', label: 'Напряжение бортсети', unit: 'В' },
+  rpm: { pidKey: 'rpm', label: 'Обороты двигателя', unit: 'об/мин' },
+  load: { pidKey: 'load', label: 'Нагрузка двигателя', unit: '%' },
+  iat: { pidKey: 'iat', label: 'Воздух на впуске', unit: '°C' },
+  fuel: { pidKey: 'fuel', label: 'Топливо в баке', unit: '%' },
+  stft: { pidKey: 'stft', label: 'Краткосрочная коррекция', unit: '%' },
+  ltft: { pidKey: 'ltft', label: 'Долгосрочная коррекция', unit: '%' },
+  oil: { pidKey: 'oil', label: 'Температура масла', unit: '°C' },
+};
+
+export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   const [telemetry, setTelemetry] = useState<CarTelemetry>(EMPTY_TELEMETRY);
   const [canStatus, setCanStatus] = useState<CanBusStatus>(INITIAL_CAN_STATUS);
+  const [obdState, setObdState] = useState<ObdDiagnosticsState>(() => createInitialObdState());
+  const [obdEvents, setObdEvents] = useState<ObdAlertEvent[]>([]);
+
+  const optionsRef = useRef<UseVehicleBridgeOptions>(options);
+  optionsRef.current = options;
 
   const wsRef = useRef<WebSocket | null>(null);
-  const serialPortRef = useRef<SerialPortLike | null>(null);
   const pollTimerRef = useRef<number | null>(null);
-  const bleServerRef = useRef<BluetoothGattServerLike | null>(null);
-  const tripTrackerRef = useRef<{ startMs: number | null; speedSum: number; samples: number; lastTickMs: number | null }>({
+  const transportRef = useRef<ObdTransport | null>(null);
+  const demoActiveRef = useRef<boolean>(false);
+  const demoEmuRef = useRef<Elm327DemoEmulator>(new Elm327DemoEmulator());
+  const lastAlertAtRef = useRef<Record<string, { at: number; severity: 'warn' | 'crit' }>>({});
+  const tripTrackerRef = useRef<{
+    startMs: number | null;
+    speedSum: number;
+    samples: number;
+    lastTickMs: number | null;
+  }>({
     startMs: null,
     speedSum: 0,
     samples: 0,
     lastTickMs: null,
   });
+
+  const appendLog = useCallback((kind: ObdLogEntry['kind'], msg: string, src: ObdLogEntry['src'] = 'app') => {
+    setObdState((prev) => {
+      const nextLog = [...prev.log, { t: Date.now(), kind, src, msg }].slice(-250);
+      const counters = { ...prev.counters };
+      if (kind === 'tx') counters.tx += 1;
+      else if (kind === 'rx') counters.rx += 1;
+      else if (kind === 'err') counters.timeouts += 1;
+      return {
+        ...prev,
+        log: nextLog,
+        counters,
+      };
+    });
+  }, []);
+
+  const recordSamples = useCallback(
+    (samples: Record<string, number | null>) => {
+      const { thresholds, obdAlertsEnabled } = optionsRef.current;
+
+      setObdState((prev) => {
+        const nextValues = { ...prev.values };
+        const nextHistory = { ...prev.history };
+        const nextMinMax = { ...prev.minMax };
+
+        for (const [k, rawVal] of Object.entries(samples)) {
+          nextValues[k] = rawVal;
+          if (rawVal !== null && Number.isFinite(rawVal)) {
+            const arr = [...(nextHistory[k] ?? []), rawVal].slice(-60);
+            nextHistory[k] = arr;
+            const curMM = nextMinMax[k];
+            nextMinMax[k] = curMM
+              ? { min: Math.min(curMM.min, rawVal), max: Math.max(curMM.max, rawVal) }
+              : { min: rawVal, max: rawVal };
+          }
+        }
+
+        return {
+          ...prev,
+          values: nextValues,
+          history: nextHistory,
+          minMax: nextMinMax,
+        };
+      });
+
+      if (obdAlertsEnabled && thresholds) {
+        const nowMs = Date.now();
+        const newEvents: ObdAlertEvent[] = [];
+
+        (Object.keys(ALERT_META) as ObdThresholdKey[]).forEach((tKey) => {
+          const meta = ALERT_META[tKey];
+          const val = samples[meta.pidKey];
+          const lvl = evaluateObdMetricLevel(tKey, val, thresholds, true);
+          if (lvl === 'ok' || val === null || val === undefined) return;
+          const sev: 'warn' | 'crit' = lvl === 'bad' ? 'crit' : 'warn';
+          const prevAlert = lastAlertAtRef.current[tKey];
+          if (!prevAlert || nowMs - prevAlert.at > 45_000 || (prevAlert.severity === 'warn' && sev === 'crit')) {
+            lastAlertAtRef.current[tKey] = { at: nowMs, severity: sev };
+            newEvents.push({
+              id: `${tKey}-${nowMs}`,
+              at: nowMs,
+              severity: sev,
+              metricKey: tKey,
+              title: `${meta.label}: ${sev === 'crit' ? 'критическое значение' : 'отклонение'}`,
+              detail: `Зафиксировано ${val} ${meta.unit}`,
+            });
+          }
+        });
+
+        const oilpVal = samples.oilp;
+        const rpmVal = samples.rpm;
+        if (typeof oilpVal === 'number' && typeof rpmVal === 'number' && rpmVal > 1200 && oilpVal < 1.15) {
+          const prevOilp = lastAlertAtRef.current.oilp;
+          if (!prevOilp || nowMs - prevOilp.at > 45_000) {
+            lastAlertAtRef.current.oilp = { at: nowMs, severity: 'crit' };
+            newEvents.push({
+              id: `oilp-${nowMs}`,
+              at: nowMs,
+              severity: 'crit',
+              metricKey: 'oilp',
+              title: 'Низкое давление масла',
+              detail: `${oilpVal.toFixed(2)} бар при ${rpmVal} об/мин`,
+            });
+          }
+        }
+
+        if (newEvents.length > 0) {
+          setObdEvents((prev) => [...newEvents, ...prev].slice(0, 60));
+        }
+      }
+    },
+    [],
+  );
 
   const mergeTelemetry = useCallback((patch: Partial<CarTelemetry>) => {
     setTelemetry((prev) => {
@@ -128,7 +301,6 @@ export function useVehicleBridge() {
           : prev.tiresBar,
       };
 
-      // Compute live trip stats from real OBD/CAN speed if head unit doesn't supply tripKm directly
       if (typeof patch.speedKmh === 'number' && patch.tripKm === undefined) {
         const nowMs = Date.now();
         const tracker = tripTrackerRef.current;
@@ -160,11 +332,46 @@ export function useVehicleBridge() {
     }));
   }, []);
 
+  const execObdCommand = useCallback(
+    async (cmd: string, src: ObdLogEntry['src'] = 'app'): Promise<string> => {
+      const cleanCmd = cmd.trim().toUpperCase();
+      if (!cleanCmd) return '';
+      appendLog('tx', cleanCmd, src);
+
+      try {
+        let raw = '';
+        if (demoActiveRef.current) {
+          raw = demoEmuRef.current.execCommand(cleanCmd);
+        } else if (transportRef.current) {
+          raw = await transportRef.current.sendCmd(cleanCmd);
+        } else {
+          appendLog('err', 'Адаптер OBD-II не подключён', src);
+          return '';
+        }
+
+        const formatted = raw.replace(/>/g, '').trim() || 'OK';
+        if (/TIMEOUT|ERROR/i.test(formatted)) {
+          appendLog('err', formatted, src);
+        } else {
+          appendLog('rx', formatted, src);
+        }
+        return raw;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Ошибка обмена OBD-II';
+        appendLog('err', msg, src);
+        return '';
+      }
+    },
+    [appendLog],
+  );
+
   const disconnectCan = useCallback(async () => {
     if (pollTimerRef.current !== null) {
       window.clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
     }
+    demoActiveRef.current = false;
+
     if (wsRef.current) {
       try {
         wsRef.current.close();
@@ -173,26 +380,287 @@ export function useVehicleBridge() {
       }
       wsRef.current = null;
     }
-    if (serialPortRef.current) {
+
+    if (transportRef.current) {
       try {
-        await serialPortRef.current.close();
+        await transportRef.current.close();
       } catch {
-        // Ignore serial close errors
+        // Ignore transport close errors
       }
-      serialPortRef.current = null;
+      transportRef.current = null;
     }
-    if (bleServerRef.current?.connected) {
-      try {
-        bleServerRef.current.disconnect();
-      } catch {
-        // Ignore BLE disconnect errors
-      }
-      bleServerRef.current = null;
-    }
+
     tripTrackerRef.current = { startMs: null, speedSum: 0, samples: 0, lastTickMs: null };
     setCanStatus(INITIAL_CAN_STATUS);
     setTelemetry(EMPTY_TELEMETRY);
+    setObdState((prev) => ({
+      ...createInitialObdState(),
+      showPoll: prev.showPoll,
+    }));
   }, []);
+
+  const readFreezeFrame = useCallback(async () => {
+    if (!demoActiveRef.current && !transportRef.current) return;
+    setObdState((prev) => ({ ...prev, ffBusy: true }));
+    try {
+      const raw02 = await execObdCommand('020200', 'app');
+      const m02 = obMsgs(raw02).find((x) => x.startsWith('4202') && x.length >= 10);
+      if (!m02) {
+        setObdState((prev) => ({ ...prev, ff: { none: true }, ffBusy: false }));
+        return;
+      }
+      const code = obCode(m02.slice(6, 10));
+      const vals: Array<[string, string]> = [];
+      const tu = optionsRef.current.tempUnit ?? 'c';
+
+      for (const [pid, label, unit, fn, dec, isTemp] of FREEZE_FRAME_PIDS) {
+        const raw = await execObdCommand(`02${pid}00`, 'app');
+        const msg = obMsgs(raw).find((x) => x.startsWith(`42${pid}`) && x.length >= 8);
+        if (!msg) continue;
+        const bytes = obBytes(msg.slice(6));
+        if (!bytes.length) continue;
+        const rawVal = fn(bytes);
+        if (!Number.isFinite(rawVal)) continue;
+        const displayVal = isTemp ? convTemp(rawVal, tu) : rawVal;
+        const displayUnit = isTemp ? tempUnitLabel(tu) : unit;
+        vals.push([label, `${displayVal.toFixed(dec)} ${displayUnit}`]);
+      }
+
+      setObdState((prev) => ({
+        ...prev,
+        ff: { code, vals },
+        ffBusy: false,
+      }));
+    } catch {
+      setObdState((prev) => ({ ...prev, ffBusy: false }));
+    }
+  }, [execObdCommand]);
+
+  const readDtc = useCallback(async () => {
+    if (!demoActiveRef.current && !transportRef.current) return;
+    setObdState((prev) => ({ ...prev, dtcBusy: true }));
+    try {
+      const raw0101 = await execObdCommand('0101', 'app');
+      const parsedMil = parseMilAndReadiness(raw0101);
+
+      const raw03 = await execObdCommand('03', 'app');
+      const raw07 = await execObdCommand('07', 'app');
+      const raw0A = await execObdCommand('0A', 'app');
+
+      const isCan = demoActiveRef.current ? true : null;
+      const st = parseDtcService(raw03, '43', isCan);
+      const pe = parseDtcService(raw07, '47', isCan);
+      const pm = parseDtcService(raw0A, '4A', isCan);
+      const allCodes = Array.from(new Set([...st, ...pe, ...pm]));
+
+      setObdState((prev) => ({
+        ...prev,
+        mil: parsedMil?.mil ?? prev.mil,
+        readiness: parsedMil?.readiness ?? prev.readiness,
+        dtc: { st, pe, pm, at: Date.now() },
+        dtcBusy: false,
+      }));
+
+      setCanStatus((prev) => ({
+        ...prev,
+        dtcCodes: allCodes,
+        dtcCount: allCodes.length,
+        lastFrameAt: Date.now(),
+      }));
+
+      if (allCodes.length > 0 && optionsRef.current.obdAlertsEnabled) {
+        const nowMs = Date.now();
+        const prevDtcAlert = lastAlertAtRef.current.dtc;
+        if (!prevDtcAlert || nowMs - prevDtcAlert.at > 45_000) {
+          lastAlertAtRef.current.dtc = { at: nowMs, severity: 'warn' };
+          setObdEvents((prev) =>
+            [
+              {
+                id: `dtc-${nowMs}`,
+                at: nowMs,
+                severity: 'warn' as const,
+                metricKey: 'dtc' as const,
+                title: `Найдены ошибки ЭБУ (${allCodes.length})`,
+                detail: allCodes.map((c) => `${c}: ${dtcText(c)}`).join(' · '),
+              },
+              ...prev,
+            ].slice(0, 60),
+          );
+        }
+      }
+
+      if (st.length > 0) {
+        void readFreezeFrame();
+      } else {
+        setObdState((prev) => ({ ...prev, ff: { none: true } }));
+      }
+    } catch {
+      setObdState((prev) => ({ ...prev, dtcBusy: false }));
+    }
+  }, [execObdCommand, readFreezeFrame]);
+
+  const clearDtc = useCallback(async () => {
+    if (!demoActiveRef.current && !transportRef.current) return;
+    setObdState((prev) => ({ ...prev, dtcBusy: true }));
+    try {
+      await execObdCommand('04', 'app');
+      appendLog('mark', 'Ошибки ЭБУ (DTC) и Check Engine сброшены', 'app');
+      setObdState((prev) => ({
+        ...prev,
+        dtc: { st: [], pe: [], pm: [], at: Date.now() },
+        mil: { on: false, n: 0 },
+        ff: { none: true },
+        dtcBusy: false,
+      }));
+      setCanStatus((prev) => ({
+        ...prev,
+        dtcCodes: [],
+        dtcCount: 0,
+        lastFrameAt: Date.now(),
+      }));
+    } catch {
+      setObdState((prev) => ({ ...prev, dtcBusy: false }));
+    }
+  }, [appendLog, execObdCommand]);
+
+  const sendRawObdCommand = useCallback(
+    async (cmd: string): Promise<string> => {
+      const clean = cmd.trim().toUpperCase();
+      if (!clean) return '';
+      const res = await execObdCommand(clean, 'app');
+      if (clean === '04') {
+        setObdState((prev) => ({
+          ...prev,
+          dtc: { st: [], pe: [], pm: [], at: Date.now() },
+          mil: { on: false, n: 0 },
+          ff: { none: true },
+        }));
+        setCanStatus((prev) => ({
+          ...prev,
+          dtcCodes: [],
+          dtcCount: 0,
+        }));
+      } else if (clean === '0902') {
+        const vin = parseVinFromRaw(res);
+        if (vin) setObdState((prev) => ({ ...prev, vin }));
+      } else if (clean === '0101') {
+        const parsed = parseMilAndReadiness(res);
+        if (parsed) setObdState((prev) => ({ ...prev, mil: parsed.mil, readiness: parsed.readiness }));
+      }
+      return res;
+    },
+    [execObdCommand],
+  );
+
+  // Start interactive ELM327 Demo Emulator
+  const startDemoObd = useCallback(async () => {
+    await disconnectCan();
+    demoEmuRef.current.reset();
+    demoActiveRef.current = true;
+
+    setCanStatus({
+      connected: true,
+      source: 'demo-emu',
+      adapterName: 'Демо ELM327 v1.5 (CAN)',
+      protocol: 'ISO 15765-4 (CAN 11/500)',
+      baudRate: 500000,
+      dtcCount: 2,
+      dtcCodes: ['P0300', 'P0171'],
+      lastFrameAt: Date.now(),
+      error: null,
+    });
+
+    setObdState((prev) => ({
+      ...createInitialObdState(),
+      demo: true,
+      showPoll: prev.showPoll,
+    }));
+
+    appendLog('mark', 'Запущен демо-эмулятор ELM327 v1.5 (CAN 11/500)', 'app');
+    await execObdCommand('ATZ', 'app');
+    await execObdCommand('ATDP', 'app');
+    const vinRaw = await execObdCommand('0902', 'app');
+    const vin = parseVinFromRaw(vinRaw) || 'WVWZZZ1KZAM693913';
+    const raw0101 = await execObdCommand('0101', 'app');
+    const milReady = parseMilAndReadiness(raw0101);
+
+    setObdState((prev) => ({
+      ...prev,
+      demo: true,
+      vin,
+      mil: milReady?.mil ?? { on: true, n: 2 },
+      readiness: milReady?.readiness ?? null,
+    }));
+
+    await readDtc();
+
+    const tickDemo = async () => {
+      if (!demoActiveRef.current) return;
+      const v = demoEmuRef.current.sampleValues();
+      const samples: Record<string, number | null> = {
+        spd: v.spd,
+        rpm: v.rpm,
+        tmp: v.tmp,
+        volt: v.volt,
+        load: v.load,
+        thr: v.thr,
+        ped: v.ped,
+        iat: v.iat,
+        map: v.map,
+        maf: v.maf,
+        stft: v.stft,
+        ltft: v.ltft,
+        adv: v.adv,
+        o2a: v.o2a,
+        o2b: v.o2b,
+        cat: v.cat,
+        baro: v.baro,
+        fuel: v.fuel,
+        out: v.out,
+        oil: v.oil,
+        oilp: v.oilp,
+        rt: v.rt,
+        odo: v.odo,
+        cons: v.cons,
+      };
+
+      const customList = optionsRef.current.customPids ?? [];
+      for (const cp of customList) {
+        if (!cp.enabled) continue;
+        const cleanCmd = cp.cmd.replace(/\s+/g, '').toUpperCase();
+        const resp = demoEmuRef.current.execCommand(cleanCmd);
+        const bytes = extractCustomPidBytes(resp, cleanCmd);
+        if (bytes && bytes.length > 0) {
+          const val = evalPidFormula(cp.formula, bytes);
+          samples[`custom:${cp.id}`] = val;
+        }
+      }
+
+      // Log background poll frames
+      appendLog('tx', '010D / 010C / 0105 / ATRV', 'poll');
+      appendLog(
+        'rx',
+        `41 0D ${`0${v.spd.toString(16)}`.slice(-2).toUpperCase()} · ${v.rpm} rpm · ${v.tmp}°C · ${v.volt.toFixed(1)}V`,
+        'poll',
+      );
+
+      recordSamples(samples);
+      mergeTelemetry(demoEmuRef.current.toTelemetryPatch(v));
+    };
+
+    void tickDemo();
+    pollTimerRef.current = window.setInterval(() => {
+      void tickDemo();
+    }, 800);
+  }, [appendLog, disconnectCan, execObdCommand, mergeTelemetry, readDtc, recordSamples]);
+
+  const toggleDemoObd = useCallback(async () => {
+    if (canStatus.source === 'demo-emu') {
+      await disconnectCan();
+    } else {
+      await startDemoObd();
+    }
+  }, [canStatus.source, disconnectCan, startDemoObd]);
 
   // Listen for Android Head-Unit Native Bridge or CustomEvents
   useEffect(() => {
@@ -245,7 +713,7 @@ export function useVehicleBridge() {
     };
   }, [mergeTelemetry]);
 
-  // Connect via WebSocket CAN-Bus Gateway (local head-unit service / slcand / SocketCAN bridge)
+  // Connect via WebSocket CAN-Bus Gateway
   const connectWsCan = useCallback(
     (url: string) => {
       void disconnectCan();
@@ -272,6 +740,7 @@ export function useVehicleBridge() {
             lastFrameAt: Date.now(),
             error: null,
           });
+          appendLog('mark', `Подключено к CAN WebSocket: ${url}`, 'app');
         };
 
         ws.onmessage = (msg) => {
@@ -282,6 +751,15 @@ export function useVehicleBridge() {
               baudRate?: number;
             };
             mergeTelemetry(data);
+            const samples: Record<string, number | null> = {};
+            if (typeof data.speedKmh === 'number') samples.spd = data.speedKmh;
+            if (typeof data.rpm === 'number') samples.rpm = data.rpm;
+            if (typeof data.coolantTempC === 'number') samples.tmp = data.coolantTempC;
+            if (typeof data.voltage12v === 'number') samples.volt = data.voltage12v;
+            if (typeof data.outsideTempC === 'number') samples.out = data.outsideTempC;
+            if (typeof data.odometerKm === 'number') samples.odo = data.odometerKm;
+            if (Object.keys(samples).length > 0) recordSamples(samples);
+
             if (data.dtcCodes || data.protocol || data.baudRate) {
               setCanStatus((prev) => ({
                 ...prev,
@@ -302,6 +780,7 @@ export function useVehicleBridge() {
             connected: false,
             error: `Не удалось подключиться к ${url}`,
           }));
+          appendLog('err', `Ошибка WebSocket CAN: ${url}`, 'app');
         };
 
         ws.onclose = () => {
@@ -317,7 +796,7 @@ export function useVehicleBridge() {
         });
       }
     },
-    [disconnectCan, mergeTelemetry],
+    [appendLog, disconnectCan, mergeTelemetry, recordSamples],
   );
 
   // Connect via Web Serial ELM327 OBD-II USB Adapter
@@ -328,7 +807,7 @@ export function useVehicleBridge() {
     if (!nav.serial) {
       setCanStatus((prev) => ({
         ...prev,
-        error: 'Web Serial недоступен в этом браузере. Используйте Chrome/WebView на ГУ или CAN WebSocket.',
+        error: 'Web Serial недоступен в этом браузере. Используйте Chrome/WebView на ГУ или Демо OBD-II.',
       }));
       return;
     }
@@ -337,7 +816,6 @@ export function useVehicleBridge() {
     try {
       const port = await nav.serial.requestPort();
       await port.open({ baudRate: 38400 });
-      serialPortRef.current = port;
 
       if (!port.writable || !port.readable) {
         throw new Error('Последовательный порт недоступен для чтения/записи');
@@ -348,25 +826,47 @@ export function useVehicleBridge() {
       const writer = port.writable.getWriter();
       const reader = port.readable.getReader();
 
-      const sendAt = async (cmd: string): Promise<string> => {
-        await writer.write(encoder.encode(`${cmd}\r`));
-        let buffer = '';
-        const deadline = Date.now() + 900;
-        while (Date.now() < deadline) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          if (value) {
-            buffer += decoder.decode(value);
-            if (buffer.includes('>')) break;
+      let queue: Promise<unknown> = Promise.resolve();
+      const sendAt = (cmd: string): Promise<string> => {
+        const task = queue.then(async () => {
+          await writer.write(encoder.encode(`${cmd}\r`));
+          let buffer = '';
+          const deadline = Date.now() + 900;
+          while (Date.now() < deadline) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value) {
+              buffer += decoder.decode(value);
+              if (buffer.includes('>')) break;
+            }
           }
-        }
-        return buffer;
+          return buffer;
+        });
+        queue = task.catch(() => undefined);
+        return task;
       };
 
-      await sendAt('ATZ');
-      await sendAt('ATE0');
-      await sendAt('ATSP0');
-      const protoRaw = await sendAt('ATDP');
+      transportRef.current = {
+        sendCmd: sendAt,
+        close: async () => {
+          try {
+            reader.releaseLock();
+            writer.releaseLock();
+            await port.close();
+          } catch {
+            // Ignore close errors
+          }
+        },
+      };
+
+      await execObdCommand('ATZ', 'app');
+      await execObdCommand('ATE0', 'app');
+      await execObdCommand('ATSP0', 'app');
+      const protoRaw = await execObdCommand('ATDP', 'app');
+      const vinRaw = await execObdCommand('0902', 'app');
+      const vin = parseVinFromRaw(vinRaw);
+      const raw0101 = await execObdCommand('0101', 'app');
+      const milReady = parseMilAndReadiness(raw0101);
 
       setCanStatus({
         connected: true,
@@ -380,41 +880,79 @@ export function useVehicleBridge() {
         error: null,
       });
 
+      setObdState((prev) => ({
+        ...prev,
+        demo: false,
+        vin,
+        mil: milReady?.mil ?? null,
+        readiness: milReady?.readiness ?? null,
+      }));
+
+      let slowCounter = 0;
       const pollOnce = async () => {
         try {
-          const spd = parseObdHexBytes(await sendAt('010D'), '410D');
-          const rpm = parseObdHexBytes(await sendAt('010C'), '410C');
-          const clt = parseObdHexBytes(await sendAt('0105'), '4105');
-          const amb = parseObdHexBytes(await sendAt('0146'), '4146');
-          const soc = parseObdHexBytes(await sendAt('015B'), '415B');
-          const odo = parseObdHexBytes(await sendAt('01A6'), '41A6');
-          const voltRaw = await sendAt('ATRV');
-          const voltMatch = voltRaw.match(/(\d+(?:\.\d+)?)\s*V/i);
-          const dtcRaw = await sendAt('03');
-          const dtcs = parseDtcCodes(dtcRaw);
-
           const patch: Partial<CarTelemetry> = {};
-          if (spd && spd.length >= 1) patch.speedKmh = spd[0];
-          if (rpm && rpm.length >= 2) patch.rpm = Math.round((rpm[0] * 256 + rpm[1]) / 4);
-          if (clt && clt.length >= 1) patch.coolantTempC = clt[0] - 40;
-          if (amb && amb.length >= 1) patch.outsideTempC = amb[0] - 40;
-          if (soc && soc.length >= 1) patch.batterySoc = Math.round((soc[0] * 100) / 255);
-          if (odo && odo.length >= 4) {
-            patch.odometerKm = Math.round(
-              ((odo[0] << 24) + (odo[1] << 16) + (odo[2] << 8) + odo[3]) / 10,
-            );
-          }
-          if (voltMatch) patch.voltage12v = Number.parseFloat(voltMatch[1]);
+          const samples: Record<string, number | null> = {};
 
-          if (Object.keys(patch).length > 0) {
-            mergeTelemetry(patch);
+          const fastPids = OBD_PIDS.filter((p) => p.fast);
+          for (const pidDef of fastPids) {
+            const cmd = pidDef.at ? pidDef.at : pidDef.p ? `01${pidDef.p}` : null;
+            if (!cmd) continue;
+            const raw = await execObdCommand(cmd, 'poll');
+            if (pidDef.k === 'volt') {
+              const m = raw.match(/(\d+(?:\.\d+)?)\s*V/i);
+              if (m) {
+                const v = Number.parseFloat(m[1]);
+                samples.volt = v;
+                patch.voltage12v = v;
+              }
+            } else if (pidDef.p && pidDef.f) {
+              const bytes = parseObdHexBytes(raw, `41${pidDef.p}`);
+              if (bytes && bytes.length >= pidDef.len) {
+                const val = Number(pidDef.f(bytes).toFixed(pidDef.dec));
+                samples[pidDef.k] = val;
+                if (pidDef.k === 'spd') patch.speedKmh = val;
+                if (pidDef.k === 'rpm') patch.rpm = Math.round(val);
+                if (pidDef.k === 'tmp') patch.coolantTempC = Math.round(val);
+              }
+            }
           }
-          setCanStatus((prev) => ({
-            ...prev,
-            dtcCodes: dtcs,
-            dtcCount: dtcs.length,
-            lastFrameAt: Date.now(),
-          }));
+
+          if (slowCounter % 4 === 0) {
+            for (const pidDef of OBD_PIDS.filter((p) => !p.fast && !p.calc && p.p && p.f)) {
+              const raw = await execObdCommand(`01${pidDef.p}`, 'poll');
+              const bytes = parseObdHexBytes(raw, `41${pidDef.p}`);
+              if (bytes && bytes.length >= pidDef.len) {
+                const val = Number(pidDef.f!(bytes).toFixed(pidDef.dec));
+                samples[pidDef.k] = val;
+                if (pidDef.k === 'out') patch.outsideTempC = Math.round(val);
+                if (pidDef.k === 'odo') patch.odometerKm = Math.round(val);
+              }
+            }
+          }
+          slowCounter += 1;
+
+          const maf = samples.maf;
+          const spd = samples.spd;
+          if (typeof maf === 'number' && typeof spd === 'number' && spd >= 5) {
+            samples.cons = Number((((maf * 3600) / (14.7 * 745) / spd) * 100).toFixed(1));
+          }
+
+          const customList = optionsRef.current.customPids ?? [];
+          for (const cp of customList) {
+            if (!cp.enabled) continue;
+            const cleanCmd = cp.cmd.replace(/\s+/g, '').toUpperCase();
+            if (cp.header) await execObdCommand(`ATSH${cp.header}`, 'poll');
+            const raw = await execObdCommand(cleanCmd, 'poll');
+            const bytes = extractCustomPidBytes(raw, cleanCmd);
+            if (bytes && bytes.length > 0) {
+              samples[`custom:${cp.id}`] = evalPidFormula(cp.formula, bytes);
+            }
+            if (cp.header) await execObdCommand('ATSH7DF', 'poll');
+          }
+
+          if (Object.keys(samples).length > 0) recordSamples(samples);
+          if (Object.keys(patch).length > 0) mergeTelemetry(patch);
         } catch {
           setCanStatus((prev) => ({
             ...prev,
@@ -423,6 +961,7 @@ export function useVehicleBridge() {
         }
       };
 
+      await readDtc();
       void pollOnce();
       pollTimerRef.current = window.setInterval(() => {
         void pollOnce();
@@ -433,7 +972,7 @@ export function useVehicleBridge() {
         error: err instanceof Error ? err.message : 'Подключение к OBD-II USB отменено',
       });
     }
-  }, [disconnectCan, mergeTelemetry]);
+  }, [disconnectCan, execObdCommand, mergeTelemetry, readDtc, recordSamples]);
 
   // Connect via Web Bluetooth BLE ELM327 OBD-II Adapter
   const connectBleObd = useCallback(async () => {
@@ -470,7 +1009,6 @@ export function useVehicleBridge() {
         throw new Error('Выбранное устройство не поддерживает GATT');
       }
       const server = await device.gatt.connect();
-      bleServerRef.current = server;
 
       let notifyChar: BluetoothGattCharacteristicLike | null = null;
       let writeChar: BluetoothGattCharacteristicLike | null = null;
@@ -498,35 +1036,56 @@ export function useVehicleBridge() {
       const encoder = new TextEncoder();
       const decoder = new TextDecoder();
       let buffer = '';
+      let pendingResolve: ((resp: string) => void) | null = null;
 
       await notifyChar.startNotifications();
-      notifyChar.addEventListener('characteristicvaluechanged', (ev: Event) => {
+      const onCharValue = (ev: Event) => {
         const target = ev.target as unknown as BluetoothGattCharacteristicLike;
         if (!target.value) return;
         buffer += decoder.decode(target.value);
         if (!buffer.includes('>')) return;
-
         const chunk = buffer;
         buffer = '';
-        const patch: Partial<CarTelemetry> = {};
-
-        const spd = parseObdHexBytes(chunk, '410D');
-        if (spd && spd.length >= 1) patch.speedKmh = spd[0];
-        const rpm = parseObdHexBytes(chunk, '410C');
-        if (rpm && rpm.length >= 2) patch.rpm = Math.round((rpm[0] * 256 + rpm[1]) / 4);
-        const clt = parseObdHexBytes(chunk, '4105');
-        if (clt && clt.length >= 1) patch.coolantTempC = clt[0] - 40;
-        const amb = parseObdHexBytes(chunk, '4146');
-        if (amb && amb.length >= 1) patch.outsideTempC = amb[0] - 40;
-        const soc = parseObdHexBytes(chunk, '415B');
-        if (soc && soc.length >= 1) patch.batterySoc = Math.round((soc[0] * 100) / 255);
-        const voltMatch = chunk.match(/(\d+(?:\.\d+)?)\s*V/i);
-        if (voltMatch) patch.voltage12v = Number.parseFloat(voltMatch[1]);
-
-        if (Object.keys(patch).length > 0) {
-          mergeTelemetry(patch);
+        if (pendingResolve) {
+          const resolve = pendingResolve;
+          pendingResolve = null;
+          resolve(chunk);
         }
-      });
+      };
+      notifyChar.addEventListener('characteristicvaluechanged', onCharValue);
+
+      let bleQueue: Promise<unknown> = Promise.resolve();
+      const sendBleCmd = (cmd: string): Promise<string> => {
+        const task = bleQueue.then(
+          () =>
+            new Promise<string>((resolve) => {
+              buffer = '';
+              const timer = window.setTimeout(() => {
+                pendingResolve = null;
+                resolve(buffer || 'TIMEOUT');
+              }, 1200);
+              pendingResolve = (chunk: string) => {
+                window.clearTimeout(timer);
+                resolve(chunk);
+              };
+              void writeChar!.writeValue(encoder.encode(`${cmd}\r`)).catch(() => {
+                window.clearTimeout(timer);
+                pendingResolve = null;
+                resolve('ERROR');
+              });
+            }),
+        );
+        bleQueue = task.catch(() => undefined);
+        return task;
+      };
+
+      transportRef.current = {
+        sendCmd: sendBleCmd,
+        close: () => {
+          notifyChar?.removeEventListener('characteristicvaluechanged', onCharValue);
+          if (server.connected) server.disconnect();
+        },
+      };
 
       setCanStatus({
         connected: true,
@@ -540,22 +1099,54 @@ export function useVehicleBridge() {
         error: null,
       });
 
-      const writeCmd = async (cmd: string) => {
-        if (writeChar) {
-          await writeChar.writeValue(encoder.encode(`${cmd}\r`));
-        }
-      };
+      await execObdCommand('ATZ', 'app');
+      await execObdCommand('ATE0', 'app');
+      await execObdCommand('ATSP0', 'app');
+      const vinRaw = await execObdCommand('0902', 'app');
+      const raw0101 = await execObdCommand('0101', 'app');
+      const milReady = parseMilAndReadiness(raw0101);
+      setObdState((prev) => ({
+        ...prev,
+        demo: false,
+        vin: parseVinFromRaw(vinRaw),
+        mil: milReady?.mil ?? null,
+        readiness: milReady?.readiness ?? null,
+      }));
 
-      await writeCmd('ATZ');
-      await writeCmd('ATE0');
-      await writeCmd('ATSP0');
-
-      const cmds = ['010D', '010C', '0146', '015B', 'ATRV'];
+      const pidCycle = ['spd', 'rpm', 'tmp', 'volt', 'load', 'iat', 'fuel', 'out'];
       let step = 0;
-      pollTimerRef.current = window.setInterval(() => {
-        const cmd = cmds[step % cmds.length];
+      pollTimerRef.current = window.setInterval(async () => {
+        const k = pidCycle[step % pidCycle.length];
         step += 1;
-        void writeCmd(cmd);
+        const def = OBD_PID_BY_KEY[k];
+        if (!def) return;
+        const cmd = def.at ? def.at : def.p ? `01${def.p}` : null;
+        if (!cmd) return;
+        const raw = await execObdCommand(cmd, 'poll');
+        const patch: Partial<CarTelemetry> = {};
+        const samples: Record<string, number | null> = {};
+
+        if (def.k === 'volt') {
+          const m = raw.match(/(\d+(?:\.\d+)?)\s*V/i);
+          if (m) {
+            const v = Number.parseFloat(m[1]);
+            samples.volt = v;
+            patch.voltage12v = v;
+          }
+        } else if (def.p && def.f) {
+          const bytes = parseObdHexBytes(raw, `41${def.p}`);
+          if (bytes && bytes.length >= def.len) {
+            const val = Number(def.f(bytes).toFixed(def.dec));
+            samples[def.k] = val;
+            if (def.k === 'spd') patch.speedKmh = val;
+            if (def.k === 'rpm') patch.rpm = Math.round(val);
+            if (def.k === 'tmp') patch.coolantTempC = Math.round(val);
+            if (def.k === 'out') patch.outsideTempC = Math.round(val);
+          }
+        }
+
+        if (Object.keys(samples).length > 0) recordSamples(samples);
+        if (Object.keys(patch).length > 0) mergeTelemetry(patch);
       }, 450);
     } catch (err) {
       setCanStatus({
@@ -563,20 +1154,50 @@ export function useVehicleBridge() {
         error: err instanceof Error ? err.message : 'Не удалось подключить BLE OBD-II адаптер',
       });
     }
-  }, [disconnectCan, mergeTelemetry]);
+  }, [disconnectCan, execObdCommand, mergeTelemetry, recordSamples]);
 
-  const sendCanCommand = useCallback((command: string, payload?: unknown): boolean => {
-    const bridge = getNativeBridge();
-    if (bridge?.sendCommand) {
-      bridge.sendCommand(command, payload);
-      return true;
-    }
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: 'can_command', command, payload }));
-      return true;
-    }
-    return false;
-  }, []);
+  const sendCanCommand = useCallback(
+    (command: string, payload?: unknown): boolean => {
+      if (demoActiveRef.current) {
+        if (command === 'set_doors_lock' && typeof payload === 'object' && payload && 'locked' in payload) {
+          mergeTelemetry({ doorsLocked: Boolean((payload as { locked: boolean }).locked) });
+          return true;
+        }
+        if (command === 'set_trunk' && typeof payload === 'object' && payload && 'open' in payload) {
+          mergeTelemetry({ trunkOpen: Boolean((payload as { open: boolean }).open) });
+          return true;
+        }
+        if (command === 'set_headlights' && typeof payload === 'object' && payload && 'on' in payload) {
+          mergeTelemetry({ headlightsOn: Boolean((payload as { on: boolean }).on) });
+          return true;
+        }
+        if (command === 'calibrate_tpms') {
+          mergeTelemetry({
+            tiresBar: {
+              fl: { bar: 2.2, tempC: 30 },
+              fr: { bar: 2.2, tempC: 30 },
+              rl: { bar: 2.2, tempC: 30 },
+              rr: { bar: 2.2, tempC: 30 },
+            },
+          });
+          appendLog('mark', 'Выполнена калибровка TPMS (2.2 бар)', 'app');
+          return true;
+        }
+      }
+
+      const bridge = getNativeBridge();
+      if (bridge?.sendCommand) {
+        bridge.sendCommand(command, payload);
+        return true;
+      }
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: 'can_command', command, payload }));
+        return true;
+      }
+      return false;
+    },
+    [appendLog, mergeTelemetry],
+  );
 
   const resetTrip = useCallback(() => {
     tripTrackerRef.current = { startMs: null, speedSum: 0, samples: 0, lastTickMs: null };
@@ -588,22 +1209,53 @@ export function useVehicleBridge() {
     }));
   }, []);
 
+  const clearObdLog = useCallback(() => {
+    setObdState((prev) => ({
+      ...prev,
+      log: [],
+      counters: { tx: 0, rx: 0, timeouts: 0 },
+    }));
+  }, []);
+
+  const toggleShowPoll = useCallback(() => {
+    setObdState((prev) => ({
+      ...prev,
+      showPoll: !prev.showPoll,
+    }));
+  }, []);
+
+  const clearObdEvents = useCallback(() => {
+    lastAlertAtRef.current = {};
+    setObdEvents([]);
+  }, []);
+
   useEffect(() => {
     return () => {
       if (pollTimerRef.current !== null) window.clearInterval(pollTimerRef.current);
       if (wsRef.current) wsRef.current.close();
-      if (bleServerRef.current?.connected) bleServerRef.current.disconnect();
+      if (transportRef.current) void transportRef.current.close();
     };
   }, []);
 
   return {
     telemetry,
     canStatus,
+    obdState,
+    obdEvents,
     connectWsCan,
     connectSerialObd,
     connectBleObd,
+    startDemoObd,
+    toggleDemoObd,
     disconnectCan,
     sendCanCommand,
+    readDtc,
+    clearDtc,
+    readFreezeFrame,
+    sendRawObdCommand,
+    clearObdLog,
+    toggleShowPoll,
+    clearObdEvents,
     resetTrip,
   };
 }

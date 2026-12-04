@@ -62,6 +62,7 @@ interface HomeViewProps {
     key: keyof Pick<HardwareModules, 'wifiEnabled' | 'hotspotEnabled' | 'bluetoothEnabled' | 'gsmEnabled' | 'gpsEnabled'>,
   ) => void;
   onOpenWirelessSettings: () => void;
+  onOpenSpeedScreen: () => void;
   onResetTrip: () => void;
   onSetWidgetSize: (id: WidgetId, nextSize: WidgetSize) => void;
 }
@@ -125,6 +126,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenVehicleView,
   onToggleHardware,
   onOpenWirelessSettings,
+  onOpenSpeedScreen,
   onResetTrip,
   onSetWidgetSize,
 }) => {
@@ -210,6 +212,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             canStatus={canStatus}
             gps={gps}
             onOpenVehicleCan={onOpenVehicleView}
+            onOpenSpeedScreen={onOpenSpeedScreen}
             onResetTrip={onResetTrip}
             onCycleSize={onCycleSize}
           />

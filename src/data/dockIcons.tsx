@@ -13,6 +13,7 @@ import {
   Layers,
   LayoutGrid,
   MapPin,
+  MapPinned,
   Music2,
   Navigation,
   Phone,
@@ -28,18 +29,12 @@ import {
 import type { DockIconKey, DockItemId } from '../types/launcher';
 
 export const ALL_DOCK_APP_IDS: Exclude<DockItemId, 'home'>[] = [
+  'navi',
   'media',
-  'vehicle',
+  'obd',
   'phone',
   'apps',
   'settings',
-  'connectivity',
-  'navi',
-  'radio',
-  'dvr',
-  'compass',
-  'obd',
-  'widgets',
 ];
 
 export const MAX_DOCK_APPS = 8;
@@ -52,7 +47,7 @@ export const DEFAULT_DOCK_ICONS: Record<DockItemId, DockIconKey> = {
   apps: 'grid',
   settings: 'settings',
   connectivity: 'wifi',
-  navi: 'navigation',
+  navi: 'map-pinned',
   radio: 'radio',
   dvr: 'camera',
   compass: 'compass',
@@ -75,6 +70,7 @@ export const DOCK_ICON_CHOICES: Array<{ key: DockIconKey; label: string }> = [
   { key: 'smartphone', label: 'Смартфон' },
   { key: 'bluetooth', label: 'Bluetooth' },
   { key: 'wifi', label: 'Wi-Fi' },
+  { key: 'map-pinned', label: 'Карта' },
   { key: 'navigation', label: 'Маршрут' },
   { key: 'map-pin', label: 'Точка' },
   { key: 'compass', label: 'Компас' },
@@ -125,6 +121,8 @@ export function renderDockIconByKey(
       return <Bluetooth className={className} />;
     case 'navigation':
       return <Navigation className={className} />;
+    case 'map-pinned':
+      return <MapPinned className={className} />;
     case 'map-pin':
       return <MapPin className={className} />;
     case 'compass':

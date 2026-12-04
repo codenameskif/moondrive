@@ -233,10 +233,10 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
   });
 
   return (
-    <div className="h-full p-3 sm:p-5 overflow-hidden flex flex-col gap-3">
+    <div className="h-full p-2.5 sm:p-4 lg:p-5 overflow-y-auto sm:overflow-hidden car-scroll flex flex-col gap-2.5 sm:gap-3">
       {!btReady && (
-        <div className="shrink-0 bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+        <div className="shrink-0 bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 min-w-0">
             <Bluetooth className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
             <span className="text-xs sm:text-sm font-medium text-zinc-800 dark:text-zinc-200">
               Bluetooth HFP отключен · включите для звонков по громкой связи
@@ -245,7 +245,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
           <button
             type="button"
             onClick={onEnableBluetooth}
-            className="min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer"
+            className="min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
           >
             Включить Bluetooth
@@ -253,107 +253,109 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
         </div>
       )}
 
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[0.82fr_1.45fr] gap-4 sm:gap-6 items-stretch">
+      <div className="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-[minmax(232px,0.82fr)_1.45fr] gap-3 sm:gap-5 lg:gap-6 items-stretch">
         {/* Left: Clean Automotive Touch Dialer */}
-        <section className="min-h-0 flex flex-col items-center justify-center gap-3 sm:gap-4 px-2 py-2">
-          {/* Number Display */}
-          <div className="w-full max-w-[290px] h-11 flex items-center justify-center px-2">
-            <span
-              className={`font-mono-tabular tracking-wider truncate ${
-                dialed
-                  ? 'text-2xl sm:text-3xl font-semibold text-zinc-900 dark:text-zinc-100'
-                  : 'text-sm text-zinc-400 dark:text-zinc-500'
-              }`}
-            >
-              {dialed || 'Введите номер'}
-            </span>
-          </div>
-
-          {/* 3x4 T9 Keypad */}
-          <div className="w-full max-w-[290px] grid grid-cols-3 gap-2.5 sm:gap-3">
-            {DIAL_PAD.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setDialed((prev) => (prev.length < 18 ? prev + item.key : prev))}
-                onContextMenu={
-                  item.key === '0'
-                    ? (e) => {
-                        e.preventDefault();
-                        setDialed((prev) => (prev.length < 18 ? prev + '+' : prev));
-                      }
-                    : undefined
-                }
-                className="h-14 sm:h-15 rounded-2xl bg-white dark:bg-[#141417] hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200/90 dark:border-zinc-800 flex flex-col items-center justify-center leading-none car-transition cursor-pointer active:scale-[0.97]"
+        <section className="min-h-0 flex flex-col items-center px-1 sm:px-2 py-1 sm:overflow-y-auto car-scroll">
+          <div className="w-full max-w-[290px] my-auto flex flex-col items-center gap-2 lg:gap-3.5 [@media(max-height:660px)]:gap-1.5">
+            {/* Number Display */}
+            <div className="w-full h-8 lg:h-11 [@media(max-height:660px)]:h-8 flex items-center justify-center px-2 shrink-0">
+              <span
+                className={`font-mono-tabular tracking-wider truncate ${
+                  dialed
+                    ? 'text-xl sm:text-2xl lg:text-3xl [@media(max-height:660px)]:text-xl font-semibold text-zinc-900 dark:text-zinc-100'
+                    : 'text-xs sm:text-sm text-zinc-400 dark:text-zinc-500'
+                }`}
               >
-                <span className="font-mono-tabular text-xl font-semibold text-zinc-900 dark:text-zinc-100">
-                  {item.key}
-                </span>
-                {item.sub && (
-                  <span className="font-mono-tabular text-[9px] tracking-widest text-zinc-400 dark:text-zinc-500 mt-1">
-                    {item.sub}
+                {dialed || 'Введите номер'}
+              </span>
+            </div>
+
+            {/* 3x4 T9 Keypad */}
+            <div className="w-full grid grid-cols-3 gap-2 lg:gap-3 [@media(max-height:660px)]:gap-1.5">
+              {DIAL_PAD.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setDialed((prev) => (prev.length < 18 ? prev + item.key : prev))}
+                  onContextMenu={
+                    item.key === '0'
+                      ? (e) => {
+                          e.preventDefault();
+                          setDialed((prev) => (prev.length < 18 ? prev + '+' : prev));
+                        }
+                      : undefined
+                  }
+                  className="min-h-[44px] h-11 lg:h-14 [@media(max-height:660px)]:h-11 rounded-xl lg:rounded-2xl bg-white dark:bg-[#141417] hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200/90 dark:border-zinc-800 flex flex-col items-center justify-center leading-none car-transition cursor-pointer active:scale-[0.97]"
+                >
+                  <span className="font-mono-tabular text-lg lg:text-xl [@media(max-height:660px)]:text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                    {item.key}
                   </span>
+                  {item.sub && (
+                    <span className="font-mono-tabular text-[9px] tracking-widest text-zinc-400 dark:text-zinc-500 mt-0.5 lg:mt-1 [@media(max-height:660px)]:mt-0.5">
+                      {item.sub}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            {/* Bottom Row: Spacer / Circular Call Button / Backspace */}
+            <div className="w-full grid grid-cols-3 items-center pt-0.5 lg:pt-1">
+              <div className="flex justify-center">
+                {!dialed && (
+                  <button
+                    type="button"
+                    onClick={() => setDialed('+')}
+                    aria-label="Ввести плюс"
+                    title="+"
+                    className="w-11 h-11 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-white dark:hover:bg-zinc-800 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
                 )}
-              </button>
-            ))}
-          </div>
+              </div>
 
-          {/* Bottom Row: Spacer / Circular Call Button / Backspace */}
-          <div className="w-full max-w-[290px] grid grid-cols-3 items-center pt-1">
-            <div className="flex justify-center">
-              {!dialed && (
+              <div className="flex justify-center">
                 <button
                   type="button"
-                  onClick={() => setDialed('+')}
-                  aria-label="Ввести плюс"
-                  title="+"
-                  className="w-11 h-11 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-white dark:hover:bg-zinc-800 cursor-pointer"
+                  disabled={!btReady || !dialed}
+                  onClick={() => startCall(dialed, dialed)}
+                  aria-label="Позвонить"
+                  title={
+                    hardware.bluetoothDevice
+                      ? `Позвонить (${hardware.bluetoothDevice})`
+                      : 'Позвонить'
+                  }
+                  className="w-12 h-12 lg:w-14 lg:h-14 [@media(max-height:660px)]:w-11 [@media(max-height:660px)]:h-11 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shadow-sm"
+                  style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
                 >
-                  <Plus className="w-4 h-4" />
+                  <Phone className="w-5 h-5" />
                 </button>
-              )}
-            </div>
+              </div>
 
-            <div className="flex justify-center">
-              <button
-                type="button"
-                disabled={!btReady || !dialed}
-                onClick={() => startCall(dialed, dialed)}
-                aria-label="Позвонить"
-                title={
-                  hardware.bluetoothDevice
-                    ? `Позвонить (${hardware.bluetoothDevice})`
-                    : 'Позвонить'
-                }
-                className="w-14 h-14 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shadow-sm"
-                style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
-              >
-                <Phone className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex justify-center">
-              {dialed && (
-                <button
-                  type="button"
-                  onClick={() => setDialed((prev) => prev.slice(0, -1))}
-                  onDoubleClick={() => setDialed('')}
-                  aria-label="Удалить цифру"
-                  title="Удалить цифру"
-                  className="w-11 h-11 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-                >
-                  <Delete className="w-4 h-4" />
-                </button>
-              )}
+              <div className="flex justify-center">
+                {dialed && (
+                  <button
+                    type="button"
+                    onClick={() => setDialed((prev) => prev.slice(0, -1))}
+                    onDoubleClick={() => setDialed('')}
+                    aria-label="Удалить цифру"
+                    title="Удалить цифру"
+                    className="w-11 h-11 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                  >
+                    <Delete className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </section>
 
         {/* Right: Underline Tabs + Sync/Search Toolbar + Call / Contact Rows */}
-        <section className="min-h-0 flex flex-col gap-3">
+        <section className="min-h-[220px] sm:min-h-0 flex flex-col gap-2.5 sm:gap-3">
           {/* Header Tabs & Actions */}
-          <div className="flex items-center justify-between gap-3 border-b border-zinc-200/80 dark:border-zinc-800 px-1 shrink-0">
-            <div className="flex items-center gap-5 sm:gap-7">
+          <div className="flex items-center justify-between gap-2 sm:gap-3 border-b border-zinc-200/80 dark:border-zinc-800 px-1 shrink-0">
+            <div className="flex items-center gap-3.5 sm:gap-5 lg:gap-7 overflow-x-auto car-scroll">
               {(
                 [
                   { id: 'recent', label: 'Недавние' },
@@ -367,7 +369,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`relative pb-2.5 text-xs sm:text-sm font-medium car-transition cursor-pointer whitespace-nowrap ${
+                    className={`relative pb-2.5 text-xs sm:text-sm font-medium car-transition cursor-pointer whitespace-nowrap shrink-0 ${
                       active
                         ? 'text-zinc-900 dark:text-zinc-100 font-semibold'
                         : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
@@ -385,7 +387,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
               })}
             </div>
 
-            <div className="flex items-center gap-1 pb-1.5">
+            <div className="flex items-center gap-1 pb-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -516,7 +518,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
           <div className="flex-1 min-h-0 overflow-y-auto car-scroll space-y-2 pr-0.5">
             {activeTab === 'recent' ? (
               filteredLogs.length === 0 ? (
-                <div className="h-full min-h-[180px] flex flex-col items-center justify-center text-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <div className="h-full min-h-[120px] sm:min-h-[160px] flex flex-col items-center justify-center text-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 px-3">
                   <Phone className="w-7 h-7 opacity-35" />
                   <span>История вызовов пуста · наберите номер или синхронизируйте HFP</span>
                 </div>
@@ -573,7 +575,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                 })
               )
             ) : filteredContacts.length === 0 ? (
-              <div className="h-full min-h-[180px] flex flex-col items-center justify-center text-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="h-full min-h-[120px] sm:min-h-[160px] flex flex-col items-center justify-center text-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 px-3">
                 <UserPlus className="w-7 h-7 opacity-35" />
                 <span>
                   {activeTab === 'favorites'

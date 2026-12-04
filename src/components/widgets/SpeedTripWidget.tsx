@@ -9,6 +9,7 @@ interface SpeedTripWidgetProps {
   canStatus: CanBusStatus;
   gps: GpsReading;
   onOpenVehicleCan: () => void;
+  onOpenSpeedScreen?: () => void;
   onResetTrip: () => void;
   onCycleSize: () => void;
 }
@@ -19,6 +20,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
   canStatus,
   gps,
   onOpenVehicleCan,
+  onOpenSpeedScreen,
   onResetTrip,
   onCycleSize,
 }) => {
@@ -78,12 +80,17 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
       {size === 'compact' && (
         <>
           <div className="flex items-baseline justify-between gap-2 my-auto">
-            <div className="flex items-baseline gap-1.5">
+            <button
+              type="button"
+              onClick={onOpenSpeedScreen}
+              title="Открыть экран скорости"
+              className="flex items-baseline gap-1.5 text-left rounded-xl px-1 -mx-1 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 car-transition cursor-pointer"
+            >
               <span className="font-mono-tabular text-4xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
                 {speedValue !== null ? speedValue : '—'}
               </span>
               <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">км/ч</span>
-            </div>
+            </button>
 
             <span className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 font-mono-tabular text-xs font-semibold text-zinc-700 dark:text-zinc-300">
               {telemetry.gear ?? '—'}
@@ -119,14 +126,19 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
       {size === 'column' && (
         <>
           <div className="flex-1 min-h-0 flex flex-col justify-center gap-3">
-            <div className="text-center py-1">
+            <button
+              type="button"
+              onClick={onOpenSpeedScreen}
+              title="Открыть экран скорости"
+              className="text-center py-1 rounded-xl hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 car-transition cursor-pointer"
+            >
               <div className="font-mono-tabular text-6xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
                 {speedValue !== null ? speedValue : '—'}
               </div>
               <div className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mt-1">
                 км/ч · Селектор {telemetry.gear ?? '—'} · {speedSourceLabel}
               </div>
-            </div>
+            </button>
 
             <div className="space-y-1.5">
               <div className="bg-zinc-50 dark:bg-zinc-900 rounded-xl p-2.5 flex items-center justify-between text-xs">
@@ -183,14 +195,19 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
       {size === 'full' && (
         <>
           <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[0.85fr_1.35fr] gap-6 items-center">
-            <div className="flex flex-col items-center justify-center text-center">
+            <button
+              type="button"
+              onClick={onOpenSpeedScreen}
+              title="Открыть экран скорости"
+              className="flex flex-col items-center justify-center text-center rounded-2xl py-3 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 car-transition cursor-pointer"
+            >
               <div className="font-mono-tabular text-7xl sm:text-8xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
                 {speedValue !== null ? speedValue : '—'}
               </div>
               <div className="text-sm font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mt-1">
                 км/ч · Передача {telemetry.gear ?? '—'} · {speedSourceLabel}
               </div>
-            </div>
+            </button>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">

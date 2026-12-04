@@ -1,16 +1,37 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS } from '../data/defaults';
+import { MAX_DOCK_APPS } from '../data/dockIcons';
 import type { LauncherSettings } from '../types/launcher';
 import { sanitizeLauncherSettings } from '../utils/validation';
 
 const LOCAL_STORAGE_KEY = 'monodrive_launcher_profile_v1';
+const NAVI_DOCK_MIGRATED_KEY = 'monodrive_dock_navi_v1';
 
 function loadLocalSettings(): LauncherSettings {
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
+    if (!raw) {
+      localStorage.setItem(NAVI_DOCK_MIGRATED_KEY, '1');
+      return DEFAULT_SETTINGS;
+    }
     const parsed = JSON.parse(raw) as Partial<LauncherSettings>;
-    return sanitizeLauncherSettings(parsed, DEFAULT_SETTINGS);
+    const sanitized = sanitizeLauncherSettings(parsed, DEFAULT_SETTINGS);
+
+    if (!localStorage.getItem(NAVI_DOCK_MIGRATED_KEY)) {
+      localStorage.setItem(NAVI_DOCK_MIGRATED_KEY, '1');
+      const apps = sanitized.launcherLayout.dockApps;
+      if (!apps.includes('navi') && apps.length < MAX_DOCK_APPS) {
+        return {
+          ...sanitized,
+          launcherLayout: {
+            ...sanitized.launcherLayout,
+            dockApps: ['navi', ...apps],
+          },
+        };
+      }
+    }
+
+    return sanitized;
   } catch {
     return DEFAULT_SETTINGS;
   }

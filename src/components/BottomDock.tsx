@@ -211,7 +211,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       setPickerState(null);
       return;
     }
-    onChangeDock([...visibleDockApps, appId], dockIconOverrides);
+    onChangeDock([appId, ...visibleDockApps], dockIconOverrides);
     setPickerState(null);
   };
 
@@ -255,8 +255,6 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       case 'media':
       case 'radio':
         return activeScreen === 'media';
-      case 'vehicle':
-        return activeScreen === 'vehicle';
       case 'phone':
         return activeScreen === 'phone';
       case 'apps':
@@ -337,7 +335,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           {visibleDockApps.length < MAX_DOCK_APPS && (
             <button
               type="button"
-              onClick={() => setPickerState({ mode: 'add', slot: visibleDockApps.length })}
+              onClick={() => setPickerState({ mode: 'add', slot: 0 })}
               aria-label="Добавить программу"
               title={`Добавить программу (${visibleDockApps.length}/${MAX_DOCK_APPS})`}
               className="min-w-[40px] sm:min-w-[48px] min-h-[42px] px-2 rounded-xl flex items-center justify-center text-zinc-400 dark:text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer shrink-0"

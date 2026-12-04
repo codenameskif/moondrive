@@ -68,13 +68,13 @@ export const ClimateWidget: React.FC<ClimateWidgetProps> = ({
                 onClick={() => onCycleSeatHeat(zone.side)}
                 title="Подогрев сиденья"
                 className={`min-w-[26px] min-h-[24px] px-1 rounded-lg inline-flex items-center justify-center gap-0.5 text-[11px] font-mono-tabular cursor-pointer shrink-0 ${
-                  zone.seat > 0
+                  (zone.seat ?? 0) > 0
                     ? 'text-[var(--accent-color)] bg-white dark:bg-zinc-800'
                     : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'
                 }`}
               >
                 <Flame className="w-3 h-3" />
-                {zone.seat > 0 ? zone.seat : ''}
+                {(zone.seat ?? 0) > 0 ? zone.seat : ''}
               </button>
             </div>
 

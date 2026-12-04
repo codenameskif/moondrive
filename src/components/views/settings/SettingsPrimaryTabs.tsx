@@ -1,11 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpDown,
   Bell,
   Bluetooth,
-  ChevronDown,
-  ChevronUp,
   CloudSun,
   Contrast,
   Cpu,
@@ -13,6 +11,7 @@ import {
   Flame,
   Fuel,
   Gauge,
+  GripVertical,
   Lock,
   MapPin,
   Radio,
@@ -26,7 +25,11 @@ import {
   Wind,
   Wrench,
 } from 'lucide-react';
-import type { CitySearchResult } from '../../../hooks/useWeather';
+import {
+  DEFAULT_STATUS_BAR_HIDDEN_ICONS,
+  DEFAULT_STATUS_BAR_ICON_ORDER,
+} from '../../../data/defaults';
+import type { CitySearchResult, WeatherData } from '../../../hooks/useWeather';
 import {
   FONT_SCALE_PRESETS,
   QUICK_MAP_OPTIONS,
@@ -39,9 +42,6 @@ import type {
   EffectsMode,
   FontScaleIdx,
   LauncherSettings,
-  MapColorMode,
-  MapProviderMode,
-  OsmTileSource,
   StatusBarIconId,
   TempUnit,
   ThemeMode,
@@ -55,6 +55,8 @@ export interface PrimaryTabsProps {
   isDark: boolean;
   nightReason: string;
   savedCityName: string | null;
+  weatherData: WeatherData | null;
+  weatherLoading: boolean;
   gpsActive: boolean;
   onSearchCities: (query: string) => Promise<CitySearchResult[]>;
   onSelectCity: (city: CitySearchResult) => void;
@@ -123,6 +125,8 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
   settings,
   nightReason,
   savedCityName,
+  weatherData,
+  weatherLoading,
   gpsActive,
   onSearchCities,
   onSelectCity,
@@ -132,12 +136,118 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
 }) => {
   const [barSubTab, setBarSubTab] = useState<'general' | 'icons'>('general');
   const [iconEditMode, setIconEditMode] = useState<boolean>(false);
+  const [draggingIconId, setDraggingIconId] = useState<StatusBarIconId | null>(null);
   const [fpsTesting, setFpsTesting] = useState<boolean>(false);
-  const [advancedMapOpen, setAdvancedMapOpen] = useState<boolean>(false);
   const [cityQuery, setCityQuery] = useState<string>('');
   const [cityResults, setCityResults] = useState<CitySearchResult[]>([]);
   const [citySearching, setCitySearching] = useState<boolean>(false);
+  const [citySearchEmpty, setCitySearchEmpty] = useState<boolean>(false);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
+
+  const iconTileRefs = useRef<Map<StatusBarIconId, HTMLDivElement>>(new Map());
+  const latestIconOrderRef = useRef<StatusBarIconId[]>(settings.statusBarSettings.iconOrder);
+  latestIconOrderRef.current = settings.statusBarSettings.iconOrder;
+  const onUpdateSettingsRef = useRef(onUpdateSettings);
+  onUpdateSettingsRef.current = onUpdateSettings;
+  const suppressIconClickRef = useRef<boolean>(false);
+  const iconDragRef = useRef<{
+    id: StatusBarIconId | null;
+    group: 'system' | 'obd' | null;
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    didDrag: boolean;
+    threshold: number;
+  }>({
+    id: null,
+    group: null,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    didDrag: false,
+    threshold: 8,
+  });
+
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const st = iconDragRef.current;
+      if (!st.id || !st.group || st.pointerId !== e.pointerId) return;
+
+      const dist = Math.hypot(e.clientX - st.startX, e.clientY - st.startY);
+      if (!st.didDrag && dist > st.threshold) {
+        st.didDrag = true;
+        setDraggingIconId(st.id);
+      }
+      if (!st.didDrag) return;
+
+      const currentOrder = latestIconOrderRef.current;
+      const groupIds = currentOrder.filter(
+        (item) => STATUS_ICON_CATALOG.find((c) => c.id === item)?.group === st.group,
+      );
+
+      let hoveredId: StatusBarIconId | null = null;
+      for (const candId of groupIds) {
+        if (candId === st.id) continue;
+        const el = iconTileRefs.current.get(candId);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (
+          e.clientX >= rect.left &&
+          e.clientX <= rect.right &&
+          e.clientY >= rect.top &&
+          e.clientY <= rect.bottom
+        ) {
+          hoveredId = candId;
+          break;
+        }
+      }
+
+      if (hoveredId) {
+        const fromIdx = currentOrder.indexOf(st.id);
+        const toIdx = currentOrder.indexOf(hoveredId);
+        if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
+          const nextOrder = [...currentOrder];
+          const [moved] = nextOrder.splice(fromIdx, 1);
+          nextOrder.splice(toIdx, 0, moved);
+          latestIconOrderRef.current = nextOrder;
+          onUpdateSettingsRef.current((p) => ({
+            ...p,
+            statusBarSettings: { ...p.statusBarSettings, iconOrder: nextOrder },
+          }));
+        }
+      }
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      const st = iconDragRef.current;
+      if (st.pointerId !== null && st.pointerId !== e.pointerId) return;
+      if (st.didDrag) {
+        suppressIconClickRef.current = true;
+        window.setTimeout(() => {
+          suppressIconClickRef.current = false;
+        }, 0);
+      }
+      iconDragRef.current = {
+        id: null,
+        group: null,
+        pointerId: null,
+        startX: 0,
+        startY: 0,
+        didDrag: false,
+        threshold: 8,
+      };
+      setDraggingIconId(null);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, []);
 
   const runFpsCheck = () => {
     if (fpsTesting) return;
@@ -164,9 +274,11 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
     e.preventDefault();
     if (!cityQuery.trim()) return;
     setCitySearching(true);
+    setCitySearchEmpty(false);
     try {
       const res = await onSearchCities(cityQuery);
       setCityResults(res);
+      setCitySearchEmpty(res.length === 0);
     } finally {
       setCitySearching(false);
     }
@@ -320,19 +432,6 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               ariaLabel="Размер шрифта"
             />
           </div>
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
-            <div>
-              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                Пример интерфейса MonoDrive
-              </div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                Подписи меню, уведомления и подсказки маршрута
-              </div>
-            </div>
-            <span className="font-mono-tabular text-sm font-bold text-[var(--accent-color)] shrink-0">
-              64 км/ч
-            </span>
-          </div>
         </div>
 
         {/* Wake Lock */}
@@ -456,46 +555,33 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
       });
     };
 
-    const moveIcon = (id: StatusBarIconId, dir: -1 | 1, groupIds: StatusBarIconId[]) => {
-      const idx = groupIds.indexOf(id);
-      const target = groupIds[idx + dir];
-      if (!target) return;
-      onUpdateSettings((p) => {
-        const nextOrder = [...p.statusBarSettings.iconOrder];
-        const i1 = nextOrder.indexOf(id);
-        const i2 = nextOrder.indexOf(target);
-        if (i1 === -1 || i2 === -1) return p;
-        [nextOrder[i1], nextOrder[i2]] = [nextOrder[i2], nextOrder[i1]];
-        return {
-          ...p,
-          statusBarSettings: { ...p.statusBarSettings, iconOrder: nextOrder },
-        };
-      });
-    };
-
     return (
       <div className="space-y-6">
-        <div>
-          <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-            Строка состояния
-          </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Отображение времени, даты и значков в верхней панели
-          </p>
-        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+              Строка состояния
+            </h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Отображение времени, даты и значков в верхней панели
+            </p>
+          </div>
 
-        {/* Подкатегории строки состояния */}
-        <SegmentedSwitch<'general' | 'icons'>
-          value={barSubTab}
-          options={[
-            { value: 'general', label: 'Дата и время' },
-            { value: 'icons', label: 'Настройка значков' },
-          ]}
-          onChange={setBarSubTab}
-          fullWidth
-          className="max-w-md"
-          ariaLabel="Подкатегории строки состояния"
-        />
+          <SegmentedSwitch<'general' | 'icons'>
+            value={barSubTab}
+            options={[
+              { value: 'general', label: 'Дата и время' },
+              { value: 'icons', label: 'Настройка значков' },
+            ]}
+            onChange={(next) => {
+              setBarSubTab(next);
+              if (next !== 'icons') setIconEditMode(false);
+            }}
+            size="sm"
+            className="shrink-0"
+            ariaLabel="Подкатегории строки состояния"
+          />
+        </div>
 
         {barSubTab === 'general' ? (
           <div className="space-y-4">
@@ -554,6 +640,11 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             />
             <ToggleCard
               label="Секунды в часах"
+              hint={
+                settings.statusBarSettings.showClock
+                  ? undefined
+                  : 'Включите «Показывать часы», чтобы секунды отображались в панели'
+              }
               checked={settings.statusBarSettings.showSeconds}
               onChange={(v) =>
                 onUpdateSettings((p) => ({
@@ -564,6 +655,11 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             />
             <ToggleCard
               label="Название города рядом с погодой"
+              hint={
+                hiddenSet.has('weather')
+                  ? 'Значок «Погода» сейчас скрыт во вкладке «Настройка значков»'
+                  : 'Показывается рядом с температурой в верхней панели'
+              }
               checked={settings.statusBarSettings.showCityInWeather}
               onChange={(v) =>
                 onUpdateSettings((p) => ({
@@ -574,15 +670,16 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             />
           </div>
         ) : (
-          <div className="space-y-5">
+          <div className={`space-y-5 ${iconEditMode ? 'select-none' : ''}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs text-zinc-600 dark:text-zinc-400">
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                   Текущий порядок в строке
                 </span>{' '}
                 · {iconOrder.filter((id) => !hiddenSet.has(id)).length} активн.
+                {iconEditMode && ' · перетащите плитки в нужном порядке'}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIconEditMode((v) => !v)}
@@ -601,21 +698,8 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                       ...p,
                       statusBarSettings: {
                         ...p.statusBarSettings,
-                        iconOrder: STATUS_ICON_CATALOG.map((c) => c.id),
-                        hiddenIcons: [
-                          'rpm',
-                          'speed',
-                          'oilTemp',
-                          'oilPress',
-                          'cons',
-                          'load',
-                          'iat',
-                          'outTemp',
-                          'maint',
-                          'gps',
-                          'hotspot',
-                          'wakelock',
-                        ],
+                        iconOrder: [...DEFAULT_STATUS_BAR_ICON_ORDER],
+                        hiddenIcons: [...DEFAULT_STATUS_BAR_HIDDEN_ICONS],
                       },
                     }))
                   }
@@ -629,9 +713,9 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
 
             {(
               [
-                { title: 'Системные', ids: systemIds },
-                { title: 'OBD показатели', ids: obdIds },
-              ] as const
+                { group: 'system' as const, title: 'Системные', ids: systemIds },
+                { group: 'obd' as const, title: 'OBD показатели', ids: obdIds },
+              ]
             ).map((grp) => (
               <div key={grp.title} className="space-y-2">
                 <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
@@ -640,48 +724,70 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                     {grp.ids.filter((id) => !hiddenSet.has(id)).length} / {grp.ids.length}
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  {grp.ids.map((id, idx) => {
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {grp.ids.map((id) => {
                     const meta = STATUS_ICON_CATALOG.find((c) => c.id === id);
                     if (!meta) return null;
                     const enabled = !hiddenSet.has(id);
+                    const isDragging = draggingIconId === id;
                     return (
                       <div
                         key={id}
-                        className={`min-h-[52px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 ${
+                        ref={(el) => {
+                          if (el) iconTileRefs.current.set(id, el);
+                          else iconTileRefs.current.delete(id);
+                        }}
+                        className={`min-h-[46px] rounded-xl border flex items-stretch justify-between car-transition ${
+                          iconEditMode ? 'touch-none ' : ''
+                        }${
+                          isDragging
+                            ? 'scale-[1.03] shadow-md ring-2 ring-[var(--accent-color)]/60 z-10 cursor-grabbing '
+                            : ''
+                        }${
                           enabled
-                            ? 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100'
-                            : 'bg-zinc-50/40 dark:bg-zinc-900/40 border-zinc-100 dark:border-zinc-800/50 text-zinc-400 dark:text-zinc-600'
+                            ? 'bg-zinc-50 dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100'
+                            : 'bg-zinc-50/40 dark:bg-zinc-900/30 border-zinc-200/60 dark:border-zinc-800/50 text-zinc-400 dark:text-zinc-600'
                         }`}
                       >
                         <button
                           type="button"
-                          onClick={() => !iconEditMode && toggleIcon(id)}
-                          className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                          onPointerDown={
+                            iconEditMode
+                              ? (e) => {
+                                  iconDragRef.current = {
+                                    id,
+                                    group: grp.group,
+                                    pointerId: e.pointerId,
+                                    startX: e.clientX,
+                                    startY: e.clientY,
+                                    didDrag: false,
+                                    threshold: 6,
+                                  };
+                                }
+                              : undefined
+                          }
+                          onClick={() => {
+                            if (iconEditMode || suppressIconClickRef.current) return;
+                            toggleIcon(id);
+                          }}
+                          className={`flex items-center justify-between gap-2 min-w-0 flex-1 px-2.5 py-2 rounded-xl text-left ${
+                            iconEditMode
+                              ? isDragging
+                                ? 'cursor-grabbing'
+                                : 'cursor-grab'
+                              : 'cursor-pointer'
+                          }`}
                         >
-                          {STATUS_ICONS[id]}
-                          <span className="text-xs font-medium truncate">{meta.label}</span>
+                          <span className="flex items-center gap-2 min-w-0 flex-1">
+                            <span className={enabled ? 'text-[var(--accent-color)] shrink-0' : 'shrink-0'}>
+                              {STATUS_ICONS[id]}
+                            </span>
+                            <span className="text-xs font-medium truncate">{meta.label}</span>
+                          </span>
+                          {iconEditMode && (
+                            <GripVertical className="w-3.5 h-3.5 shrink-0 text-zinc-400/80" />
+                          )}
                         </button>
-                        {iconEditMode && (
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => moveIcon(id, -1, grp.ids)}
-                              className="w-7 h-7 rounded-lg grid place-items-center hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
-                            >
-                              <ChevronUp className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === grp.ids.length - 1}
-                              onClick={() => moveIcon(id, 1, grp.ids)}
-                              className="w-7 h-7 rounded-lg grid place-items-center hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
-                            >
-                              <ChevronDown className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
                       </div>
                     );
                   })}
@@ -702,92 +808,8 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             Карта и погода
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Настройка навигации, офлайн-карт, единиц температуры и города прогноза
+            Настройка навигации, единиц температуры и города прогноза
           </p>
-        </div>
-
-        {/* Карта на главном экране */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            Карта на главном экране
-          </div>
-          <SegmentedSwitch<MapProviderMode>
-            value={settings.mapWeatherSettings.mapProvider}
-            options={[
-              { value: 'vector', label: '3D Вектор' },
-              { value: 'carto', label: '2D Карта' },
-              { value: 'offline', label: 'Офлайн' },
-            ]}
-            onChange={(mapProvider) =>
-              onUpdateSettings((p) => ({
-                ...p,
-                mapWeatherSettings: { ...p.mapWeatherSettings, mapProvider },
-              }))
-            }
-            size="sm"
-            ariaLabel="Карта на главном экране"
-          />
-        </div>
-
-        {/* Ночной режим карты */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            Ночной режим карты
-          </div>
-          <SegmentedSwitch<MapColorMode>
-            value={settings.mapWeatherSettings.mapColorMode}
-            options={[
-              { value: 'auto', label: 'Авто' },
-              { value: 'dark', label: 'Ночь' },
-              { value: 'light', label: 'День' },
-            ]}
-            onChange={(mapColorMode) =>
-              onUpdateSettings((p) => ({
-                ...p,
-                mapWeatherSettings: { ...p.mapWeatherSettings, mapColorMode },
-              }))
-            }
-            size="sm"
-            ariaLabel="Ночной режим карты"
-          />
-        </div>
-
-        <ToggleCard
-          label="3D-перспектива и объёмные здания"
-          hint="Наклон камеры по курсу движения и 3D-дома (без API-ключей)"
-          checked={settings.mapWeatherSettings.map3d}
-          onChange={(v) =>
-            onUpdateSettings((p) => ({
-              ...p,
-              mapWeatherSettings: { ...p.mapWeatherSettings, map3d: v },
-            }))
-          }
-        />
-
-        {/* Офлайн-карта (без интернета) */}
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="text-sm font-semibold">Офлайн-карта (без интернета)</div>
-            <div className="text-xs text-zinc-500 dark:text-zinc-400">
-              Скачать область вокруг авто (2D кэш) · файл .pmtiles
-            </div>
-          </div>
-          <SegmentedSwitch<5 | 15 | 25>
-            value={settings.mapWeatherSettings.offlineRadiusKm}
-            options={([5, 15, 25] as const).map((km) => ({
-              value: km,
-              label: `${km} км`,
-            }))}
-            onChange={(offlineRadiusKm) =>
-              onUpdateSettings((p) => ({
-                ...p,
-                mapWeatherSettings: { ...p.mapWeatherSettings, offlineRadiusKm },
-              }))
-            }
-            size="sm"
-            className="shrink-0"
-            ariaLabel="Радиус офлайн-карты"
-          />
         </div>
 
         {/* Внешний навигатор для кнопки Карты */}
@@ -811,97 +833,6 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             ariaLabel="Внешний навигатор"
           />
         </div>
-
-        {/* Дополнительно: свои ключи API и URL тайлов */}
-        <div className="rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setAdvancedMapOpen((v) => !v)}
-            className="w-full p-3.5 flex items-center justify-between gap-2 text-left cursor-pointer"
-          >
-            <div>
-              <div className="text-sm font-medium">Дополнительно: свои ключи API и URL тайлов</div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                Необязательно — только если нужен Google Maps API, OpenRouteService или свой сервер карт
-              </div>
-            </div>
-            {advancedMapOpen ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
-          </button>
-
-          {advancedMapOpen && (
-            <div className="px-3.5 pb-3.5 space-y-3 border-t border-zinc-200 dark:border-zinc-800 pt-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                  Источник растровых тайлов (2D режим)
-                </div>
-                <SegmentedSwitch<OsmTileSource>
-                  value={settings.mapWeatherSettings.tileSource}
-                  options={[
-                    { value: 'openfreemap', label: 'OpenFreeMap 3D' },
-                    { value: 'carto', label: 'ArcGIS 2D' },
-                    { value: 'custom', label: 'Свой URL' },
-                  ]}
-                  onChange={(tileSource) =>
-                    onUpdateSettings((p) => ({
-                      ...p,
-                      mapWeatherSettings: { ...p.mapWeatherSettings, tileSource },
-                    }))
-                  }
-                  size="sm"
-                  ariaLabel="Источник растровых тайлов"
-                />
-              </div>
-
-              <label className="block space-y-1">
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                  OpenRouteService API-ключ (альтернатива OSRM)
-                </span>
-                <input
-                  type="text"
-                  value={settings.mapWeatherSettings.orsApiKey}
-                  onChange={(e) =>
-                    onUpdateSettings((p) => ({
-                      ...p,
-                      mapWeatherSettings: { ...p.mapWeatherSettings, orsApiKey: e.target.value },
-                    }))
-                  }
-                  placeholder="Токен OpenRouteService (необязательно)"
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs focus:outline-none"
-                />
-              </label>
-
-              <label className="block space-y-1">
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Google Maps API-ключ (платный API Google)
-                </span>
-                <input
-                  type="text"
-                  value={settings.mapWeatherSettings.gmapsApiKey}
-                  onChange={(e) =>
-                    onUpdateSettings((p) => ({
-                      ...p,
-                      mapWeatherSettings: { ...p.mapWeatherSettings, gmapsApiKey: e.target.value },
-                    }))
-                  }
-                  placeholder="AIza..."
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs focus:outline-none"
-                />
-              </label>
-            </div>
-          )}
-        </div>
-
-        <ToggleCard
-          label="Автоследование за автомобилем"
-          hint="Удерживает центр карты на текущей GPS-позиции"
-          checked={settings.mapWeatherSettings.autoFollow}
-          onChange={(v) =>
-            onUpdateSettings((p) => ({
-              ...p,
-              mapWeatherSettings: { ...p.mapWeatherSettings, autoFollow: v },
-            }))
-          }
-        />
 
         <ToggleCard
           label="Показывать погоду на панели"
@@ -941,65 +872,97 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
         </div>
 
         {/* Город для прогноза */}
-        <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-sm font-medium flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-[var(--accent-color)]" />
-                Город для прогноза
+        <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-sm font-medium flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100">
+                <MapPin className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
+                <span>Город для прогноза</span>
               </div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                Сейчас:{' '}
-                <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                  {savedCityName ?? (gpsActive ? 'В данный момент по GPS' : 'Автоопределение')}
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <span>Сейчас:</span>
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  {savedCityName ??
+                    weatherData?.locationLabel ??
+                    (gpsActive ? 'Определение по GPS...' : 'Автоопределение...')}
+                </span>
+                {weatherData && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-tabular font-medium text-zinc-700 dark:text-zinc-300">
+                      {settings.mapWeatherSettings.tempUnit === 'f'
+                        ? `${Math.round((weatherData.temperatureC * 9) / 5 + 32)}°F`
+                        : `${weatherData.temperatureC > 0 ? '+' : ''}${weatherData.temperatureC}°C`}
+                    </span>
+                  </>
+                )}
+                <span aria-hidden="true">·</span>
+                <span>
+                  {savedCityName
+                    ? 'выбран вручную'
+                    : gpsActive
+                      ? 'авто по GPS'
+                      : 'авто по сети'}
                 </span>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onRefreshWeather}
-                className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                Обновить
-              </button>
+
+            <div className="flex items-center gap-2 shrink-0">
               {savedCityName && (
                 <button
                   type="button"
                   onClick={() => {
                     onUseAutoLocation();
                     setCityResults([]);
+                    setCitySearchEmpty(false);
                     setCityQuery('');
                   }}
-                  className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium cursor-pointer"
+                  className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer whitespace-nowrap"
                 >
-                  {gpsActive ? 'Сбросить на GPS' : 'Автовыбор'}
+                  {gpsActive ? 'Сбросить на GPS' : 'Автоопределение'}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={onRefreshWeather}
+                disabled={weatherLoading}
+                className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer whitespace-nowrap disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
+                Обновить
+              </button>
             </div>
           </div>
 
-          <form onSubmit={handleSearchCity} className="flex items-center gap-2 max-w-md">
+          <form onSubmit={handleSearchCity} className="flex items-center gap-2 w-full">
             <input
               type="text"
               value={cityQuery}
-              onChange={(e) => setCityQuery(e.target.value)}
+              onChange={(e) => {
+                setCityQuery(e.target.value);
+                if (citySearchEmpty) setCitySearchEmpty(false);
+              }}
               placeholder="Поиск города (например: Алматы, Москва)..."
-              className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm focus:outline-none"
+              className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600"
             />
             <button
               type="submit"
               disabled={citySearching}
-              className="min-h-[42px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[42px] px-5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <Search className="w-4 h-4" />
-              {citySearching ? '...' : 'Найти'}
+              {citySearching ? 'Поиск...' : 'Найти'}
             </button>
           </form>
 
+          {citySearchEmpty && (
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              Город не найден. Попробуйте ввести название иначе.
+            </div>
+          )}
+
           {cityResults.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-2xl">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 w-full">
               {cityResults.map((c, idx) => (
                 <button
                   key={`${c.name}-${c.latitude}-${idx}`}
@@ -1007,11 +970,14 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                   onClick={() => {
                     onSelectCity(c);
                     setCityResults([]);
+                    setCitySearchEmpty(false);
                     setCityQuery('');
                   }}
-                  className="min-h-[46px] px-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 text-left cursor-pointer"
+                  className="min-h-[46px] px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-[var(--accent-color)] text-left car-transition cursor-pointer"
                 >
-                  <div className="text-xs font-semibold truncate">{c.name}</div>
+                  <div className="text-xs font-semibold truncate text-zinc-900 dark:text-zinc-100">
+                    {c.name}
+                  </div>
                   <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
                     {[c.admin1, c.country].filter(Boolean).join(', ')}
                   </div>

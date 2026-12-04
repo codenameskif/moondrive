@@ -115,7 +115,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     tpmsUnit: 'bar',
   },
   launcherLayout: {
-    dockApps: ['media', 'vehicle', 'phone', 'apps', 'settings'],
+    dockApps: ['navi', 'media', 'obd', 'phone', 'apps', 'settings'],
     dockIconOverrides: {},
     homeWidgets: ['media', 'vehicle_tpms', 'connectivity', 'clock_weather', 'speed_trip'],
     widgetSizes: {
@@ -193,6 +193,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     autoBackup: true,
     lastBackupAt: null,
   },
+  customPids: [],
 };
 
 export const EMPTY_TELEMETRY: CarTelemetry = {
@@ -260,7 +261,7 @@ export const DOCK_CATALOG: Record<DockItemId, { label: string; sub: string }> = 
   apps: { label: 'Приложения', sub: 'Все модули и утилиты системы' },
   settings: { label: 'Настройки', sub: 'Оформление, модули, OBD и система' },
   connectivity: { label: 'Связь', sub: 'Центр управления: Wi-Fi, BT, GPS, 4G' },
-  navi: { label: 'Навигация', sub: 'Быстрый запуск навигатора и координат' },
+  navi: { label: 'Карты', sub: 'Быстрый запуск выбранного навигатора' },
   radio: { label: 'FM Радио', sub: 'Тюнер RDS и сохранённые станции' },
   dvr: { label: 'Регистратор', sub: 'USB UVC / камера видеорегистратора' },
   compass: { label: 'Компас / GPS', sub: 'Координаты, курс, высота и скорость' },

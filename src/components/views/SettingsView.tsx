@@ -9,12 +9,13 @@ import {
   Palette,
   Shield,
 } from 'lucide-react';
-import type { CitySearchResult } from '../../hooks/useWeather';
+import type { CitySearchResult, WeatherData } from '../../hooks/useWeather';
 import type {
   BluetoothDevice,
   CanBusStatus,
   LauncherSettings,
   NetworkLiveStatus,
+  ObdAlertEvent,
 } from '../../types/launcher';
 import { SettingsPrimaryTabs } from './settings/SettingsPrimaryTabs';
 import { SettingsSecondaryTabs } from './settings/SettingsSecondaryTabs';
@@ -27,8 +28,11 @@ interface SettingsViewProps {
   nightReason: string;
   network: NetworkLiveStatus;
   canStatus: CanBusStatus;
+  obdEvents: ObdAlertEvent[];
   pairedBtDevices: BluetoothDevice[];
   savedCityName: string | null;
+  weatherData: WeatherData | null;
+  weatherLoading: boolean;
   gpsActive: boolean;
   activeCategory?: SettingsCategory;
   onCategoryChange?: (cat: SettingsCategory) => void;
@@ -40,11 +44,14 @@ interface SettingsViewProps {
   onToggleBtDevice: (id: string) => void;
   onConnectSerialObd: () => void;
   onConnectBleObd: () => void;
+  onToggleDemoObd: () => void;
+  onOpenTelemetryModal: () => void;
   onConnectWsCan: (url: string) => void;
   onDisconnectCan: () => void;
+  onClearObdEvents: () => void;
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
   onResetDefaults: () => void;
-  onOpenWidgetCustomizer: () => void;
+  onTestDrivingMode: () => void;
 }
 
 const SETTINGS_CATS: { id: SettingsCategory; label: string; icon: React.ReactNode }[] = [
@@ -64,8 +71,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   nightReason,
   network,
   canStatus,
+  obdEvents,
   pairedBtDevices,
   savedCityName,
+  weatherData,
+  weatherLoading,
   gpsActive,
   activeCategory,
   onCategoryChange,
@@ -77,11 +87,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToggleBtDevice,
   onConnectSerialObd,
   onConnectBleObd,
+  onToggleDemoObd,
+  onOpenTelemetryModal,
   onConnectWsCan,
   onDisconnectCan,
+  onClearObdEvents,
   onUpdateSettings,
   onResetDefaults,
-  onOpenWidgetCustomizer,
+  onTestDrivingMode,
 }) => {
   const [internalTab, setInternalTab] = useState<SettingsCategory>('view');
   const activeTab = activeCategory ?? internalTab;
@@ -127,6 +140,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               isDark={isDark}
               nightReason={nightReason}
               savedCityName={savedCityName}
+              weatherData={weatherData}
+              weatherLoading={weatherLoading}
               gpsActive={gpsActive}
               onSearchCities={onSearchCities}
               onSelectCity={onSelectCity}
@@ -140,16 +155,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               settings={settings}
               network={network}
               canStatus={canStatus}
+              obdEvents={obdEvents}
               pairedBtDevices={pairedBtDevices}
               onPairBluetooth={onPairBluetooth}
               onToggleBtDevice={onToggleBtDevice}
               onConnectSerialObd={onConnectSerialObd}
               onConnectBleObd={onConnectBleObd}
+              onToggleDemoObd={onToggleDemoObd}
+              onOpenTelemetryModal={onOpenTelemetryModal}
               onConnectWsCan={onConnectWsCan}
               onDisconnectCan={onDisconnectCan}
+              onClearObdEvents={onClearObdEvents}
               onUpdateSettings={onUpdateSettings}
               onResetDefaults={onResetDefaults}
-              onOpenWidgetCustomizer={onOpenWidgetCustomizer}
+              onTestDrivingMode={onTestDrivingMode}
             />
           )}
         </section>

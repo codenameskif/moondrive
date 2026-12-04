@@ -4,12 +4,13 @@ import {
   Cable,
   Check,
   Download,
-  LayoutGrid,
+  Maximize2,
+  Play,
   PlugZap,
   Plus,
   RotateCcw,
-  Signal,
   Sliders,
+  Square,
   Trash2,
   Upload,
   Usb,
@@ -32,6 +33,7 @@ import type {
   CurrencyCode,
   LauncherSettings,
   NetworkLiveStatus,
+  ObdAlertEvent,
   ObdThresholdKey,
   ResolutionPreset,
   TireCountryCode,
@@ -43,16 +45,20 @@ export interface SecondaryTabsProps {
   settings: LauncherSettings;
   network: NetworkLiveStatus;
   canStatus: CanBusStatus;
+  obdEvents: ObdAlertEvent[];
   pairedBtDevices: BluetoothDevice[];
   onPairBluetooth: () => Promise<BluetoothDevice | null>;
   onToggleBtDevice: (id: string) => void;
   onConnectSerialObd: () => void;
   onConnectBleObd: () => void;
+  onToggleDemoObd: () => void;
+  onOpenTelemetryModal: () => void;
   onConnectWsCan: (url: string) => void;
   onDisconnectCan: () => void;
+  onClearObdEvents: () => void;
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
   onResetDefaults: () => void;
-  onOpenWidgetCustomizer: () => void;
+  onTestDrivingMode: () => void;
 }
 
 const ToggleCard: React.FC<{
@@ -113,16 +119,20 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   settings,
   network,
   canStatus,
+  obdEvents,
   pairedBtDevices,
   onPairBluetooth,
   onToggleBtDevice,
   onConnectSerialObd,
   onConnectBleObd,
+  onToggleDemoObd,
+  onOpenTelemetryModal,
   onConnectWsCan,
   onDisconnectCan,
+  onClearObdEvents,
   onUpdateSettings,
   onResetDefaults,
-  onOpenWidgetCustomizer,
+  onTestDrivingMode,
 }) => {
   const [logTitle, setLogTitle] = useState<string>('');
   const [logNote, setLogNote] = useState<string>('');
@@ -890,6 +900,28 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           />
         </div>
 
+        <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Проверка режима вождения
+            </div>
+            <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Откроет экран движения; для выхода удерживайте «Снять блок» 1.5 с
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onTestDrivingMode}
+            className="min-h-[40px] px-5 rounded-xl text-xs font-semibold shrink-0 cursor-pointer car-transition"
+            style={{
+              backgroundColor: 'var(--accent-color)',
+              color: 'var(--accent-contrast)',
+            }}
+          >
+            Проверить
+          </button>
+        </div>
+
         <ToggleCard
           label="Оповещение о превышении скорости"
           hint={`Звуковой сигнал (beep) при превышении ${safety.speedLimitKmh} км/ч в режиме вождения`}
@@ -1100,16 +1132,54 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         </div>
 
         {/* Журнал событий */}
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold">Журнал событий</span>
-            <span className="text-xs text-zinc-400">Очистить</span>
+            <span className="text-sm font-semibold">Журнал событий ({obdEvents.length})</span>
+            <button
+              type="button"
+              onClick={onClearObdEvents}
+              disabled={obdEvents.length === 0}
+              className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 disabled:opacity-40 cursor-pointer"
+            >
+              Очистить
+            </button>
           </div>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            {safety.obdAlertsEnabled
-              ? 'Отклонений параметров OBD пока не зафиксировано.'
-              : 'Запись событий приостановлена — включите «Оповещать о показателях».'}
-          </p>
+          {obdEvents.length === 0 ? (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {safety.obdAlertsEnabled
+                ? 'Отклонений параметров OBD пока не зафиксировано.'
+                : 'Запись событий приостановлена — включите «Оповещать о показателях».'}
+            </p>
+          ) : (
+            <div className="space-y-1.5 max-h-56 overflow-y-auto car-scroll">
+              {obdEvents.map((ev) => (
+                <div
+                  key={ev.id}
+                  className="p-2.5 rounded-lg bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 flex items-start justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div
+                      className={`font-semibold ${
+                        ev.severity === 'crit'
+                          ? 'text-red-600 dark:text-red-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    >
+                      {ev.title}
+                    </div>
+                    <div className="text-zinc-500 dark:text-zinc-400 truncate">{ev.detail}</div>
+                  </div>
+                  <span className="font-mono-tabular text-[11px] text-zinc-400 shrink-0">
+                    {new Date(ev.at).toLocaleTimeString('ru-RU', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -1307,6 +1377,27 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={onToggleDemoObd}
+                className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  canStatus.source === 'demo-emu'
+                    ? 'text-white'
+                    : 'bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100'
+                }`}
+                style={
+                  canStatus.source === 'demo-emu'
+                    ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }
+                    : undefined
+                }
+              >
+                {canStatus.source === 'demo-emu' ? (
+                  <Square className="w-3.5 h-3.5" />
+                ) : (
+                  <Play className="w-3.5 h-3.5" />
+                )}
+                {canStatus.source === 'demo-emu' ? 'Выкл. демо' : 'Демо OBD-II'}
+              </button>
+              <button
+                type="button"
                 onClick={onConnectSerialObd}
                 className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
@@ -1320,6 +1411,14 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               >
                 <Bluetooth className="w-3.5 h-3.5" />
                 OBD-II BLE (ELM327)
+              </button>
+              <button
+                type="button"
+                onClick={onOpenTelemetryModal}
+                className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                Консоль OBD-II
               </button>
               {canStatus.connected && (
                 <button
@@ -1352,28 +1451,6 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 CAN WebSocket
               </button>
             </div>
-          </div>
-
-          <div className="flex items-center justify-between pt-2">
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <Signal className="w-4 h-4 text-[var(--accent-color)]" />
-              <span>Встроенный GSM / 4G LTE модем</span>
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  hardwareModules: {
-                    ...p.hardwareModules,
-                    gsmEnabled: !p.hardwareModules.gsmEnabled,
-                  },
-                }))
-              }
-              className="min-h-[34px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium cursor-pointer"
-            >
-              {settings.hardwareModules.gsmEnabled ? 'Передача данных Вкл' : 'Выкл'}
-            </button>
           </div>
         </div>
 
@@ -1425,25 +1502,6 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               size="sm"
               ariaLabel="Целевой Android"
             />
-          </div>
-
-          <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-            <div>
-              <div className="text-sm font-medium">Виджеты и панель быстрого запуска</div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                Активных виджетов: {settings.launcherLayout.homeWidgets.length} · Кнопок в доке:{' '}
-                {settings.launcherLayout.dockApps.length}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenWidgetCustomizer}
-              className="min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
-              style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
-            >
-              <LayoutGrid className="w-4 h-4" />
-              Настроить виджеты
-            </button>
           </div>
         </div>
 

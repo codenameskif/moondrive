@@ -1,0 +1,1215 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  Bluetooth,
+  CheckCircle2,
+  Copy,
+  Download,
+  FlaskConical,
+  Play,
+  Plus,
+  RefreshCw,
+  Send,
+  ShieldAlert,
+  Square,
+  Terminal,
+  Trash2,
+  Usb,
+  Wrench,
+  X,
+} from 'lucide-react';
+import { DEFAULT_CUSTOM_PID_PRESETS } from '../data/settingsCatalog';
+import type {
+  CanBusStatus,
+  CustomPidDef,
+  ObdDiagnosticsState,
+  ObdThresholdKey,
+  SafetySettings,
+  TempUnit,
+} from '../types/launcher';
+import {
+  convTemp,
+  dtcSubsystem,
+  dtcText,
+  dtcUrgency,
+  evalPidFormula,
+  evaluateObdMetricLevel,
+  exportObdReport,
+  HERO_OBD_PIDS,
+  OBD_PID_BY_KEY,
+  OBD_PIDS,
+  tempUnitLabel,
+  URGENCY_LABELS,
+} from '../utils/obdDiagnostics';
+
+export type ObdConsoleTab = 'live' | 'dtc' | 'custom' | 'log';
+
+interface ObdTelemetryConsoleProps {
+  canStatus: CanBusStatus;
+  obdState: ObdDiagnosticsState;
+  customPids: CustomPidDef[];
+  tempUnit: TempUnit;
+  thresholds: SafetySettings['obdThresholds'];
+  obdAlertsEnabled: boolean;
+  onStartDemo: () => void;
+  onToggleDemo: () => void;
+  onConnectSerialObd: () => void;
+  onConnectBleObd: () => void;
+  onDisconnectCan: () => void;
+  onReadDtc: () => void;
+  onClearDtc: () => void;
+  onReadFreezeFrame: () => void;
+  onSendRawCommand: (cmd: string) => Promise<string>;
+  onClearLog: () => void;
+  onToggleShowPoll: () => void;
+  onUpdateCustomPids: (updater: (prev: CustomPidDef[]) => CustomPidDef[]) => void;
+  onClose?: () => void;
+  compactHeader?: boolean;
+}
+
+const PID_TO_THRESHOLD_KEY: Partial<Record<string, ObdThresholdKey>> = {
+  tmp: 'coolant',
+  volt: 'voltage',
+  rpm: 'rpm',
+  load: 'load',
+  iat: 'iat',
+  fuel: 'fuel',
+  stft: 'stft',
+  ltft: 'ltft',
+  oil: 'oil',
+};
+
+const SparklineSvg: React.FC<{
+  data: number[];
+  max: number;
+  signed?: boolean;
+  alertLevel?: 'ok' | 'warn' | 'bad';
+  height?: number;
+}> = ({ data, max, signed = false, alertLevel = 'ok', height = 34 }) => {
+  const width = 160;
+  const pts = data.slice(-48);
+  const strokeColor =
+    alertLevel === 'bad'
+      ? '#ef4444'
+      : alertLevel === 'warn'
+        ? '#f59e0b'
+        : 'var(--accent-color)';
+
+  if (pts.length < 2) {
+    return (
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full overflow-visible opacity-35"
+        style={{ height }}
+        aria-hidden="true"
+      >
+        <line
+          x1={0}
+          y1={height / 2}
+          x2={width}
+          y2={height / 2}
+          stroke="currentColor"
+          strokeWidth={1}
+          strokeDasharray="3 3"
+        />
+      </svg>
+    );
+  }
+
+  let lo = signed ? -max : 0;
+  let hi = max;
+  const dMin = Math.min(...pts);
+  const dMax = Math.max(...pts);
+  if (dMin < lo) lo = dMin;
+  if (dMax > hi) hi = dMax;
+  if (hi - lo < 0.001) {
+    hi = lo + 1;
+  }
+
+  const coords = pts.map((v, i) => {
+    const x = (i / (pts.length - 1)) * width;
+    const norm = (v - lo) / (hi - lo);
+    const y = height - 3 - norm * (height - 6);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+
+  const areaPoints = `0,${height} ${coords.join(' ')} ${width},${height}`;
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="w-full overflow-visible"
+      style={{ height }}
+      aria-hidden="true"
+    >
+      <polygon points={areaPoints} fill={strokeColor} fillOpacity={0.1} />
+      <polyline
+        fill="none"
+        stroke={strokeColor}
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        points={coords.join(' ')}
+      />
+    </svg>
+  );
+};
+
+export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
+  canStatus,
+  obdState,
+  customPids,
+  tempUnit,
+  thresholds,
+  obdAlertsEnabled,
+  onStartDemo,
+  onToggleDemo,
+  onConnectSerialObd,
+  onConnectBleObd,
+  onDisconnectCan,
+  onReadDtc,
+  onClearDtc,
+  onReadFreezeFrame,
+  onSendRawCommand,
+  onClearLog,
+  onToggleShowPoll,
+  onUpdateCustomPids,
+  onClose,
+}) => {
+  const [tab, setTab] = useState<ObdConsoleTab>('live');
+  const [confirmClearDtc, setConfirmClearDtc] = useState(false);
+  const [rawInput, setRawInput] = useState('');
+  const [copiedReport, setCopiedReport] = useState(false);
+
+  // Custom PID creation form state
+  const [pidName, setPidName] = useState('');
+  const [pidHeader, setPidHeader] = useState('');
+  const [pidCmd, setPidCmd] = useState('');
+  const [pidFormula, setPidFormula] = useState('A');
+  const [pidUnit, setPidUnit] = useState('');
+  const [pidDec, setPidDec] = useState(0);
+  const [pidMax, setPidMax] = useState(100);
+  const [pidFormError, setPidFormError] = useState<string | null>(null);
+
+  const isDemo = canStatus.source === 'demo-emu';
+  const totalDtcCount = useMemo(() => {
+    if (obdState.dtc) {
+      return obdState.dtc.st.length + obdState.dtc.pe.length + obdState.dtc.pm.length;
+    }
+    return canStatus.dtcCount ?? 0;
+  }, [canStatus.dtcCount, obdState.dtc]);
+
+  const visibleLog = useMemo(() => {
+    const filtered = obdState.showPoll
+      ? obdState.log
+      : obdState.log.filter((entry) => entry.src !== 'poll');
+    return filtered.slice(-120);
+  }, [obdState.log, obdState.showPoll]);
+
+  const formatPidVal = (key: string, val: number | null | undefined): string => {
+    if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+    const def = OBD_PID_BY_KEY[key];
+    if (!def) return String(val);
+    const display = def.isTemp ? convTemp(val, tempUnit) : val;
+    return display.toFixed(def.dec);
+  };
+
+  const getPidUnit = (key: string): string => {
+    const def = OBD_PID_BY_KEY[key];
+    if (!def) return '';
+    return def.isTemp ? tempUnitLabel(tempUnit) : def.u;
+  };
+
+  const getPidAlertLevel = (key: string, val: number | null | undefined): 'ok' | 'warn' | 'bad' => {
+    if (key === 'oilp') {
+      const rpm = obdState.values.rpm;
+      if (obdAlertsEnabled && typeof val === 'number' && typeof rpm === 'number' && rpm > 1200 && val < 1.15) {
+        return 'bad';
+      }
+      return 'ok';
+    }
+    const tKey = PID_TO_THRESHOLD_KEY[key];
+    if (!tKey) return 'ok';
+    return evaluateObdMetricLevel(tKey, val, thresholds, obdAlertsEnabled);
+  };
+
+  const handleDownloadReport = () => {
+    const txt = exportObdReport(canStatus.adapterName, obdState, tempUnit);
+    const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `monodrive-obd-${new Date().toISOString().slice(0, 10)}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopyLog = async () => {
+    const lines = visibleLog.map((x) => {
+      const d = new Date(x.t);
+      const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+      return `${t} [${x.kind.toUpperCase()}] ${x.msg}`;
+    });
+    try {
+      await navigator.clipboard.writeText(lines.join('\n') || 'Журнал пуст');
+      setCopiedReport(true);
+      window.setTimeout(() => setCopiedReport(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const handleSendRaw = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cmd = rawInput.trim();
+    if (!cmd) return;
+    setRawInput('');
+    await onSendRawCommand(cmd);
+  };
+
+  const handleAddCustomPid = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCmd = pidCmd.replace(/\s+/g, '').toUpperCase();
+    if (!pidName.trim()) {
+      setPidFormError('Укажите название датчика');
+      return;
+    }
+    if (!/^[0-9A-F]{4,8}$/.test(cleanCmd)) {
+      setPidFormError('Команда должна содержать 4–8 HEX символов (например 221470)');
+      return;
+    }
+    const testVal = evalPidFormula(pidFormula, [10, 20, 30, 40]);
+    if (testVal === null) {
+      setPidFormError('Некорректная формула (допустимы A, B, C, D и +, -, *, /, скобки)');
+      return;
+    }
+    setPidFormError(null);
+    const newPid: CustomPidDef = {
+      id: `cp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: pidName.trim(),
+      header: pidHeader.replace(/\s+/g, '').toUpperCase(),
+      cmd: cleanCmd,
+      formula: pidFormula.trim() || 'A',
+      unit: pidUnit.trim(),
+      decimals: pidDec,
+      max: Math.max(1, pidMax),
+      enabled: true,
+    };
+    onUpdateCustomPids((prev) => [...prev, newPid]);
+    setPidName('');
+    setPidHeader('');
+    setPidCmd('');
+    setPidFormula('A');
+    setPidUnit('');
+  };
+
+  const handleAddPresetPid = (preset: (typeof DEFAULT_CUSTOM_PID_PRESETS)[number]) => {
+    const exists = customPids.some((p) => p.cmd === preset.cmd && p.name === preset.name);
+    if (exists) return;
+    onUpdateCustomPids((prev) => [
+      ...prev,
+      {
+        id: `cp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: preset.name,
+        header: preset.header,
+        cmd: preset.cmd,
+        formula: preset.formula,
+        unit: preset.unit,
+        decimals: preset.decimals,
+        max: preset.max,
+        enabled: true,
+      },
+    ]);
+  };
+
+  const renderDtcGroup = (title: string, modeHint: string, codes: string[]) => {
+    if (!codes.length) return null;
+    return (
+      <div className="space-y-2">
+        <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+          <span className="font-semibold text-zinc-800 dark:text-zinc-200">{title}</span>
+          <span className="font-mono-tabular">
+            {modeHint} · {codes.length}
+          </span>
+        </div>
+        <div className="space-y-2">
+          {codes.map((code) => {
+            const [urgIdx, advice] = dtcUrgency(code);
+            const urgColor =
+              urgIdx >= 3
+                ? 'border-red-500/40 bg-red-500/5'
+                : urgIdx === 2
+                  ? 'border-amber-500/40 bg-amber-500/5'
+                  : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900';
+            const urgTextColor =
+              urgIdx >= 3
+                ? 'text-red-600 dark:text-red-400'
+                : urgIdx === 2
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-zinc-600 dark:text-zinc-400';
+
+            return (
+              <div key={`${title}-${code}`} className={`p-3.5 rounded-xl border ${urgColor} space-y-1.5`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                      {code}
+                    </span>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                      {dtcSubsystem(code)}
+                    </span>
+                  </div>
+                  <span className={`text-xs font-semibold inline-flex items-center gap-1 ${urgTextColor}`}>
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    {URGENCY_LABELS[urgIdx]}
+                  </span>
+                </div>
+                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  {dtcText(code)}
+                </div>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">{advice}</p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="flex flex-col h-full min-h-0 space-y-3">
+      {/* Header Control Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-zinc-200 dark:border-zinc-800">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Activity className="w-5 h-5 text-[var(--accent-color)] shrink-0" />
+          <div className="min-w-0">
+            <div className="text-sm sm:text-base font-display font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+              Диагностика OBD-II и телеметрия
+            </div>
+            <div className="text-xs font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate">
+              {canStatus.connected
+                ? `${canStatus.adapterName ?? 'ELM327'} · ${canStatus.protocol ?? 'CAN'}${
+                    obdState.vin ? ` · VIN ${obdState.vin}` : ''
+                  }`
+                : 'Адаптер не подключён · Выберите USB, BLE или Демо'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleDemo}
+            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 car-transition cursor-pointer ${
+              isDemo
+                ? 'text-white'
+                : 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+            }`}
+            style={
+              isDemo
+                ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }
+                : undefined
+            }
+          >
+            {isDemo ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            {isDemo ? 'Выкл. демо' : 'Демо OBD-II'}
+          </button>
+
+          {!isDemo && (
+            <>
+              <button
+                type="button"
+                onClick={onConnectSerialObd}
+                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Usb className="w-3.5 h-3.5" />
+                USB
+              </button>
+              <button
+                type="button"
+                onClick={onConnectBleObd}
+                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Bluetooth className="w-3.5 h-3.5" />
+                BLE
+              </button>
+            </>
+          )}
+
+          {canStatus.connected && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  onReadDtc();
+                  setTab('dtc');
+                }}
+                disabled={obdState.dtcBusy}
+                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${obdState.dtcBusy ? 'animate-spin' : ''}`} />
+                DTC ({totalDtcCount})
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadReport}
+                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Отчёт
+              </button>
+              {!isDemo && (
+                <button
+                  type="button"
+                  onClick={onDisconnectCan}
+                  className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-xs font-medium text-[var(--accent-color)] cursor-pointer"
+                >
+                  Откл.
+                </button>
+              )}
+            </>
+          )}
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Закрыть диагностику"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center text-zinc-700 dark:text-zinc-300 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Navigation Tabs */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shrink-0">
+        {(
+          [
+            { id: 'live', label: 'Датчики', icon: <Activity className="w-3.5 h-3.5" /> },
+            {
+              id: 'dtc',
+              label: `Ошибки DTC${canStatus.connected ? ` (${totalDtcCount})` : ''}`,
+              icon: <ShieldAlert className="w-3.5 h-3.5" />,
+            },
+            {
+              id: 'custom',
+              label: `Свои PID (${customPids.length})`,
+              icon: <Wrench className="w-3.5 h-3.5" />,
+            },
+            {
+              id: 'log',
+              label: 'Журнал и отчёт',
+              icon: <Terminal className="w-3.5 h-3.5" />,
+            },
+          ] as Array<{ id: ObdConsoleTab; label: string; icon: React.ReactNode }>
+        ).map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 car-transition cursor-pointer ${
+                active
+                  ? 'bg-white dark:bg-[#141417] text-zinc-900 dark:text-zinc-100 shadow-sm'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+              }`}
+            >
+              {item.icon}
+              <span className="truncate">{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {canStatus.error && (
+        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-700 dark:text-amber-300 shrink-0">
+          {canStatus.error}
+        </div>
+      )}
+
+      {/* Tab Body */}
+      <div className="flex-1 min-h-0 overflow-y-auto car-scroll space-y-4 pr-0.5">
+        {tab === 'live' && (
+          <div className="space-y-4">
+            {!canStatus.connected && (
+              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                    <FlaskConical className="w-4 h-4 text-[var(--accent-color)]" />
+                    Нет активного подключения к автомобилю
+                  </div>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Запустите встроенный эмулятор ELM327 CAN для проверки всех 24 датчиков, графиков, ошибок DTC и стоп-кадра без физического адаптера.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onStartDemo}
+                  className="min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0"
+                  style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
+                >
+                  <Play className="w-4 h-4" />
+                  Запустить Демо OBD-II
+                </button>
+              </div>
+            )}
+
+            {/* Quick Summary Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs font-mono-tabular">
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                <div className="text-zinc-500 dark:text-zinc-400">Check Engine (MIL)</div>
+                <div
+                  className={`text-sm font-semibold mt-1 ${
+                    obdState.mil?.on
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : obdState.mil
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-zinc-900 dark:text-zinc-100'
+                  }`}
+                >
+                  {obdState.mil
+                    ? obdState.mil.on
+                      ? `Горит · ${obdState.mil.n} кодов`
+                      : 'Норма (0 кодов)'
+                    : '—'}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                <div className="text-zinc-500 dark:text-zinc-400">Пробег (ЭБУ)</div>
+                <div className="text-sm font-semibold mt-1 text-zinc-900 dark:text-zinc-100">
+                  {obdState.values.odo != null
+                    ? `${Math.round(obdState.values.odo).toLocaleString('ru-RU')} км`
+                    : '—'}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                <div className="text-zinc-500 dark:text-zinc-400">Мгновенный расход</div>
+                <div className="text-sm font-semibold mt-1 text-zinc-900 dark:text-zinc-100">
+                  {obdState.values.cons != null ? `${obdState.values.cons.toFixed(1)} л/100км` : '—'}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                <div className="text-zinc-500 dark:text-zinc-400">Давление масла</div>
+                <div className="text-sm font-semibold mt-1 text-zinc-900 dark:text-zinc-100">
+                  {obdState.values.oilp != null ? `${obdState.values.oilp.toFixed(2)} бар` : '—'}
+                </div>
+              </div>
+            </div>
+
+            {/* 4 Hero Telemetry Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {HERO_OBD_PIDS.map((k) => {
+                const def = OBD_PID_BY_KEY[k];
+                const rawVal = obdState.values[k];
+                const lvl = getPidAlertLevel(k, rawVal);
+                const hist = (obdState.history[k] ?? []).map((val) =>
+                  def.isTemp ? convTemp(val, tempUnit) : val,
+                );
+                const mm = obdState.minMax[k];
+                const mmMin = mm ? (def.isTemp ? convTemp(mm.min, tempUnit) : mm.min) : null;
+                const mmMax = mm ? (def.isTemp ? convTemp(mm.max, tempUnit) : mm.max) : null;
+
+                return (
+                  <div
+                    key={k}
+                    className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-2 ${
+                      lvl === 'bad'
+                        ? 'border-red-500/45 bg-red-500/5'
+                        : lvl === 'warn'
+                          ? 'border-amber-500/45 bg-amber-500/5'
+                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-xs text-zinc-500 dark:text-zinc-400">{def.n}</span>
+                      {lvl !== 'ok' && (
+                        <span
+                          className={`text-[11px] font-semibold shrink-0 ${
+                            lvl === 'bad'
+                              ? 'text-red-600 dark:text-red-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        >
+                          {lvl === 'bad' ? 'Критично' : 'Внимание'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-baseline gap-1.5 font-mono-tabular">
+                      <span className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">
+                        {formatPidVal(k, rawVal)}
+                      </span>
+                      <span className="text-xs text-zinc-500 dark:text-zinc-400">{getPidUnit(k)}</span>
+                    </div>
+                    <SparklineSvg
+                      data={hist}
+                      max={def.isTemp ? convTemp(def.max, tempUnit) : def.max}
+                      signed={def.sg}
+                      alertLevel={lvl}
+                      height={36}
+                    />
+                    <div className="flex items-center justify-between text-[11px] font-mono-tabular text-zinc-500 dark:text-zinc-400">
+                      <span>мин {mmMin !== null ? mmMin.toFixed(def.dec) : '—'}</span>
+                      <span>макс {mmMax !== null ? mmMax.toFixed(def.dec) : '—'}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Active Custom PIDs */}
+            {customPids.some((p) => p.enabled) && (
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                  Активные пользовательские PID
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {customPids
+                    .filter((p) => p.enabled)
+                    .map((cp) => {
+                      const val = obdState.values[`custom:${cp.id}`];
+                      const hist = obdState.history[`custom:${cp.id}`] ?? [];
+                      return (
+                        <div
+                          key={cp.id}
+                          className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                              {cp.name}
+                            </span>
+                            <span className="font-mono-tabular text-zinc-400 shrink-0">{cp.cmd}</span>
+                          </div>
+                          <div className="font-mono-tabular text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                            {val != null && Number.isFinite(val) ? val.toFixed(cp.decimals) : '—'}{' '}
+                            <span className="text-xs font-normal text-zinc-500">{cp.unit}</span>
+                          </div>
+                          <SparklineSvg data={hist} max={cp.max} height={26} />
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
+
+            {/* Extended Sensor Grid */}
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                Все параметры ЭБУ (PID Mode 01)
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                {OBD_PIDS.filter((p) => !HERO_OBD_PIDS.includes(p.k)).map((def) => {
+                  const rawVal = obdState.values[def.k];
+                  const lvl = getPidAlertLevel(def.k, rawVal);
+                  const hist = (obdState.history[def.k] ?? []).map((val) =>
+                    def.isTemp ? convTemp(val, tempUnit) : val,
+                  );
+                  const mm = obdState.minMax[def.k];
+                  const mmMin = mm ? (def.isTemp ? convTemp(mm.min, tempUnit) : mm.min) : null;
+                  const mmMax = mm ? (def.isTemp ? convTemp(mm.max, tempUnit) : mm.max) : null;
+
+                  return (
+                    <div
+                      key={def.k}
+                      className={`p-3 rounded-xl border flex flex-col justify-between gap-1.5 ${
+                        lvl === 'bad'
+                          ? 'border-red-500/45 bg-red-500/5'
+                          : lvl === 'warn'
+                            ? 'border-amber-500/45 bg-amber-500/5'
+                            : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-1.5">
+                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight">
+                          {def.n}
+                        </span>
+                        {lvl !== 'ok' && (
+                          <span
+                            className={`text-[10px] font-semibold shrink-0 ${
+                              lvl === 'bad'
+                                ? 'text-red-600 dark:text-red-400'
+                                : 'text-amber-600 dark:text-amber-400'
+                            }`}
+                          >
+                            {lvl === 'bad' ? 'Крит' : 'Порог'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-baseline gap-1 font-mono-tabular">
+                        <span className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                          {formatPidVal(def.k, rawVal)}
+                        </span>
+                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          {getPidUnit(def.k)}
+                        </span>
+                      </div>
+                      <SparklineSvg
+                        data={hist}
+                        max={def.isTemp ? convTemp(def.max, tempUnit) : def.max}
+                        signed={def.sg}
+                        alertLevel={lvl}
+                        height={26}
+                      />
+                      <div className="flex items-center justify-between text-[10px] font-mono-tabular text-zinc-400">
+                        <span>{mmMin !== null ? mmMin.toFixed(def.dec) : '—'}</span>
+                        <span>{mmMax !== null ? mmMax.toFixed(def.dec) : '—'}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'dtc' && (
+          <div className="space-y-4">
+            {!canStatus.connected ? (
+              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Подключите ELM327 или включите Демо OBD-II, чтобы прочитать коды неисправностей (Mode 03 / 07 / 0A) и стоп-кадр.
+                </p>
+                <button
+                  type="button"
+                  onClick={onStartDemo}
+                  className="min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                  style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
+                >
+                  <Play className="w-4 h-4" />
+                  Запустить Демо OBD-II
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onReadDtc}
+                      disabled={obdState.dtcBusy}
+                      className="min-h-[44px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${obdState.dtcBusy ? 'animate-spin' : ''}`} />
+                      Прочитать коды (03 / 07 / 0A)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onReadFreezeFrame}
+                      disabled={obdState.ffBusy}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${obdState.ffBusy ? 'animate-spin' : ''}`} />
+                      Стоп-кадр (Mode 02)
+                    </button>
+                  </div>
+
+                  {!confirmClearDtc ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearDtc(true)}
+                      disabled={obdState.dtcBusy || totalDtcCount === 0}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-semibold text-red-600 dark:text-red-400 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Сбросить ошибки (Mode 04)
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmClearDtc(false);
+                          onClearDtc();
+                        }}
+                        className="min-h-[44px] px-3.5 rounded-xl bg-red-600 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Подтвердить сброс
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearDtc(false)}
+                        className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-xs font-medium cursor-pointer"
+                      >
+                        Отмена
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* DTC Results */}
+                {obdState.dtc && totalDtcCount === 0 && (
+                  <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-3 text-xs text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="w-5 h-5 shrink-0" />
+                    <div>
+                      <div className="font-semibold text-sm">Ошибок ЭБУ не обнаружено</div>
+                      <div>Лампа Check Engine (MIL) не активна, коды неисправностей отсутствуют.</div>
+                    </div>
+                  </div>
+                )}
+
+                {obdState.dtc && (
+                  <div className="space-y-4">
+                    {renderDtcGroup('Подтверждённые ошибки', 'Mode 03', obdState.dtc.st)}
+                    {renderDtcGroup('Ожидающие (Pending)', 'Mode 07', obdState.dtc.pe)}
+                    {renderDtcGroup('Постоянные (Permanent)', 'Mode 0A', obdState.dtc.pm)}
+                  </div>
+                )}
+
+                {/* Freeze Frame */}
+                {obdState.ff && !obdState.ff.none && obdState.ff.vals && obdState.ff.vals.length > 0 && (
+                  <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        Стоп-кадр условий неисправности (Mode 02)
+                      </span>
+                      <span className="font-mono-tabular font-bold text-[var(--accent-color)]">
+                        Код: {obdState.ff.code}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono-tabular">
+                      {obdState.ff.vals.map(([label, val]) => (
+                        <div
+                          key={label}
+                          className="p-2.5 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800"
+                        >
+                          <div className="text-zinc-500 dark:text-zinc-400">{label}</div>
+                          <div className="font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                            {val}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Readiness Monitors */}
+                {obdState.readiness && obdState.readiness.items.length > 0 && (
+                  <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        Мониторы готовности систем (Mode 01 · PID 01)
+                      </span>
+                      <span className="text-zinc-500 dark:text-zinc-400">
+                        {obdState.readiness.diesel ? 'Дизель' : 'Бензин / Искровое зажигание'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+                      {obdState.readiness.items.map((item) => (
+                        <div
+                          key={item.name}
+                          className="px-3 py-2 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2"
+                        >
+                          <span className="text-zinc-700 dark:text-zinc-300 truncate">{item.name}</span>
+                          <span
+                            className={`font-semibold shrink-0 ${
+                              item.ready
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-amber-600 dark:text-amber-400'
+                            }`}
+                          >
+                            {item.ready ? 'Готов' : 'Не завершён'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {tab === 'custom' && (
+          <div className="space-y-4">
+            {/* Presets */}
+            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                Быстрое добавление расширенных PID (UDS / Mode 21–22)
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {DEFAULT_CUSTOM_PID_PRESETS.map((preset) => {
+                  const alreadyAdded = customPids.some(
+                    (p) => p.cmd === preset.cmd && p.name === preset.name,
+                  );
+                  return (
+                    <button
+                      key={preset.cmd + preset.name}
+                      type="button"
+                      disabled={alreadyAdded}
+                      onClick={() => handleAddPresetPid(preset)}
+                      className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[var(--accent-color)]" />
+                      <span>{preset.name}</span>
+                      <span className="font-mono-tabular text-zinc-400">{preset.cmd}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Add Custom PID Form */}
+            <form
+              onSubmit={handleAddCustomPid}
+              className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3"
+            >
+              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                Добавить свой параметр (PID + формула)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                <input
+                  type="text"
+                  value={pidName}
+                  onChange={(e) => setPidName(e.target.value)}
+                  placeholder="Название (напр. Темп. АКПП)"
+                  className="min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={pidHeader}
+                  onChange={(e) => setPidHeader(e.target.value)}
+                  placeholder="CAN Header (напр. 7E1, опц.)"
+                  className="min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 font-mono-tabular focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={pidCmd}
+                  onChange={(e) => setPidCmd(e.target.value)}
+                  placeholder="HEX команда (напр. 221E1C)"
+                  className="min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 font-mono-tabular focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                <input
+                  type="text"
+                  value={pidFormula}
+                  onChange={(e) => setPidFormula(e.target.value)}
+                  placeholder="Формула: (A*256+B)*0.01"
+                  className="col-span-2 min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 font-mono-tabular focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={pidUnit}
+                  onChange={(e) => setPidUnit(e.target.value)}
+                  placeholder="Ед. (°C, бар)"
+                  className="min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 focus:outline-none"
+                />
+                <div className="flex gap-1.5">
+                  <input
+                    type="number"
+                    min={0}
+                    max={3}
+                    value={pidDec}
+                    onChange={(e) => setPidDec(Number(e.target.value))}
+                    title="Знаков после запятой"
+                    className="w-16 min-h-[42px] px-2 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 font-mono-tabular text-center focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={pidMax}
+                    onChange={(e) => setPidMax(Number(e.target.value))}
+                    title="Максимум шкалы"
+                    className="flex-1 min-w-0 min-h-[42px] px-2 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 font-mono-tabular focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {pidFormError && <div className="text-xs text-red-500">{pidFormError}</div>}
+
+              <button
+                type="submit"
+                className="min-h-[44px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                Добавить PID
+              </button>
+            </form>
+
+            {/* Saved Custom PIDs */}
+            {customPids.length === 0 ? (
+              <div className="p-4 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-xs text-zinc-500 dark:text-zinc-400 text-center">
+                Пользовательских PID пока нет. Выберите готовый пресет выше или добавьте свой.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {customPids.map((cp) => {
+                  const liveVal = obdState.values[`custom:${cp.id}`];
+                  return (
+                    <div
+                      key={cp.id}
+                      className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3 text-xs"
+                    >
+                      <label className="flex items-center gap-3 min-w-0 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={cp.enabled}
+                          onChange={() =>
+                            onUpdateCustomPids((prev) =>
+                              prev.map((item) =>
+                                item.id === cp.id ? { ...item, enabled: !item.enabled } : item,
+                              ),
+                            )
+                          }
+                          className="w-4 h-4 accent-[var(--accent-color)]"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                            {cp.name}
+                          </div>
+                          <div className="font-mono-tabular text-zinc-500 dark:text-zinc-400">
+                            {cp.header ? `ATSH ${cp.header} · ` : ''}
+                            {cp.cmd} · {cp.formula}
+                          </div>
+                        </div>
+                      </label>
+
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                          {liveVal != null && Number.isFinite(liveVal)
+                            ? `${liveVal.toFixed(cp.decimals)} ${cp.unit}`
+                            : '—'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateCustomPids((prev) => prev.filter((item) => item.id !== cp.id))
+                          }
+                          aria-label={`Удалить ${cp.name}`}
+                          className="min-w-[38px] min-h-[38px] rounded-lg bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-500 hover:text-red-500 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === 'log' && (
+          <div className="space-y-3">
+            {/* Counters & Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400">
+                TX: <strong className="text-zinc-900 dark:text-zinc-100">{obdState.counters.tx}</strong> · RX:{' '}
+                <strong className="text-zinc-900 dark:text-zinc-100">{obdState.counters.rx}</strong> · Ошибки:{' '}
+                <strong className="text-zinc-900 dark:text-zinc-100">{obdState.counters.timeouts}</strong>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 cursor-pointer px-2">
+                  <input
+                    type="checkbox"
+                    checked={obdState.showPoll}
+                    onChange={onToggleShowPoll}
+                    className="w-4 h-4 accent-[var(--accent-color)]"
+                  />
+                  Показывать фоновый опрос
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleCopyLog}
+                  className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  {copiedReport ? 'Скопировано' : 'Копировать'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadReport}
+                  className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Скачать .txt
+                </button>
+                <button
+                  type="button"
+                  onClick={onClearLog}
+                  className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-xs font-medium text-red-600 dark:text-red-400 cursor-pointer"
+                >
+                  Очистить
+                </button>
+              </div>
+            </div>
+
+            {/* Raw AT / Hex Command Bar */}
+            <form onSubmit={handleSendRaw} className="flex items-center gap-2">
+              <input
+                type="text"
+                value={rawInput}
+                onChange={(e) => setRawInput(e.target.value)}
+                placeholder="AT / OBD команда (например: ATZ, ATRV, 0100, 03, 0902, 221470)"
+                disabled={!canStatus.connected || canStatus.source === 'can-ws'}
+                className="flex-1 min-h-[44px] px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 font-mono-tabular text-xs focus:outline-none disabled:opacity-50"
+              />
+              <button
+                type="submit"
+                disabled={!canStatus.connected || canStatus.source === 'can-ws' || !rawInput.trim()}
+                className="min-h-[44px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+              >
+                <Send className="w-3.5 h-3.5" />
+                Отправить
+              </button>
+            </form>
+
+            {/* Quick AT/PID Buttons */}
+            <div className="flex flex-wrap gap-1.5">
+              {['ATZ', 'ATDP', 'ATRV', '0100', '0101', '03', '0902', '221470'].map((cmd) => (
+                <button
+                  key={cmd}
+                  type="button"
+                  disabled={!canStatus.connected || canStatus.source === 'can-ws'}
+                  onClick={() => void onSendRawCommand(cmd)}
+                  className="min-h-[32px] px-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 font-mono-tabular text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer disabled:opacity-40"
+                >
+                  {cmd}
+                </button>
+              ))}
+            </div>
+
+            {/* Log Terminal */}
+            <div className="p-3 rounded-2xl bg-zinc-950 text-zinc-200 border border-zinc-800 font-mono-tabular text-[11px] leading-relaxed h-64 overflow-y-auto car-scroll space-y-1">
+              {visibleLog.length === 0 ? (
+                <div className="text-zinc-500">
+                  Журнал обмена ELM327 пуст. Запустите Демо OBD-II или отправьте команду.
+                </div>
+              ) : (
+                visibleLog.map((entry, idx) => {
+                  const d = new Date(entry.t);
+                  const ts = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+                  const kindCls =
+                    entry.kind === 'tx'
+                      ? 'text-sky-400'
+                      : entry.kind === 'rx'
+                        ? 'text-emerald-400'
+                        : entry.kind === 'err'
+                          ? 'text-red-400'
+                          : 'text-amber-300';
+                  return (
+                    <div key={`${entry.t}-${idx}`} className="flex gap-2 break-all">
+                      <span className="text-zinc-500 shrink-0">{ts}</span>
+                      <span className={`${kindCls} font-semibold shrink-0 uppercase`}>
+                        {entry.kind}
+                      </span>
+                      <span>{entry.msg}</span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
