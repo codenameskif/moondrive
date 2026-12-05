@@ -13,10 +13,12 @@ import type { CitySearchResult, WeatherData } from '../../hooks/useWeather';
 import type {
   BluetoothDevice,
   CanBusStatus,
+  HardwareModules,
   LauncherSettings,
   NetworkLiveStatus,
   ObdAlertEvent,
 } from '../../types/launcher';
+import type { SystemCapabilities } from '../../types/nativeBridge';
 import { SettingsPrimaryTabs } from './settings/SettingsPrimaryTabs';
 import { SettingsSecondaryTabs } from './settings/SettingsSecondaryTabs';
 
@@ -29,7 +31,11 @@ interface SettingsViewProps {
   network: NetworkLiveStatus;
   canStatus: CanBusStatus;
   obdEvents: ObdAlertEvent[];
-  pairedBtDevices: BluetoothDevice[];
+  savedBtDevices: BluetoothDevice[];
+  androidPairedDevices: BluetoothDevice[];
+  connectedBtDevices: BluetoothDevice[];
+  capabilities: SystemCapabilities;
+  isNativeAndroid: boolean;
   savedCityName: string | null;
   weatherData: WeatherData | null;
   weatherLoading: boolean;
@@ -40,8 +46,13 @@ interface SettingsViewProps {
   onSelectCity: (city: CitySearchResult) => void;
   onUseAutoLocation: () => void;
   onRefreshWeather: () => void;
-  onPairBluetooth: () => Promise<BluetoothDevice | null>;
-  onToggleBtDevice: (id: string) => void;
+  onRefreshBluetooth: () => BluetoothDevice[] | null;
+  onConnectBtDevice: (idOrAddress: string, connect: boolean) => boolean;
+  onSaveBtDevice: (name: string, type?: BluetoothDevice['type']) => void;
+  onRemoveSavedBtDevice: (id: string) => void;
+  onToggleHardware: (
+    key: keyof Pick<HardwareModules, 'wifiEnabled' | 'hotspotEnabled' | 'bluetoothEnabled' | 'gsmEnabled' | 'airplaneMode' | 'gpsEnabled'>,
+  ) => void;
   onConnectSerialObd: () => void;
   onConnectBleObd: () => void;
   onToggleDemoObd: () => void;
@@ -72,7 +83,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   network,
   canStatus,
   obdEvents,
-  pairedBtDevices,
+  savedBtDevices,
+  androidPairedDevices,
+  connectedBtDevices,
+  capabilities,
+  isNativeAndroid,
   savedCityName,
   weatherData,
   weatherLoading,
@@ -83,8 +98,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSelectCity,
   onUseAutoLocation,
   onRefreshWeather,
-  onPairBluetooth,
-  onToggleBtDevice,
+  onRefreshBluetooth,
+  onConnectBtDevice,
+  onSaveBtDevice,
+  onRemoveSavedBtDevice,
+  onToggleHardware,
   onConnectSerialObd,
   onConnectBleObd,
   onToggleDemoObd,
@@ -156,9 +174,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               network={network}
               canStatus={canStatus}
               obdEvents={obdEvents}
-              pairedBtDevices={pairedBtDevices}
-              onPairBluetooth={onPairBluetooth}
-              onToggleBtDevice={onToggleBtDevice}
+              savedBtDevices={savedBtDevices}
+              androidPairedDevices={androidPairedDevices}
+              connectedBtDevices={connectedBtDevices}
+              capabilities={capabilities}
+              isNativeAndroid={isNativeAndroid}
+              onRefreshBluetooth={onRefreshBluetooth}
+              onConnectBtDevice={onConnectBtDevice}
+              onSaveBtDevice={onSaveBtDevice}
+              onRemoveSavedBtDevice={onRemoveSavedBtDevice}
+              onToggleHardware={onToggleHardware}
               onConnectSerialObd={onConnectSerialObd}
               onConnectBleObd={onConnectBleObd}
               onToggleDemoObd={onToggleDemoObd}

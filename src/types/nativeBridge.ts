@@ -61,8 +61,21 @@ export interface NativePhoneCallState {
   callLogs?: CallLogItem[];
 }
 
+export interface SystemCapabilities {
+  canToggleWifi: boolean;
+  canToggleMobileData: boolean;
+  canToggleBluetooth: boolean;
+  canToggleHotspot: boolean;
+  canToggleGps: boolean;
+  canSetVolume: boolean;
+  canSetBrightness: boolean;
+  canRebootShutdown: boolean;
+}
+
 export interface NativeHardwareEventPayload extends Partial<HardwareModules> {
   pairedDevices?: BluetoothDevice[];
+  connectedDevices?: BluetoothDevice[];
+  capabilities?: Partial<SystemCapabilities>;
   volume?: number;
   brightness?: number;
 }
@@ -96,9 +109,13 @@ export interface MonoDriveNativeBridge {
   openMediaListenerSettings?: () => void;
 
   // Hardware & Audio / Display
+  getSystemCapabilities?: () => Partial<SystemCapabilities> | string | null;
   getHardwareState?: () => Partial<HardwareModules> | string | null;
   setHardwareModule?: (module: string, enabled: boolean) => boolean | void;
+  getBluetoothDevices?: () => BluetoothDevice[] | string | null;
   getPairedBluetoothDevices?: () => BluetoothDevice[] | string | null;
+  connectBluetoothDevice?: (addressOrId: string) => boolean | void;
+  disconnectBluetoothDevice?: (addressOrId: string) => boolean | void;
   setVolume?: (volumePercent: number) => void;
   setBrightness?: (brightnessPercent: number) => void;
 

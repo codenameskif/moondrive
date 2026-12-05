@@ -31,6 +31,7 @@ import type {
   BluetoothDevice,
   CanBusStatus,
   CurrencyCode,
+  HardwareModules,
   LauncherSettings,
   NetworkLiveStatus,
   ObdAlertEvent,
@@ -38,6 +39,8 @@ import type {
   ResolutionPreset,
   TireCountryCode,
 } from '../../../types/launcher';
+import type { SystemCapabilities } from '../../../types/nativeBridge';
+import { getNativeBridge } from '../../../utils/nativeBridge';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
 
 export interface SecondaryTabsProps {
@@ -46,9 +49,18 @@ export interface SecondaryTabsProps {
   network: NetworkLiveStatus;
   canStatus: CanBusStatus;
   obdEvents: ObdAlertEvent[];
-  pairedBtDevices: BluetoothDevice[];
-  onPairBluetooth: () => Promise<BluetoothDevice | null>;
-  onToggleBtDevice: (id: string) => void;
+  savedBtDevices: BluetoothDevice[];
+  androidPairedDevices: BluetoothDevice[];
+  connectedBtDevices: BluetoothDevice[];
+  capabilities: SystemCapabilities;
+  isNativeAndroid: boolean;
+  onRefreshBluetooth: () => BluetoothDevice[] | null;
+  onConnectBtDevice: (idOrAddress: string, connect: boolean) => boolean;
+  onSaveBtDevice: (name: string, type?: BluetoothDevice['type']) => void;
+  onRemoveSavedBtDevice: (id: string) => void;
+  onToggleHardware: (
+    key: keyof Pick<HardwareModules, 'wifiEnabled' | 'hotspotEnabled' | 'bluetoothEnabled' | 'gsmEnabled' | 'airplaneMode' | 'gpsEnabled'>,
+  ) => void;
   onConnectSerialObd: () => void;
   onConnectBleObd: () => void;
   onToggleDemoObd: () => void;
@@ -120,9 +132,16 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   network,
   canStatus,
   obdEvents,
-  pairedBtDevices,
-  onPairBluetooth,
-  onToggleBtDevice,
+  savedBtDevices,
+  androidPairedDevices,
+  connectedBtDevices,
+  capabilities,
+  isNativeAndroid,
+  onRefreshBluetooth,
+  onConnectBtDevice,
+  onSaveBtDevice,
+  onRemoveSavedBtDevice,
+  onToggleHardware,
   onConnectSerialObd,
   onConnectBleObd,
   onToggleDemoObd,
@@ -138,6 +157,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   const [logNote, setLogNote] = useState<string>('');
   const [editingThreshold, setEditingThreshold] = useState<ObdThresholdKey | null>(null);
   const [wsUrlInput, setWsUrlInput] = useState<string>(settings.canWsUrl);
+  const [savedBtInput, setSavedBtInput] = useState<string>('');
   const [btProbeMsg, setBtProbeMsg] = useState<string | null>(null);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
   const [apkNotice, setApkNotice] = useState<string | null>(null);
@@ -186,31 +206,20 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
     reader.readAsText(file);
   };
 
-  const handlePairBluetooth = async () => {
-    const nav = navigator as Navigator & { bluetooth?: unknown };
-    if (!nav.bluetooth) {
+  const handleRefreshAndroidBluetooth = () => {
+    const bridge = getNativeBridge();
+    if (!bridge) {
       setBtProbeMsg(
-        'Web Bluetooth недоступен в текущем браузере. На Android ГУ используйте системный BT HAL.',
+        'В браузере/WebView без Kotlin-модуля системный Bluetooth недоступен. Списки спаренных и подключённых устройств поступают из Android Core.',
       );
       return;
     }
-    try {
-      const dev = await onPairBluetooth();
-      if (dev) {
-        onUpdateSettings((p) => ({
-          ...p,
-          hardwareModules: {
-            ...p.hardwareModules,
-            bluetoothEnabled: true,
-            bluetoothDevice: dev.name,
-          },
-        }));
-        setBtProbeMsg(`Сопряжено устройство: ${dev.name}`);
-      }
-    } catch (err) {
-      setBtProbeMsg(
-        err instanceof Error ? err.message : 'Сопряжение Bluetooth отменено или недоступно.',
-      );
+    const list = onRefreshBluetooth();
+    if (list && list.length > 0) {
+      const connectedCount = list.filter((d) => d.connected).length;
+      setBtProbeMsg(`Спарено в Android: ${list.length}, подключено сейчас: ${connectedCount}`);
+    } else {
+      setBtProbeMsg('В Android нет спаренных Bluetooth-устройств. Откройте настройки BT Android.');
     }
   };
 
@@ -1238,22 +1247,14 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
         {/* Беспроводные модули и шина OBD-II / CAN */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <Wifi className="w-4 h-4 text-[var(--accent-color)]" />
               <span>Сеть системы и Wi-Fi</span>
             </div>
             <button
               type="button"
-              onClick={() =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  hardwareModules: {
-                    ...p.hardwareModules,
-                    wifiEnabled: !p.hardwareModules.wifiEnabled,
-                  },
-                }))
-              }
+              onClick={() => onToggleHardware('wifiEnabled')}
               className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
                 settings.hardwareModules.wifiEnabled
                   ? 'text-white'
@@ -1265,9 +1266,18 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   : undefined
               }
             >
-              {settings.hardwareModules.wifiEnabled ? 'Wi-Fi Вкл' : 'Wi-Fi Выкл'}
+              {isNativeAndroid && !capabilities.canToggleWifi
+                ? 'Настройки Wi-Fi ОС'
+                : settings.hardwareModules.wifiEnabled
+                  ? 'Wi-Fi Вкл'
+                  : 'Wi-Fi Выкл'}
             </button>
           </div>
+          {isNativeAndroid && !capabilities.canToggleWifi && (
+            <div className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
+              В Android 10+ переключение Wi-Fi выполняется через системную панель или с привилегиями системного приложения.
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
               <div className="text-zinc-500 dark:text-zinc-400">Текущий статус сети ОС</div>
@@ -1298,27 +1308,28 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <Bluetooth className="w-4 h-4 text-[var(--accent-color)]" />
-              <span>Устройства Bluetooth (A2DP / HFP / OBD)</span>
+              <span>Bluetooth: разделение состояний</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handlePairBluetooth}
+                onClick={handleRefreshAndroidBluetooth}
                 className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium cursor-pointer"
               >
-                Сопрячь устройство
+                Обновить из Android
               </button>
+              {isNativeAndroid && (
+                <button
+                  type="button"
+                  onClick={() => getNativeBridge()?.openSystemSettings?.('bluetooth')}
+                  className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium cursor-pointer"
+                >
+                  Настройки BT ОС
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    hardwareModules: {
-                      ...p.hardwareModules,
-                      bluetoothEnabled: !p.hardwareModules.bluetoothEnabled,
-                    },
-                  }))
-                }
+                onClick={() => onToggleHardware('bluetoothEnabled')}
                 className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
                   settings.hardwareModules.bluetoothEnabled
                     ? 'text-white'
@@ -1330,7 +1341,11 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                     : undefined
                 }
               >
-                {settings.hardwareModules.bluetoothEnabled ? 'BT Вкл' : 'BT Выкл'}
+                {isNativeAndroid && !capabilities.canToggleBluetooth
+                  ? 'Панель BT ОС'
+                  : settings.hardwareModules.bluetoothEnabled
+                    ? 'BT Вкл'
+                    : 'BT Выкл'}
               </button>
             </div>
           </div>
@@ -1339,23 +1354,133 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               {btProbeMsg}
             </div>
           )}
-          {pairedBtDevices.length > 0 && (
-            <div className="space-y-1.5">
-              {pairedBtDevices.map((dev) => (
-                <button
-                  key={dev.id}
-                  type="button"
-                  onClick={() => onToggleBtDevice(dev.id)}
-                  className="w-full min-h-[46px] px-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs cursor-pointer"
-                >
-                  <span className="font-semibold">{dev.name}</span>
-                  <span className={dev.connected ? 'text-emerald-500' : 'text-zinc-400'}>
-                    {dev.connected ? 'Выбрано' : 'Выбрать'}
-                  </span>
-                </button>
-              ))}
+
+          {/* 1. Фактически подключённые устройства (только из Kotlin Bridge) */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Подключённые сейчас ({connectedBtDevices.length})
             </div>
-          )}
+            {connectedBtDevices.length > 0 ? (
+              connectedBtDevices.map((dev) => (
+                <div
+                  key={dev.id}
+                  className="min-h-[46px] px-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                      {dev.name}
+                    </div>
+                    <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                      Подключено по Android BT {dev.address ? `· ${dev.address}` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onConnectBtDevice(dev.address || dev.id, false)}
+                    className="min-h-[32px] px-3 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 font-medium cursor-pointer shrink-0"
+                  >
+                    Отключить
+                  </button>
+                </div>
+              ))
+            ) : (
+              <div className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400">
+                Нет фактически подключённых Bluetooth-устройств
+              </div>
+            )}
+          </div>
+
+          {/* 2. Спаренные в Android ОС (bonded devices) */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Спаренные в Android ({androidPairedDevices.filter((d) => !d.connected).length})
+            </div>
+            {androidPairedDevices.filter((d) => !d.connected).length > 0 ? (
+              androidPairedDevices
+                .filter((d) => !d.connected)
+                .map((dev) => (
+                  <div
+                    key={dev.id}
+                    className="min-h-[46px] px-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{dev.name}</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        Спарено в Android {dev.address ? `· ${dev.address}` : ''}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onConnectBtDevice(dev.address || dev.id, true)}
+                      className="min-h-[32px] px-3 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold cursor-pointer shrink-0"
+                    >
+                      Подключить
+                    </button>
+                  </div>
+                ))
+            ) : (
+              <div className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400">
+                {isNativeAndroid
+                  ? 'Ожидаются данные BluetoothAdapter.bondedDevices из Kotlin'
+                  : 'Список спаренных устройств доступен только внутри Android APK'}
+              </div>
+            )}
+          </div>
+
+          {/* 3. Локально сохранённые профили (не отражают статус подключения) */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Сохранённые профили ({savedBtDevices.length})
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                maxLength={40}
+                placeholder="Добавить профиль (напр. ELM327 или Телефон)"
+                value={savedBtInput}
+                onChange={(e) => setSavedBtInput(e.target.value)}
+                className="flex-1 min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const trimmed = savedBtInput.trim();
+                  if (!trimmed) return;
+                  onSaveBtDevice(trimmed);
+                  setSavedBtInput('');
+                }}
+                className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Сохранить</span>
+              </button>
+            </div>
+            {savedBtDevices.length > 0 && (
+              <div className="space-y-1.5">
+                {savedBtDevices.map((dev) => (
+                  <div
+                    key={dev.id}
+                    className="min-h-[44px] px-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{dev.name}</div>
+                      <div className="text-[11px] text-zinc-400">
+                        Сохранённый профиль · не подключён
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveSavedBtDevice(dev.id)}
+                      aria-label={`Удалить профиль ${dev.name}`}
+                      className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-500 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* OBD-II / CAN */}
           <div className="space-y-2.5 pt-2">

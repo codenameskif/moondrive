@@ -80,9 +80,15 @@ export default function App() {
   const {
     network,
     gps,
-    pairedBtDevices,
-    setPairedBtDevices,
-    pairRealBluetoothDevice,
+    savedBtDevices,
+    androidPairedDevices,
+    connectedBtDevices,
+    refreshNativeBluetooth,
+    connectOrDisconnectNativeBt,
+    saveBtDevice,
+    removeSavedBtDevice,
+    capabilities,
+    isNativeAndroid,
     ramTotalGb,
     readJsHeapMb,
   } = useHeadUnitHardware(
@@ -240,12 +246,40 @@ export default function App() {
         'wifiEnabled' | 'hotspotEnabled' | 'bluetoothEnabled' | 'gsmEnabled' | 'airplaneMode' | 'gpsEnabled'
       >,
     ) => {
-      updateProfile((p) => {
-        const nextVal = !p.hardwareModules[key];
-        const bridge = getNativeBridge();
-        bridge?.setHardwareModule?.(key, nextVal);
-        sendBridgeCommand('set_hardware', { key, enabled: nextVal });
+      const bridge = getNativeBridge();
+      const nextVal = !profile.hardwareModules[key];
 
+      if (bridge) {
+        const capAllowed =
+          key === 'wifiEnabled'
+            ? capabilities.canToggleWifi
+            : key === 'gsmEnabled'
+              ? capabilities.canToggleMobileData
+              : key === 'bluetoothEnabled'
+                ? capabilities.canToggleBluetooth
+                : key === 'hotspotEnabled'
+                  ? capabilities.canToggleHotspot
+                  : key === 'gpsEnabled'
+                    ? capabilities.canToggleGps
+                    : false;
+
+        const handled = bridge.setHardwareModule?.(key, nextVal);
+        if (!capAllowed && handled !== true) {
+          const section =
+            key === 'wifiEnabled' || key === 'hotspotEnabled'
+              ? 'wifi'
+              : key === 'bluetoothEnabled'
+                ? 'bluetooth'
+                : key === 'gpsEnabled'
+                  ? 'location'
+                  : 'main';
+          bridge.openSystemSettings?.(section);
+          return;
+        }
+        sendBridgeCommand('set_hardware', { key, enabled: nextVal });
+      }
+
+      updateProfile((p) => {
         if (key === 'airplaneMode') {
           return {
             ...p,
@@ -265,7 +299,7 @@ export default function App() {
         };
       });
     },
-    [updateProfile],
+    [capabilities, profile.hardwareModules, updateProfile],
   );
 
   const handleVolumeDelta = useCallback(
@@ -305,13 +339,11 @@ export default function App() {
     }));
   }, [isDark, updateProfile]);
 
-  const handleToggleBtDevice = useCallback(
-    (id: string) => {
-      setPairedBtDevices((prev) =>
-        prev.map((d) => (d.id === id ? { ...d, connected: !d.connected } : d)),
-      );
+  const handleConnectBtDevice = useCallback(
+    (idOrAddress: string, connect: boolean) => {
+      return connectOrDisconnectNativeBt(idOrAddress, connect);
     },
-    [setPairedBtDevices],
+    [connectOrDisconnectNativeBt],
   );
 
   const handleDockAction = useCallback(
@@ -621,7 +653,11 @@ export default function App() {
               network={network}
               canStatus={canStatus}
               obdEvents={obdEvents}
-              pairedBtDevices={pairedBtDevices}
+              savedBtDevices={savedBtDevices}
+              androidPairedDevices={androidPairedDevices}
+              connectedBtDevices={connectedBtDevices}
+              capabilities={capabilities}
+              isNativeAndroid={isNativeAndroid}
               savedCityName={weatherState.savedCityName}
               weatherData={weatherState.weather}
               weatherLoading={weatherState.loading}
@@ -632,8 +668,11 @@ export default function App() {
               onSelectCity={weatherState.selectCity}
               onUseAutoLocation={weatherState.useAutoLocation}
               onRefreshWeather={weatherState.refreshWeather}
-              onPairBluetooth={pairRealBluetoothDevice}
-              onToggleBtDevice={handleToggleBtDevice}
+              onRefreshBluetooth={refreshNativeBluetooth}
+              onConnectBtDevice={handleConnectBtDevice}
+              onSaveBtDevice={saveBtDevice}
+              onRemoveSavedBtDevice={removeSavedBtDevice}
+              onToggleHardware={handleToggleHardware}
               onConnectSerialObd={connectSerialObd}
               onConnectBleObd={connectBleObd}
               onToggleDemoObd={toggleDemoObd}
@@ -714,6 +753,8 @@ export default function App() {
           themeMode={profile.themeSettings.mode}
           isDark={isDark}
           currentLux={currentLux}
+          isNativeAndroid={isNativeAndroid}
+          capabilities={capabilities}
           onToggleHardware={handleToggleHardware}
           onAudioChange={(patch) =>
             updateProfile((p) => ({

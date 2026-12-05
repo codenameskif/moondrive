@@ -321,8 +321,11 @@ export interface MediaTrack {
 export interface BluetoothDevice {
   id: string;
   name: string;
+  address?: string;
   type: 'phone' | 'audio' | 'obd';
+  paired?: boolean;
   connected: boolean;
+  origin?: 'android' | 'saved';
   battery?: number;
   profiles: string;
 }

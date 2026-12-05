@@ -1,9 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BluetoothDevice, GpsReading, NetworkLiveStatus } from '../types/launcher';
-import type { NativeHardwareEventPayload } from '../types/nativeBridge';
+import type { NativeHardwareEventPayload, SystemCapabilities } from '../types/nativeBridge';
 import { getNativeBridge, NATIVE_EVENTS, parseBridgePayload } from '../utils/nativeBridge';
 
-const PAIRED_BT_STORAGE_KEY = 'monodrive_paired_bt_v1';
+const SAVED_BT_STORAGE_KEY = 'monodrive_saved_bt_v1';
+const LEGACY_BT_STORAGE_KEY = 'monodrive_paired_bt_v1';
+
+const DEFAULT_CAPABILITIES: SystemCapabilities = {
+  canToggleWifi: false,
+  canToggleMobileData: false,
+  canToggleBluetooth: false,
+  canToggleHotspot: false,
+  canToggleGps: false,
+  canSetVolume: false,
+  canSetBrightness: false,
+  canRebootShutdown: false,
+};
 
 interface NetworkInfoLike {
   type?: string;
@@ -26,12 +38,33 @@ function readNetworkStatus(): NetworkLiveStatus {
   };
 }
 
-function loadPairedBtDevices(): BluetoothDevice[] {
+function normalizeSavedDevice(raw: BluetoothDevice): BluetoothDevice {
+  return {
+    ...raw,
+    paired: false,
+    connected: false,
+    origin: 'saved',
+  };
+}
+
+function normalizeAndroidDevice(raw: BluetoothDevice): BluetoothDevice {
+  return {
+    ...raw,
+    paired: raw.paired ?? true,
+    connected: Boolean(raw.connected),
+    origin: 'android',
+  };
+}
+
+function loadSavedBtDevices(): BluetoothDevice[] {
   try {
-    const raw = localStorage.getItem(PAIRED_BT_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(SAVED_BT_STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_BT_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as BluetoothDevice[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as BluetoothDevice[]).map(normalizeSavedDevice);
   } catch {
     return [];
   }
@@ -49,16 +82,39 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     accuracyM: null,
     error: null,
   });
-  const [pairedBtDevices, setPairedBtDevices] = useState<BluetoothDevice[]>(() => loadPairedBtDevices());
+  const [savedBtDevices, setSavedBtDevices] = useState<BluetoothDevice[]>(() =>
+    loadSavedBtDevices(),
+  );
+  const [androidPairedDevices, setAndroidPairedDevices] = useState<BluetoothDevice[]>([]);
+  const [capabilities, setCapabilities] = useState<SystemCapabilities>(() => {
+    const bridge = getNativeBridge();
+    const initial = parseBridgePayload<Partial<SystemCapabilities>>(
+      bridge?.getSystemCapabilities?.(),
+    );
+    return {
+      ...DEFAULT_CAPABILITIES,
+      canSetVolume: Boolean(bridge?.setVolume),
+      canSetBrightness: Boolean(bridge?.setBrightness),
+      ...(initial ?? {}),
+    };
+  });
   const [ramTotalGb] = useState<number | null>(() => {
     const dm = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
     return typeof dm === 'number' ? dm : null;
   });
   const nativeGpsActiveRef = useRef<boolean>(false);
 
+  const isNativeAndroid = Boolean(getNativeBridge());
+
+  const connectedBtDevices = useMemo(
+    () => androidPairedDevices.filter((d) => d.connected),
+    [androidPairedDevices],
+  );
+
   useEffect(() => {
-    localStorage.setItem(PAIRED_BT_STORAGE_KEY, JSON.stringify(pairedBtDevices));
-  }, [pairedBtDevices]);
+    localStorage.setItem(SAVED_BT_STORAGE_KEY, JSON.stringify(savedBtDevices));
+    localStorage.removeItem(LEGACY_BT_STORAGE_KEY);
+  }, [savedBtDevices]);
 
   // Real Browser / Head-Unit Network Listeners
   useEffect(() => {
@@ -74,18 +130,37 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     };
   }, []);
 
-  // Native Android paired Bluetooth devices sync
+  // Native Android paired/connected Bluetooth devices & system capabilities sync
   useEffect(() => {
     const bridge = getNativeBridge();
-    const initialBt = parseBridgePayload<BluetoothDevice[]>(bridge?.getPairedBluetoothDevices?.());
+    const initialBt = parseBridgePayload<BluetoothDevice[]>(
+      bridge?.getBluetoothDevices?.() ?? bridge?.getPairedBluetoothDevices?.(),
+    );
     if (Array.isArray(initialBt)) {
-      setPairedBtDevices(initialBt);
+      setAndroidPairedDevices(initialBt.map(normalizeAndroidDevice));
     }
 
     const onHardwareEvent = (ev: Event) => {
       const detail = (ev as CustomEvent<NativeHardwareEventPayload>).detail;
-      if (detail && Array.isArray(detail.pairedDevices)) {
-        setPairedBtDevices(detail.pairedDevices);
+      if (!detail || typeof detail !== 'object') return;
+
+      if (Array.isArray(detail.pairedDevices) || Array.isArray(detail.connectedDevices)) {
+        const connectedIds = new Set(
+          (detail.connectedDevices ?? [])
+            .filter((d) => d.connected !== false)
+            .map((d) => d.address || d.id),
+        );
+        const merged = (detail.pairedDevices ?? detail.connectedDevices ?? []).map((d) =>
+          normalizeAndroidDevice({
+            ...d,
+            connected: Boolean(d.connected) || connectedIds.has(d.address || d.id),
+          }),
+        );
+        setAndroidPairedDevices(merged);
+      }
+
+      if (detail.capabilities && typeof detail.capabilities === 'object') {
+        setCapabilities((prev) => ({ ...prev, ...detail.capabilities }));
       }
     };
     window.addEventListener(NATIVE_EVENTS.hardware, onHardwareEvent);
@@ -203,33 +278,43 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     };
   }, [gpsEnabled, airplaneMode]);
 
-  const pairRealBluetoothDevice = useCallback(async (): Promise<BluetoothDevice | null> => {
+  const refreshNativeBluetooth = useCallback((): BluetoothDevice[] | null => {
     const bridge = getNativeBridge();
-    const nativeDevices = parseBridgePayload<BluetoothDevice[]>(bridge?.getPairedBluetoothDevices?.());
-    if (Array.isArray(nativeDevices)) {
-      setPairedBtDevices(nativeDevices);
-      return nativeDevices[0] ?? null;
-    }
+    if (!bridge) return null;
+    const raw = bridge.getBluetoothDevices?.() ?? bridge.getPairedBluetoothDevices?.();
+    const list = parseBridgePayload<BluetoothDevice[]>(raw);
+    if (!Array.isArray(list)) return null;
+    const normalized = list.map(normalizeAndroidDevice);
+    setAndroidPairedDevices(normalized);
+    return normalized;
+  }, []);
 
-    const nav = navigator as Navigator & {
-      bluetooth?: {
-        requestDevice: (opts: { acceptAllDevices?: boolean }) => Promise<{ id: string; name?: string }>;
-      };
-    };
-    if (!nav.bluetooth) return null;
-    const dev = await nav.bluetooth.requestDevice({ acceptAllDevices: true });
+  const connectOrDisconnectNativeBt = useCallback((idOrAddress: string, connect: boolean): boolean => {
+    const bridge = getNativeBridge();
+    if (!bridge) return false;
+    const result = connect
+      ? bridge.connectBluetoothDevice?.(idOrAddress)
+      : bridge.disconnectBluetoothDevice?.(idOrAddress);
+    return result !== false;
+  }, []);
+
+  const saveBtDevice = useCallback((name: string, type: BluetoothDevice['type'] = 'audio') => {
+    const clean = name.trim();
+    if (!clean) return;
     const entry: BluetoothDevice = {
-      id: dev.id,
-      name: dev.name || 'Bluetooth устройство',
-      type: dev.name?.toLowerCase().includes('obd') || dev.name?.toLowerCase().includes('elm') ? 'obd' : 'audio',
-      connected: true,
-      profiles: 'Web Bluetooth GATT',
+      id: `saved-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: clean,
+      type,
+      paired: false,
+      connected: false,
+      origin: 'saved',
+      profiles: 'Локальный профиль',
     };
-    setPairedBtDevices((prev) => {
-      const rest = prev.filter((d) => d.id !== entry.id).map((d) => ({ ...d, connected: false }));
-      return [entry, ...rest];
-    });
-    return entry;
+    setSavedBtDevices((prev) => [entry, ...prev.filter((d) => d.name !== clean)].slice(0, 12));
+  }, []);
+
+  const removeSavedBtDevice = useCallback((id: string) => {
+    setSavedBtDevices((prev) => prev.filter((d) => d.id !== id));
   }, []);
 
   const readJsHeapMb = useCallback((): { usedMb: number; limitMb: number } | null => {
@@ -246,9 +331,15 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
   return {
     network,
     gps,
-    pairedBtDevices,
-    setPairedBtDevices,
-    pairRealBluetoothDevice,
+    savedBtDevices,
+    androidPairedDevices,
+    connectedBtDevices,
+    refreshNativeBluetooth,
+    connectOrDisconnectNativeBt,
+    saveBtDevice,
+    removeSavedBtDevice,
+    capabilities,
+    isNativeAndroid,
     ramTotalGb,
     readJsHeapMb,
   };

@@ -20,6 +20,7 @@ import type {
   NetworkLiveStatus,
   ThemeMode,
 } from '../types/launcher';
+import type { SystemCapabilities } from '../types/nativeBridge';
 
 interface ControlCenterModalProps {
   open: boolean;
@@ -31,6 +32,8 @@ interface ControlCenterModalProps {
   themeMode: ThemeMode;
   isDark: boolean;
   currentLux: number | null;
+  isNativeAndroid?: boolean;
+  capabilities?: SystemCapabilities;
   onToggleHardware: (
     key: keyof Pick<HardwareModules, 'wifiEnabled' | 'hotspotEnabled' | 'bluetoothEnabled' | 'gsmEnabled' | 'airplaneMode' | 'gpsEnabled'>,
   ) => void;
@@ -125,6 +128,8 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
   audio,
   themeMode,
   isDark,
+  isNativeAndroid = false,
+  capabilities,
   onToggleHardware,
   onAudioChange,
   onThemeModeChange,
@@ -185,30 +190,35 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
               key: 'airplaneMode' as const,
               label: 'В самолете',
               active: hardware.airplaneMode,
+              opensSettings: isNativeAndroid,
               icon: <Plane className="w-5 h-5" />,
             },
             {
               key: 'wifiEnabled' as const,
-              label: hardware.wifiSsid || (network.online ? 'Wi-Fi' : 'Wi-Fi'),
+              label: hardware.wifiSsid || 'Wi-Fi',
               active: hardware.wifiEnabled && !hardware.airplaneMode && network.online,
+              opensSettings: isNativeAndroid && !capabilities?.canToggleWifi,
               icon: <Wifi className="w-5 h-5" />,
             },
             {
               key: 'hotspotEnabled' as const,
               label: 'Точка доступа',
               active: hardware.hotspotEnabled && !hardware.airplaneMode,
+              opensSettings: isNativeAndroid && !capabilities?.canToggleHotspot,
               icon: <Radio className="w-5 h-5" />,
             },
             {
               key: 'gsmEnabled' as const,
               label: network.effectiveType ? network.effectiveType.toUpperCase() : 'Сеть 4G',
               active: hardware.gsmEnabled && !hardware.airplaneMode && network.online,
+              opensSettings: isNativeAndroid && !capabilities?.canToggleMobileData,
               icon: <Signal className="w-5 h-5" />,
             },
             {
               key: 'bluetoothEnabled' as const,
               label: hardware.bluetoothDevice || 'Bluetooth',
               active: hardware.bluetoothEnabled && !hardware.airplaneMode,
+              opensSettings: isNativeAndroid && !capabilities?.canToggleBluetooth,
               icon: <Bluetooth className="w-5 h-5" />,
             },
           ].map((tile) => (
@@ -216,7 +226,8 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
               key={tile.key}
               type="button"
               onClick={() => onToggleHardware(tile.key)}
-              className={`min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
+              title={tile.opensSettings ? 'Откроет системные настройки Android' : undefined}
+              className={`min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-1.5 text-center car-transition cursor-pointer ${
                 tile.active
                   ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
                   : 'bg-zinc-100/90 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
@@ -224,6 +235,9 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
             >
               {tile.icon}
               <span className="text-[11px] font-medium truncate max-w-full">{tile.label}</span>
+              {tile.opensSettings && (
+                <span className="text-[9px] opacity-65 leading-none">Настройки ОС</span>
+              )}
             </button>
           ))}
         </div>

@@ -2,6 +2,10 @@
 
 Документ описывает архитектуру нативной оболочки на **Kotlin** для головного устройства (Android 6.0+ / API 23+) и её протокол обмена с веб-интерфейсом MonoDrive (`src/types/nativeBridge.ts`, `src/utils/nativeBridge.ts`).
 
+### Сборка фронтенда для Android WebView
+- В `vite.config.ts` задан `base: './'`, а в `index.html` используются относительные пути (`./src/main.tsx`).
+- Собранную папку `dist/` нужно поместить в `android/app/src/main/assets/www/` и отдавать через `androidx.webkit.WebViewAssetLoader` (например, `https://appassets.androidplatform.net/assets/www/index.html`) — это избавляет от ограничений `file://` для ES-модулей и локальных ресурсов.
+
 ---
 
 ## 1. Структура Kotlin-модулей
@@ -10,7 +14,7 @@
 android/app/src/main/java/com/monodrive/launcher/
 ├── ui/
 │   ├── LauncherActivity.kt          # HOME-активность (CATEGORY_HOME / DEFAULT), WebView host, BACK/HOME lifecycle
-│   └── WebViewConfigurator.kt       # WebSettings, LocalAssetLoader (https://appassets.androidplatform.net), JS bridge
+│   └── WebViewConfigurator.kt       # WebSettings, WebViewAssetLoader (assets/www/), JS bridge
 ├── bridge/
 │   ├── MonoDriveJsBridge.kt         # @JavascriptInterface для window.MonoDriveBridge (все вызовы в UI/IO потоки)
 │   └── NativeEventDispatcher.kt     # Потокобезопасная отправка CustomEvent в WebView через evaluateJavascript
@@ -32,7 +36,7 @@ android/app/src/main/java/com/monodrive/launcher/
 │   └── HfpCallObserver.kt           # Telecom/PhoneState/OEM BT broadcast -> monodrive:phone
 └── system/
     ├── AppCatalogManager.kt         # PackageManager (ACTION_MAIN + CATEGORY_LAUNCHER) + запуск сторонних APK
-    ├── HardwareController.kt        # Громкость (AudioManager), яркость (WRITE_SETTINGS), Wi-Fi/BT/GPS/Hotspot
+    ├── HardwareController.kt        # SystemCapabilities, AudioManager, WRITE_SETTINGS, Settings.Panel fallback для Android 10+
     └── PowerController.kt           # Перезагрузка / сон / выключение (системные или OEM intents)
 ```
 
@@ -59,18 +63,20 @@ android/app/src/main/java/com/monodrive/launcher/
 | | `mediaControl(action, positionSec?)` | `play` \| `pause` \| `toggle` \| `next` \| `prev` \| `seek` |
 | | `setFmFrequency(freq)` | Настройка частоты FM-тюнера ГУ |
 | | `openMediaListenerSettings()` | `ACTION_NOTIFICATION_LISTENER_SETTINGS` |
-| **Аудио / Экран / Модули** | `setVolume(percent: Int)` | `AudioManager.setStreamVolume(STREAM_MUSIC, ...)` |
+| **Аудио / Экран / Модули** | `getSystemCapabilities(): String` | JSON `SystemCapabilities` (какие переключатели реально доступны на этом Android/ГУ) |
+| | `setVolume(percent: Int)` | `AudioManager.setStreamVolume(STREAM_MUSIC, ...)` |
 | | `setBrightness(percent: Int)` | `Settings.System.SCREEN_BRIGHTNESS` |
 | | `getHardwareState(): String?` | JSON `HardwareModules` |
-| | `setHardwareModule(module, enabled): Boolean` | Переключение Wi-Fi / BT / Hotspot / GSM / GPS / Airplane |
-| | `getPairedBluetoothDevices(): String?` | Список спаренных BT-устройств |
+| | `setHardwareModule(module, enabled): Boolean` | Возвращает `false`, если на Android 10+ переключение запрещено (тогда UI открывает `openSystemSettings`) |
+| | `getBluetoothDevices(): String?` | Список устройств из `BluetoothAdapter.bondedDevices` с реальным флагом `connected` (A2DP/HFP/SPP) |
+| | `connectBluetoothDevice(address): Boolean` / `disconnectBluetoothDevice(address): Boolean` | Подключение/отключение реального BT-профиля |
 | **Телефон** | `dial(number)` / `answerCall()` / `endCall()` | Управление звонками |
 | | `getContacts(): String?` / `getCallLogs(): String?` | Контакты и журнал вызовов |
 | **Лаунчер / Система** | `getInstalledApps(): String` | JSON-список `InstalledAndroidApp[]` с иконками (Base64 PNG) |
 | | `launchApp(packageName): Boolean` | `startActivity(getLaunchIntentForPackage(...))` |
 | | `openNavigation(target, lat?, lon?)` | Запуск Яндекс Карт / Google Maps / Waze / 2ГИС по Intent |
 | | `openLauncherChooser()` | Открыть выбор домашнего экрана (HOME) |
-| | `openSystemSettings(section?)` | Переход в системные настройки (`main`, `wifi`, `bluetooth`, `display`, `location`) |
+| | `openSystemSettings(section?)` | Переход в системные настройки / `Settings.Panel` (`main`, `wifi`, `bluetooth`, `display`, `location`) |
 | | `reboot()` / `shutdown()` | Перезагрузка или выключение (при наличии привилегий) |
 
 ### 2.2 События из Kotlin в React (`CustomEvent`)
