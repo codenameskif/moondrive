@@ -1,6 +1,7 @@
 import type {
   MoonDriveNativeBridge,
   NativeHardwareActionResult,
+  NativeOperationResult,
 } from '../types/nativeBridge';
 
 export const NATIVE_EVENTS = {
@@ -14,6 +15,7 @@ export const NATIVE_EVENTS = {
   permissions: 'moondrive:permissions',
   system: 'moondrive:system',
   launcher: 'moondrive:launcher',
+  operation: 'moondrive:operation',
   phone: 'moondrive:phone',
   apps: 'moondrive:apps',
 } as const;
@@ -29,9 +31,17 @@ export const LEGACY_NATIVE_EVENTS: Record<keyof typeof NATIVE_EVENTS, string> = 
   permissions: 'monodrive:permissions',
   system: 'monodrive:system',
   launcher: 'monodrive:launcher',
+  operation: 'monodrive:operation',
   phone: 'monodrive:phone',
   apps: 'monodrive:apps',
 };
+
+let opCounter = 0;
+
+export function generateBridgeRequestId(prefix = 'op'): string {
+  opCounter += 1;
+  return `${prefix}-${Date.now()}-${opCounter}`;
+}
 
 export function subscribeNativeEvent(
   key: keyof typeof NATIVE_EVENTS,
@@ -125,6 +135,70 @@ export function parseHardwareActionResult(raw: unknown): NativeHardwareActionRes
 }
 
 export const parseBridgeOperationResult = parseHardwareActionResult;
+
+export function awaitNativeOperation(
+  invoke: (requestId: string) => unknown,
+  timeoutMs = 20_000,
+): Promise<NativeOperationResult> {
+  const requestId = generateBridgeRequestId();
+  return new Promise((resolve) => {
+    let settled = false;
+    let timerId: number | null = null;
+
+    const cleanup = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+      unsub();
+    };
+
+    const unsub = subscribeNativeEvent('operation', (ev: Event) => {
+      const detail = (ev as CustomEvent<NativeOperationResult>).detail;
+      if (!detail || typeof detail !== 'object') return;
+      if (detail.requestId !== requestId) return;
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(parseBridgeOperationResult(detail));
+    });
+
+    timerId = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({
+        status: 'error',
+        code: 'ASYNC_TIMEOUT',
+        requestId,
+        reason: 'Превышено время ожидания ответа от Android Core',
+      });
+    }, timeoutMs);
+
+    try {
+      const immediateRaw = invoke(requestId);
+      const immediate = parseBridgeOperationResult(immediateRaw);
+      if (!immediate.pending) {
+        if (!settled) {
+          settled = true;
+          cleanup();
+          resolve(immediate);
+        }
+      }
+    } catch (err) {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        resolve({
+          status: 'error',
+          code: 'BRIDGE_INVOKE_ERROR',
+          requestId,
+          reason: err instanceof Error ? err.message : 'Ошибка вызова нативного метода',
+        });
+      }
+    }
+  });
+}
 
 export function sendBridgeCommand(command: string, payload?: unknown): boolean {
   const bridge = getNativeBridge();

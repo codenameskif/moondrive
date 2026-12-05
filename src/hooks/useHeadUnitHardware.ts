@@ -14,6 +14,7 @@ import type {
   SystemEventLogEntry,
 } from '../types/nativeBridge';
 import {
+  generateBridgeRequestId,
   getNativeBridge,
   parseBridgeOperationResult,
   parseBridgePayload,
@@ -136,6 +137,8 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     parseBridgePayload<NativePermissionsSnapshot>(getNativeBridge()?.getPermissionsState?.()),
   );
   const [permissionFeedback, setPermissionFeedback] = useState<string | null>(null);
+  const [btFeedback, setBtFeedback] = useState<string | null>(null);
+  const [launcherFeedback, setLauncherFeedback] = useState<string | null>(null);
   const [deviceFeatures, setDeviceFeatures] = useState<DeviceFeaturesSnapshot | null>(() =>
     parseBridgePayload<DeviceFeaturesSnapshot>(getNativeBridge()?.getDeviceFeatures?.()),
   );
@@ -263,21 +266,52 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     };
     const unsubSystem = subscribeNativeEvent('system', onSystemEvent);
 
-    const onLauncherEvent = (ev: Event) => {
-      const detail = (ev as CustomEvent<NativeLauncherEventPayload>).detail;
-      if (detail?.launcher) {
-        setLauncherStatus(detail.launcher);
-      }
-    };
-    const unsubLauncher = subscribeNativeEvent('launcher', onLauncherEvent);
+  const onLauncherEvent = (ev: Event) => {
+    const detail = (ev as CustomEvent<NativeLauncherEventPayload>).detail;
+    if (detail?.launcher) {
+      setLauncherStatus(detail.launcher);
+    }
+  };
+  const unsubLauncher = subscribeNativeEvent('launcher', onLauncherEvent);
 
-    return () => {
-      unsubHw();
-      unsubPerms();
-      unsubSystem();
-      unsubLauncher();
-    };
-  }, []);
+  const onOperationEvent = (ev: Event) => {
+    const detail = (ev as CustomEvent<NativeOperationResult>).detail;
+    if (!detail || typeof detail !== 'object') return;
+    const op = detail.operation ?? '';
+    const msg = detail.message || detail.reason;
+
+    if (op.startsWith('connectBluetoothDevice') || op.startsWith('disconnectBluetoothDevice')) {
+      if (msg) setBtFeedback(msg);
+      const rawBt = parseBridgePayload<BluetoothDevice[]>(
+        bridge?.getBluetoothDevices?.() ?? bridge?.getPairedBluetoothDevices?.(),
+      );
+      if (Array.isArray(rawBt)) {
+        setAndroidPairedDevices(rawBt.map(normalizeAndroidDevice));
+      }
+    } else if (op.startsWith('requestPermission') || op === 'requestAllRuntimePermissions') {
+      if (msg) setPermissionFeedback(msg);
+      const snap = parseBridgePayload<NativePermissionsSnapshot>(
+        bridge?.getPermissionsState?.(),
+      );
+      if (snap) setPermissionsState(snap);
+    } else if (op === 'requestDefaultLauncher') {
+      if (msg) setLauncherFeedback(msg);
+      const launcher = parseBridgePayload<LauncherStatusSnapshot>(
+        bridge?.getLauncherStatus?.(),
+      );
+      if (launcher) setLauncherStatus(launcher);
+    }
+  };
+  const unsubOperation = subscribeNativeEvent('operation', onOperationEvent);
+
+  return () => {
+    unsubHw();
+    unsubPerms();
+    unsubSystem();
+    unsubLauncher();
+    unsubOperation();
+  };
+}, []);
 
   // Native Android Location API + Browser Geolocation Fallback
   useEffect(() => {
@@ -418,8 +452,16 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
         };
       }
       try {
-        const raw = fn(idOrAddress);
+        const requestId = generateBridgeRequestId(connect ? 'bt-conn' : 'bt-disc');
+        const asyncFn = connect
+          ? bridge.connectBluetoothDeviceAsync
+          : bridge.disconnectBluetoothDeviceAsync;
+        const raw =
+          typeof asyncFn === 'function' ? asyncFn(idOrAddress, requestId) : fn(idOrAddress);
         const parsed = parseHardwareActionResult(raw);
+        if (parsed.message || parsed.reason) {
+          setBtFeedback(parsed.message || parsed.reason || null);
+        }
         if (parsed.status === 'rejected' && !parsed.reason) {
           return {
             status: 'rejected',
@@ -488,11 +530,15 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
   const requestPermission = useCallback(
     (key: NativePermissionKey | string): NativePermissionRequestResult => {
       const bridge = getNativeBridge();
-      if (!bridge?.requestPermission) {
+      if (!bridge?.requestPermission && !bridge?.requestPermissionAsync) {
         setPermissionFeedback('Запрос разрешений доступен только внутри Android APK');
         return { status: 'unavailable', key };
       }
-      const parsed = parseBridgeOperationResult(bridge.requestPermission(key));
+      const reqId = generateBridgeRequestId('perm');
+      const raw = bridge.requestPermissionAsync
+        ? bridge.requestPermissionAsync(key, reqId)
+        : bridge.requestPermission?.(key);
+      const parsed = parseBridgeOperationResult(raw);
       if (parsed.granted) {
         setPermissionFeedback(parsed.message || 'Это разрешение уже выдано');
         const snap = parseBridgePayload<NativePermissionsSnapshot>(bridge.getPermissionsState?.());
@@ -513,11 +559,15 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
 
   const requestAllRuntimePermissions = useCallback((): NativePermissionRequestResult => {
     const bridge = getNativeBridge();
-    if (!bridge?.requestAllRuntimePermissions) {
+    if (!bridge?.requestAllRuntimePermissions && !bridge?.requestAllRuntimePermissionsAsync) {
       setPermissionFeedback('Запрос разрешений доступен только внутри Android APK');
       return { status: 'unavailable' };
     }
-    const parsed = parseBridgeOperationResult(bridge.requestAllRuntimePermissions());
+    const reqId = generateBridgeRequestId('perms');
+    const raw = bridge.requestAllRuntimePermissionsAsync
+      ? bridge.requestAllRuntimePermissionsAsync(reqId)
+      : bridge.requestAllRuntimePermissions?.();
+    const parsed = parseBridgeOperationResult(raw);
     if (parsed.granted) {
       setPermissionFeedback(parsed.message || 'Все runtime-разрешения уже выданы');
     } else if (parsed.openedSettings) {
@@ -548,8 +598,9 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
 
   const requestDefaultLauncher = useCallback((): NativeOperationResult => {
     const bridge = getNativeBridge();
+    const asyncFn = bridge?.requestDefaultLauncherAsync;
     const fn = bridge?.requestDefaultLauncher ?? bridge?.openLauncherChooser;
-    if (typeof fn !== 'function') {
+    if (typeof asyncFn !== 'function' && typeof fn !== 'function') {
       const res: NativeOperationResult = {
         status: 'unavailable',
         operation: 'requestDefaultLauncher',
@@ -566,7 +617,13 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       return res;
     }
     try {
-      const parsed = parseBridgeOperationResult(fn());
+      const reqId = generateBridgeRequestId('home');
+      const parsed = parseBridgeOperationResult(
+        typeof asyncFn === 'function' ? asyncFn(reqId) : fn?.(),
+      );
+      if (parsed.message || parsed.reason) {
+        setLauncherFeedback(parsed.message || parsed.reason || null);
+      }
       const freshLauncher = parseBridgePayload<LauncherStatusSnapshot>(
         bridge?.getLauncherStatus?.(),
       );
@@ -618,6 +675,8 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     requestDefaultLauncher,
     permissionsState,
     permissionFeedback,
+    btFeedback,
+    launcherFeedback,
     recheckPermissions,
     requestPermission,
     requestAllRuntimePermissions,

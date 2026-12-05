@@ -53,6 +53,14 @@ export interface NativeObdEventPayload {
   error?: string | null;
 }
 
+export interface NativeObdAdapterInfo {
+  transport: 'bt-spp' | 'ble' | 'usb-serial';
+  addressOrPort: string;
+  name: string;
+  hasPermission: boolean;
+  obdLikely?: boolean;
+}
+
 export interface NativeModuleStatus {
   available: boolean;
   connected: boolean;
@@ -138,6 +146,8 @@ export interface NativeOperationResult {
   status: BridgeOperationStatus;
   operation?: string;
   code?: string;
+  pending?: boolean;
+  requestId?: string;
   message?: string;
   reason?: string;
   data?: Record<string, unknown>;
@@ -150,6 +160,12 @@ export interface NativeOperationResult {
   isDefaultLauncher?: boolean;
   granted?: boolean;
   permanentlyDenied?: boolean;
+  connected?: boolean;
+  address?: string;
+  name?: string;
+  protocol?: string;
+  vin?: string;
+  response?: string;
   key?: string;
 }
 
@@ -175,6 +191,7 @@ export interface NativeLauncherEventPayload {
 export type NativePermissionKey =
   | 'location'
   | 'bluetooth'
+  | 'notifications'
   | 'write_settings'
   | 'notification_listener'
   | 'app_settings'
@@ -255,15 +272,22 @@ export interface MoonDriveNativeBridge {
   // Telemetry & CAN / OBD-II
   getTelemetry?: () => (Partial<CarTelemetry> & { connected?: boolean }) | string | null;
   getObdStatus?: () => NativeModuleStatus | string | null;
+  getObdAdapters?: () => NativeObdAdapterInfo[] | string | null;
   getCanStatus?: () => NativeModuleStatus | string | null;
   getModuleStates?: () => NativeModuleStates | string | null;
   sendCommand?: (command: string, payload?: unknown) => boolean | void;
   connectObd?: (
     transport: 'bt-spp' | 'ble' | 'usb-serial' | 'can',
     addressOrPort?: string,
-  ) => boolean | void;
-  disconnectObd?: () => void;
+  ) => boolean | NativeOperationResult | string | void;
+  connectObdAsync?: (
+    transport: 'bt-spp' | 'ble' | 'usb-serial' | 'can',
+    addressOrPort: string,
+    requestId: string,
+  ) => NativeOperationResult | string | null;
+  disconnectObd?: () => NativeOperationResult | string | void;
   sendObdRaw?: (command: string) => string | Promise<string> | null;
+  sendObdRawAsync?: (command: string, requestId: string) => NativeOperationResult | string | null;
 
   // GPS & Ambient Light
   getLocation?: () => Partial<GpsReading> | string | null;
@@ -273,10 +297,13 @@ export interface MoonDriveNativeBridge {
   // MediaSession & FM Radio
   getActiveMediaApp?: () => ActiveMediaAppInfo | string | null;
   getExternalMediaState?: () => ExternalMediaSessionState | string | null;
-  openMediaApp?: (packageName?: string) => void;
-  mediaControl?: (action: NativeMediaControlAction, positionSec?: number) => boolean | void;
+  openMediaApp?: (packageName?: string) => NativeOperationResult | string | void;
+  mediaControl?: (
+    action: NativeMediaControlAction,
+    positionSec?: number,
+  ) => boolean | NativeOperationResult | string | void;
   setFmFrequency?: (freq: string) => boolean | void;
-  openMediaListenerSettings?: () => void;
+  openMediaListenerSettings?: () => boolean | void;
 
   // Hardware, Actual State, Device Features & Event Log
   getSystemCapabilities?: () => Partial<SystemCapabilities> | string | null;
@@ -294,9 +321,17 @@ export interface MoonDriveNativeBridge {
   connectBluetoothDevice?: (
     addressOrId: string,
   ) => boolean | NativeOperationResult | string | void;
+  connectBluetoothDeviceAsync?: (
+    addressOrId: string,
+    requestId: string,
+  ) => NativeOperationResult | string | null;
   disconnectBluetoothDevice?: (
     addressOrId: string,
   ) => boolean | NativeOperationResult | string | void;
+  disconnectBluetoothDeviceAsync?: (
+    addressOrId: string,
+    requestId: string,
+  ) => NativeOperationResult | string | null;
   getVolume?: () => number | null;
   getBrightness?: () => number | null;
   setVolume?: (volumePercent: number) => boolean | NativeOperationResult | string | void;
@@ -310,7 +345,12 @@ export interface MoonDriveNativeBridge {
   getPermissionsState?: () => NativePermissionsSnapshot | string | null;
   recheckPermissions?: () => NativePermissionsSnapshot | string | null;
   requestPermission?: (key: NativePermissionKey | 'all' | string) => NativeOperationResult | string | null;
+  requestPermissionAsync?: (
+    key: NativePermissionKey | 'all' | string,
+    requestId: string,
+  ) => NativeOperationResult | string | null;
   requestAllRuntimePermissions?: () => NativeOperationResult | string | null;
+  requestAllRuntimePermissionsAsync?: (requestId: string) => NativeOperationResult | string | null;
   openPermissionSettings?: (key?: NativePermissionKey | string) => boolean;
 
   // Phone (HFP / PBAP)
@@ -330,6 +370,7 @@ export interface MoonDriveNativeBridge {
   ) => void;
   getLauncherStatus?: () => LauncherStatusSnapshot | string | null;
   requestDefaultLauncher?: () => NativeOperationResult | string | null;
+  requestDefaultLauncherAsync?: (requestId: string) => NativeOperationResult | string | null;
   openLauncherChooser?: () => NativeOperationResult | string | void;
   openSystemSettings?: (section?: NativeSystemSettingsSection) => boolean | void;
   reboot?: () => void;

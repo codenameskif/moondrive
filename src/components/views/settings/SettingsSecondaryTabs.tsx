@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bluetooth,
   Cable,
@@ -51,7 +51,7 @@ import type {
   SystemCapabilities,
   SystemEventLogEntry,
 } from '../../../types/nativeBridge';
-import { getNativeBridge } from '../../../utils/nativeBridge';
+import { getNativeBridge, subscribeNativeEvent } from '../../../utils/nativeBridge';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
 
 export interface SecondaryTabsProps {
@@ -201,6 +201,21 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   const [sysLogFilter, setSysLogFilter] = useState<'all' | 'issues'>('all');
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    return subscribeNativeEvent('operation', (ev: Event) => {
+      const detail = (ev as CustomEvent<NativeOperationResult>).detail;
+      if (!detail || typeof detail !== 'object') return;
+      const op = detail.operation ?? '';
+      const msg = detail.message || detail.reason;
+      if (!msg) return;
+      if (op.startsWith('connectBluetoothDevice') || op.startsWith('disconnectBluetoothDevice')) {
+        setBtProbeMsg(msg);
+      } else if (op === 'requestDefaultLauncher') {
+        setApkNotice(msg);
+      }
+    });
+  }, []);
+
   const maint = settings.maintenanceSettings;
   const safety = settings.safetySettings;
   const sys = settings.systemSettings;
@@ -263,8 +278,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
   const handleBtConnectionClick = (devName: string, idOrAddress: string, connect: boolean) => {
     const res = onConnectBtDevice(idOrAddress, connect);
-    if (res.status === 'unavailable') {
-      setBtProbeMsg(res.reason || 'Управление подключением Bluetooth недоступно');
+    if (res.status === 'unavailable' || res.status === 'error') {
+      setBtProbeMsg(res.reason || res.message || 'Управление подключением Bluetooth недоступно');
       return;
     }
     if (res.status === 'rejected') {
@@ -272,9 +287,10 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
       return;
     }
     setBtProbeMsg(
-      connect
-        ? `Запрос подключения к ${devName} отправлен — ожидание подтверждения от Android BT`
-        : `Запрос отключения ${devName} отправлен — ожидание подтверждения от Android BT`,
+      res.message ||
+        (connect
+          ? `Запрос подключения к ${devName} отправлен — ожидание подтверждения от Android BT`
+          : `Запрос отключения ${devName} отправлен — ожидание подтверждения от Android BT`),
     );
   };
 
@@ -1601,7 +1617,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Bluetooth className="w-3.5 h-3.5" />
-                OBD-II BLE (ELM327)
+                {isNativeAndroid ? 'OBD-II BT / BLE (ELM327)' : 'OBD-II BLE (ELM327)'}
               </button>
               <button
                 type="button"

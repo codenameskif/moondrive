@@ -38,6 +38,7 @@ import type {
   NativeObdEventPayload,
 } from '../types/nativeBridge';
 import {
+  awaitNativeOperation,
   getNativeBridge,
   parseBridgePayload,
   sendBridgeCommand,
@@ -329,6 +330,12 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
           raw = demoEmuRef.current.execCommand(cleanCmd);
         } else if (transportRef.current) {
           raw = await transportRef.current.sendCmd(cleanCmd);
+        } else if (nativeBridge?.sendObdRawAsync) {
+          const opRes = await awaitNativeOperation(
+            (reqId) => nativeBridge.sendObdRawAsync!(cleanCmd, reqId),
+            4_000,
+          );
+          raw = typeof opRes.response === 'string' ? opRes.response : opRes.status === 'unavailable' ? 'NOT_CONNECTED' : 'ERROR';
         } else if (nativeBridge?.sendObdRaw) {
           const nativeRes = await nativeBridge.sendObdRaw(cleanCmd);
           raw = typeof nativeRes === 'string' ? nativeRes : '';
@@ -932,15 +939,100 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     [appendLog, disconnectCan, mergeTelemetry, recordSamples],
   );
 
-  // Connect via Web Serial ELM327 OBD-II USB Adapter
+  const connectNativeObdTransport = useCallback(
+    async (transport: 'bt-spp' | 'ble' | 'usb-serial', addressOrPort = 'auto') => {
+      const bridge = getNativeBridge();
+      if (!bridge?.connectObdAsync && !bridge?.connectObd) return false;
+      await disconnectCan();
+
+      const labelMap = {
+        'bt-spp': 'OBD-II Bluetooth (ELM327)',
+        ble: 'OBD-II BLE (ELM327)',
+        'usb-serial': 'OBD-II USB (ELM327)',
+      } as const;
+      const sourceMap = {
+        'bt-spp': 'android-bridge',
+        ble: 'obd-ble',
+        'usb-serial': 'obd-serial',
+      } as const;
+
+      setCanStatus({
+        ...INITIAL_CAN_STATUS,
+        connected: false,
+        source: sourceMap[transport],
+        adapterName: labelMap[transport],
+        error: 'Подключение к адаптеру ELM327...',
+      });
+
+      const res = bridge.connectObdAsync
+        ? await awaitNativeOperation(
+            (reqId) => bridge.connectObdAsync!(transport, addressOrPort, reqId),
+            20_000,
+          )
+        : await awaitNativeOperation(
+            () => bridge.connectObd!(transport, addressOrPort),
+            5_000,
+          );
+
+      if (res.status !== 'success') {
+        const errMsg = res.reason || res.message || `Не удалось подключиться (${transport})`;
+        appendLog('err', errMsg, 'app');
+        setCanStatus({
+          ...INITIAL_CAN_STATUS,
+          connected: false,
+          source: 'disconnected',
+          error: errMsg,
+        });
+        return true;
+      }
+
+      const modStatus = parseBridgePayload<NativeModuleStatus>(bridge.getObdStatus?.());
+      setCanStatus({
+        connected: true,
+        source: modStatus?.source ?? sourceMap[transport],
+        adapterName: res.name || modStatus?.adapterName || labelMap[transport],
+        protocol: res.protocol || modStatus?.protocol || 'OBD-II Auto',
+        baudRate: modStatus?.baudRate ?? (transport === 'usb-serial' ? 38400 : null),
+        dtcCount: null,
+        dtcCodes: [],
+        lastFrameAt: Date.now(),
+        error: null,
+      });
+
+      if (res.vin || modStatus?.vin) {
+        setObdState((prev) => ({
+          ...prev,
+          demo: false,
+          vin: res.vin || modStatus?.vin || prev.vin,
+        }));
+      }
+
+      appendLog(
+        'mark',
+        res.message || `Подключено к ${res.name || labelMap[transport]}`,
+        'app',
+      );
+      await readDtc();
+      return true;
+    },
+    [appendLog, disconnectCan, readDtc],
+  );
+
+  // Connect via Web Serial ELM327 OBD-II USB Adapter (or Native Android UsbManager inside APK)
   const connectSerialObd = useCallback(async () => {
+    const bridge = getNativeBridge();
+    if (bridge?.connectObdAsync || bridge?.connectObd) {
+      await connectNativeObdTransport('usb-serial', 'auto');
+      return;
+    }
+
     const nav = navigator as Navigator & {
       serial?: { requestPort: () => Promise<SerialPortLike> };
     };
     if (!nav.serial) {
       setCanStatus((prev) => ({
         ...prev,
-        error: 'Web Serial недоступен в этом браузере. Используйте Chrome/WebView на ГУ или Демо OBD-II.',
+        error: 'Web Serial недоступен в этом браузере. Используйте Android APK или Демо OBD-II.',
       }));
       return;
     }
@@ -1105,10 +1197,22 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         error: err instanceof Error ? err.message : 'Подключение к OBD-II USB отменено',
       });
     }
-  }, [disconnectCan, execObdCommand, mergeTelemetry, readDtc, recordSamples]);
+  }, [connectNativeObdTransport, disconnectCan, execObdCommand, mergeTelemetry, readDtc, recordSamples]);
 
-  // Connect via Web Bluetooth BLE ELM327 OBD-II Adapter
+  // Connect via Native Bluetooth SPP / BLE ELM327 or Web Bluetooth Fallback
   const connectBleObd = useCallback(async () => {
+    const bridge = getNativeBridge();
+    if (bridge?.connectObdAsync || bridge?.connectObd) {
+      const adapters = parseBridgePayload<Array<{ transport: 'bt-spp' | 'ble' | 'usb-serial'; addressOrPort: string; obdLikely?: boolean }>>(
+        bridge.getObdAdapters?.(),
+      );
+      const preferred =
+        adapters?.find((a) => (a.transport === 'bt-spp' || a.transport === 'ble') && a.obdLikely) ??
+        adapters?.find((a) => a.transport === 'ble' || a.transport === 'bt-spp');
+      await connectNativeObdTransport(preferred?.transport ?? 'bt-spp', preferred?.addressOrPort ?? 'auto');
+      return;
+    }
+
     const nav = navigator as Navigator & {
       bluetooth?: {
         requestDevice: (opts: {
@@ -1121,7 +1225,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     if (!nav.bluetooth) {
       setCanStatus((prev) => ({
         ...prev,
-        error: 'Web Bluetooth недоступен в текущем браузере.',
+        error: 'Web Bluetooth недоступен в браузере. Используйте Android APK для BT/BLE ELM327.',
       }));
       return;
     }
