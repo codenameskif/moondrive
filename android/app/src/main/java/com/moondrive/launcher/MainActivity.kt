@@ -80,6 +80,9 @@ class MainActivity : AppCompatActivity() {
 
     private var packageReceiverRegistered = false
 
+    @Volatile
+    private var startupRuntimePermsChecked = false
+
     private val pendingRuntimePermReqIds = Collections.synchronizedList(mutableListOf<String>())
     private val pendingSettingsReqIds = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
     private val pendingHomeRoleReqIds = Collections.synchronizedList(mutableListOf<String>())
@@ -415,6 +418,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         wakeLockController.reacquireIfNeeded(window)
         recheckPermissionsAfterSettings()
+        pushPermissionsSync()
         mediaController.refreshOnResume()
         locationController.syncRegistration()
         pushHardwareStateSync()
@@ -515,6 +519,36 @@ class MainActivity : AppCompatActivity() {
                 message = ex.message ?: "Не удалось открыть диалог runtime-разрешений",
             )
             false
+        }
+    }
+
+    private fun maybePromptStartupRuntimePermissions() {
+        if (startupRuntimePermsChecked || isFinishing || isDestroyed) return
+        startupRuntimePermsChecked = true
+
+        val unasked = permissionManager.getUnaskedMissingRuntimePermissions()
+        if (unasked.isEmpty()) return
+
+        permissionManager.markPermissionsRequested(unasked)
+        systemEventLog.record(
+            level = SystemEventLog.LEVEL_INFO,
+            category = "permissions",
+            code = "AUTO_STARTUP_PERMISSION_PROMPT",
+            operation = "startupPermissions",
+            status = BridgeResult.STATUS_SUCCESS,
+            message = "Автоматический запрос разрешений Android при запуске (${unasked.size})",
+        )
+        try {
+            runtimePermissionsLauncher.launch(unasked)
+        } catch (ex: Exception) {
+            systemEventLog.record(
+                level = SystemEventLog.LEVEL_ERROR,
+                category = "permissions",
+                code = "AUTO_STARTUP_PERMISSION_ERROR",
+                operation = "startupPermissions",
+                status = BridgeResult.STATUS_ERROR,
+                message = ex.message ?: "Ошибка автоматического запроса разрешений",
+            )
         }
     }
 
@@ -782,6 +816,13 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 safeBrowsingEnabled = true
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                @Suppress("DEPRECATION")
+                forceDark = WebSettings.FORCE_DARK_OFF
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                isAlgorithmicDarkeningAllowed = false
+            }
         }
 
         targetWebView.webChromeClient = object : WebChromeClient() {
@@ -895,6 +936,7 @@ class MainActivity : AppCompatActivity() {
                     eventDispatcher.flushPending()
                     pushPermissionsSync()
                     pushHardwareStateSync()
+                    view?.postDelayed({ maybePromptStartupRuntimePermissions() }, 250L)
                 }
             }
 

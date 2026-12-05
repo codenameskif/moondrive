@@ -1052,8 +1052,8 @@ export default function App() {
           }
         />
 
-        {/* Software Brightness Dimmer Overlay (active whenever global Settings.System brightness is unavailable) */}
-        {!capabilities.canSetBrightness && brightnessOverlayOpacity > 0 && (
+        {/* Software Brightness Dimmer Overlay (browser preview only; Android uses hardware Settings.System) */}
+        {!isNativeAndroid && !capabilities.canSetBrightness && brightnessOverlayOpacity > 0 && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-black z-40"

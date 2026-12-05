@@ -578,7 +578,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   const hasDateOrClock = Boolean(dateStr) || showClock;
 
   return (
-    <header className="h-10 shrink-0 px-3 flex items-center justify-between gap-2 bg-white/95 dark:bg-[#141417]/95 border-b border-zinc-200 dark:border-zinc-800 select-none z-20">
+    <header className="h-10 shrink-0 px-3 flex items-center justify-between gap-2 bg-white dark:bg-[#141417] border-b border-zinc-200 dark:border-zinc-800 select-none z-20">
       {/* Left: Odometer & Active OBD Telemetry Metrics in configured order */}
       <button
         type="button"

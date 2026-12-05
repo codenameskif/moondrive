@@ -282,7 +282,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
 
   return (
     <>
-      <footer className="h-13 shrink-0 px-2 sm:px-3 flex items-center justify-between gap-2 bg-white/95 dark:bg-[#141417]/95 border-t border-zinc-200 dark:border-zinc-800 select-none z-20">
+      <footer className="h-13 shrink-0 px-2 sm:px-3 flex items-center justify-between gap-2 bg-white dark:bg-[#141417] border-t border-zinc-200 dark:border-zinc-800 select-none z-20">
         {/* Left: Home (Circle) + Volume Touch Controls */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button

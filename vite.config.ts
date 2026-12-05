@@ -1,15 +1,44 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
+import { transform as lightningTransform } from 'lightningcss';
 import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
     base: './',
+    build: {
+      target: 'chrome80',
+      cssTarget: 'chrome80',
+    },
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'android-webview-css-compat',
+        apply: 'build',
+        enforce: 'post',
+        generateBundle(_options, bundle) {
+          for (const chunk of Object.values(bundle)) {
+            if (chunk.type === 'asset' && chunk.fileName.endsWith('.css')) {
+              const raw = typeof chunk.source === 'string'
+                ? Buffer.from(chunk.source, 'utf-8')
+                : Buffer.from(chunk.source);
+              const transformed = lightningTransform({
+                filename: chunk.fileName,
+                code: raw,
+                minify: true,
+                targets: {
+                  chrome: 80 << 16,
+                  android: 80 << 16,
+                },
+              });
+              chunk.source = Buffer.from(transformed.code).toString('utf-8');
+            }
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
