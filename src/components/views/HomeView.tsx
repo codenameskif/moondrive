@@ -15,6 +15,7 @@ import type {
   WidgetId,
   WidgetSize,
 } from '../../types/launcher';
+import type { ExternalMediaSessionState } from '../../types/nativeBridge';
 import { computeHomeGridPlan, getNextWidgetSize } from '../../utils/gridLayout';
 import { ClockWeatherWidget } from '../widgets/ClockWeatherWidget';
 import { ConnectivityWidget } from '../widgets/ConnectivityWidget';
@@ -38,6 +39,8 @@ interface HomeViewProps {
   currentTrack: MediaTrack | null;
   isPlaying: boolean;
   elapsedSec: number;
+  externalMedia?: ExternalMediaSessionState | null;
+  usingExternalMedia?: boolean;
   activeSource: MediaSource;
   fmFrequency: string;
   fmPresets: FmPreset[];
@@ -104,6 +107,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   currentTrack,
   isPlaying,
   elapsedSec,
+  externalMedia = null,
+  usingExternalMedia = false,
   activeSource,
   fmFrequency,
   fmPresets,
@@ -144,6 +149,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
             track={currentTrack}
             isPlaying={isPlaying}
             elapsedSec={elapsedSec}
+            externalMedia={externalMedia}
+            usingExternalMedia={usingExternalMedia}
             activeSource={activeSource}
             fmFrequency={fmFrequency}
             fmPresets={fmPresets}

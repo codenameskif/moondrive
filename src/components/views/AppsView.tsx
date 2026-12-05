@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  AppWindow,
   Cpu,
   MapPinned,
   Music2,
@@ -23,7 +24,9 @@ import type {
   SafetySettings,
   TempUnit,
 } from '../../types/launcher';
+import type { InstalledAndroidApp } from '../../types/nativeBridge';
 import { getNavigatorLabel } from '../../utils/navigation';
+import { getNativeBridge, NATIVE_EVENTS, parseBridgePayload } from '../../utils/nativeBridge';
 import { ObdTelemetryConsole } from '../ObdTelemetryConsole';
 
 type UtilityPanel = 'none' | 'obd' | 'dvr' | 'compass';
@@ -106,6 +109,25 @@ export const AppsView: React.FC<AppsViewProps> = ({
   const [heapInfo, setHeapInfo] = useState<{ usedMb: number; limitMb: number } | null>(() =>
     readJsHeapMb(),
   );
+  const [androidApps, setAndroidApps] = useState<InstalledAndroidApp[]>(() => {
+    const bridge = getNativeBridge();
+    const list = parseBridgePayload<InstalledAndroidApp[]>(bridge?.getInstalledApps?.());
+    return Array.isArray(list) ? list : [];
+  });
+
+  useEffect(() => {
+    const onAppsEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ apps?: InstalledAndroidApp[] } | InstalledAndroidApp[]>).detail;
+      const list = Array.isArray(detail) ? detail : detail?.apps;
+      if (Array.isArray(list)) {
+        setAndroidApps(list);
+      }
+    };
+    window.addEventListener(NATIVE_EVENTS.apps, onAppsEvent);
+    return () => {
+      window.removeEventListener(NATIVE_EVENTS.apps, onAppsEvent);
+    };
+  }, []);
 
   const apps: Array<{
     id: string;
@@ -281,6 +303,45 @@ export const AppsView: React.FC<AppsViewProps> = ({
           );
         })}
       </div>
+
+      {/* Native Android Apps Grid (visible when Android Launcher bridge provides installed apps) */}
+      {androidApps.length > 0 && (
+        <div className="space-y-2.5 pt-2">
+          <div className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1">
+            Установленные приложения Android ({androidApps.length})
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+            {androidApps.map((nativeApp) => (
+              <button
+                key={nativeApp.packageName}
+                type="button"
+                onClick={() => getNativeBridge()?.launchApp?.(nativeApp.packageName)}
+                className="min-h-[60px] p-2.5 sm:p-3 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 flex items-center gap-2.5 text-left car-transition cursor-pointer"
+              >
+                <span className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center shrink-0 overflow-hidden">
+                  {nativeApp.iconDataUrl ? (
+                    <img
+                      src={nativeApp.iconDataUrl}
+                      alt={nativeApp.label}
+                      className="w-7 h-7 object-contain"
+                    />
+                  ) : (
+                    <AppWindow className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    {nativeApp.label}
+                  </span>
+                  <span className="block text-[10px] font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate">
+                    {nativeApp.packageName}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

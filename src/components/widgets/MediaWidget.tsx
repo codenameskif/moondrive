@@ -17,8 +17,9 @@ import {
 } from 'lucide-react';
 import { EQ_FREQ_LABELS, EQ_PRESET_BANDS } from '../../data/defaults';
 import type { FmPreset } from '../../hooks/useAudioEngine';
-import type { ActiveMediaAppInfo } from '../../hooks/useVehicleBridge';
+import type { ActiveMediaAppInfo, ExternalMediaSessionState } from '../../types/nativeBridge';
 import type { AudioSettings, EqPreset, MediaSource, MediaTrack, WidgetSize } from '../../types/launcher';
+import { getNativeBridge, parseBridgePayload } from '../../utils/nativeBridge';
 import { SegmentedSwitch } from '../SegmentedSwitch';
 import { ThinProgressBar } from '../ThinProgressBar';
 import { WidgetSizeButton } from './WidgetSizeButton';
@@ -29,6 +30,8 @@ interface MediaWidgetProps {
   track: MediaTrack | null;
   isPlaying: boolean;
   elapsedSec: number;
+  externalMedia?: ExternalMediaSessionState | null;
+  usingExternalMedia?: boolean;
   activeSource: MediaSource;
   fmFrequency: string;
   fmPresets: FmPreset[];
@@ -88,16 +91,15 @@ const SOURCE_APP_INFO: Record<
 
 function readNativeMediaApp(): ActiveMediaAppInfo | null {
   try {
-    const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+    const bridge = getNativeBridge();
     const raw = bridge?.getActiveMediaApp?.();
     if (!raw) return null;
     if (typeof raw === 'string') {
-      try {
-        const parsed = JSON.parse(raw) as ActiveMediaAppInfo;
-        return parsed?.name || parsed?.packageName || parsed?.iconDataUrl ? parsed : null;
-      } catch {
-        return raw.trim() ? { name: raw.trim() } : null;
+      const parsed = parseBridgePayload<ActiveMediaAppInfo>(raw);
+      if (parsed) {
+        return parsed.name || parsed.packageName || parsed.iconDataUrl ? parsed : null;
       }
+      return raw.trim() ? { name: raw.trim() } : null;
     }
     return raw.name || raw.packageName || raw.iconDataUrl ? raw : null;
   } catch {
@@ -255,6 +257,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
   track,
   isPlaying,
   elapsedSec,
+  externalMedia = null,
+  usingExternalMedia = false,
   activeSource,
   fmFrequency,
   fmPresets,
@@ -304,7 +308,17 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
   const rightView: 'list' | 'visual' | 'dsp' =
     manualRightView ?? (hasListContent ? 'list' : 'visual');
 
-  const nativeMediaApp = readNativeMediaApp();
+  const canSkipTracks = tracks.length > 0 || usingExternalMedia;
+  const externalArtwork = usingExternalMedia ? externalMedia?.artworkDataUrl : undefined;
+
+  const nativeMediaApp: ActiveMediaAppInfo | null =
+    usingExternalMedia && externalMedia
+      ? {
+          name: externalMedia.appName || externalMedia.packageName,
+          packageName: externalMedia.packageName,
+          iconDataUrl: externalMedia.iconDataUrl,
+        }
+      : readNativeMediaApp();
   const fallbackApp = SOURCE_APP_INFO[activeSource];
   const SourceAppIcon = fallbackApp.Icon;
   const audioAppTitle = nativeMediaApp?.name
@@ -312,7 +326,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
     : `Источник звука: ${fallbackApp.name}`;
 
   const handleOpenSourceApp = () => {
-    const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+    const bridge = getNativeBridge();
     if (nativeMediaApp?.packageName && bridge?.openMediaApp) {
       bridge.openMediaApp(nativeMediaApp.packageName);
     } else {
@@ -335,17 +349,27 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               aria-label="Открыть полноэкранный плеер"
               className="relative w-12 h-12 rounded-xl shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-700 overflow-hidden cursor-pointer bg-zinc-900"
             >
-              <div className="absolute inset-0 dot-matrix-bg text-white/20" />
-              {isFm ? (
-                <Radio className="relative w-5 h-5 text-white" />
+              {externalArtwork ? (
+                <img
+                  src={externalArtwork}
+                  alt={track?.title || 'Обложка'}
+                  className="w-full h-full object-cover"
+                />
               ) : (
-                <div
-                  className={`relative w-7 h-7 rounded-full bg-zinc-950/85 border border-white/20 flex items-center justify-center text-white ${
-                    isPlaying && track && !reduceMotion ? 'vinyl-spinning' : ''
-                  }`}
-                >
-                  <Disc3 className="w-3.5 h-3.5" />
-                </div>
+                <>
+                  <div className="absolute inset-0 dot-matrix-bg text-white/20" />
+                  {isFm ? (
+                    <Radio className="relative w-5 h-5 text-white" />
+                  ) : (
+                    <div
+                      className={`relative w-7 h-7 rounded-full bg-zinc-950/85 border border-white/20 flex items-center justify-center text-white ${
+                        isPlaying && track && !reduceMotion ? 'vinyl-spinning' : ''
+                      }`}
+                    >
+                      <Disc3 className="w-3.5 h-3.5" />
+                    </div>
+                  )}
+                </>
               )}
             </button>
 
@@ -427,7 +451,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
           <div className="flex items-center gap-4 sm:gap-5">
             <button
               type="button"
-              disabled={tracks.length === 0 || isFm}
+              disabled={!canSkipTracks || isFm}
               onClick={onPrev}
               aria-label="Предыдущий трек"
               className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 car-transition cursor-pointer"
@@ -451,7 +475,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
 
             <button
               type="button"
-              disabled={tracks.length === 0 || isFm}
+              disabled={!canSkipTracks || isFm}
               onClick={onNext}
               aria-label="Следующий трек"
               className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 car-transition cursor-pointer"
@@ -520,7 +544,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
       <div className="flex items-center gap-1.5">
         <button
           type="button"
-          disabled={tracks.length === 0}
+          disabled={!canSkipTracks}
           onClick={onPrev}
           aria-label="Предыдущий трек"
           className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 car-transition cursor-pointer"
@@ -541,7 +565,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
 
         <button
           type="button"
-          disabled={tracks.length === 0}
+          disabled={!canSkipTracks}
           onClick={onNext}
           aria-label="Следующий трек"
           className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 car-transition cursor-pointer"
@@ -698,16 +722,26 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             isFullLeft ? 'w-32 h-32 sm:w-36 sm:h-36' : 'w-24 h-24'
           } rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-700 overflow-hidden bg-zinc-900`}
         >
-          <div className="absolute inset-0 dot-matrix-bg text-white/20" />
-          <div
-            className={`relative ${
-              isFullLeft ? 'w-16 h-16 sm:w-18 sm:h-18' : 'w-12 h-12'
-            } rounded-full bg-zinc-950/85 border border-white/20 flex items-center justify-center text-white ${
-              isPlaying && !reduceMotion ? 'vinyl-spinning' : ''
-            }`}
-          >
-            <Disc3 className={isFullLeft ? 'w-7 h-7' : 'w-5 h-5'} />
-          </div>
+          {externalArtwork ? (
+            <img
+              src={externalArtwork}
+              alt={track.title}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <>
+              <div className="absolute inset-0 dot-matrix-bg text-white/20" />
+              <div
+                className={`relative ${
+                  isFullLeft ? 'w-16 h-16 sm:w-18 sm:h-18' : 'w-12 h-12'
+                } rounded-full bg-zinc-950/85 border border-white/20 flex items-center justify-center text-white ${
+                  isPlaying && !reduceMotion ? 'vinyl-spinning' : ''
+                }`}
+              >
+                <Disc3 className={isFullLeft ? 'w-7 h-7' : 'w-5 h-5'} />
+              </div>
+            </>
+          )}
         </div>
 
         <div className="w-full max-w-md space-y-0.5 min-w-0">

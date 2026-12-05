@@ -1572,7 +1572,14 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         {/* При включении */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
           <div className="text-sm font-semibold">При включении</div>
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+              bridge?.openLauncherChooser?.();
+            }}
+            className="w-full p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-left cursor-pointer"
+          >
             <div>
               <div className="text-sm font-medium">Лаунчер по умолчанию</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -1580,9 +1587,9 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               </div>
             </div>
             <span className="text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
-              {window.MonoDriveBridge ? 'Нажмите, чтобы сменить' : 'Только Android APK'}
+              {window.MonoDriveBridge || window.AndroidBridge ? 'Нажмите, чтобы сменить' : 'Только Android APK'}
             </span>
-          </div>
+          </button>
 
           <button
             type="button"
@@ -1613,7 +1620,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         <div className="flex items-center justify-between gap-2">
           <span className="font-display text-base font-bold">MonoDrive</span>
           <span className="px-2.5 py-0.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-mono-tabular">
-            {window.MonoDriveBridge ? 'Android APK' : 'Веб / PWA'}
+            {window.MonoDriveBridge || window.AndroidBridge ? 'Android APK' : 'Веб / PWA'}
           </span>
         </div>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -1641,7 +1648,10 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         <button
           type="button"
           onClick={() => {
-            if (!window.MonoDriveBridge) {
+            const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+            if (bridge?.openLauncherChooser) {
+              bridge.openLauncherChooser();
+            } else {
               setApkNotice('Доступно только внутри собранного Android APK');
             }
           }}
@@ -1656,7 +1666,10 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         <button
           type="button"
           onClick={() => {
-            if (!window.MonoDriveBridge) {
+            const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+            if (bridge?.openSystemSettings) {
+              bridge.openSystemSettings('main');
+            } else {
               setApkNotice('Доступно только внутри собранного Android APK');
             }
           }}

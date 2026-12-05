@@ -20,6 +20,7 @@ import {
 import { EQ_FREQ_LABELS, EQ_PRESET_BANDS } from '../../data/defaults';
 import type { FmPreset } from '../../hooks/useAudioEngine';
 import type { AudioSettings, EqPreset, MediaSource, MediaTrack } from '../../types/launcher';
+import type { ExternalMediaSessionState } from '../../types/nativeBridge';
 import { SegmentedSwitch } from '../SegmentedSwitch';
 import { ThinProgressBar } from '../ThinProgressBar';
 
@@ -29,6 +30,8 @@ interface MediaViewProps {
   trackIndex: number;
   isPlaying: boolean;
   elapsedSec: number;
+  externalMedia?: ExternalMediaSessionState | null;
+  usingExternalMedia?: boolean;
   shuffle: boolean;
   repeat: boolean;
   likedIds: string[];
@@ -66,6 +69,8 @@ export const MediaView: React.FC<MediaViewProps> = ({
   trackIndex,
   isPlaying,
   elapsedSec,
+  externalMedia = null,
+  usingExternalMedia = false,
   shuffle,
   repeat,
   likedIds,
@@ -93,6 +98,8 @@ export const MediaView: React.FC<MediaViewProps> = ({
   const [rightTab, setRightTab] = useState<'queue' | 'dsp'>('queue');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isLiked = currentTrack ? likedIds.includes(currentTrack.id) : false;
+  const canSkipTracks = tracks.length > 0 || usingExternalMedia;
+  const externalArtwork = usingExternalMedia ? externalMedia?.artworkDataUrl : undefined;
 
   const stepFm = (delta: number) => {
     const cur = Number.parseFloat(fmFrequency) || 87.5;
@@ -271,14 +278,24 @@ export const MediaView: React.FC<MediaViewProps> = ({
                 className="relative w-40 h-40 sm:w-48 sm:h-48 rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-700 overflow-hidden"
                 style={{ backgroundColor: currentTrack.coverTint }}
               >
-                <div className="absolute inset-0 dot-matrix-bg text-white/25" />
-                <div
-                  className={`relative w-24 h-24 rounded-full bg-zinc-950/90 border border-white/20 flex items-center justify-center text-white ${
-                    isPlaying && !reduceMotion ? 'vinyl-spinning' : ''
-                  }`}
-                >
-                  <Disc3 className="w-10 h-10" />
-                </div>
+                {externalArtwork ? (
+                  <img
+                    src={externalArtwork}
+                    alt={currentTrack.title}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <>
+                    <div className="absolute inset-0 dot-matrix-bg text-white/25" />
+                    <div
+                      className={`relative w-24 h-24 rounded-full bg-zinc-950/90 border border-white/20 flex items-center justify-center text-white ${
+                        isPlaying && !reduceMotion ? 'vinyl-spinning' : ''
+                      }`}
+                    >
+                      <Disc3 className="w-10 h-10" />
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="flex-1 min-w-0 w-full space-y-4 text-center sm:text-left">
@@ -337,7 +354,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
 
             <button
               type="button"
-              disabled={tracks.length === 0}
+              disabled={!canSkipTracks}
               onClick={onPrev}
               aria-label="Назад"
               className="min-w-[52px] min-h-[52px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
@@ -358,7 +375,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
 
             <button
               type="button"
-              disabled={tracks.length === 0}
+              disabled={!canSkipTracks}
               onClick={onNext}
               aria-label="Далее"
               className="min-w-[52px] min-h-[52px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"

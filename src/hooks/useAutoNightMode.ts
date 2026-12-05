@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ThemeSettings } from '../types/launcher';
+import { getNativeBridge, NATIVE_EVENTS } from '../utils/nativeBridge';
 
 interface AmbientSensorInstance {
   illuminance: number | null;
@@ -20,23 +21,49 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
   const [sensorAvailable, setSensorAvailable] = useState<boolean>(false);
 
   useEffect(() => {
-    const bridgeLux = window.MonoDriveBridge?.getLux?.();
-    if (typeof bridgeLux === 'number') {
-      setHardwareLux(Math.round(bridgeLux));
-      setSensorAvailable(true);
-    }
+    const bridge = getNativeBridge();
+    const readBridgeLux = () => {
+      const bridgeLux = bridge?.getLux?.();
+      if (typeof bridgeLux === 'number' && Number.isFinite(bridgeLux)) {
+        setHardwareLux(Math.round(bridgeLux));
+        setSensorAvailable(true);
+        return true;
+      }
+      return false;
+    };
+
+    const hasBridgeLux = readBridgeLux();
+    const onNativeLux = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ lux?: number } | number>).detail;
+      const val = typeof detail === 'number' ? detail : detail?.lux;
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        setHardwareLux(Math.round(val));
+        setSensorAvailable(true);
+      }
+    };
+    window.addEventListener(NATIVE_EVENTS.lux, onNativeLux);
+
+    const luxPollId = bridge?.getLux
+      ? window.setInterval(() => {
+          readBridgeLux();
+        }, 5000)
+      : null;
 
     if (typeof window === 'undefined' || !window.AmbientLightSensor) {
-      if (typeof bridgeLux !== 'number') {
+      if (!hasBridgeLux) {
         setSensorAvailable(false);
       }
-      return;
+      return () => {
+        window.removeEventListener(NATIVE_EVENTS.lux, onNativeLux);
+        if (luxPollId !== null) window.clearInterval(luxPollId);
+      };
     }
 
     let sensor: AmbientSensorInstance | null = null;
     const handleReading = () => {
       if (sensor && typeof sensor.illuminance === 'number') {
         setHardwareLux(Math.round(sensor.illuminance));
+        setSensorAvailable(true);
       }
     };
 
@@ -46,10 +73,12 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
       sensor.start();
       setSensorAvailable(true);
     } catch {
-      setSensorAvailable(false);
+      if (!hasBridgeLux) setSensorAvailable(false);
     }
 
     return () => {
+      window.removeEventListener(NATIVE_EVENTS.lux, onNativeLux);
+      if (luxPollId !== null) window.clearInterval(luxPollId);
       if (sensor) {
         try {
           sensor.removeEventListener('reading', handleReading);
@@ -65,13 +94,23 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
 
   const { isDark, reason } = useMemo(() => {
     const hour = now.getHours();
-    const { mode, dayStartHour, nightStartHour } = themeSettings;
+    const { mode, dayStartHour, nightStartHour, luxThreshold } = themeSettings;
 
     if (mode === 'dark') {
       return { isDark: true, reason: 'Принудительно ночь' };
     }
     if (mode === 'light') {
       return { isDark: false, reason: 'Принудительно день' };
+    }
+
+    if (sensorAvailable && currentLux !== null) {
+      const darkByLux = currentLux < luxThreshold;
+      return {
+        isDark: darkByLux,
+        reason: darkByLux
+          ? `Датчик света: ${currentLux} лк (< ${luxThreshold} лк)`
+          : `Датчик света: ${currentLux} лк (>= ${luxThreshold} лк)`,
+      };
     }
 
     const isDay =
@@ -85,7 +124,7 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
         ? `Расписание: день (${String(dayStartHour).padStart(2, '0')}:00–${String(nightStartHour).padStart(2, '0')}:00)`
         : `Расписание: ночь (${String(nightStartHour).padStart(2, '0')}:00–${String(dayStartHour).padStart(2, '0')}:00)`,
     };
-  }, [now, themeSettings, currentLux]);
+  }, [now, themeSettings, currentLux, sensorAvailable]);
 
   useEffect(() => {
     const root = document.documentElement;

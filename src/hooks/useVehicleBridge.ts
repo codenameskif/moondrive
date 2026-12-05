@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EMPTY_TELEMETRY, INITIAL_CAN_STATUS } from '../data/defaults';
 import type {
-  CallLogItem,
   CanBusStatus,
   CarTelemetry,
   CustomPidDef,
@@ -9,7 +8,6 @@ import type {
   ObdDiagnosticsState,
   ObdLogEntry,
   ObdThresholdKey,
-  PhoneContact,
   SafetySettings,
   TempUnit,
 } from '../types/launcher';
@@ -31,33 +29,19 @@ import {
   tempUnitLabel,
 } from '../utils/obdDiagnostics';
 
-export interface ActiveMediaAppInfo {
-  name?: string;
-  packageName?: string;
-  iconDataUrl?: string;
-}
+import type {
+  ActiveMediaAppInfo,
+  MonoDriveNativeBridge,
+  NativeObdEventPayload,
+} from '../types/nativeBridge';
+import {
+  getNativeBridge,
+  NATIVE_EVENTS,
+  parseBridgePayload,
+  sendBridgeCommand,
+} from '../utils/nativeBridge';
 
-export interface MonoDriveNativeBridge {
-  getTelemetry?: () => Partial<CarTelemetry> | string;
-  sendCommand?: (command: string, payload?: unknown) => boolean | void;
-  setFmFrequency?: (freq: string) => void;
-  dial?: (number: string) => void;
-  getLux?: () => number | null;
-  getActiveMediaApp?: () => ActiveMediaAppInfo | string | null;
-  openMediaApp?: (packageName?: string) => void;
-  getContacts?: () => PhoneContact[] | string | null;
-  getCallLogs?: () => CallLogItem[] | string | null;
-  reboot?: () => void;
-  shutdown?: () => void;
-}
-
-declare global {
-  interface Window {
-    MonoDriveBridge?: MonoDriveNativeBridge;
-    AndroidBridge?: MonoDriveNativeBridge;
-    CarCanBridge?: MonoDriveNativeBridge;
-  }
-}
+export type { ActiveMediaAppInfo, MonoDriveNativeBridge };
 
 interface SerialPortLike {
   open: (opts: { baudRate: number }) => Promise<void>;
@@ -97,11 +81,6 @@ export interface UseVehicleBridgeOptions {
   tempUnit?: TempUnit;
   thresholds?: SafetySettings['obdThresholds'];
   obdAlertsEnabled?: boolean;
-}
-
-function getNativeBridge(): MonoDriveNativeBridge | null {
-  if (typeof window === 'undefined') return null;
-  return window.MonoDriveBridge ?? window.CarCanBridge ?? window.AndroidBridge ?? null;
 }
 
 function parseObdHexBytes(raw: string, pidPrefix: string): number[] | null {
@@ -340,10 +319,14 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
 
       try {
         let raw = '';
+        const nativeBridge = getNativeBridge();
         if (demoActiveRef.current) {
           raw = demoEmuRef.current.execCommand(cleanCmd);
         } else if (transportRef.current) {
           raw = await transportRef.current.sendCmd(cleanCmd);
+        } else if (nativeBridge?.sendObdRaw) {
+          const nativeRes = await nativeBridge.sendObdRaw(cleanCmd);
+          raw = typeof nativeRes === 'string' ? nativeRes : '';
         } else {
           appendLog('err', 'Адаптер OBD-II не подключён', src);
           return '';
@@ -677,14 +660,9 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         lastFrameAt: Date.now(),
         error: null,
       });
-      try {
-        const raw = bridge.getTelemetry?.();
-        if (raw) {
-          const parsed = typeof raw === 'string' ? (JSON.parse(raw) as Partial<CarTelemetry>) : raw;
-          mergeTelemetry(parsed);
-        }
-      } catch {
-        // Ignore malformed initial native payload
+      const initial = parseBridgePayload<Partial<CarTelemetry>>(bridge.getTelemetry?.());
+      if (initial) {
+        mergeTelemetry(initial);
       }
     }
 
@@ -705,13 +683,55 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       }));
     };
 
-    window.addEventListener('monodrive:telemetry', handleNativeEvent);
-    window.addEventListener('monodrive:can', handleNativeEvent);
-    return () => {
-      window.removeEventListener('monodrive:telemetry', handleNativeEvent);
-      window.removeEventListener('monodrive:can', handleNativeEvent);
+    const handleNativeObdEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<NativeObdEventPayload>).detail;
+      if (!detail || typeof detail !== 'object') return;
+
+      if (detail.tx) appendLog('tx', detail.tx, 'poll');
+      if (detail.rx) appendLog('rx', detail.rx, 'poll');
+      if (detail.err) appendLog('err', detail.err, 'app');
+      if (detail.vin) setObdState((prev) => ({ ...prev, demo: false, vin: detail.vin! }));
+
+      if (detail.pids && Object.keys(detail.pids).length > 0) {
+        recordSamples(detail.pids);
+      }
+
+      const telemetryPatch: Partial<CarTelemetry> = { ...(detail.telemetry ?? {}) };
+      if (detail.pids) {
+        if (typeof detail.pids.spd === 'number') telemetryPatch.speedKmh = detail.pids.spd;
+        if (typeof detail.pids.rpm === 'number') telemetryPatch.rpm = Math.round(detail.pids.rpm);
+        if (typeof detail.pids.tmp === 'number') telemetryPatch.coolantTempC = Math.round(detail.pids.tmp);
+        if (typeof detail.pids.volt === 'number') telemetryPatch.voltage12v = detail.pids.volt;
+        if (typeof detail.pids.out === 'number') telemetryPatch.outsideTempC = Math.round(detail.pids.out);
+        if (typeof detail.pids.odo === 'number') telemetryPatch.odometerKm = Math.round(detail.pids.odo);
+      }
+      if (Object.keys(telemetryPatch).length > 0) {
+        mergeTelemetry(telemetryPatch);
+      }
+
+      setCanStatus((prev) => ({
+        ...prev,
+        connected: detail.connected ?? true,
+        source: detail.source ?? (prev.source === 'disconnected' ? 'android-bridge' : prev.source),
+        adapterName: detail.adapterName ?? prev.adapterName ?? 'ELM327 Android',
+        protocol: detail.protocol ?? prev.protocol ?? 'OBD-II Auto',
+        baudRate: detail.baudRate ?? prev.baudRate,
+        dtcCodes: detail.dtcCodes ?? prev.dtcCodes,
+        dtcCount: detail.dtcCodes ? detail.dtcCodes.length : prev.dtcCount,
+        lastFrameAt: Date.now(),
+        error: detail.error !== undefined ? detail.error : null,
+      }));
     };
-  }, [mergeTelemetry]);
+
+    window.addEventListener(NATIVE_EVENTS.telemetry, handleNativeEvent);
+    window.addEventListener(NATIVE_EVENTS.can, handleNativeEvent);
+    window.addEventListener(NATIVE_EVENTS.obd, handleNativeObdEvent);
+    return () => {
+      window.removeEventListener(NATIVE_EVENTS.telemetry, handleNativeEvent);
+      window.removeEventListener(NATIVE_EVENTS.can, handleNativeEvent);
+      window.removeEventListener(NATIVE_EVENTS.obd, handleNativeObdEvent);
+    };
+  }, [appendLog, mergeTelemetry, recordSamples]);
 
   // Connect via WebSocket CAN-Bus Gateway
   const connectWsCan = useCallback(
@@ -1185,9 +1205,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         }
       }
 
-      const bridge = getNativeBridge();
-      if (bridge?.sendCommand) {
-        bridge.sendCommand(command, payload);
+      if (sendBridgeCommand(command, payload)) {
         return true;
       }
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {

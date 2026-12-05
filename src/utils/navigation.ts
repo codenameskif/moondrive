@@ -1,5 +1,6 @@
 import { QUICK_MAP_OPTIONS } from '../data/settingsCatalog';
 import type { QuickMapAppTarget } from '../types/launcher';
+import { getNativeBridge } from './nativeBridge';
 
 export function getNavigatorLabel(target: QuickMapAppTarget): string {
   return QUICK_MAP_OPTIONS.find((opt) => opt.id === target)?.label ?? 'Карты';
@@ -38,9 +39,7 @@ export function launchExternalNavigator(
   lat: number | null,
   lon: number | null,
 ): void {
-  const bridge = window.MonoDriveBridge as
-    | { openNavigation?: (t: string, latitude?: number | null, longitude?: number | null) => void }
-    | undefined;
+  const bridge = getNativeBridge();
   if (bridge?.openNavigation) {
     bridge.openNavigation(target, lat, lon);
     return;

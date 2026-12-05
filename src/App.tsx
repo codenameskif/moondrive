@@ -18,6 +18,8 @@ import { useVehicleBridge } from './hooks/useVehicleBridge';
 import { useWeather } from './hooks/useWeather';
 import { applyWidgetSizeChange } from './utils/gridLayout';
 import { launchExternalNavigator } from './utils/navigation';
+import { getNativeBridge, NATIVE_EVENTS, parseBridgePayload, sendBridgeCommand } from './utils/nativeBridge';
+import type { NativeHardwareEventPayload } from './types/nativeBridge';
 import type {
   ActiveScreen,
   DockIconKey,
@@ -95,16 +97,78 @@ export default function App() {
 
   const weatherState = useWeather(gps, network.online && !profile.hardwareModules.airplaneMode);
 
-  const audio = useAudioEngine(profile.audioSettings, telemetry.speedKmh);
+  const audio = useAudioEngine(
+    profile.audioSettings,
+    telemetry.speedKmh,
+    profile.mediaSettings.interceptExternalMedia,
+  );
 
   const liveSpeedKmh = telemetry.speedKmh ?? gps.speedKmh;
 
-  // Track last non-zero volume for clean mute/unmute toggle on the Speed Screen
+  // Track last non-zero volume and sync volume/brightness to Android Native Bridge
   useEffect(() => {
     if (profile.audioSettings.volume > 0) {
       lastNonZeroVolumeRef.current = profile.audioSettings.volume;
     }
+    getNativeBridge()?.setVolume?.(profile.audioSettings.volume);
   }, [profile.audioSettings.volume]);
+
+  useEffect(() => {
+    getNativeBridge()?.setBrightness?.(profile.audioSettings.brightness);
+  }, [profile.audioSettings.brightness]);
+
+  // Listen to native hardware state changes pushed from Android Core
+  useEffect(() => {
+    const bridge = getNativeBridge();
+    const initialHw = parseBridgePayload<NativeHardwareEventPayload>(bridge?.getHardwareState?.());
+    if (initialHw) {
+      updateProfile((p) => ({
+        ...p,
+        hardwareModules: {
+          ...p.hardwareModules,
+          ...(typeof initialHw.wifiEnabled === 'boolean' ? { wifiEnabled: initialHw.wifiEnabled } : {}),
+          ...(typeof initialHw.wifiSsid === 'string' ? { wifiSsid: initialHw.wifiSsid } : {}),
+          ...(typeof initialHw.hotspotEnabled === 'boolean' ? { hotspotEnabled: initialHw.hotspotEnabled } : {}),
+          ...(typeof initialHw.bluetoothEnabled === 'boolean' ? { bluetoothEnabled: initialHw.bluetoothEnabled } : {}),
+          ...(typeof initialHw.bluetoothDevice === 'string' ? { bluetoothDevice: initialHw.bluetoothDevice } : {}),
+          ...(typeof initialHw.gsmEnabled === 'boolean' ? { gsmEnabled: initialHw.gsmEnabled } : {}),
+          ...(typeof initialHw.gsmOperator === 'string' ? { gsmOperator: initialHw.gsmOperator } : {}),
+          ...(typeof initialHw.airplaneMode === 'boolean' ? { airplaneMode: initialHw.airplaneMode } : {}),
+          ...(typeof initialHw.gpsEnabled === 'boolean' ? { gpsEnabled: initialHw.gpsEnabled } : {}),
+        },
+      }));
+    }
+
+    const onHardwareEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<NativeHardwareEventPayload>).detail;
+      if (!detail || typeof detail !== 'object') return;
+      updateProfile((p) => ({
+        ...p,
+        hardwareModules: {
+          ...p.hardwareModules,
+          ...(typeof detail.wifiEnabled === 'boolean' ? { wifiEnabled: detail.wifiEnabled } : {}),
+          ...(typeof detail.wifiSsid === 'string' ? { wifiSsid: detail.wifiSsid } : {}),
+          ...(typeof detail.hotspotEnabled === 'boolean' ? { hotspotEnabled: detail.hotspotEnabled } : {}),
+          ...(typeof detail.bluetoothEnabled === 'boolean' ? { bluetoothEnabled: detail.bluetoothEnabled } : {}),
+          ...(typeof detail.bluetoothDevice === 'string' ? { bluetoothDevice: detail.bluetoothDevice } : {}),
+          ...(typeof detail.gsmEnabled === 'boolean' ? { gsmEnabled: detail.gsmEnabled } : {}),
+          ...(typeof detail.gsmOperator === 'string' ? { gsmOperator: detail.gsmOperator } : {}),
+          ...(typeof detail.airplaneMode === 'boolean' ? { airplaneMode: detail.airplaneMode } : {}),
+          ...(typeof detail.gpsEnabled === 'boolean' ? { gpsEnabled: detail.gpsEnabled } : {}),
+        },
+        audioSettings: {
+          ...p.audioSettings,
+          ...(typeof detail.volume === 'number' ? { volume: Math.min(100, Math.max(0, detail.volume)) } : {}),
+          ...(typeof detail.brightness === 'number' ? { brightness: Math.min(100, Math.max(5, detail.brightness)) } : {}),
+        },
+      }));
+    };
+
+    window.addEventListener(NATIVE_EVENTS.hardware, onHardwareEvent);
+    return () => {
+      window.removeEventListener(NATIVE_EVENTS.hardware, onHardwareEvent);
+    };
+  }, [updateProfile]);
 
   // Automatic Driving Mode based on speed threshold
   useEffect(() => {
@@ -178,6 +242,10 @@ export default function App() {
     ) => {
       updateProfile((p) => {
         const nextVal = !p.hardwareModules[key];
+        const bridge = getNativeBridge();
+        bridge?.setHardwareModule?.(key, nextVal);
+        sendBridgeCommand('set_hardware', { key, enabled: nextVal });
+
         if (key === 'airplaneMode') {
           return {
             ...p,
@@ -399,6 +467,8 @@ export default function App() {
               currentTrack={audio.currentTrack}
               isPlaying={audio.isPlaying}
               elapsedSec={audio.elapsedSec}
+              externalMedia={audio.externalMedia}
+              usingExternalMedia={audio.usingExternalMedia}
               activeSource={audio.activeSource}
               fmFrequency={audio.fmFrequency}
               fmPresets={audio.fmPresets}
@@ -446,6 +516,8 @@ export default function App() {
               trackIndex={audio.trackIndex}
               isPlaying={audio.isPlaying}
               elapsedSec={audio.elapsedSec}
+              externalMedia={audio.externalMedia}
+              usingExternalMedia={audio.usingExternalMedia}
               shuffle={audio.shuffle}
               repeat={audio.repeat}
               likedIds={audio.likedIds}
@@ -703,8 +775,8 @@ export default function App() {
           }
         />
 
-        {/* Hardware Brightness Dimmer Overlay */}
-        {brightnessOverlayOpacity > 0 && (
+        {/* Hardware Brightness Dimmer Overlay (fallback when native setBrightness is unavailable) */}
+        {!getNativeBridge()?.setBrightness && brightnessOverlayOpacity > 0 && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-black z-40"
