@@ -110,7 +110,7 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'smartphone',
   'layers',
 ];
-const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'connectivity', 'clock_weather', 'speed_trip'];
+const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip'];
 const VALID_WIDGET_SIZES: WidgetSize[] = ['compact', 'column', 'full'];
 
 function clampInt(val: unknown, min: number, max: number, fallback: number): number {
@@ -205,10 +205,14 @@ export function sanitizeLauncherSettings(
     }
   }
 
-  const widgetsFiltered = (Array.isArray(input.launcherLayout?.homeWidgets)
-    ? input.launcherLayout.homeWidgets
-    : defaults.launcherLayout.homeWidgets
-  ).filter((item): item is WidgetId => VALID_WIDGETS.includes(item));
+  const rawHomeWidgets = Array.isArray(input.launcherLayout?.homeWidgets)
+    ? (input.launcherLayout.homeWidgets as string[])
+    : defaults.launcherLayout.homeWidgets;
+  const migratedFromConnectivity = rawHomeWidgets.includes('connectivity');
+
+  const widgetsFiltered = rawHomeWidgets.filter((item): item is WidgetId =>
+    VALID_WIDGETS.includes(item as WidgetId),
+  );
 
   const homeWidgets = (
     widgetsFiltered.length > 0 ? widgetsFiltered : defaults.launcherLayout.homeWidgets
@@ -370,17 +374,32 @@ export function sanitizeLauncherSettings(
       dockIconOverrides,
       pinnedAndroidApps,
       homeWidgets,
-      widgetSizes: VALID_WIDGETS.reduce(
-        (acc, id) => {
-          const rawSize = input.launcherLayout?.widgetSizes?.[id];
-          acc[id] =
-            rawSize && VALID_WIDGET_SIZES.includes(rawSize)
-              ? rawSize
-              : defaults.launcherLayout.widgetSizes[id];
-          return acc;
-        },
-        {} as Record<WidgetId, WidgetSize>,
-      ),
+      widgetSizes: (() => {
+        const nextSizes = VALID_WIDGETS.reduce(
+          (acc, id) => {
+            const rawSize = input.launcherLayout?.widgetSizes?.[id];
+            acc[id] =
+              rawSize && VALID_WIDGET_SIZES.includes(rawSize)
+                ? rawSize
+                : defaults.launcherLayout.widgetSizes[id];
+            return acc;
+          },
+          {} as Record<WidgetId, WidgetSize>,
+        );
+        if (migratedFromConnectivity && homeWidgets.length <= 4) {
+          const totalUsed = homeWidgets.reduce(
+            (sum, id) => sum + (nextSizes[id] === 'full' ? 6 : nextSizes[id] === 'column' ? 2 : 1),
+            0,
+          );
+          if (totalUsed === 5) {
+            const candidate = homeWidgets.find((id) => nextSizes[id] === 'compact');
+            if (candidate) {
+              nextSizes[candidate] = 'column';
+            }
+          }
+        }
+        return nextSizes;
+      })(),
       showMapTile: Boolean(input.launcherLayout?.showMapTile ?? defaults.launcherLayout.showMapTile),
       resolutionPreset:
         input.launcherLayout?.resolutionPreset && VALID_RESOLUTIONS.includes(input.launcherLayout.resolutionPreset)

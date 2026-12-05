@@ -19,6 +19,8 @@ export const NATIVE_EVENTS = {
   operation: 'moondrive:operation',
   phone: 'moondrive:phone',
   apps: 'moondrive:apps',
+  wifi: 'moondrive:wifi',
+  bluetoothScan: 'moondrive:bluetooth_scan',
 } as const;
 
 export const LEGACY_NATIVE_EVENTS: Record<keyof typeof NATIVE_EVENTS, string> = {
@@ -35,6 +37,8 @@ export const LEGACY_NATIVE_EVENTS: Record<keyof typeof NATIVE_EVENTS, string> = 
   operation: 'monodrive:operation',
   phone: 'monodrive:phone',
   apps: 'monodrive:apps',
+  wifi: 'monodrive:wifi',
+  bluetoothScan: 'monodrive:bluetooth_scan',
 };
 
 let opCounter = 0;

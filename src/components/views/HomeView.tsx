@@ -6,11 +6,9 @@ import type {
   CanBusStatus,
   CarTelemetry,
   GpsReading,
-  HardwareModules,
   LauncherLayout,
   MediaSource,
   MediaTrack,
-  NetworkLiveStatus,
   VehicleSettings,
   WidgetId,
   WidgetSize,
@@ -18,7 +16,6 @@ import type {
 import type { ExternalMediaSessionState } from '../../types/nativeBridge';
 import { computeHomeGridPlan, getNextWidgetSize } from '../../utils/gridLayout';
 import { ClockWeatherWidget } from '../widgets/ClockWeatherWidget';
-import { ConnectivityWidget } from '../widgets/ConnectivityWidget';
 import { MediaWidget } from '../widgets/MediaWidget';
 import { SpeedTripWidget } from '../widgets/SpeedTripWidget';
 import { VehicleTpmsWidget } from '../widgets/VehicleTpmsWidget';
@@ -29,8 +26,6 @@ interface HomeViewProps {
   vehicleName: string;
   telemetry: CarTelemetry;
   canStatus: CanBusStatus;
-  hardware: HardwareModules;
-  network: NetworkLiveStatus;
   gps: GpsReading;
   vehicleSettings: VehicleSettings;
   audioSettings: AudioSettings;
@@ -61,10 +56,6 @@ interface HomeViewProps {
   readSpectrum: (target: Uint8Array<ArrayBuffer>) => boolean;
   onOpenFullMedia: () => void;
   onOpenVehicleView: () => void;
-  onToggleHardware: (
-    key: keyof Pick<HardwareModules, 'wifiEnabled' | 'hotspotEnabled' | 'bluetoothEnabled' | 'gsmEnabled' | 'gpsEnabled'>,
-  ) => void;
-  onOpenWirelessSettings: () => void;
   onOpenSpeedScreen: () => void;
   onResetTrip: () => void;
   onSetWidgetSize: (id: WidgetId, nextSize: WidgetSize) => void;
@@ -97,8 +88,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   vehicleName,
   telemetry,
   canStatus,
-  hardware,
-  network,
   gps,
   vehicleSettings,
   audioSettings,
@@ -129,8 +118,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   readSpectrum,
   onOpenFullMedia,
   onOpenVehicleView,
-  onToggleHardware,
-  onOpenWirelessSettings,
   onOpenSpeedScreen,
   onResetTrip,
   onSetWidgetSize,
@@ -180,20 +167,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
             tpmsUnit={vehicleSettings.tpmsUnit}
             vehicleName={vehicleName}
             onOpenVehicleView={onOpenVehicleView}
-            onCycleSize={onCycleSize}
-          />
-        );
-      case 'connectivity':
-        return (
-          <ConnectivityWidget
-            size={size}
-            hardware={hardware}
-            network={network}
-            gps={gps}
-            canStatus={canStatus}
-            onToggleModule={onToggleHardware}
-            onOpenWirelessSettings={onOpenWirelessSettings}
-            onOpenVehicleCan={onOpenVehicleView}
             onCycleSize={onCycleSize}
           />
         );

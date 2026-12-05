@@ -62,7 +62,7 @@ interface TopStatusBarProps {
   currentLux: number | null;
   statusBarSettings?: StatusBarSettings;
   tempUnit?: TempUnit;
-  onOpenControlCenter: () => void;
+  onOpenConnections: (tab?: 'bluetooth' | 'wifi' | 'vehicle' | 'system') => void;
   onQuickToggleNight: () => void;
   onOpenTelemetry?: () => void;
   onOpenMaintenance?: () => void;
@@ -171,7 +171,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   isDark,
   statusBarSettings,
   tempUnit = 'c',
-  onOpenControlCenter,
+  onOpenConnections,
   onQuickToggleNight,
   onOpenTelemetry,
   onOpenMaintenance,
@@ -420,7 +420,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           <button
             key={id}
             type="button"
-            onClick={onOpenControlCenter}
+            onClick={() => onOpenConnections('wifi')}
             title="Передача данных"
             className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
           >
@@ -445,7 +445,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           <button
             key={id}
             type="button"
-            onClick={onOpenControlCenter}
+            onClick={() => onOpenConnections('wifi')}
             title={hardware.airplaneMode ? 'Режим полёта' : `Сеть: ${netLabel}`}
             className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-xs font-mono-tabular text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
           >
@@ -470,7 +470,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           <button
             key={id}
             type="button"
-            onClick={onOpenControlCenter}
+            onClick={() => onOpenConnections('wifi')}
             title="Wi-Fi"
             aria-label="Wi-Fi"
             className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
@@ -487,7 +487,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           <button
             key={id}
             type="button"
-            onClick={onOpenControlCenter}
+            onClick={() => onOpenConnections('bluetooth')}
             title="Bluetooth"
             aria-label="Bluetooth"
             className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
@@ -506,7 +506,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           <button
             key={id}
             type="button"
-            onClick={onOpenControlCenter}
+            onClick={() => onOpenConnections('vehicle')}
             title={gps?.available ? 'GPS активен' : 'GPS ожидание'}
             className="h-7 px-1.5 rounded-lg inline-flex items-center gap-0.5 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
           >
@@ -525,7 +525,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           <button
             key={id}
             type="button"
-            onClick={onOpenControlCenter}
+            onClick={() => onOpenConnections('wifi')}
             title="Точка доступа"
             aria-label="Точка доступа"
             className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"

@@ -104,9 +104,54 @@ export interface SystemCapabilities {
   canWriteSettings?: boolean;
   canAccessLocation?: boolean;
   canAccessBluetooth?: boolean;
+  canScanWifi?: boolean;
+  hasWifiPanel?: boolean;
+  hasInternetPanel?: boolean;
   canAssignDefaultLauncher?: boolean;
   canRebootShutdown: boolean;
   canControlFmTuner?: boolean;
+}
+
+export interface NativeWifiNetwork {
+  ssid: string;
+  bssid?: string;
+  rssi: number;
+  signalPercent: number;
+  frequencyMhz?: number;
+  secured: boolean;
+  security?: string;
+  connected?: boolean;
+}
+
+export interface NativeWifiStateSnapshot {
+  enabled: boolean;
+  connected: boolean;
+  ssid: string;
+  bssid?: string;
+  rssi?: number;
+  signalPercent?: number;
+  linkSpeedMbps?: number;
+  frequencyMhz?: number;
+  ipAddress?: string;
+  locationPermissionGranted?: boolean;
+  canDirectToggle?: boolean;
+  panelAvailable?: boolean;
+  networks: NativeWifiNetwork[];
+}
+
+export interface NativeDiscoveredBtDevice {
+  address: string;
+  name: string;
+  rssi?: number;
+  type?: 'audio' | 'phone' | 'obd' | string;
+  bonding?: boolean;
+}
+
+export interface NativeBtScanStateSnapshot {
+  scanning: boolean;
+  adapterEnabled: boolean;
+  scanPermissionGranted?: boolean;
+  discovered: NativeDiscoveredBtDevice[];
 }
 
 export interface DeviceFeaturesSnapshot {
@@ -268,7 +313,15 @@ export interface NativeHardwareEventPayload extends Partial<HardwareModules> {
 
 export type NativeMediaControlAction = 'play' | 'pause' | 'toggle' | 'next' | 'prev' | 'seek';
 
-export type NativeSystemSettingsSection = 'main' | 'wifi' | 'bluetooth' | 'display' | 'location';
+export type NativeSystemSettingsSection =
+  | 'main'
+  | 'wifi'
+  | 'internet'
+  | 'hotspot'
+  | 'bluetooth'
+  | 'bt_enable'
+  | 'display'
+  | 'location';
 
 export interface MoonDriveNativeBridge {
   // Telemetry & CAN / OBD-II
@@ -337,6 +390,13 @@ export interface MoonDriveNativeBridge {
     addressOrId: string,
     requestId: string,
   ) => NativeOperationResult | string | null;
+  getBluetoothScanState?: () => NativeBtScanStateSnapshot | string | null;
+  scanBluetoothDevices?: () => NativeOperationResult | string | null;
+  stopBluetoothScan?: () => NativeOperationResult | string | null;
+  pairBluetoothDevice?: (addressOrId: string) => NativeOperationResult | string | null;
+  unpairBluetoothDevice?: (addressOrId: string) => NativeOperationResult | string | null;
+  getWifiState?: () => NativeWifiStateSnapshot | string | null;
+  scanWifiNetworks?: () => NativeOperationResult | string | null;
   getVolume?: () => number | null;
   getBrightness?: () => number | null;
   setVolume?: (volumePercent: number) => boolean | NativeOperationResult | string | void;

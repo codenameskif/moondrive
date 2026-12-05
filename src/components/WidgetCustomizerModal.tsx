@@ -44,7 +44,6 @@ interface WidgetCustomizerModalProps {
 const ALL_WIDGETS: WidgetId[] = [
   'media',
   'vehicle_tpms',
-  'connectivity',
   'clock_weather',
   'speed_trip',
 ];

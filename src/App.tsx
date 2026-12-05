@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BottomDock } from './components/BottomDock';
-import { ControlCenterModal } from './components/ControlCenterModal';
+import { ConnectionsModal, type ConnectionsModalTab } from './components/ConnectionsModal';
 import { DrivingSpeedScreen } from './components/DrivingSpeedScreen';
 import { TelemetryModal } from './components/TelemetryModal';
 import { TopStatusBar } from './components/TopStatusBar';
@@ -49,7 +49,8 @@ export default function App() {
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
   const [appsUtility, setAppsUtility] = useState<'none' | 'obd' | 'dvr' | 'compass'>('none');
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('view');
-  const [controlCenterOpen, setControlCenterOpen] = useState<boolean>(false);
+  const [connectionsModalOpen, setConnectionsModalOpen] = useState<boolean>(false);
+  const [connectionsModalTab, setConnectionsModalTab] = useState<ConnectionsModalTab>('bluetooth');
   const [telemetryModalOpen, setTelemetryModalOpen] = useState<boolean>(false);
   const [displayOff, setDisplayOff] = useState<boolean>(false);
   const [powerOff, setPowerOff] = useState<boolean>(false);
@@ -119,8 +120,16 @@ export default function App() {
     savedBtDevices,
     androidPairedDevices,
     connectedBtDevices,
+    wifiState,
+    btScanState,
     refreshNativeBluetooth,
     connectOrDisconnectNativeBt,
+    refreshWifiState,
+    scanWifiNetworks,
+    scanBluetoothDevices,
+    stopBluetoothScan,
+    pairBluetoothDevice,
+    unpairBluetoothDevice,
     saveBtDevice,
     removeSavedBtDevice,
     capabilities,
@@ -133,6 +142,7 @@ export default function App() {
     requestDefaultLauncher,
     permissionsState,
     permissionFeedback,
+    btFeedback,
     recheckPermissions,
     requestPermission,
     requestAllRuntimePermissions,
@@ -378,7 +388,7 @@ export default function App() {
     const unsubLauncher = subscribeNativeEvent('launcher', (ev: Event) => {
       const detail = (ev as CustomEvent<NativeLauncherEventPayload>).detail;
       if (detail?.action === 'home_pressed') {
-        setControlCenterOpen(false);
+        setConnectionsModalOpen(false);
         setTelemetryModalOpen(false);
         setActiveScreen('home');
       }
@@ -502,13 +512,19 @@ export default function App() {
                     : Boolean(capabilities.canToggleAirplaneMode);
 
         const section: NativeSystemSettingsSection =
-          key === 'wifiEnabled' || key === 'hotspotEnabled'
+          key === 'wifiEnabled'
             ? 'wifi'
-            : key === 'bluetoothEnabled'
-              ? 'bluetooth'
-              : key === 'gpsEnabled'
-                ? 'location'
-                : 'main';
+            : key === 'hotspotEnabled'
+              ? 'hotspot'
+              : key === 'gsmEnabled' || key === 'airplaneMode'
+                ? 'internet'
+                : key === 'bluetoothEnabled'
+                  ? !profile.hardwareModules.bluetoothEnabled
+                    ? 'bt_enable'
+                    : 'bluetooth'
+                  : key === 'gpsEnabled'
+                    ? 'location'
+                    : 'main';
 
         // 1. Функция недоступна (ограничение ОС или отсутствует метод в Kotlin)
         if (!capAllowed || typeof bridge.setHardwareModule !== 'function') {
@@ -679,6 +695,11 @@ export default function App() {
     [connectOrDisconnectNativeBt],
   );
 
+  const openConnectionsModal = useCallback((tab: ConnectionsModalTab = 'bluetooth') => {
+    setConnectionsModalTab(tab);
+    setConnectionsModalOpen(true);
+  }, []);
+
   const buildPinnedAndroidAppsMap = useCallback(
     (
       nextApps: DockItemId[],
@@ -720,7 +741,7 @@ export default function App() {
           setActiveScreen('home');
           break;
         case 'connectivity':
-          setControlCenterOpen(true);
+          openConnectionsModal('bluetooth');
           break;
         case 'media':
           setActiveScreen('media');
@@ -760,7 +781,7 @@ export default function App() {
           break;
       }
     },
-    [audio, gps.latitude, gps.longitude, profile.mapWeatherSettings.quickMapApp],
+    [audio, gps.latitude, gps.longitude, openConnectionsModal, profile.mapWeatherSettings.quickMapApp],
   );
 
   const handleTogglePinDockApp = useCallback(
@@ -836,7 +857,7 @@ export default function App() {
           currentLux={currentLux}
           statusBarSettings={profile.statusBarSettings}
           tempUnit={profile.mapWeatherSettings.tempUnit}
-          onOpenControlCenter={() => setControlCenterOpen(true)}
+          onOpenConnections={(tab) => openConnectionsModal(tab ?? 'bluetooth')}
           onQuickToggleNight={handleQuickToggleNight}
           onOpenTelemetry={() => setTelemetryModalOpen(true)}
           onOpenMaintenance={() => {
@@ -857,8 +878,6 @@ export default function App() {
               vehicleName={profile.vehicleName}
               telemetry={telemetry}
               canStatus={canStatus}
-              hardware={profile.hardwareModules}
-              network={network}
               gps={gps}
               vehicleSettings={profile.vehicleSettings}
               audioSettings={profile.audioSettings}
@@ -896,8 +915,6 @@ export default function App() {
               readSpectrum={audio.readSpectrum}
               onOpenFullMedia={() => setActiveScreen('media')}
               onOpenVehicleView={() => setTelemetryModalOpen(true)}
-              onToggleHardware={(k) => handleToggleHardware(k)}
-              onOpenWirelessSettings={() => setActiveScreen('settings')}
               onOpenSpeedScreen={() => setDrivingScreenMode('test')}
               onResetTrip={resetTrip}
               onSetWidgetSize={(id: WidgetId, nextSize: WidgetSize) =>
@@ -1128,22 +1145,39 @@ export default function App() {
           }}
         />
 
-        {/* Quick Control Center */}
-        <ControlCenterModal
-          open={controlCenterOpen}
-          onClose={() => setControlCenterOpen(false)}
+        {/* In-Launcher Wireless & Connections Window */}
+        <ConnectionsModal
+          open={connectionsModalOpen}
+          initialTab={connectionsModalTab}
+          onClose={() => setConnectionsModalOpen(false)}
           hardware={profile.hardwareModules}
           network={network}
-          ramTotalGb={ramTotalGb}
-          audio={profile.audioSettings}
-          themeMode={profile.themeSettings.mode}
-          isDark={isDark}
-          currentLux={currentLux}
+          gps={gps}
+          canStatus={canStatus}
           isNativeAndroid={isNativeAndroid}
           capabilities={capabilities}
           hardwareFeedback={hardwareFeedback}
-          onOpenPermissionSettings={openPermissionSettings}
+          btFeedback={btFeedback}
+          androidPairedDevices={androidPairedDevices}
+          connectedBtDevices={connectedBtDevices}
+          wifiState={wifiState}
+          btScanState={btScanState}
           onToggleHardware={handleToggleHardware}
+          onRefreshBluetooth={refreshNativeBluetooth}
+          onConnectBtDevice={handleConnectBtDevice}
+          onScanBluetooth={scanBluetoothDevices}
+          onStopBluetoothScan={stopBluetoothScan}
+          onPairBluetooth={pairBluetoothDevice}
+          onUnpairBluetooth={unpairBluetoothDevice}
+          onRefreshWifi={refreshWifiState}
+          onScanWifi={scanWifiNetworks}
+          onRequestPermission={requestPermission}
+          onOpenTelemetry={() => setTelemetryModalOpen(true)}
+          onDisconnectCan={disconnectCan}
+          audio={profile.audioSettings}
+          themeMode={profile.themeSettings.mode}
+          isDark={isDark}
+          ramTotalGb={ramTotalGb}
           onAudioChange={(patch) =>
             updateProfile((p) => ({
               ...p,
@@ -1158,6 +1192,7 @@ export default function App() {
           }
           onDisplayOff={() => setDisplayOff(true)}
           onOpenSettings={() => setActiveScreen('settings')}
+          onOpenPermissionSettings={openPermissionSettings}
           onReboot={() => {
             const bridge = getNativeBridge();
             bridge?.reboot?.();

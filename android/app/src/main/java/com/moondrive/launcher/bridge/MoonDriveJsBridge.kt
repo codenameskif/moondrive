@@ -621,6 +621,48 @@ class MoonDriveJsBridge(
         return bluetoothController.disconnectDevice(addressOrId, cleanReqId).toString()
     }
 
+    @JavascriptInterface
+    fun getBluetoothScanState(): String {
+        if (!isCallerTrusted()) return "{}"
+        return bluetoothController.getScanStateJson().toString()
+    }
+
+    @JavascriptInterface
+    fun scanBluetoothDevices(): String {
+        if (!isCallerTrusted()) return untrustedResult("scanBluetoothDevices")
+        return bluetoothController.startDiscovery().toString()
+    }
+
+    @JavascriptInterface
+    fun stopBluetoothScan(): String {
+        if (!isCallerTrusted()) return untrustedResult("stopBluetoothScan")
+        return bluetoothController.stopDiscovery().toString()
+    }
+
+    @JavascriptInterface
+    fun pairBluetoothDevice(addressOrId: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("pairBluetoothDevice")
+        return bluetoothController.pairDevice(addressOrId).toString()
+    }
+
+    @JavascriptInterface
+    fun unpairBluetoothDevice(addressOrId: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("unpairBluetoothDevice")
+        return bluetoothController.unpairDevice(addressOrId).toString()
+    }
+
+    @JavascriptInterface
+    fun getWifiState(): String {
+        if (!isCallerTrusted()) return "{}"
+        return capabilitiesProvider.getWifiStatusJson().toString()
+    }
+
+    @JavascriptInterface
+    fun scanWifiNetworks(): String {
+        if (!isCallerTrusted()) return untrustedResult("scanWifiNetworks")
+        return capabilitiesProvider.scanWifiNetworks().toString()
+    }
+
     // =========================================================================
     // GPS (Android Location API)
     // =========================================================================
@@ -828,7 +870,8 @@ class MoonDriveJsBridge(
     fun openSystemSettings(section: String?): Boolean {
         if (!isCallerTrusted()) return false
         val safeSection = when (section?.trim()) {
-            "wifi", "bluetooth", "display", "location", "main" -> section.trim()
+            "wifi", "internet", "hotspot", "bluetooth", "bt_enable", "display", "location", "main" ->
+                section.trim()
             else -> "main"
         }
         return capabilitiesProvider.openSystemSettings(safeSection)

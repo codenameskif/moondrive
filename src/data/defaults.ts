@@ -118,12 +118,11 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     dockApps: ['navi', 'media', 'obd', 'phone', 'apps', 'settings'],
     dockIconOverrides: {},
     pinnedAndroidApps: {},
-    homeWidgets: ['media', 'vehicle_tpms', 'connectivity', 'clock_weather', 'speed_trip'],
+    homeWidgets: ['media', 'speed_trip', 'clock_weather', 'vehicle_tpms'],
     widgetSizes: {
       media: 'compact',
       vehicle_tpms: 'column',
-      connectivity: 'compact',
-      clock_weather: 'compact',
+      clock_weather: 'column',
       speed_trip: 'compact',
     },
     showMapTile: false,
@@ -249,7 +248,6 @@ export const EQ_FREQ_LABELS = ['60 Гц', '230 Гц', '910 Гц', '3.6 кГц', 
 export const WIDGET_CATALOG: Record<WidgetId, { title: string; subtitle: string }> = {
   media: { title: 'Мультимедиа', subtitle: 'Аудиофайлы с ГУ / USB, FM тюнер и DSP' },
   vehicle_tpms: { title: 'Авто и TPMS', subtitle: 'Данные CAN-шины: шины, замки и статус авто' },
-  connectivity: { title: 'Модули связи', subtitle: 'Сетевой статус, Bluetooth, GPS и CAN шлюз' },
   clock_weather: { title: 'Время и погода', subtitle: 'Часы с секундами, дата и актуальная погода' },
   speed_trip: { title: 'Поездка и скорость', subtitle: 'Скорость, обороты, заряд и пробег по OBD/CAN' },
 };

@@ -1,7 +1,9 @@
 package com.moondrive.launcher
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.role.RoleManager
+import android.bluetooth.BluetoothAdapter
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -19,6 +21,7 @@ import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -87,6 +90,7 @@ class MainActivity : AppCompatActivity() {
     private val pendingRuntimePermReqIds = Collections.synchronizedList(mutableListOf<String>())
     private val pendingSettingsReqIds = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
     private val pendingHomeRoleReqIds = Collections.synchronizedList(mutableListOf<String>())
+    private var pendingFileChooserCallback: ValueCallback<Array<Uri>>? = null
 
     private val packageChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -230,6 +234,81 @@ class MainActivity : AppCompatActivity() {
         pushHardwareStateSync()
     }
 
+    private val bluetoothEnableLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        bluetoothController.start()
+        pushHardwareStateSync()
+    }
+
+    private fun launchBluetoothEnableDialog(): Boolean {
+        if (isFinishing || isDestroyed) return false
+        return try {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    bluetoothEnableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val callback = pendingFileChooserCallback
+        pendingFileChooserCallback = null
+        if (callback == null) return@registerForActivityResult
+
+        val uris = extractFileChooserUris(result.resultCode, result.data)
+        try {
+            callback.onReceiveValue(uris)
+        } catch (_: Exception) {
+            // WebView already destroyed or callback expired
+        }
+    }
+
+    private fun extractFileChooserUris(resultCode: Int, data: Intent?): Array<Uri>? {
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            return null
+        }
+        val uris = mutableListOf<Uri>()
+        val clipData = data.clipData
+        if (clipData != null && clipData.itemCount > 0) {
+            for (i in 0 until clipData.itemCount) {
+                clipData.getItemAt(i)?.uri?.let { uris.add(it) }
+            }
+        }
+        val singleData = data.data
+        if (uris.isEmpty() && singleData != null) {
+            uris.add(singleData)
+        }
+        if (uris.isEmpty()) {
+            val parsed = WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+            if (parsed != null && parsed.isNotEmpty()) {
+                uris.addAll(parsed)
+            }
+        }
+        return if (uris.isNotEmpty()) uris.toTypedArray() else null
+    }
+
+    private fun buildFileChooserIntent(acceptTypes: List<String>, allowMultiple: Boolean): Intent {
+        val wantsAudio = acceptTypes.any { it.startsWith("audio/") || it == "audio/*" }
+        val primaryType = when {
+            wantsAudio -> "audio/*"
+            else -> "*/*"
+        }
+        return Intent(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = primaryType
+            if (allowMultiple) {
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -351,6 +430,8 @@ class MainActivity : AppCompatActivity() {
             eventLog = systemEventLog,
             btControllerProvider = { bluetoothController },
             onExternalSystemStateChanged = { pushHardwareStateSync() },
+            onWifiStateChanged = { pushWifiStateSync() },
+            onLaunchBtEnableDialog = { launchBluetoothEnableDialog() },
         )
 
         jsBridge = MoonDriveJsBridge(
@@ -448,6 +529,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        pendingFileChooserCallback?.let { cb ->
+            pendingFileChooserCallback = null
+            try {
+                cb.onReceiveValue(null)
+            } catch (_: Exception) {
+            }
+        }
         wakeLockController.releaseAll(window)
         obdManager.release()
         bluetoothController.release()
@@ -637,8 +725,15 @@ class MainActivity : AppCompatActivity() {
                     try {
                         homeRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
                         return@runOnUiThread
-                    } catch (_: Exception) {
-                        // Fall through to Settings / Chooser chain
+                    } catch (ex: Exception) {
+                        systemEventLog.record(
+                            level = SystemEventLog.LEVEL_WARN,
+                            category = "launcher",
+                            code = "ROLE_HOME_FALLBACK",
+                            operation = "requestDefaultLauncher",
+                            status = BridgeResult.STATUS_UNAVAILABLE,
+                            message = ex.message ?: "RoleManager ROLE_HOME не запустился, переход к системному выбору",
+                        )
                     }
                 }
             }
@@ -653,6 +748,14 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            systemEventLog.record(
+                level = SystemEventLog.LEVEL_WARN,
+                category = "launcher",
+                code = "HOME_CHOOSER_UNAVAILABLE",
+                operation = "requestDefaultLauncher",
+                status = BridgeResult.STATUS_UNAVAILABLE,
+                message = "Выбор главного экрана недоступен на этой прошивке",
+            )
             if (!requestId.isNullOrBlank()) {
                 pendingHomeRoleReqIds.remove(requestId)
                 eventDispatcher.dispatchOperationResult(
@@ -744,6 +847,11 @@ class MainActivity : AppCompatActivity() {
         eventDispatcher.dispatch("moondrive:hardware", capabilitiesProvider.getHardwareStateJson())
     }
 
+    private fun pushWifiStateSync() {
+        if (!isTrustedOriginLoaded) return
+        eventDispatcher.dispatch("moondrive:wifi", capabilitiesProvider.getWifiStatusJson())
+    }
+
     private fun updateTrustedOriginState(url: String?, targetWebView: WebView?) {
         val trusted = eventDispatcher.isTrustedUrl(url)
         currentMainFrameUrl = if (trusted) url else null
@@ -790,7 +898,7 @@ class MainActivity : AppCompatActivity() {
             databaseEnabled = true
 
             allowFileAccess = false
-            allowContentAccess = false
+            allowContentAccess = true
             @Suppress("DEPRECATION")
             allowFileAccessFromFileURLs = false
             @Suppress("DEPRECATION")
@@ -807,6 +915,81 @@ class MainActivity : AppCompatActivity() {
         }
 
         targetWebView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?,
+            ): Boolean {
+                if (filePathCallback == null) return false
+                if (!isTrustedOriginLoaded) {
+                    filePathCallback.onReceiveValue(null)
+                    return true
+                }
+
+                pendingFileChooserCallback?.let { prev ->
+                    pendingFileChooserCallback = null
+                    try {
+                        prev.onReceiveValue(null)
+                    } catch (_: Exception) {
+                    }
+                }
+                pendingFileChooserCallback = filePathCallback
+
+                val allowMultiple = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                val acceptTypes = fileChooserParams?.acceptTypes
+                    ?.mapNotNull { it?.trim()?.lowercase() }
+                    ?.filter { it.isNotEmpty() }
+                    .orEmpty()
+
+                val intent = buildFileChooserIntent(acceptTypes, allowMultiple)
+                return try {
+                    fileChooserLauncher.launch(intent)
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    val fallbackIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        if (allowMultiple) {
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        }
+                    }
+                    try {
+                        fileChooserLauncher.launch(Intent.createChooser(fallbackIntent, "Выберите файлы"))
+                        true
+                    } catch (ex: Exception) {
+                        pendingFileChooserCallback = null
+                        try {
+                            filePathCallback.onReceiveValue(null)
+                        } catch (_: Exception) {
+                        }
+                        systemEventLog.record(
+                            level = SystemEventLog.LEVEL_ERROR,
+                            category = "media",
+                            code = "FILE_CHOOSER_UNAVAILABLE",
+                            operation = "onShowFileChooser",
+                            status = BridgeResult.STATUS_UNAVAILABLE,
+                            message = ex.message ?: "Системный выбор файлов недоступен на устройстве",
+                        )
+                        true
+                    }
+                } catch (ex: Exception) {
+                    pendingFileChooserCallback = null
+                    try {
+                        filePathCallback.onReceiveValue(null)
+                    } catch (_: Exception) {
+                    }
+                    systemEventLog.record(
+                        level = SystemEventLog.LEVEL_ERROR,
+                        category = "media",
+                        code = "FILE_CHOOSER_ERROR",
+                        operation = "onShowFileChooser",
+                        status = BridgeResult.STATUS_ERROR,
+                        message = ex.message ?: "Ошибка открытия выбора файлов",
+                    )
+                    true
+                }
+            }
+
             override fun onPermissionRequest(request: PermissionRequest?) {
                 if (request == null) return
                 if (!eventDispatcher.isTrustedUri(request.origin)) {

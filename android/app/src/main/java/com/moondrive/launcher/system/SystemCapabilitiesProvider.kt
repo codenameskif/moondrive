@@ -32,12 +32,22 @@ class SystemCapabilitiesProvider(
     private val eventLog: SystemEventLog? = null,
     private val btControllerProvider: () -> BluetoothProfileController? = { null },
     private val onExternalSystemStateChanged: () -> Unit = {},
+    private val onWifiStateChanged: () -> Unit = {},
+    private val onLaunchBtEnableDialog: () -> Boolean = { false },
 ) {
     private val appContext = context.applicationContext
     private var hwReceiverRegistered = false
 
     private val hardwareStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
+            val action = intent?.action
+            if (action == WifiManager.SCAN_RESULTS_AVAILABLE_ACTION ||
+                action == WifiManager.NETWORK_STATE_CHANGED_ACTION ||
+                action == WifiManager.RSSI_CHANGED_ACTION ||
+                action == WifiManager.WIFI_STATE_CHANGED_ACTION
+            ) {
+                onWifiStateChanged()
+            }
             onExternalSystemStateChanged()
         }
     }
@@ -46,6 +56,9 @@ class SystemCapabilitiesProvider(
         if (hwReceiverRegistered) return
         val filter = IntentFilter().apply {
             addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            addAction(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
+            addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
+            addAction(WifiManager.RSSI_CHANGED_ACTION)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
             addAction(LocationManager.PROVIDERS_CHANGED_ACTION)
@@ -93,6 +106,9 @@ class SystemCapabilitiesProvider(
             put("canWriteSettings", canWrite)
             put("canAccessLocation", permissionManager.isGranted(PermissionManager.KEY_LOCATION))
             put("canAccessBluetooth", permissionManager.isGranted(PermissionManager.KEY_BLUETOOTH))
+            put("canScanWifi", permissionManager.isGranted(PermissionManager.KEY_LOCATION))
+            put("hasWifiPanel", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            put("hasInternetPanel", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
             put("canAssignDefaultLauncher", features.optBoolean("homeSettingsAvailable", false))
             put("canRebootShutdown", false)
             put("canControlFmTuner", false)
@@ -210,6 +226,11 @@ class SystemCapabilitiesProvider(
     }
 
     fun openSystemSettings(section: String?): Boolean {
+        if (section == "bt_enable") {
+            if (onLaunchBtEnableDialog()) {
+                return true
+            }
+        }
         val intent = when (section) {
             "wifi" -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -218,7 +239,15 @@ class SystemCapabilitiesProvider(
                     Intent(Settings.ACTION_WIFI_SETTINGS)
                 }
             }
-            "bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            "internet" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                } else {
+                    Intent(Settings.ACTION_WIRELESS_SETTINGS)
+                }
+            }
+            "hotspot" -> Intent(Settings.ACTION_WIRELESS_SETTINGS)
+            "bluetooth", "bt_enable" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
             "display" -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
             "location" -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             else -> Intent(Settings.ACTION_SETTINGS)
@@ -242,6 +271,154 @@ class SystemCapabilitiesProvider(
         }
     }
 
+    fun getWifiStatusJson(): JSONObject {
+        val wm = appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        val enabled = wm?.isWifiEnabled == true
+        val hasLocation = permissionManager.isGranted(PermissionManager.KEY_LOCATION)
+        var ssid = ""
+        var bssid = ""
+        var rssi = -127
+        var signalPercent = 0
+        var linkSpeedMbps = 0
+        var frequencyMhz = 0
+        var ipAddress = ""
+
+        if (enabled && wm != null) {
+            try {
+                @Suppress("DEPRECATION")
+                val info = wm.connectionInfo
+                if (info != null && info.networkId != -1) {
+                    val rawSsid = info.ssid?.removePrefix("\"")?.removeSuffix("\"").orEmpty()
+                    if (rawSsid.isNotBlank() && rawSsid != "<unknown ssid>") {
+                        ssid = rawSsid
+                    }
+                    bssid = info.bssid?.takeIf { it != "02:00:00:00:00:00" }.orEmpty()
+                    rssi = info.rssi
+                    @Suppress("DEPRECATION")
+                    signalPercent = WifiManager.calculateSignalLevel(rssi, 100).coerceIn(0, 100)
+                    linkSpeedMbps = info.linkSpeed.coerceAtLeast(0)
+                    frequencyMhz = info.frequency.coerceAtLeast(0)
+                    @Suppress("DEPRECATION")
+                    val ipInt = info.ipAddress
+                    if (ipInt != 0) {
+                        ipAddress =
+                            "${ipInt and 0xff}.${ipInt shr 8 and 0xff}.${ipInt shr 16 and 0xff}.${ipInt shr 24 and 0xff}"
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        val networks = JSONArray()
+        if (enabled && wm != null && hasLocation) {
+            try {
+                @Suppress("DEPRECATION")
+                val results = wm.scanResults.orEmpty()
+                val bySsid = linkedMapOf<String, android.net.wifi.ScanResult>()
+                for (sr in results) {
+                    @Suppress("DEPRECATION")
+                    val name = sr.SSID?.trim().orEmpty()
+                    if (name.isEmpty()) continue
+                    val prev = bySsid[name]
+                    if (prev == null || sr.level > prev.level) {
+                        bySsid[name] = sr
+                    }
+                }
+                val sorted = bySsid.values.sortedByDescending { it.level }.take(25)
+                for (sr in sorted) {
+                    @Suppress("DEPRECATION")
+                    val name = sr.SSID?.trim().orEmpty()
+                    @Suppress("DEPRECATION")
+                    val pct = WifiManager.calculateSignalLevel(sr.level, 100).coerceIn(0, 100)
+                    val caps = sr.capabilities.orEmpty()
+                    val secured = caps.contains("WPA", true) ||
+                        caps.contains("WEP", true) ||
+                        caps.contains("EAP", true) ||
+                        caps.contains("PSK", true) ||
+                        caps.contains("SAE", true)
+                    networks.put(
+                        JSONObject().apply {
+                            put("ssid", name)
+                            put("bssid", sr.BSSID.orEmpty())
+                            put("rssi", sr.level)
+                            put("signalPercent", pct)
+                            put("frequencyMhz", sr.frequency)
+                            put("secured", secured)
+                            put(
+                                "security",
+                                when {
+                                    caps.contains("SAE", true) -> "WPA3"
+                                    caps.contains("WPA2", true) -> "WPA2"
+                                    caps.contains("WPA", true) -> "WPA"
+                                    caps.contains("WEP", true) -> "WEP"
+                                    else -> "Открытая"
+                                },
+                            )
+                            put("connected", ssid.isNotEmpty() && ssid == name)
+                        },
+                    )
+                }
+            } catch (_: SecurityException) {
+            } catch (_: Exception) {
+            }
+        }
+
+        return JSONObject().apply {
+            put("enabled", enabled)
+            put("connected", hasWifiTransport() || ssid.isNotEmpty())
+            put("ssid", ssid)
+            put("bssid", bssid)
+            put("rssi", rssi)
+            put("signalPercent", signalPercent)
+            put("linkSpeedMbps", linkSpeedMbps)
+            put("frequencyMhz", frequencyMhz)
+            put("ipAddress", ipAddress)
+            put("locationPermissionGranted", hasLocation)
+            put("canDirectToggle", Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)
+            put("panelAvailable", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            put("networks", networks)
+        }
+    }
+
+    fun scanWifiNetworks(): JSONObject {
+        val wm = appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            ?: return BridgeResult.unavailable(
+                operation = "scanWifiNetworks",
+                reason = "WifiManager недоступен",
+                code = "WIFI_MANAGER_NULL",
+            )
+        if (!wm.isWifiEnabled) {
+            return BridgeResult.unavailable(
+                operation = "scanWifiNetworks",
+                reason = "Включите Wi-Fi для сканирования сетей",
+                code = "WIFI_DISABLED",
+            )
+        }
+        if (!permissionManager.isGranted(PermissionManager.KEY_LOCATION)) {
+            return BridgeResult.rejected(
+                operation = "scanWifiNetworks",
+                reason = "Android требует разрешение на геолокацию для списка сетей Wi-Fi",
+                code = "LOCATION_PERMISSION_REQUIRED",
+            )
+        }
+        return try {
+            @Suppress("DEPRECATION")
+            val started = wm.startScan()
+            onWifiStateChanged()
+            BridgeResult.success(
+                operation = "scanWifiNetworks",
+                message = if (started) "Поиск сетей Wi-Fi запущен" else "Показаны актуальные сети Wi-Fi",
+                extra = mapOf("started" to started),
+            )
+        } catch (ex: Exception) {
+            BridgeResult.error(
+                operation = "scanWifiNetworks",
+                reason = ex.message ?: "Ошибка сканирования Wi-Fi",
+                code = "WIFI_SCAN_ERROR",
+            )
+        }
+    }
+
     fun openLauncherChooserIntents(): List<Intent> {
         val pm = appContext.packageManager
         val candidates = mutableListOf<Intent>()
@@ -258,7 +435,12 @@ class SystemCapabilitiesProvider(
             }
         }
 
-        val currentPkg = getLauncherStatusJson().optString("currentHomePackage", "")
+        val launcherStatus = getLauncherStatusJson()
+        val currentPkg = if (launcherStatus.isNull("currentHomePackage")) {
+            ""
+        } else {
+            launcherStatus.optString("currentHomePackage", "")
+        }
         if (currentPkg.isNotBlank() && currentPkg != appContext.packageName) {
             val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                 data = android.net.Uri.parse("package:$currentPkg")
@@ -340,10 +522,18 @@ class SystemCapabilitiesProvider(
             )
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU || !hasBluetoothConnectPermission()) {
-            val opened = openSystemSettings("bluetooth")
+            val opened = if (enabled && hasBluetoothConnectPermission()) {
+                onLaunchBtEnableDialog() || openSystemSettings("bluetooth")
+            } else {
+                openSystemSettings("bluetooth")
+            }
             return BridgeResult.unavailable(
                 operation = "setHardwareModule:bluetoothEnabled",
-                reason = "Переключение Bluetooth выполняется через настройки ОС или после выдачи разрешения",
+                reason = if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    "Открыт системный диалог включения Bluetooth"
+                } else {
+                    "Переключение Bluetooth выполняется через настройки ОС или после выдачи разрешения"
+                },
                 code = "BLUETOOTH_OS_RESTRICTED",
                 extra = mapOf("openedSettings" to opened),
             )
@@ -428,6 +618,18 @@ class SystemCapabilitiesProvider(
                 @Suppress("DEPRECATION")
                 lm?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true
             }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun hasWifiTransport(): Boolean {
+        return try {
+            val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return false
+            val active = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(active) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
         } catch (_: Exception) {
             false
         }

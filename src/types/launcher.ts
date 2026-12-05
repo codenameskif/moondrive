@@ -10,7 +10,6 @@ export type AndroidTarget = 'android-6' | 'android-7+';
 export type WidgetId =
   | 'media'
   | 'vehicle_tpms'
-  | 'connectivity'
   | 'clock_weather'
   | 'speed_trip';
 

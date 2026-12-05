@@ -3,6 +3,7 @@ import type { BluetoothDevice, GpsReading, NetworkLiveStatus } from '../types/la
 import type {
   DeviceFeaturesSnapshot,
   LauncherStatusSnapshot,
+  NativeBtScanStateSnapshot,
   NativeHardwareActionResult,
   NativeHardwareEventPayload,
   NativeLauncherEventPayload,
@@ -10,6 +11,7 @@ import type {
   NativePermissionKey,
   NativePermissionRequestResult,
   NativePermissionsSnapshot,
+  NativeWifiStateSnapshot,
   SystemCapabilities,
   SystemEventLogEntry,
 } from '../types/nativeBridge';
@@ -149,6 +151,12 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     const raw = parseBridgePayload<SystemEventLogEntry[]>(getNativeBridge()?.getSystemEvents?.());
     return Array.isArray(raw) ? raw : [];
   });
+  const [wifiState, setWifiState] = useState<NativeWifiStateSnapshot | null>(() =>
+    parseBridgePayload<NativeWifiStateSnapshot>(getNativeBridge()?.getWifiState?.()),
+  );
+  const [btScanState, setBtScanState] = useState<NativeBtScanStateSnapshot | null>(() =>
+    parseBridgePayload<NativeBtScanStateSnapshot>(getNativeBridge()?.getBluetoothScanState?.()),
+  );
   const nativeGpsActiveRef = useRef<boolean>(false);
 
   const isNativeAndroid = Boolean(getNativeBridge());
@@ -304,12 +312,30 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
   };
   const unsubOperation = subscribeNativeEvent('operation', onOperationEvent);
 
+  const onWifiEvent = (ev: Event) => {
+    const detail = (ev as CustomEvent<NativeWifiStateSnapshot>).detail;
+    if (detail && typeof detail === 'object') {
+      setWifiState(detail);
+    }
+  };
+  const unsubWifi = subscribeNativeEvent('wifi', onWifiEvent);
+
+  const onBtScanEvent = (ev: Event) => {
+    const detail = (ev as CustomEvent<NativeBtScanStateSnapshot>).detail;
+    if (detail && typeof detail === 'object') {
+      setBtScanState(detail);
+    }
+  };
+  const unsubBtScan = subscribeNativeEvent('bluetoothScan', onBtScanEvent);
+
   return () => {
     unsubHw();
     unsubPerms();
     unsubSystem();
     unsubLauncher();
     unsubOperation();
+    unsubWifi();
+    unsubBtScan();
   };
 }, []);
 
@@ -442,8 +468,13 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
           reason: 'Android Bridge недоступен в браузерном режиме',
         };
       }
-      const fn = connect ? bridge.connectBluetoothDevice : bridge.disconnectBluetoothDevice;
-      if (typeof fn !== 'function') {
+      const hasSync = connect
+        ? typeof bridge.connectBluetoothDevice === 'function'
+        : typeof bridge.disconnectBluetoothDevice === 'function';
+      const hasAsync = connect
+        ? typeof bridge.connectBluetoothDeviceAsync === 'function'
+        : typeof bridge.disconnectBluetoothDeviceAsync === 'function';
+      if (!hasSync && !hasAsync) {
         return {
           status: 'unavailable',
           reason: connect
@@ -453,11 +484,13 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       }
       try {
         const requestId = generateBridgeRequestId(connect ? 'bt-conn' : 'bt-disc');
-        const asyncFn = connect
-          ? bridge.connectBluetoothDeviceAsync
-          : bridge.disconnectBluetoothDeviceAsync;
-        const raw =
-          typeof asyncFn === 'function' ? asyncFn(idOrAddress, requestId) : fn(idOrAddress);
+        const raw = hasAsync
+          ? connect
+            ? bridge.connectBluetoothDeviceAsync!(idOrAddress, requestId)
+            : bridge.disconnectBluetoothDeviceAsync!(idOrAddress, requestId)
+          : connect
+            ? bridge.connectBluetoothDevice!(idOrAddress)
+            : bridge.disconnectBluetoothDevice!(idOrAddress);
         const parsed = parseHardwareActionResult(raw);
         if (parsed.message || parsed.reason) {
           setBtFeedback(parsed.message || parsed.reason || null);
@@ -471,10 +504,11 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
           };
         }
         return parsed;
-      } catch {
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
         return {
           status: 'rejected',
-          reason: 'Ошибка вызова нативного Bluetooth-метода',
+          reason: `Ошибка вызова нативного Bluetooth-метода: ${detail}`,
         };
       }
     },
@@ -598,9 +632,10 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
 
   const requestDefaultLauncher = useCallback((): NativeOperationResult => {
     const bridge = getNativeBridge();
-    const asyncFn = bridge?.requestDefaultLauncherAsync;
-    const fn = bridge?.requestDefaultLauncher ?? bridge?.openLauncherChooser;
-    if (typeof asyncFn !== 'function' && typeof fn !== 'function') {
+    const hasAsync = typeof bridge?.requestDefaultLauncherAsync === 'function';
+    const hasSync = typeof bridge?.requestDefaultLauncher === 'function';
+    const hasLegacy = typeof bridge?.openLauncherChooser === 'function';
+    if (!bridge || (!hasAsync && !hasSync && !hasLegacy)) {
       const res: NativeOperationResult = {
         status: 'unavailable',
         operation: 'requestDefaultLauncher',
@@ -618,22 +653,36 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     }
     try {
       const reqId = generateBridgeRequestId('home');
-      const parsed = parseBridgeOperationResult(
-        typeof asyncFn === 'function' ? asyncFn(reqId) : fn?.(),
-      );
+      const raw = hasAsync
+        ? bridge.requestDefaultLauncherAsync!(reqId)
+        : hasSync
+          ? bridge.requestDefaultLauncher!()
+          : bridge.openLauncherChooser!();
+      const parsed = parseBridgeOperationResult(raw);
       if (parsed.message || parsed.reason) {
         setLauncherFeedback(parsed.message || parsed.reason || null);
       }
       const freshLauncher = parseBridgePayload<LauncherStatusSnapshot>(
-        bridge?.getLauncherStatus?.(),
+        bridge.getLauncherStatus?.(),
       );
       if (freshLauncher) setLauncherStatus(freshLauncher);
       return parsed;
-    } catch {
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      const reason = `Ошибка вызова назначения главного экрана: ${detail}`;
+      setLauncherFeedback(reason);
+      appendSystemEvent({
+        level: 'error',
+        category: 'launcher',
+        code: 'LAUNCHER_BRIDGE_ERROR',
+        operation: 'requestDefaultLauncher',
+        status: 'error',
+        message: reason,
+      });
       return {
         status: 'error',
         operation: 'requestDefaultLauncher',
-        reason: 'Ошибка вызова назначения главного экрана',
+        reason,
       };
     }
   }, [appendSystemEvent]);
@@ -655,14 +704,95 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     setSystemEvents([]);
   }, []);
 
+  const refreshWifiState = useCallback((): NativeWifiStateSnapshot | null => {
+    const bridge = getNativeBridge();
+    const snap = parseBridgePayload<NativeWifiStateSnapshot>(bridge?.getWifiState?.());
+    if (snap) setWifiState(snap);
+    return snap;
+  }, []);
+
+  const scanWifiNetworks = useCallback((): NativeOperationResult => {
+    const bridge = getNativeBridge();
+    if (!bridge?.scanWifiNetworks) {
+      return { status: 'unavailable', reason: 'Сканирование Wi-Fi доступно только в Android APK' };
+    }
+    const parsed = parseBridgeOperationResult(bridge.scanWifiNetworks());
+    const snap = parseBridgePayload<NativeWifiStateSnapshot>(bridge.getWifiState?.());
+    if (snap) setWifiState(snap);
+    return parsed;
+  }, []);
+
+  const refreshBtScanState = useCallback((): NativeBtScanStateSnapshot | null => {
+    const bridge = getNativeBridge();
+    const snap = parseBridgePayload<NativeBtScanStateSnapshot>(bridge?.getBluetoothScanState?.());
+    if (snap) setBtScanState(snap);
+    return snap;
+  }, []);
+
+  const scanBluetoothDevices = useCallback((): NativeOperationResult => {
+    const bridge = getNativeBridge();
+    if (!bridge?.scanBluetoothDevices) {
+      return { status: 'unavailable', reason: 'Поиск Bluetooth доступен только в Android APK' };
+    }
+    const parsed = parseBridgeOperationResult(bridge.scanBluetoothDevices());
+    if (parsed.message || parsed.reason) setBtFeedback(parsed.message || parsed.reason || null);
+    const snap = parseBridgePayload<NativeBtScanStateSnapshot>(bridge.getBluetoothScanState?.());
+    if (snap) setBtScanState(snap);
+    return parsed;
+  }, []);
+
+  const stopBluetoothScan = useCallback((): NativeOperationResult => {
+    const bridge = getNativeBridge();
+    if (!bridge?.stopBluetoothScan) {
+      return { status: 'unavailable', reason: 'Остановка поиска доступна только в Android APK' };
+    }
+    const parsed = parseBridgeOperationResult(bridge.stopBluetoothScan());
+    const snap = parseBridgePayload<NativeBtScanStateSnapshot>(bridge.getBluetoothScanState?.());
+    if (snap) setBtScanState(snap);
+    return parsed;
+  }, []);
+
+  const pairBluetoothDevice = useCallback((address: string): NativeOperationResult => {
+    const bridge = getNativeBridge();
+    if (!bridge?.pairBluetoothDevice) {
+      return { status: 'unavailable', reason: 'Сопряжение Bluetooth доступно только в Android APK' };
+    }
+    const parsed = parseBridgeOperationResult(bridge.pairBluetoothDevice(address));
+    if (parsed.message || parsed.reason) setBtFeedback(parsed.message || parsed.reason || null);
+    return parsed;
+  }, []);
+
+  const unpairBluetoothDevice = useCallback((address: string): NativeOperationResult => {
+    const bridge = getNativeBridge();
+    if (!bridge?.unpairBluetoothDevice) {
+      return { status: 'unavailable', reason: 'Удаление пары доступно только в Android APK' };
+    }
+    const parsed = parseBridgeOperationResult(bridge.unpairBluetoothDevice(address));
+    if (parsed.message || parsed.reason) setBtFeedback(parsed.message || parsed.reason || null);
+    const rawBt = parseBridgePayload<BluetoothDevice[]>(
+      bridge.getBluetoothDevices?.() ?? bridge.getPairedBluetoothDevices?.(),
+    );
+    if (Array.isArray(rawBt)) setAndroidPairedDevices(rawBt.map(normalizeAndroidDevice));
+    return parsed;
+  }, []);
+
   return {
     network,
     gps,
     savedBtDevices,
     androidPairedDevices,
     connectedBtDevices,
+    wifiState,
+    btScanState,
     refreshNativeBluetooth,
     connectOrDisconnectNativeBt,
+    refreshWifiState,
+    scanWifiNetworks,
+    refreshBtScanState,
+    scanBluetoothDevices,
+    stopBluetoothScan,
+    pairBluetoothDevice,
+    unpairBluetoothDevice,
     saveBtDevice,
     removeSavedBtDevice,
     capabilities,

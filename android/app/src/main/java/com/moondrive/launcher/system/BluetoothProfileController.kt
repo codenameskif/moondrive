@@ -56,7 +56,19 @@ class BluetoothProfileController(
     @Volatile
     private var receiversRegistered = false
 
+    @Volatile
+    private var isDiscovering = false
+
     private val aclConnectedAddresses = ConcurrentHashMap.newKeySet<String>()
+    private val discoveredDevices = ConcurrentHashMap<String, DiscoveredBtDevice>()
+
+    private data class DiscoveredBtDevice(
+        val address: String,
+        val name: String,
+        val rssi: Int,
+        val type: String,
+        val bondState: Int,
+    )
 
     private data class PendingProfileOp(
         val requestId: String,
@@ -132,7 +144,76 @@ class BluetoothProfileController(
                     }
                     onStateChanged()
                 }
+                BluetoothDevice.ACTION_FOUND -> {
+                    if (device != null && address != null) {
+                        @SuppressLint("MissingPermission")
+                        val bondState = try {
+                            device.bondState
+                        } catch (_: SecurityException) {
+                            BluetoothDevice.BOND_NONE
+                        }
+                        if (bondState != BluetoothDevice.BOND_BONDED) {
+                            @SuppressLint("MissingPermission")
+                            val rawName = try {
+                                device.name
+                            } catch (_: SecurityException) {
+                                null
+                            }
+                            val name = rawName?.trim()?.takeIf { it.isNotEmpty() } ?: address
+                            val rssi = intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, Short.MIN_VALUE).toInt()
+                            discoveredDevices[address] = DiscoveredBtDevice(
+                                address = device.address,
+                                name = name,
+                                rssi = rssi,
+                                type = classifyDeviceType(name, device),
+                                bondState = bondState,
+                            )
+                            dispatchScanState()
+                        }
+                    }
+                }
+                BluetoothAdapter.ACTION_DISCOVERY_STARTED -> {
+                    isDiscovering = true
+                    dispatchScanState()
+                }
+                BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
+                    isDiscovering = false
+                    dispatchScanState()
+                }
                 BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                    val bondState = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
+                    if (address != null) {
+                        if (bondState == BluetoothDevice.BOND_BONDED) {
+                            discoveredDevices.remove(address)
+                            systemEventLog.record(
+                                level = SystemEventLog.LEVEL_INFO,
+                                category = "bluetooth",
+                                code = "BT_BONDED",
+                                operation = "pairBluetoothDevice",
+                                status = BridgeResult.STATUS_SUCCESS,
+                                message = "Сопряжение Bluetooth завершено ($address)",
+                            )
+                        } else if (bondState == BluetoothDevice.BOND_NONE) {
+                            discoveredDevices[address]?.let { existing ->
+                                discoveredDevices[address] = existing.copy(bondState = BluetoothDevice.BOND_NONE)
+                            }
+                        } else if (bondState == BluetoothDevice.BOND_BONDING) {
+                            discoveredDevices[address]?.let { existing ->
+                                discoveredDevices[address] = existing.copy(bondState = BluetoothDevice.BOND_BONDING)
+                            }
+                        }
+                    }
+                    dispatchScanState()
+                    onStateChanged()
+                }
+                BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                    val adapterState = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                    if (adapterState == BluetoothAdapter.STATE_OFF || adapterState == BluetoothAdapter.STATE_TURNING_OFF) {
+                        isDiscovering = false
+                        discoveredDevices.clear()
+                        aclConnectedAddresses.clear()
+                    }
+                    dispatchScanState()
                     onStateChanged()
                 }
             }
@@ -147,7 +228,11 @@ class BluetoothProfileController(
                 addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
                 addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
                 addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+                addAction(BluetoothDevice.ACTION_FOUND)
                 addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+                addAction(BluetoothAdapter.ACTION_DISCOVERY_STARTED)
+                addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             }
             ContextCompat.registerReceiver(
                 appContext,
@@ -165,9 +250,18 @@ class BluetoothProfileController(
         }
     }
 
+    @SuppressLint("MissingPermission")
     fun release() {
         pendingOps.values.forEach { mainHandler.removeCallbacks(it.timeoutRunnable) }
         pendingOps.clear()
+
+        if (isDiscovering && hasScanPermission()) {
+            try {
+                adapter?.cancelDiscovery()
+            } catch (_: Exception) {
+            }
+        }
+        isDiscovering = false
 
         if (receiversRegistered) {
             try {
@@ -259,6 +353,214 @@ class BluetoothProfileController(
 
     fun disconnectDevice(addressOrId: String?, requestId: String? = null): JSONObject {
         return changeDeviceConnection(addressOrId, connect = false, requestId = requestId)
+    }
+
+    fun getScanStateJson(): JSONObject {
+        val btAdapter = adapter
+        val arr = JSONArray()
+        val sorted = discoveredDevices.values.sortedByDescending {
+            if (it.rssi == Short.MIN_VALUE.toInt()) -120 else it.rssi
+        }
+        for (d in sorted) {
+            arr.put(
+                JSONObject().apply {
+                    put("address", d.address)
+                    put("name", d.name)
+                    put("rssi", d.rssi)
+                    put("type", d.type)
+                    put("bonding", d.bondState == BluetoothDevice.BOND_BONDING)
+                },
+            )
+        }
+        return JSONObject().apply {
+            put("scanning", isDiscovering)
+            put("adapterEnabled", btAdapter?.isEnabled == true)
+            put("scanPermissionGranted", hasScanPermission())
+            put("discovered", arr)
+        }
+    }
+
+    private fun dispatchScanState() {
+        eventDispatcher.dispatch("moondrive:bluetooth_scan", getScanStateJson())
+    }
+
+    @SuppressLint("MissingPermission")
+    fun startDiscovery(): JSONObject {
+        if (!hasScanPermission() || !hasConnectPermission()) {
+            val res = BridgeResult.rejected(
+                operation = "scanBluetoothDevices",
+                reason = "Требуется разрешение на поиск Bluetooth-устройств рядом",
+                code = "BLUETOOTH_SCAN_PERMISSION_DENIED",
+            )
+            systemEventLog.recordFromResult("bluetooth", res)
+            return res
+        }
+        val btAdapter = adapter
+        if (btAdapter == null || !btAdapter.isEnabled) {
+            val res = BridgeResult.unavailable(
+                operation = "scanBluetoothDevices",
+                reason = "Включите Bluetooth для поиска устройств рядом",
+                code = "BLUETOOTH_DISABLED",
+            )
+            return res
+        }
+        return try {
+            start()
+            if (btAdapter.isDiscovering) {
+                btAdapter.cancelDiscovery()
+            }
+            discoveredDevices.clear()
+            val started = btAdapter.startDiscovery()
+            isDiscovering = started
+            dispatchScanState()
+            if (started) {
+                BridgeResult.success(
+                    operation = "scanBluetoothDevices",
+                    message = "Поиск Bluetooth-устройств рядом запущен",
+                    extra = mapOf("scanning" to true),
+                )
+            } else {
+                BridgeResult.rejected(
+                    operation = "scanBluetoothDevices",
+                    reason = "Адаптер Bluetooth не смог запустить поиск",
+                    code = "BT_DISCOVERY_REJECTED",
+                )
+            }
+        } catch (ex: SecurityException) {
+            BridgeResult.rejected(
+                operation = "scanBluetoothDevices",
+                reason = ex.message ?: "Нет прав на сканирование Bluetooth",
+                code = "BLUETOOTH_SCAN_PERMISSION_DENIED",
+            )
+        } catch (ex: Exception) {
+            BridgeResult.error(
+                operation = "scanBluetoothDevices",
+                reason = ex.message ?: "Ошибка запуска поиска Bluetooth",
+                code = "BT_DISCOVERY_ERROR",
+            )
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun stopDiscovery(): JSONObject {
+        val btAdapter = adapter ?: return BridgeResult.success("stopBluetoothScan", "Поиск остановлен")
+        return try {
+            if (hasScanPermission() && btAdapter.isDiscovering) {
+                btAdapter.cancelDiscovery()
+            }
+            isDiscovering = false
+            dispatchScanState()
+            BridgeResult.success("stopBluetoothScan", "Поиск Bluetooth остановлен", extra = mapOf("scanning" to false))
+        } catch (ex: Exception) {
+            isDiscovering = false
+            dispatchScanState()
+            BridgeResult.error("stopBluetoothScan", ex.message ?: "Ошибка остановки поиска", "BT_STOP_ERROR")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun pairDevice(addressOrId: String?): JSONObject {
+        if (!hasConnectPermission()) {
+            return BridgeResult.rejected(
+                operation = "pairBluetoothDevice",
+                reason = "Нет разрешения BLUETOOTH_CONNECT для сопряжения",
+                code = "BLUETOOTH_PERMISSION_DENIED",
+            )
+        }
+        val btAdapter = adapter
+        if (btAdapter == null || !btAdapter.isEnabled) {
+            return BridgeResult.unavailable(
+                operation = "pairBluetoothDevice",
+                reason = "Bluetooth выключен",
+                code = "BLUETOOTH_DISABLED",
+            )
+        }
+        val key = addressOrId?.trim().orEmpty()
+        val device = findDevice(btAdapter, key)
+            ?: return BridgeResult.rejected(
+                operation = "pairBluetoothDevice",
+                reason = "Некорректный адрес Bluetooth-устройства",
+                code = "INVALID_BT_ADDRESS",
+            )
+        return try {
+            if (hasScanPermission() && btAdapter.isDiscovering) {
+                btAdapter.cancelDiscovery()
+                isDiscovering = false
+            }
+            if (device.bondState == BluetoothDevice.BOND_BONDED) {
+                return BridgeResult.success(
+                    operation = "pairBluetoothDevice",
+                    message = "Устройство уже спарено",
+                    extra = mapOf("address" to device.address),
+                )
+            }
+            val started = device.createBond()
+            dispatchScanState()
+            if (started) {
+                BridgeResult.success(
+                    operation = "pairBluetoothDevice",
+                    message = "Отправлен запрос сопряжения — подтвердите код в системном окне",
+                    extra = mapOf("address" to device.address, "bonding" to true),
+                )
+            } else {
+                BridgeResult.rejected(
+                    operation = "pairBluetoothDevice",
+                    reason = "Android отклонил запрос сопряжения с ${device.address}",
+                    code = "BT_PAIR_REJECTED",
+                )
+            }
+        } catch (ex: SecurityException) {
+            BridgeResult.rejected(
+                operation = "pairBluetoothDevice",
+                reason = ex.message ?: "Нет прав на сопряжение Bluetooth",
+                code = "BLUETOOTH_PERMISSION_DENIED",
+            )
+        } catch (ex: Exception) {
+            BridgeResult.error(
+                operation = "pairBluetoothDevice",
+                reason = ex.message ?: "Ошибка сопряжения Bluetooth",
+                code = "BT_PAIR_ERROR",
+            )
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun unpairDevice(addressOrId: String?): JSONObject {
+        if (!hasConnectPermission()) {
+            return BridgeResult.rejected(
+                operation = "unpairBluetoothDevice",
+                reason = "Нет разрешения BLUETOOTH_CONNECT",
+                code = "BLUETOOTH_PERMISSION_DENIED",
+            )
+        }
+        val btAdapter = adapter ?: return BridgeResult.unavailable(
+            operation = "unpairBluetoothDevice",
+            reason = "Bluetooth-адаптер недоступен",
+            code = "BLUETOOTH_ADAPTER_NULL",
+        )
+        val device = findDevice(btAdapter, addressOrId?.trim().orEmpty())
+            ?: return BridgeResult.unavailable(
+                operation = "unpairBluetoothDevice",
+                reason = "Устройство не найдено",
+                code = "BT_DEVICE_NOT_FOUND",
+            )
+        return try {
+            val method = device.javaClass.getMethod("removeBond")
+            val ok = method.invoke(device) as? Boolean ?: false
+            if (ok) {
+                aclConnectedAddresses.remove(device.address.uppercase())
+                onStateChanged()
+                BridgeResult.success("unpairBluetoothDevice", "Устройство ${device.name ?: device.address} удалено из пары")
+            } else {
+                BridgeResult.rejected("unpairBluetoothDevice", "Не удалось разорвать пару", "BT_UNPAIR_REJECTED")
+            }
+        } catch (ex: Exception) {
+            BridgeResult.unavailable(
+                operation = "unpairBluetoothDevice",
+                reason = "Прошивка ограничивает программное удаление пары — используйте настройки Bluetooth",
+                code = "BT_UNPAIR_RESTRICTED",
+            )
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -603,6 +905,18 @@ class BluetoothProfileController(
             ) == PackageManager.PERMISSION_GRANTED
         } else {
             permissionManager.isGranted(PermissionManager.KEY_BLUETOOTH)
+        }
+    }
+
+    private fun hasScanPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.BLUETOOTH_SCAN,
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            permissionManager.isGranted(PermissionManager.KEY_LOCATION) ||
+                permissionManager.isGranted(PermissionManager.KEY_BLUETOOTH)
         }
     }
 
