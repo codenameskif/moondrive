@@ -242,15 +242,38 @@ class SystemCapabilitiesProvider(
         }
     }
 
-    fun openLauncherChooserIntent(): Intent? {
+    fun openLauncherChooserIntents(): List<Intent> {
         val pm = appContext.packageManager
+        val candidates = mutableListOf<Intent>()
+
         val homeSettings = Intent(Settings.ACTION_HOME_SETTINGS)
         if (homeSettings.resolveActivity(pm) != null) {
-            return homeSettings
+            candidates.add(homeSettings)
         }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val defaultApps = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+            if (defaultApps.resolveActivity(pm) != null) {
+                candidates.add(defaultApps)
+            }
+        }
+
+        val currentPkg = getLauncherStatusJson().optString("currentHomePackage", "")
+        if (currentPkg.isNotBlank() && currentPkg != appContext.packageName) {
+            val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = android.net.Uri.parse("package:$currentPkg")
+            }
+            if (appDetails.resolveActivity(pm) != null) {
+                candidates.add(appDetails)
+            }
+        }
+
         val selector = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        return Intent.createChooser(selector, "Выберите главный экран (MoonDrive)")
+        candidates.add(Intent.createChooser(selector, "Выберите главный экран (MoonDrive)"))
+        return candidates
     }
+
+    fun openLauncherChooserIntent(): Intent? = openLauncherChooserIntents().firstOrNull()
 
     private fun toggleWifi(enabled: Boolean): JSONObject {
         val features = featureChecker.getDeviceFeaturesJson()

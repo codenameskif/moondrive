@@ -44,6 +44,7 @@ import com.moondrive.launcher.obd.ObdConnectionManager
 import com.moondrive.launcher.system.BluetoothProfileController
 import com.moondrive.launcher.system.DeviceFeatureChecker
 import com.moondrive.launcher.system.NativeLocationController
+import com.moondrive.launcher.system.NativePhoneController
 import com.moondrive.launcher.system.PermissionManager
 import com.moondrive.launcher.system.SystemAudioController
 import com.moondrive.launcher.system.SystemBrightnessController
@@ -67,6 +68,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var obdManager: ObdConnectionManager
     private lateinit var mediaController: NativeMediaController
     private lateinit var locationController: NativeLocationController
+    private lateinit var phoneController: NativePhoneController
     private lateinit var capabilitiesProvider: SystemCapabilitiesProvider
     private lateinit var jsBridge: MoonDriveJsBridge
 
@@ -80,6 +82,7 @@ class MainActivity : AppCompatActivity() {
     private var bridgeAttached = false
 
     private var packageReceiverRegistered = false
+    private var startupPermissionCheckDone = false
 
     private val pendingRuntimePermReqIds = Collections.synchronizedList(mutableListOf<String>())
     private val pendingSettingsReqIds = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
@@ -156,6 +159,7 @@ class MainActivity : AppCompatActivity() {
         }
         locationController.syncRegistration()
         bluetoothController.start()
+        phoneController.refreshOnResume()
         pushHardwareStateSync()
     }
 
@@ -165,6 +169,7 @@ class MainActivity : AppCompatActivity() {
         recheckPermissionsAfterSettings()
         mediaController.refreshOnResume()
         locationController.syncRegistration()
+        phoneController.refreshOnResume()
         pushHardwareStateSync()
     }
 
@@ -329,6 +334,13 @@ class MainActivity : AppCompatActivity() {
             eventDispatcher = eventDispatcher,
         )
 
+        phoneController = NativePhoneController(
+            context = this,
+            permissionManager = permissionManager,
+            eventDispatcher = eventDispatcher,
+            systemEventLog = systemEventLog,
+        )
+
         capabilitiesProvider = SystemCapabilitiesProvider(
             context = this,
             audioController = audioController,
@@ -358,6 +370,7 @@ class MainActivity : AppCompatActivity() {
             obdManager = obdManager,
             mediaController = mediaController,
             locationController = locationController,
+            phoneController = phoneController,
             eventDispatcher = eventDispatcher,
             systemEventLog = systemEventLog,
             onRequestRuntimePermissions = { keys, reqId -> launchRuntimePermissionsRequest(keys, reqId) },
@@ -372,6 +385,7 @@ class MainActivity : AppCompatActivity() {
         bluetoothController.start()
         mediaController.start()
         locationController.start()
+        phoneController.start()
 
         systemEventLog.record(
             level = SystemEventLog.LEVEL_INFO,
@@ -407,8 +421,10 @@ class MainActivity : AppCompatActivity() {
         audioController.register()
         brightnessController.registerObserver()
         capabilitiesProvider.registerReceivers()
+        obdManager.start()
         bluetoothController.start()
         locationController.syncRegistration()
+        phoneController.start()
         registerPackageReceiver()
     }
 
@@ -418,6 +434,7 @@ class MainActivity : AppCompatActivity() {
         recheckPermissionsAfterSettings()
         mediaController.refreshOnResume()
         locationController.syncRegistration()
+        phoneController.refreshOnResume()
         pushHardwareStateSync()
     }
 
@@ -436,6 +453,7 @@ class MainActivity : AppCompatActivity() {
         bluetoothController.release()
         mediaController.release()
         locationController.stop()
+        phoneController.release()
         if (::webView.isInitialized) {
             revokeBridgeTrust(webView)
             webView.stopLoading()
@@ -580,6 +598,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun maybeAutoRequestRuntimePermissions() {
+        if (startupPermissionCheckDone) return
+        startupPermissionCheckDone = true
+        val prefs = getSharedPreferences("moondrive_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("auto_runtime_perms_prompted_v2", false)) return
+        val missing = permissionManager.getMissingRuntimePermissionsForKeys(null)
+        if (missing.isEmpty()) return
+        prefs.edit().putBoolean("auto_runtime_perms_prompted_v2", true).apply()
+        window.decorView.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                launchRuntimePermissionsRequest(null, null)
+            }
+        }, 500L)
+    }
+
     private fun requestHomeLauncherRoleOrChooser(requestId: String?): JSONObject {
         val currentStatus = capabilitiesProvider.getLauncherStatusJson()
         if (currentStatus.optBoolean("isDefaultLauncher", false)) {
@@ -595,68 +628,56 @@ class MainActivity : AppCompatActivity() {
             pendingHomeRoleReqIds.add(requestId)
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val roleManager = getSystemService(RoleManager::class.java)
-            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
-                return try {
-                    val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
-                    homeRoleLauncher.launch(intent)
-                    if (!requestId.isNullOrBlank()) {
-                        BridgeResult.pending(
-                            operation = "requestDefaultLauncher",
-                            requestId = requestId,
-                            message = "Открыт системный запрос назначения главного экрана",
-                            extra = mapOf("openedDialog" to true, "method" to "role_manager"),
-                        )
-                    } else {
-                        BridgeResult.success(
-                            operation = "requestDefaultLauncher",
-                            message = "Открыт системный запрос назначения главного экрана",
-                            extra = mapOf("openedDialog" to true, "method" to "role_manager"),
-                        )
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val roleManager = getSystemService(RoleManager::class.java)
+                if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                    try {
+                        homeRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                        return@runOnUiThread
+                    } catch (_: Exception) {
+                        // Fall through to Settings / Chooser chain
                     }
-                } catch (_: Exception) {
-                    launchFallbackHomeChooser(requestId)
                 }
             }
-        }
-        return launchFallbackHomeChooser(requestId)
-    }
 
-    private fun launchFallbackHomeChooser(requestId: String?): JSONObject {
-        val intent = capabilitiesProvider.openLauncherChooserIntent()
-        if (intent == null) {
-            if (!requestId.isNullOrBlank()) pendingHomeRoleReqIds.remove(requestId)
-            return BridgeResult.unavailable(
-                operation = "requestDefaultLauncher",
-                reason = "Выбор главного экрана недоступен на этой прошивке",
-                code = "HOME_CHOOSER_UNAVAILABLE",
-                requestId = requestId,
-            )
-        }
-        return try {
-            homeRoleLauncher.launch(intent)
+            val candidates = capabilitiesProvider.openLauncherChooserIntents()
+            for (candidate in candidates) {
+                try {
+                    homeRoleLauncher.launch(candidate)
+                    return@runOnUiThread
+                } catch (_: Exception) {
+                    // Try next chooser candidate (e.g. MANAGE_DEFAULT_APPS -> APP_DETAILS -> CATEGORY_HOME chooser)
+                }
+            }
+
             if (!requestId.isNullOrBlank()) {
-                BridgeResult.pending(
-                    operation = "requestDefaultLauncher",
-                    requestId = requestId,
-                    message = "Открыты системные настройки выбора лаунчера",
-                    extra = mapOf("openedDialog" to true, "method" to "home_settings"),
-                )
-            } else {
-                BridgeResult.success(
-                    operation = "requestDefaultLauncher",
-                    message = "Открыты системные настройки выбора лаунчера",
-                    extra = mapOf("openedDialog" to true, "method" to "home_settings"),
+                pendingHomeRoleReqIds.remove(requestId)
+                eventDispatcher.dispatchOperationResult(
+                    BridgeResult.unavailable(
+                        operation = "requestDefaultLauncher",
+                        reason = "Выбор главного экрана недоступен на этой прошивке",
+                        code = "HOME_CHOOSER_UNAVAILABLE",
+                        requestId = requestId,
+                    ),
                 )
             }
-        } catch (ex: Exception) {
-            if (!requestId.isNullOrBlank()) pendingHomeRoleReqIds.remove(requestId)
-            BridgeResult.error(
+        }
+
+        return if (!requestId.isNullOrBlank()) {
+            BridgeResult.pending(
                 operation = "requestDefaultLauncher",
-                reason = ex.message ?: "Не удалось открыть выбор главного экрана",
-                code = "HOME_CHOOSER_ERROR",
                 requestId = requestId,
+                message = "Открывается выбор главного экрана Android…",
+                extra = mapOf("openedDialog" to true),
+            )
+        } else {
+            BridgeResult.success(
+                operation = "requestDefaultLauncher",
+                message = "Открывается выбор главного экрана Android…",
+                extra = mapOf("openedDialog" to true),
             )
         }
     }
@@ -913,6 +934,7 @@ class MainActivity : AppCompatActivity() {
                     eventDispatcher.flushPending()
                     pushPermissionsSync()
                     pushHardwareStateSync()
+                    maybeAutoRequestRuntimePermissions()
                 }
             }
 

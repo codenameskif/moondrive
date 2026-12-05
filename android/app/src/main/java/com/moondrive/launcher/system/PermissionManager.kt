@@ -86,6 +86,16 @@ class PermissionManager(context: Context) {
             emptyList()
         }
 
+        val phonePerms = buildList {
+            add(Manifest.permission.CALL_PHONE)
+            add(Manifest.permission.READ_CONTACTS)
+            add(Manifest.permission.READ_CALL_LOG)
+            add(Manifest.permission.READ_PHONE_STATE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                add(Manifest.permission.ANSWER_PHONE_CALLS)
+            }
+        }
+
         return listOf(
             PermissionDescriptor(
                 key = KEY_LOCATION,
@@ -103,6 +113,13 @@ class PermissionManager(context: Context) {
                 description = "Спаренные устройства Android, диагностика ELM327 и аудиопрофили",
                 kind = PermissionDescriptor.Kind.RUNTIME,
                 androidPermissions = btPerms,
+            ),
+            PermissionDescriptor(
+                key = KEY_PHONE,
+                label = "Телефон и контакты",
+                description = "Набор номера, журнал вызовов и телефонная книга Android",
+                kind = PermissionDescriptor.Kind.RUNTIME,
+                androidPermissions = phonePerms,
             ),
             PermissionDescriptor(
                 key = KEY_NOTIFICATIONS,
@@ -147,6 +164,19 @@ class PermissionManager(context: Context) {
                     hasAllPermissions(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
                     true
+                }
+            }
+            KEY_PHONE -> {
+                val baseGranted = hasAllPermissions(
+                    Manifest.permission.CALL_PHONE,
+                    Manifest.permission.READ_CONTACTS,
+                    Manifest.permission.READ_CALL_LOG,
+                    Manifest.permission.READ_PHONE_STATE,
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    baseGranted && hasAllPermissions(Manifest.permission.ANSWER_PHONE_CALLS)
+                } else {
+                    baseGranted
                 }
             }
             KEY_WRITE_SETTINGS -> canWriteSettings()
@@ -362,7 +392,7 @@ class PermissionManager(context: Context) {
             KEY_BLUETOOTH_SETTINGS -> {
                 Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
             }
-            KEY_APP_SETTINGS, KEY_LOCATION, KEY_BLUETOOTH, KEY_NOTIFICATIONS -> {
+            KEY_APP_SETTINGS, KEY_LOCATION, KEY_BLUETOOTH, KEY_PHONE, KEY_NOTIFICATIONS -> {
                 if (key == KEY_NOTIFICATIONS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                         putExtra(Settings.EXTRA_APP_PACKAGE, appContext.packageName)
@@ -473,6 +503,7 @@ class PermissionManager(context: Context) {
 
         const val KEY_LOCATION = "location"
         const val KEY_BLUETOOTH = "bluetooth"
+        const val KEY_PHONE = "phone"
         const val KEY_NOTIFICATIONS = "notifications"
         const val KEY_WRITE_SETTINGS = "write_settings"
         const val KEY_NOTIFICATION_LISTENER = "notification_listener"

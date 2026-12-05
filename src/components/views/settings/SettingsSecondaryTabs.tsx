@@ -1993,40 +1993,47 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           </button>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium">Главный экран Android (HOME Launcher)</span>
-              {isNativeAndroid && (
-                <span
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                    launcherStatus?.isDefaultLauncher
-                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                  }`}
-                >
-                  {launcherStatus?.isDefaultLauncher ? 'MoonDrive по умолчанию' : 'Не назначен'}
-                </span>
-              )}
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium">Главный экран Android (HOME Launcher)</span>
+                {isNativeAndroid && (
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                      launcherStatus?.isDefaultLauncher
+                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                    }`}
+                  >
+                    {launcherStatus?.isDefaultLauncher ? 'MoonDrive по умолчанию' : 'Не назначен'}
+                  </span>
+                )}
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                {isNativeAndroid
+                  ? launcherStatus?.isDefaultLauncher
+                    ? 'Кнопка «Домой» и автозапуск оболочки закреплены за MoonDrive'
+                    : `Текущий лаунчер: ${launcherStatus?.currentHomeLabel || launcherStatus?.currentHomePackage || 'не определён'}`
+                  : 'Назначение системным HOME-лаунчером доступно только внутри Android APK'}
+              </div>
             </div>
-            <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              {isNativeAndroid
-                ? launcherStatus?.isDefaultLauncher
-                  ? 'Кнопка «Домой» и автозапуск оболочки закреплены за MoonDrive'
-                  : `Текущий лаунчер: ${launcherStatus?.currentHomeLabel || launcherStatus?.currentHomePackage || 'не определён'}`
-                : 'Назначение системным HOME-лаунчером доступно только внутри Android APK'}
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const res = onRequestDefaultLauncher();
+                setApkNotice(res.message || res.reason || `Статус: ${res.status}`);
+              }}
+              className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer shrink-0"
+            >
+              {launcherStatus?.isDefaultLauncher ? 'Проверить / сменить' : 'Назначить главным'}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              const res = onRequestDefaultLauncher();
-              setApkNotice(res.message || res.reason || `Статус: ${res.status}`);
-            }}
-            className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer shrink-0"
-          >
-            {launcherStatus?.isDefaultLauncher ? 'Проверить / сменить' : 'Назначить главным'}
-          </button>
+          {apkNotice && (
+            <div className="text-xs rounded-xl px-3 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300">
+              {apkNotice}
+            </div>
+          )}
         </div>
 
         <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">

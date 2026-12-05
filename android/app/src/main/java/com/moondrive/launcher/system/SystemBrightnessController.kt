@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.Window
 import com.moondrive.launcher.bridge.BridgeResult
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -18,9 +19,12 @@ class SystemBrightnessController(
 ) {
     private val appContext = context.applicationContext
     private val contentResolver = appContext.contentResolver
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var observerRegistered = false
     private var lastObservedBrightness: Int = -1
     private var lastObservedAutoMode: Boolean = false
+    @Volatile
+    private var lastWindowBrightness: Int = -1
 
     private val brightnessObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
@@ -63,6 +67,9 @@ class SystemBrightnessController(
     }
 
     fun getBrightnessPercent(): Int {
+        if (!canWriteSettings() && lastWindowBrightness in 5..100) {
+            return lastWindowBrightness
+        }
         val raw = try {
             Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS)
         } catch (_: Settings.SettingNotFoundException) {
@@ -73,16 +80,33 @@ class SystemBrightnessController(
             .coerceIn(5, 100)
     }
 
-    fun setBrightnessPercent(percent: Int): JSONObject {
+    private fun applyWindowBrightness(window: Window?, percent: Int) {
+        if (window == null) return
+        val normalized = (percent.coerceIn(5, 100) / 100f).coerceIn(0.05f, 1.0f)
+        mainHandler.post {
+            try {
+                val lp = window.attributes
+                lp.screenBrightness = normalized
+                window.attributes = lp
+            } catch (_: Exception) {
+                // Ignore if window detached
+            }
+        }
+    }
+
+    fun setBrightnessPercent(percent: Int, window: Window? = null): JSONObject {
+        val clamped = percent.coerceIn(5, 100)
+        lastWindowBrightness = clamped
+        applyWindowBrightness(window, clamped)
+
         if (!canWriteSettings()) {
-            return BridgeResult.unavailable(
+            return BridgeResult.success(
                 operation = "setBrightness",
-                reason = "Нет разрешения WRITE_SETTINGS для изменения глобальной яркости",
-                code = "WRITE_SETTINGS_REQUIRED",
+                message = "Яркость окна установлена на $clamped% (для системной яркости выдайте WRITE_SETTINGS)",
+                extra = mapOf("brightness" to clamped, "autoMode" to false, "mode" to "window"),
             )
         }
 
-        val clamped = percent.coerceIn(5, 100)
         val systemValue = ((clamped / 100f) * 255f).roundToInt().coerceIn(1, 255)
 
         return try {
@@ -109,7 +133,7 @@ class SystemBrightnessController(
                 BridgeResult.success(
                     operation = "setBrightness",
                     message = "Глобальная яркость установлена на $actual%",
-                    extra = mapOf("brightness" to actual, "autoMode" to false),
+                    extra = mapOf("brightness" to actual, "autoMode" to false, "mode" to "system"),
                 )
             }
         } catch (ex: SecurityException) {

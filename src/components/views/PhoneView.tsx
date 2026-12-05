@@ -16,8 +16,13 @@ import {
   X,
 } from 'lucide-react';
 import type { CallLogItem, HardwareModules, PhoneContact } from '../../types/launcher';
-import type { NativePhoneCallState } from '../../types/nativeBridge';
-import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../../utils/nativeBridge';
+import type { NativePhoneCallState, NativePermissionsSnapshot } from '../../types/nativeBridge';
+import {
+  getNativeBridge,
+  parseBridgeOperationResult,
+  parseBridgePayload,
+  subscribeNativeEvent,
+} from '../../utils/nativeBridge';
 
 interface PhoneViewProps {
   hardware: HardwareModules;
@@ -87,6 +92,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
   const [callLogs, setCallLogs] = useState<CallLogItem[]>(() => loadCallLogs());
   const [contacts, setContacts] = useState<PhoneContact[]>(() => loadContacts());
   const [activeCall, setActiveCall] = useState<NativePhoneCallState | null>(null);
+  const [needsPhonePerm, setNeedsPhonePerm] = useState<boolean>(false);
 
   useEffect(() => {
     localStorage.setItem(CALL_LOGS_KEY, JSON.stringify(callLogs));
@@ -97,6 +103,34 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
   }, [contacts]);
 
   useEffect(() => {
+    const refreshFromNative = () => {
+      const bridge = getNativeBridge();
+      if (!bridge) return;
+      const st = parseBridgePayload<NativePhoneCallState & { permissionGranted?: boolean }>(
+        bridge.getPhoneState?.(),
+      );
+      if (st && typeof st === 'object') {
+        if (typeof st.permissionGranted === 'boolean') {
+          setNeedsPhonePerm(!st.permissionGranted);
+        }
+        if (st.state === 'idle') {
+          setActiveCall(null);
+        } else if (st.state) {
+          setActiveCall(st);
+        }
+      }
+      const nativeContacts = parseBridgePayload<PhoneContact[]>(bridge.getContacts?.());
+      if (Array.isArray(nativeContacts) && nativeContacts.length > 0) {
+        setContacts(nativeContacts);
+      }
+      const nativeLogs = parseBridgePayload<CallLogItem[]>(bridge.getCallLogs?.());
+      if (Array.isArray(nativeLogs) && nativeLogs.length > 0) {
+        setCallLogs(nativeLogs);
+      }
+    };
+
+    refreshFromNative();
+
     const onPhoneEvent = (ev: Event) => {
       const detail = (ev as CustomEvent<NativePhoneCallState>).detail;
       if (!detail || typeof detail !== 'object') return;
@@ -108,34 +142,88 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
         setActiveCall(detail);
       }
     };
-    return subscribeNativeEvent('phone', onPhoneEvent);
+
+    const onPermEvent = (ev: Event) => {
+      const snap = (ev as CustomEvent<NativePermissionsSnapshot>).detail;
+      const phoneItem = snap?.permissions?.find((p) => p.key === 'phone');
+      if (phoneItem) {
+        setNeedsPhonePerm(!phoneItem.granted);
+        if (phoneItem.granted) {
+          refreshFromNative();
+        }
+      }
+    };
+
+    const unsubPhone = subscribeNativeEvent('phone', onPhoneEvent);
+    const unsubPerms = subscribeNativeEvent('permissions', onPermEvent);
+    return () => {
+      unsubPhone();
+      unsubPerms();
+    };
   }, []);
 
+  const hasNativePhone = Boolean(getNativeBridge()?.dial);
   const btReady = hardware.bluetoothEnabled && !hardware.airplaneMode;
+  const canDial = btReady || hasNativePhone;
+
+  const requestPhonePermission = () => {
+    const bridge = getNativeBridge();
+    if (!bridge?.requestPermission) return;
+    const res = parseBridgeOperationResult(bridge.requestPermission('phone'));
+    if (res.status === 'rejected' || res.status === 'error') {
+      setSyncNotice(res.reason ?? 'Откройте настройки Android и разрешите доступ к телефону и контактам');
+    } else if (res.message) {
+      setSyncNotice(res.message);
+    }
+  };
 
   const startCall = (name: string, number: string) => {
-    if (!btReady || !number.trim()) return;
+    if (!canDial || !number.trim()) return;
+    const trimmedNum = number.trim();
     const nowTime = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
     const entry: CallLogItem = {
       id: `call-${Date.now()}`,
-      name: name.trim() || number.trim(),
-      number: number.trim(),
+      name: name.trim() || trimmedNum,
+      number: trimmedNum,
       time: nowTime,
       direction: 'outgoing',
     };
-    setCallLogs((prev) => [entry, ...prev].slice(0, 50));
 
     const bridge = getNativeBridge();
     if (bridge?.dial) {
-      bridge.dial(number.trim());
+      const res = parseBridgeOperationResult(bridge.dial(trimmedNum));
+      if (res.status === 'success') {
+        setCallLogs((prev) => [entry, ...prev].slice(0, 50));
+        if (res.message) setSyncNotice(res.message);
+      } else {
+        setSyncNotice(res.reason ?? 'Не удалось выполнить вызов');
+      }
     } else {
-      window.location.href = `tel:${encodeURIComponent(number.trim())}`;
+      setCallLogs((prev) => [entry, ...prev].slice(0, 50));
+      window.location.href = `tel:${encodeURIComponent(trimmedNum)}`;
     }
   };
 
   const syncFromHeadUnitOrBrowser = async () => {
     setSyncNotice(null);
     const bridge = getNativeBridge();
+    if (bridge?.syncPhone) {
+      const res = parseBridgeOperationResult(bridge.syncPhone());
+      if (res.status === 'success') {
+        const extraContacts = (res as unknown as { contacts?: PhoneContact[] }).contacts;
+        const extraLogs = (res as unknown as { callLogs?: CallLogItem[] }).callLogs;
+        if (Array.isArray(extraContacts)) setContacts(extraContacts);
+        if (Array.isArray(extraLogs)) setCallLogs(extraLogs);
+        setSyncNotice(res.message ?? 'Контакты и журнал вызовов синхронизированы');
+        return;
+      }
+      if (res.code === 'PHONE_PERMISSION_DENIED') {
+        setNeedsPhonePerm(true);
+        setSyncNotice(res.reason ?? 'Выдайте разрешения «Телефон и контакты» для чтения книги и журнала');
+        return;
+      }
+    }
+
     let syncedAnything = false;
 
     if (bridge?.getCallLogs) {
@@ -155,7 +243,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
     }
 
     if (syncedAnything) {
-      setSyncNotice('Синхронизировано по Bluetooth HFP / PBAP');
+      setSyncNotice('Синхронизировано с Android устройством');
       return;
     }
 
@@ -263,7 +351,12 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
             {activeCall.state === 'ringing' && (
               <button
                 type="button"
-                onClick={() => getNativeBridge()?.answerCall?.()}
+                onClick={() => {
+                  const res = parseBridgeOperationResult(getNativeBridge()?.answerCall?.());
+                  if (res.status !== 'success') {
+                    setSyncNotice(res.reason ?? 'Не удалось принять вызов');
+                  }
+                }}
                 aria-label="Ответить"
                 className="min-w-[44px] min-h-[44px] px-3 rounded-xl bg-emerald-600 text-white inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
               >
@@ -274,7 +367,10 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
             <button
               type="button"
               onClick={() => {
-                getNativeBridge()?.endCall?.();
+                const res = parseBridgeOperationResult(getNativeBridge()?.endCall?.());
+                if (res.status !== 'success') {
+                  setSyncNotice(res.reason ?? 'Не удалось завершить вызов');
+                }
                 setActiveCall(null);
               }}
               aria-label="Завершить вызов"
@@ -287,7 +383,26 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
         </div>
       )}
 
-      {!btReady && (
+      {hasNativePhone && needsPhonePerm && (
+        <div className="shrink-0 bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <Phone className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
+            <span className="text-xs sm:text-sm font-medium text-zinc-800 dark:text-zinc-200">
+              Нужен доступ «Телефон и контакты» для звонков, книги и истории вызовов
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={requestPhonePermission}
+            className="min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
+          >
+            Разрешить доступ
+          </button>
+        </div>
+      )}
+
+      {!btReady && !hasNativePhone && (
         <div className="shrink-0 bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <Bluetooth className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
@@ -371,7 +486,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
               <div className="flex justify-center">
                 <button
                   type="button"
-                  disabled={!btReady || !dialed}
+                  disabled={!canDial || !dialed}
                   onClick={() => startCall(dialed, dialed)}
                   aria-label="Позвонить"
                   title={
@@ -582,7 +697,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                     <button
                       key={log.id}
                       type="button"
-                      disabled={!btReady}
+                      disabled={!canDial}
                       onClick={() => startCall(log.name, log.number)}
                       className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#141417] border border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900 disabled:opacity-50 flex items-center gap-3.5 text-left car-transition cursor-pointer"
                     >
@@ -644,7 +759,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                 >
                   <button
                     type="button"
-                    disabled={!btReady}
+                    disabled={!canDial}
                     onClick={() => startCall(contact.name, contact.number)}
                     className="flex-1 min-w-0 flex items-center gap-3.5 text-left disabled:opacity-50 cursor-pointer"
                   >
@@ -685,7 +800,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
 
                   <button
                     type="button"
-                    disabled={!btReady}
+                    disabled={!canDial}
                     onClick={() => startCall(contact.name, contact.number)}
                     aria-label={`Позвонить ${contact.name}`}
                     className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 cursor-pointer shrink-0"

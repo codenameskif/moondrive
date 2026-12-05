@@ -162,6 +162,8 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
 
   const wsRef = useRef<WebSocket | null>(null);
   const pollTimerRef = useRef<number | null>(null);
+  const pollEpochRef = useRef<number>(0);
+  const pollInFlightRef = useRef<boolean>(false);
   const transportRef = useRef<ObdTransport | null>(null);
   const demoActiveRef = useRef<boolean>(false);
   const demoEmuRef = useRef<Elm327DemoEmulator>(new Elm327DemoEmulator());
@@ -177,6 +179,15 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     samples: 0,
     lastTickMs: null,
   });
+
+  const stopPollTimer = useCallback(() => {
+    pollEpochRef.current += 1;
+    pollInFlightRef.current = false;
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
 
   const appendLog = useCallback((kind: ObdLogEntry['kind'], msg: string, src: ObdLogEntry['src'] = 'app') => {
     setObdState((prev) => {
@@ -335,7 +346,14 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
             (reqId) => nativeBridge.sendObdRawAsync!(cleanCmd, reqId),
             4_000,
           );
-          raw = typeof opRes.response === 'string' ? opRes.response : opRes.status === 'unavailable' ? 'NOT_CONNECTED' : 'ERROR';
+          raw =
+            opRes.status === 'success' && typeof opRes.response === 'string'
+              ? opRes.response
+              : opRes.code === 'OBD_TIMEOUT'
+                ? 'TIMEOUT'
+                : opRes.status === 'unavailable'
+                  ? 'NOT_CONNECTED'
+                  : 'ERROR';
         } else if (nativeBridge?.sendObdRaw) {
           const nativeRes = await nativeBridge.sendObdRaw(cleanCmd);
           raw = typeof nativeRes === 'string' ? nativeRes : '';
@@ -361,10 +379,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   );
 
   const disconnectCan = useCallback(async () => {
-    if (pollTimerRef.current !== null) {
-      window.clearInterval(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
+    stopPollTimer();
     demoActiveRef.current = false;
 
     if (wsRef.current) {
@@ -398,7 +413,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       ...createInitialObdState(),
       showPoll: prev.showPoll,
     }));
-  }, []);
+  }, [stopPollTimer]);
 
   const readFreezeFrame = useCallback(async () => {
     const bridge = getNativeBridge();
@@ -623,65 +638,75 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
 
     await readDtc();
 
+    stopPollTimer();
+    const demoEpoch = pollEpochRef.current;
+
     const tickDemo = async () => {
-      if (!demoActiveRef.current) return;
-      const v = demoEmuRef.current.sampleValues();
-      const samples: Record<string, number | null> = {
-        spd: v.spd,
-        rpm: v.rpm,
-        tmp: v.tmp,
-        volt: v.volt,
-        load: v.load,
-        thr: v.thr,
-        ped: v.ped,
-        iat: v.iat,
-        map: v.map,
-        maf: v.maf,
-        stft: v.stft,
-        ltft: v.ltft,
-        adv: v.adv,
-        o2a: v.o2a,
-        o2b: v.o2b,
-        cat: v.cat,
-        baro: v.baro,
-        fuel: v.fuel,
-        out: v.out,
-        oil: v.oil,
-        oilp: v.oilp,
-        rt: v.rt,
-        odo: v.odo,
-        cons: v.cons,
-      };
+      if (!demoActiveRef.current || pollEpochRef.current !== demoEpoch || pollInFlightRef.current) return;
+      pollInFlightRef.current = true;
+      try {
+        const v = demoEmuRef.current.sampleValues();
+        const samples: Record<string, number | null> = {
+          spd: v.spd,
+          rpm: v.rpm,
+          tmp: v.tmp,
+          volt: v.volt,
+          load: v.load,
+          thr: v.thr,
+          ped: v.ped,
+          iat: v.iat,
+          map: v.map,
+          maf: v.maf,
+          stft: v.stft,
+          ltft: v.ltft,
+          adv: v.adv,
+          o2a: v.o2a,
+          o2b: v.o2b,
+          cat: v.cat,
+          baro: v.baro,
+          fuel: v.fuel,
+          out: v.out,
+          oil: v.oil,
+          oilp: v.oilp,
+          rt: v.rt,
+          odo: v.odo,
+          cons: v.cons,
+        };
 
-      const customList = optionsRef.current.customPids ?? [];
-      for (const cp of customList) {
-        if (!cp.enabled) continue;
-        const cleanCmd = cp.cmd.replace(/\s+/g, '').toUpperCase();
-        const resp = demoEmuRef.current.execCommand(cleanCmd);
-        const bytes = extractCustomPidBytes(resp, cleanCmd);
-        if (bytes && bytes.length > 0) {
-          const val = evalPidFormula(cp.formula, bytes);
-          samples[`custom:${cp.id}`] = val;
+        const customList = optionsRef.current.customPids ?? [];
+        for (const cp of customList) {
+          if (!cp.enabled) continue;
+          const cleanCmd = cp.cmd.replace(/\s+/g, '').toUpperCase();
+          const resp = demoEmuRef.current.execCommand(cleanCmd);
+          const bytes = extractCustomPidBytes(resp, cleanCmd);
+          if (bytes && bytes.length > 0) {
+            const val = evalPidFormula(cp.formula, bytes);
+            samples[`custom:${cp.id}`] = val;
+          }
         }
+
+        if (!demoActiveRef.current || pollEpochRef.current !== demoEpoch) return;
+
+        // Log background poll frames
+        appendLog('tx', '010D / 010C / 0105 / ATRV', 'poll');
+        appendLog(
+          'rx',
+          `41 0D ${`0${v.spd.toString(16)}`.slice(-2).toUpperCase()} · ${v.rpm} rpm · ${v.tmp}°C · ${v.volt.toFixed(1)}V`,
+          'poll',
+        );
+
+        recordSamples(samples);
+        mergeTelemetry(demoEmuRef.current.toTelemetryPatch(v));
+      } finally {
+        pollInFlightRef.current = false;
       }
-
-      // Log background poll frames
-      appendLog('tx', '010D / 010C / 0105 / ATRV', 'poll');
-      appendLog(
-        'rx',
-        `41 0D ${`0${v.spd.toString(16)}`.slice(-2).toUpperCase()} · ${v.rpm} rpm · ${v.tmp}°C · ${v.volt.toFixed(1)}V`,
-        'poll',
-      );
-
-      recordSamples(samples);
-      mergeTelemetry(demoEmuRef.current.toTelemetryPatch(v));
     };
 
     void tickDemo();
     pollTimerRef.current = window.setInterval(() => {
       void tickDemo();
     }, 800);
-  }, [appendLog, disconnectCan, execObdCommand, mergeTelemetry, readDtc, recordSamples]);
+  }, [appendLog, disconnectCan, execObdCommand, mergeTelemetry, readDtc, recordSamples, stopPollTimer]);
 
   const toggleDemoObd = useCallback(async () => {
     if (demoActiveRef.current || canStatusRef.current.source === 'demo-emu') {
@@ -1080,16 +1105,21 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         const task = queue.then(async () => {
           await writer.write(encoder.encode(`${cmd}\r`));
           let buffer = '';
+          let streamDone = false;
           const deadline = Date.now() + 900;
           while (Date.now() < deadline) {
             const { value, done } = await reader.read();
-            if (done) break;
+            if (done) {
+              streamDone = true;
+              break;
+            }
             if (value) {
               buffer += decoder.decode(value);
               if (buffer.includes('>')) break;
             }
           }
-          return buffer;
+          if (buffer.includes('>')) return buffer;
+          return streamDone ? 'NOT_CONNECTED' : 'TIMEOUT';
         });
         queue = task.catch(() => undefined);
         return task;
@@ -1137,17 +1167,24 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         readiness: milReady?.readiness ?? null,
       }));
 
+      stopPollTimer();
+      const serialEpoch = pollEpochRef.current;
+
       let slowCounter = 0;
       const pollOnce = async () => {
+        if (pollInFlightRef.current || pollEpochRef.current !== serialEpoch || !transportRef.current) return;
+        pollInFlightRef.current = true;
         try {
           const patch: Partial<CarTelemetry> = {};
           const samples: Record<string, number | null> = {};
 
           const fastPids = OBD_PIDS.filter((p) => p.fast);
           for (const pidDef of fastPids) {
+            if (pollEpochRef.current !== serialEpoch || !transportRef.current) return;
             const cmd = pidDef.at ? pidDef.at : pidDef.p ? `01${pidDef.p}` : null;
             if (!cmd) continue;
             const raw = await execObdCommand(cmd, 'poll');
+            if (!raw || raw === 'TIMEOUT' || raw === 'ERROR' || raw === 'NOT_CONNECTED') continue;
             if (pidDef.k === 'volt') {
               const m = raw.match(/(\d+(?:\.\d+)?)\s*V/i);
               if (m) {
@@ -1169,7 +1206,9 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
 
           if (slowCounter % 4 === 0) {
             for (const pidDef of OBD_PIDS.filter((p) => !p.fast && !p.calc && p.p && p.f)) {
+              if (pollEpochRef.current !== serialEpoch || !transportRef.current) return;
               const raw = await execObdCommand(`01${pidDef.p}`, 'poll');
+              if (!raw || raw === 'TIMEOUT' || raw === 'ERROR' || raw === 'NOT_CONNECTED') continue;
               const bytes = parseObdHexBytes(raw, `41${pidDef.p}`);
               if (bytes && bytes.length >= pidDef.len) {
                 const val = Number(pidDef.f!(bytes).toFixed(pidDef.dec));
@@ -1190,6 +1229,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
           const customList = optionsRef.current.customPids ?? [];
           for (const cp of customList) {
             if (!cp.enabled) continue;
+            if (pollEpochRef.current !== serialEpoch || !transportRef.current) return;
             const cleanCmd = cp.cmd.replace(/\s+/g, '').toUpperCase();
             if (cp.header) await execObdCommand(`ATSH${cp.header}`, 'poll');
             const raw = await execObdCommand(cleanCmd, 'poll');
@@ -1200,28 +1240,35 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
             if (cp.header) await execObdCommand('ATSH7DF', 'poll');
           }
 
+          if (pollEpochRef.current !== serialEpoch) return;
           if (Object.keys(samples).length > 0) recordSamples(samples);
           if (Object.keys(patch).length > 0) mergeTelemetry(patch);
         } catch {
-          setCanStatus((prev) => ({
-            ...prev,
-            error: 'Потеряна связь с OBD-II USB адаптером',
-          }));
+          if (pollEpochRef.current === serialEpoch) {
+            setCanStatus((prev) => ({
+              ...prev,
+              error: 'Потеряна связь с OBD-II USB адаптером',
+            }));
+          }
+        } finally {
+          pollInFlightRef.current = false;
         }
       };
 
       await readDtc();
+      if (pollEpochRef.current !== serialEpoch || !transportRef.current) return;
       void pollOnce();
       pollTimerRef.current = window.setInterval(() => {
         void pollOnce();
       }, 1500);
     } catch (err) {
+      stopPollTimer();
       setCanStatus({
         ...INITIAL_CAN_STATUS,
         error: err instanceof Error ? err.message : 'Подключение к OBD-II USB отменено',
       });
     }
-  }, [connectNativeObdTransport, disconnectCan, execObdCommand, mergeTelemetry, readDtc, recordSamples]);
+  }, [connectNativeObdTransport, disconnectCan, execObdCommand, mergeTelemetry, readDtc, recordSamples, stopPollTimer]);
 
   // Connect via Native Bluetooth SPP / BLE ELM327 or Web Bluetooth Fallback
   const connectBleObd = useCallback(async () => {
@@ -1299,6 +1346,8 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       let buffer = '';
       let pendingResolve: ((resp: string) => void) | null = null;
 
+      let pendingTimer: number | null = null;
+
       await notifyChar.startNotifications();
       const onCharValue = (ev: Event) => {
         const target = ev.target as unknown as BluetoothGattCharacteristicLike;
@@ -1321,17 +1370,26 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
           () =>
             new Promise<string>((resolve) => {
               buffer = '';
-              const timer = window.setTimeout(() => {
+              pendingTimer = window.setTimeout(() => {
+                pendingTimer = null;
                 pendingResolve = null;
-                resolve(buffer || 'TIMEOUT');
+                buffer = '';
+                resolve('TIMEOUT');
               }, 1200);
               pendingResolve = (chunk: string) => {
-                window.clearTimeout(timer);
+                if (pendingTimer !== null) {
+                  window.clearTimeout(pendingTimer);
+                  pendingTimer = null;
+                }
                 resolve(chunk);
               };
               void writeChar!.writeValue(encoder.encode(`${cmd}\r`)).catch(() => {
-                window.clearTimeout(timer);
+                if (pendingTimer !== null) {
+                  window.clearTimeout(pendingTimer);
+                  pendingTimer = null;
+                }
                 pendingResolve = null;
+                buffer = '';
                 resolve('ERROR');
               });
             }),
@@ -1343,6 +1401,16 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       transportRef.current = {
         sendCmd: sendBleCmd,
         close: () => {
+          if (pendingTimer !== null) {
+            window.clearTimeout(pendingTimer);
+            pendingTimer = null;
+          }
+          if (pendingResolve) {
+            const resolve = pendingResolve;
+            pendingResolve = null;
+            resolve('NOT_CONNECTED');
+          }
+          buffer = '';
           notifyChar?.removeEventListener('characteristicvaluechanged', onCharValue);
           if (server.connected) server.disconnect();
         },
@@ -1374,48 +1442,66 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         readiness: milReady?.readiness ?? null,
       }));
 
+      stopPollTimer();
+      const bleEpoch = pollEpochRef.current;
+
       const pidCycle = ['spd', 'rpm', 'tmp', 'volt', 'load', 'iat', 'fuel', 'out'];
       let step = 0;
-      pollTimerRef.current = window.setInterval(async () => {
-        const k = pidCycle[step % pidCycle.length];
-        step += 1;
-        const def = OBD_PID_BY_KEY[k];
-        if (!def) return;
-        const cmd = def.at ? def.at : def.p ? `01${def.p}` : null;
-        if (!cmd) return;
-        const raw = await execObdCommand(cmd, 'poll');
-        const patch: Partial<CarTelemetry> = {};
-        const samples: Record<string, number | null> = {};
+      const tickBle = async () => {
+        if (pollInFlightRef.current || pollEpochRef.current !== bleEpoch || !transportRef.current) return;
+        pollInFlightRef.current = true;
+        try {
+          const k = pidCycle[step % pidCycle.length];
+          step += 1;
+          const def = OBD_PID_BY_KEY[k];
+          if (!def) return;
+          const cmd = def.at ? def.at : def.p ? `01${def.p}` : null;
+          if (!cmd) return;
+          const raw = await execObdCommand(cmd, 'poll');
+          if (pollEpochRef.current !== bleEpoch) return;
+          if (!raw || raw === 'TIMEOUT' || raw === 'ERROR' || raw === 'NOT_CONNECTED') return;
 
-        if (def.k === 'volt') {
-          const m = raw.match(/(\d+(?:\.\d+)?)\s*V/i);
-          if (m) {
-            const v = Number.parseFloat(m[1]);
-            samples.volt = v;
-            patch.voltage12v = v;
+          const patch: Partial<CarTelemetry> = {};
+          const samples: Record<string, number | null> = {};
+
+          if (def.k === 'volt') {
+            const m = raw.match(/(\d+(?:\.\d+)?)\s*V/i);
+            if (m) {
+              const v = Number.parseFloat(m[1]);
+              samples.volt = v;
+              patch.voltage12v = v;
+            }
+          } else if (def.p && def.f) {
+            const bytes = parseObdHexBytes(raw, `41${def.p}`);
+            if (bytes && bytes.length >= def.len) {
+              const val = Number(def.f(bytes).toFixed(def.dec));
+              samples[def.k] = val;
+              if (def.k === 'spd') patch.speedKmh = val;
+              if (def.k === 'rpm') patch.rpm = Math.round(val);
+              if (def.k === 'tmp') patch.coolantTempC = Math.round(val);
+              if (def.k === 'out') patch.outsideTempC = Math.round(val);
+            }
           }
-        } else if (def.p && def.f) {
-          const bytes = parseObdHexBytes(raw, `41${def.p}`);
-          if (bytes && bytes.length >= def.len) {
-            const val = Number(def.f(bytes).toFixed(def.dec));
-            samples[def.k] = val;
-            if (def.k === 'spd') patch.speedKmh = val;
-            if (def.k === 'rpm') patch.rpm = Math.round(val);
-            if (def.k === 'tmp') patch.coolantTempC = Math.round(val);
-            if (def.k === 'out') patch.outsideTempC = Math.round(val);
-          }
+
+          if (Object.keys(samples).length > 0) recordSamples(samples);
+          if (Object.keys(patch).length > 0) mergeTelemetry(patch);
+        } finally {
+          pollInFlightRef.current = false;
         }
+      };
 
-        if (Object.keys(samples).length > 0) recordSamples(samples);
-        if (Object.keys(patch).length > 0) mergeTelemetry(patch);
+      void tickBle();
+      pollTimerRef.current = window.setInterval(() => {
+        void tickBle();
       }, 450);
     } catch (err) {
+      stopPollTimer();
       setCanStatus({
         ...INITIAL_CAN_STATUS,
         error: err instanceof Error ? err.message : 'Не удалось подключить BLE OBD-II адаптер',
       });
     }
-  }, [disconnectCan, execObdCommand, mergeTelemetry, recordSamples]);
+  }, [disconnectCan, execObdCommand, mergeTelemetry, recordSamples, stopPollTimer]);
 
   const sendCanCommand = useCallback(
     (command: string, payload?: unknown): boolean => {
@@ -1490,11 +1576,11 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
 
   useEffect(() => {
     return () => {
-      if (pollTimerRef.current !== null) window.clearInterval(pollTimerRef.current);
+      stopPollTimer();
       if (wsRef.current) wsRef.current.close();
       if (transportRef.current) void transportRef.current.close();
     };
-  }, []);
+  }, [stopPollTimer]);
 
   return {
     telemetry,

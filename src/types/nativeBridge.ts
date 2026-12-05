@@ -79,6 +79,7 @@ export interface NativeModuleStates {
   telemetry?: { available: boolean; connected: boolean };
   gps?: { available: boolean; connected: boolean };
   bluetooth?: { available: boolean; connected: boolean };
+  phone?: { available: boolean; connected: boolean };
   media?: { available: boolean; connected: boolean };
   fm?: { available: boolean; connected: boolean; frequency?: string };
 }
@@ -191,6 +192,7 @@ export interface NativeLauncherEventPayload {
 export type NativePermissionKey =
   | 'location'
   | 'bluetooth'
+  | 'phone'
   | 'notifications'
   | 'write_settings'
   | 'notification_listener'
@@ -356,12 +358,17 @@ export interface MoonDriveNativeBridge {
   requestAllRuntimePermissionsAsync?: (requestId: string) => NativeOperationResult | string | null;
   openPermissionSettings?: (key?: NativePermissionKey | string) => boolean;
 
-  // Phone (HFP / PBAP)
-  dial?: (number: string) => void;
-  answerCall?: () => void;
-  endCall?: () => void;
+  // Phone (HFP / PBAP / Android Telephony)
+  getPhoneState?: () =>
+    | (NativePhoneCallState & { available?: boolean; permissionGranted?: boolean })
+    | string
+    | null;
+  dial?: (number: string) => NativeOperationResult | string | void;
+  answerCall?: () => NativeOperationResult | string | void;
+  endCall?: () => NativeOperationResult | string | void;
   getContacts?: () => PhoneContact[] | string | null;
   getCallLogs?: () => CallLogItem[] | string | null;
+  syncPhone?: () => NativeOperationResult | string | null;
 
   // HOME Launcher & System
   getInstalledApps?: () => InstalledAndroidApp[] | string | null;

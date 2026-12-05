@@ -12,6 +12,7 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothSocket
+import android.bluetooth.BluetoothStatusCodes
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -38,7 +39,9 @@ import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -58,9 +61,13 @@ class ObdConnectionManager(
     private val onStateChanged: () -> Unit,
 ) {
     private val appContext = context.applicationContext
-    private val ioExecutor = Executors.newSingleThreadExecutor()
-    private val pollScheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
+    private val executorLock = Any()
+    private var ioExecutor: ExecutorService? = null
+    private var pollScheduler: ScheduledExecutorService? = null
     private val ioLock = Any()
+
+    @Volatile
+    private var released = false
 
     private var pollFuture: ScheduledFuture<*>? = null
     private var transport: ElmTransport? = null
@@ -104,9 +111,48 @@ class ObdConnectionManager(
         val requestId: String?,
     )
 
+    private class TransportDisconnectedException(
+        message: String,
+        cause: Throwable? = null,
+    ) : IOException(message, cause)
+
+    private sealed class ElmCommandOutcome {
+        data class Success(val raw: String) : ElmCommandOutcome()
+        data class Timeout(val partialBuffer: String = "") : ElmCommandOutcome()
+        data class Disconnected(val reason: String, val code: String = "OBD_DISCONNECTED") : ElmCommandOutcome()
+        data class Error(val reason: String, val code: String = "OBD_COMMAND_ERROR") : ElmCommandOutcome()
+    }
+
+    private fun ensureExecutorsLocked() {
+        val currentIo = ioExecutor
+        if (currentIo == null || currentIo.isShutdown || currentIo.isTerminated) {
+            ioExecutor = Executors.newSingleThreadExecutor()
+        }
+        val currentPoll = pollScheduler
+        if (currentPoll == null || currentPoll.isShutdown || currentPoll.isTerminated) {
+            pollScheduler = Executors.newSingleThreadScheduledExecutor()
+        }
+    }
+
+    private fun submitIo(task: () -> Unit): Boolean {
+        synchronized(executorLock) {
+            if (released) return false
+            ensureExecutorsLocked()
+            val exec = ioExecutor ?: return false
+            return try {
+                exec.execute {
+                    if (!released) task()
+                }
+                true
+            } catch (_: RejectedExecutionException) {
+                false
+            }
+        }
+    }
+
     private val usbPermissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            if (intent?.action != ACTION_USB_PERMISSION) return
+            if (released || intent?.action != ACTION_USB_PERMISSION) return
             val pending = pendingUsbRequest ?: return
             pendingUsbRequest = null
 
@@ -133,13 +179,24 @@ class ObdConnectionManager(
                 return
             }
 
-            ioExecutor.execute {
-                connectUsbInternal(device, pending.requestId)
+            if (!submitIo { connectUsbInternal(device, pending.requestId) }) {
+                val res = BridgeResult.unavailable(
+                    operation = "connectObd:usb-serial",
+                    reason = "OBD-II менеджер остановлен",
+                    code = "OBD_MANAGER_RELEASED",
+                    requestId = pending.requestId,
+                )
+                systemEventLog.recordFromResult("obd", res)
+                eventDispatcher.dispatchOperationResult(res)
             }
         }
     }
 
     fun start() {
+        synchronized(executorLock) {
+            released = false
+            ensureExecutorsLocked()
+        }
         if (!usbReceiverRegistered) {
             val filter = IntentFilter(ACTION_USB_PERMISSION)
             ContextCompat.registerReceiver(
@@ -153,6 +210,18 @@ class ObdConnectionManager(
     }
 
     fun release() {
+        val ioToStop: ExecutorService?
+        val pollToStop: ScheduledExecutorService?
+        synchronized(executorLock) {
+            released = true
+            pollFuture?.cancel(true)
+            pollFuture = null
+            ioToStop = ioExecutor
+            pollToStop = pollScheduler
+            ioExecutor = null
+            pollScheduler = null
+        }
+        pendingUsbRequest = null
         disconnectInternal(emitEvent = false)
         if (usbReceiverRegistered) {
             try {
@@ -161,8 +230,8 @@ class ObdConnectionManager(
             }
             usbReceiverRegistered = false
         }
-        pollScheduler.shutdownNow()
-        ioExecutor.shutdownNow()
+        pollToStop?.shutdownNow()
+        ioToStop?.shutdownNow()
     }
 
     fun isConnected(): Boolean = connected
@@ -245,6 +314,16 @@ class ObdConnectionManager(
         requestId: String? = null,
     ): JSONObject {
         val transportType = rawTransport?.trim()?.lowercase().orEmpty().ifEmpty { "bt-spp" }
+        if (released) {
+            val res = BridgeResult.unavailable(
+                operation = "connectObd:$transportType",
+                reason = "OBD-II менеджер остановлен",
+                code = "OBD_MANAGER_RELEASED",
+                requestId = requestId,
+            )
+            systemEventLog.recordFromResult("obd", res)
+            return res
+        }
         if (transportType == "can") {
             val res = BridgeResult.unavailable(
                 operation = "connectObd:can",
@@ -305,7 +384,14 @@ class ObdConnectionManager(
                         )
                     }
                 }
-                ioExecutor.execute { connectUsbInternal(device, requestId) }
+                if (!submitIo { connectUsbInternal(device, requestId) }) {
+                    return BridgeResult.unavailable(
+                        operation = "connectObd:usb-serial",
+                        reason = "OBD-II менеджер остановлен",
+                        code = "OBD_MANAGER_RELEASED",
+                        requestId = requestId,
+                    )
+                }
                 return if (!requestId.isNullOrBlank()) {
                     BridgeResult.pending(
                         operation = "connectObd:usb-serial",
@@ -355,12 +441,20 @@ class ObdConnectionManager(
                     return res
                 }
 
-                ioExecutor.execute {
+                val submitted = submitIo {
                     if (transportType == "ble") {
                         connectBleInternal(device, requestId)
                     } else {
                         connectSppInternal(btAdapter, device, requestId)
                     }
+                }
+                if (!submitted) {
+                    return BridgeResult.unavailable(
+                        operation = "connectObd:$transportType",
+                        reason = "OBD-II менеджер остановлен",
+                        code = "OBD_MANAGER_RELEASED",
+                        requestId = requestId,
+                    )
                 }
 
                 val label = safeBtName(device)
@@ -399,27 +493,57 @@ class ObdConnectionManager(
         )
     }
 
-    fun sendObdRawSync(command: String?): String {
+    private fun sendCommandOutcome(command: String?): ElmCommandOutcome {
         val cleanCmd = command?.trim()?.uppercase().orEmpty()
-        if (cleanCmd.isEmpty()) return "ERROR"
-        val activeTransport = transport
-        if (!connected || activeTransport == null) {
-            return "NOT_CONNECTED"
+        if (cleanCmd.isEmpty()) {
+            return ElmCommandOutcome.Error("Пустая команда OBD-II", "EMPTY_OBD_CMD")
         }
-        return synchronized(ioLock) {
-            try {
-                activeTransport.sendCommand(cleanCmd, COMMAND_TIMEOUT_MS)
-            } catch (ex: Exception) {
-                val msg = ex.message ?: "ERROR"
-                lastError = msg
-                if (msg.contains("Broken pipe", ignoreCase = true) ||
-                    msg.contains("closed", ignoreCase = true) ||
-                    msg.contains("IOException", ignoreCase = true)
-                ) {
-                    disconnectInternal(emitEvent = true)
+        val activeTransport = transport
+        if (released || !connected || activeTransport == null) {
+            return ElmCommandOutcome.Disconnected("Адаптер ELM327 не подключён", "NOT_CONNECTED")
+        }
+
+        val outcome = synchronized(ioLock) {
+            val current = transport
+            if (released || !connected || current == null) {
+                ElmCommandOutcome.Disconnected("Адаптер ELM327 не подключён", "NOT_CONNECTED")
+            } else {
+                try {
+                    current.sendCommand(cleanCmd, COMMAND_TIMEOUT_MS)
+                } catch (ex: TransportDisconnectedException) {
+                    ElmCommandOutcome.Disconnected(
+                        reason = ex.message ?: "Соединение с адаптером разорвано",
+                        code = "OBD_DISCONNECTED",
+                    )
+                } catch (ex: IOException) {
+                    ElmCommandOutcome.Disconnected(
+                        reason = ex.message ?: "Ошибка ввода-вывода OBD-II",
+                        code = "OBD_IO_DISCONNECTED",
+                    )
+                } catch (ex: Exception) {
+                    ElmCommandOutcome.Error(
+                        reason = ex.message ?: "Ошибка выполнения команды OBD-II",
+                        code = "OBD_COMMAND_ERROR",
+                    )
                 }
-                "ERROR"
             }
+        }
+
+        if (outcome is ElmCommandOutcome.Disconnected) {
+            lastError = outcome.reason
+            disconnectInternal(emitEvent = true)
+        } else if (outcome is ElmCommandOutcome.Error) {
+            lastError = outcome.reason
+        }
+        return outcome
+    }
+
+    fun sendObdRawSync(command: String?): String {
+        return when (val outcome = sendCommandOutcome(command)) {
+            is ElmCommandOutcome.Success -> outcome.raw
+            is ElmCommandOutcome.Timeout -> "TIMEOUT"
+            is ElmCommandOutcome.Disconnected -> "NOT_CONNECTED"
+            is ElmCommandOutcome.Error -> "ERROR"
         }
     }
 
@@ -433,6 +557,14 @@ class ObdConnectionManager(
                 requestId = requestId,
             )
         }
+        if (released) {
+            return BridgeResult.unavailable(
+                operation = "sendObdRaw",
+                reason = "OBD-II менеджер остановлен",
+                code = "OBD_MANAGER_RELEASED",
+                requestId = requestId,
+            )
+        }
         if (!connected || transport == null) {
             return BridgeResult.unavailable(
                 operation = "sendObdRaw",
@@ -441,26 +573,45 @@ class ObdConnectionManager(
                 requestId = requestId,
             )
         }
-        ioExecutor.execute {
-            val raw = sendObdRawSync(cleanCmd)
-            val failed = raw == "NOT_CONNECTED" || raw == "ERROR" || raw == "TIMEOUT"
-            val result = if (failed) {
-                BridgeResult.error(
+        val submitted = submitIo {
+            val result = when (val outcome = sendCommandOutcome(cleanCmd)) {
+                is ElmCommandOutcome.Success -> BridgeResult.success(
                     operation = "sendObdRaw",
-                    reason = "Ошибка выполнения $cleanCmd: $raw",
-                    code = raw,
-                    extra = mapOf("command" to cleanCmd, "response" to raw),
+                    message = "$cleanCmd -> ${outcome.raw}",
+                    extra = mapOf("command" to cleanCmd, "response" to outcome.raw),
                     requestId = requestId,
                 )
-            } else {
-                BridgeResult.success(
+                is ElmCommandOutcome.Timeout -> BridgeResult.error(
                     operation = "sendObdRaw",
-                    message = "$cleanCmd -> $raw",
-                    extra = mapOf("command" to cleanCmd, "response" to raw),
+                    reason = "Таймаут ответа на $cleanCmd",
+                    code = "OBD_TIMEOUT",
+                    extra = mapOf("command" to cleanCmd, "partial" to outcome.partialBuffer),
+                    requestId = requestId,
+                )
+                is ElmCommandOutcome.Disconnected -> BridgeResult.unavailable(
+                    operation = "sendObdRaw",
+                    reason = outcome.reason,
+                    code = outcome.code,
+                    extra = mapOf("command" to cleanCmd),
+                    requestId = requestId,
+                )
+                is ElmCommandOutcome.Error -> BridgeResult.error(
+                    operation = "sendObdRaw",
+                    reason = outcome.reason,
+                    code = outcome.code,
+                    extra = mapOf("command" to cleanCmd),
                     requestId = requestId,
                 )
             }
             eventDispatcher.dispatchOperationResult(result)
+        }
+        if (!submitted) {
+            return BridgeResult.unavailable(
+                operation = "sendObdRaw",
+                reason = "OBD-II менеджер остановлен",
+                code = "OBD_MANAGER_RELEASED",
+                requestId = requestId,
+            )
         }
         return BridgeResult.pending(
             operation = "sendObdRaw",
@@ -611,6 +762,10 @@ class ObdConnectionManager(
         requestId: String?,
         opName: String,
     ) {
+        if (released) {
+            newTransport.close()
+            throw TransportDisconnectedException("OBD-II менеджер остановлен")
+        }
         synchronized(ioLock) {
             transport = newTransport
             connected = true
@@ -621,90 +776,129 @@ class ObdConnectionManager(
             lastError = null
         }
 
-        // Initialize ELM327 adapter AT commands
-        val atz = sendObdRawSync("ATZ")
-        sendObdRawSync("ATE0")
-        sendObdRawSync("ATL0")
-        sendObdRawSync("ATS0")
-        sendObdRawSync("ATSP0")
-        val atdp = sendObdRawSync("ATDP")
-        val cleanProto = atdp.replace(">", "").replace("AUTO,", "").trim()
-            .takeIf { it.isNotEmpty() && !it.contains("ERROR") && !it.contains("TIMEOUT") }
-            ?: "OBD-II Auto"
-        val vinRaw = sendObdRawSync("0902")
-        val parsedVin = parseVin(vinRaw)
+        try {
+            // Initialize ELM327 adapter AT commands
+            val atzOutcome = sendCommandOutcome("ATZ")
+            if (atzOutcome is ElmCommandOutcome.Disconnected) {
+                throw TransportDisconnectedException(atzOutcome.reason)
+            }
+            sendCommandOutcome("ATE0")
+            sendCommandOutcome("ATL0")
+            sendCommandOutcome("ATS0")
+            sendCommandOutcome("ATSP0")
+            val atdpOutcome = sendCommandOutcome("ATDP")
+            if (atdpOutcome is ElmCommandOutcome.Disconnected) {
+                throw TransportDisconnectedException(atdpOutcome.reason)
+            }
+            val cleanProto = (atdpOutcome as? ElmCommandOutcome.Success)?.raw
+                ?.replace(">", "")
+                ?.replace("AUTO,", "")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() && !it.contains("ERROR") && !it.contains("?") }
+                ?: "OBD-II Auto"
 
-        protocolName = cleanProto
-        vinCode = parsedVin.ifEmpty { null }
+            val vinOutcome = sendCommandOutcome("0902")
+            val parsedVin = (vinOutcome as? ElmCommandOutcome.Success)?.raw?.let { parseVin(it) }.orEmpty()
 
-        val initSummary = JSONObject().apply {
-            put("connected", true)
-            put("source", source)
-            put("adapterName", name)
-            put("protocol", cleanProto)
-            if (baud != null) put("baudRate", baud)
-            if (parsedVin.isNotEmpty()) put("vin", parsedVin)
-            put("tx", "ATZ / ATE0 / ATSP0 / ATDP")
-            put("rx", atz.replace(">", "").trim().ifEmpty { "ELM327 OK" })
+            protocolName = cleanProto
+            vinCode = parsedVin.ifEmpty { null }
+
+            val atzRx = (atzOutcome as? ElmCommandOutcome.Success)?.raw
+                ?.replace(">", "")
+                ?.trim()
+                ?.ifEmpty { "ELM327 OK" }
+                ?: "ELM327 OK"
+
+            val initSummary = JSONObject().apply {
+                put("connected", true)
+                put("source", source)
+                put("adapterName", name)
+                put("protocol", cleanProto)
+                if (baud != null) put("baudRate", baud)
+                if (parsedVin.isNotEmpty()) put("vin", parsedVin)
+                put("tx", "ATZ / ATE0 / ATSP0 / ATDP")
+                put("rx", atzRx)
+            }
+            eventDispatcher.dispatch("moondrive:obd", initSummary)
+
+            val opResult = BridgeResult.success(
+                operation = opName,
+                message = "ELM327 подключён: $name ($cleanProto)",
+                extra = mapOf(
+                    "address" to address,
+                    "name" to name,
+                    "protocol" to cleanProto,
+                    "vin" to parsedVin.ifEmpty { null },
+                ),
+                requestId = requestId,
+            )
+            systemEventLog.recordFromResult("obd", opResult)
+            if (!requestId.isNullOrBlank()) {
+                eventDispatcher.dispatchOperationResult(opResult)
+            }
+
+            startPollLoop()
+            onStateChanged()
+        } catch (ex: Exception) {
+            disconnectInternal(emitEvent = false)
+            throw ex
         }
-        eventDispatcher.dispatch("moondrive:obd", initSummary)
-
-        val opResult = BridgeResult.success(
-            operation = opName,
-            message = "ELM327 подключён: $name ($cleanProto)",
-            extra = mapOf(
-                "address" to address,
-                "name" to name,
-                "protocol" to cleanProto,
-                "vin" to parsedVin.ifEmpty { null },
-            ),
-            requestId = requestId,
-        )
-        systemEventLog.recordFromResult("obd", opResult)
-        if (!requestId.isNullOrBlank()) {
-            eventDispatcher.dispatchOperationResult(opResult)
-        }
-
-        startPollLoop()
-        onStateChanged()
     }
 
     private fun startPollLoop() {
-        pollFuture?.cancel(true)
-        pollCycle = 0
-        pollFuture = pollScheduler.scheduleWithFixedDelay(
-            { pollOnce() },
-            250L,
-            POLL_INTERVAL_MS,
-            TimeUnit.MILLISECONDS,
-        )
+        synchronized(executorLock) {
+            pollFuture?.cancel(true)
+            pollFuture = null
+            if (released || !connected) return
+            ensureExecutorsLocked()
+            val scheduler = pollScheduler ?: return
+            pollCycle = 0
+            pollFuture = try {
+                scheduler.scheduleWithFixedDelay(
+                    { pollOnce() },
+                    250L,
+                    POLL_INTERVAL_MS,
+                    TimeUnit.MILLISECONDS,
+                )
+            } catch (_: RejectedExecutionException) {
+                null
+            }
+        }
     }
 
     private fun pollOnce() {
-        if (!connected || transport == null) return
+        if (released || !connected || transport == null) return
         try {
             val pids = JSONObject()
             val telemetry = JSONObject()
             val txParts = mutableListOf<String>()
             val rxParts = mutableListOf<String>()
+            var transportLost = false
 
             fun queryPid(cmd: String, key: String, prefix: String, decoder: (List<Int>) -> Double?) {
-                if (!connected) return
-                val raw = sendObdRawSync(cmd)
+                if (released || !connected || transportLost) return
                 txParts.add(cmd)
-                val bytes = parseHexBytes(raw, prefix)
-                if (bytes != null) {
-                    val value = decoder(bytes)
-                    if (value != null && !value.isNaN() && !value.isInfinite()) {
-                        pids.put(key, value)
-                        rxParts.add("$key=$value")
-                        when (key) {
-                            "spd" -> telemetry.put("speedKmh", value.toInt())
-                            "rpm" -> telemetry.put("rpm", value.toInt())
-                            "tmp" -> telemetry.put("coolantTempC", value.toInt())
-                            "out" -> telemetry.put("outsideTempC", value.toInt())
+                when (val outcome = sendCommandOutcome(cmd)) {
+                    is ElmCommandOutcome.Success -> {
+                        val bytes = parseHexBytes(outcome.raw, prefix)
+                        if (bytes != null) {
+                            val value = decoder(bytes)
+                            if (value != null && !value.isNaN() && !value.isInfinite()) {
+                                pids.put(key, value)
+                                rxParts.add("$key=$value")
+                                when (key) {
+                                    "spd" -> telemetry.put("speedKmh", value.toInt())
+                                    "rpm" -> telemetry.put("rpm", value.toInt())
+                                    "tmp" -> telemetry.put("coolantTempC", value.toInt())
+                                    "out" -> telemetry.put("outsideTempC", value.toInt())
+                                }
+                            }
                         }
                     }
+                    is ElmCommandOutcome.Disconnected -> {
+                        transportLost = true
+                    }
+                    is ElmCommandOutcome.Timeout, is ElmCommandOutcome.Error -> Unit
                 }
             }
 
@@ -717,16 +911,22 @@ class ObdConnectionManager(
             queryPid("0111", "thr", "4111") { b -> b.getOrNull(0)?.let { (it * 100.0) / 255.0 } }
 
             // Voltage via ATRV
-            val voltRaw = sendObdRawSync("ATRV")
+            if (released || !connected || transportLost) return
             txParts.add("ATRV")
-            val voltMatch = Regex("(\\d+(?:\\.\\d+)?)\\s*V", RegexOption.IGNORE_CASE).find(voltRaw)
-            if (voltMatch != null) {
-                val volt = voltMatch.groupValues[1].toDoubleOrNull()
-                if (volt != null) {
-                    pids.put("volt", volt)
-                    telemetry.put("voltage12v", volt)
-                    rxParts.add("volt=${volt}V")
+            when (val voltOutcome = sendCommandOutcome("ATRV")) {
+                is ElmCommandOutcome.Success -> {
+                    val voltMatch = Regex("(\\d+(?:\\.\\d+)?)\\s*V", RegexOption.IGNORE_CASE).find(voltOutcome.raw)
+                    if (voltMatch != null) {
+                        val volt = voltMatch.groupValues[1].toDoubleOrNull()
+                        if (volt != null) {
+                            pids.put("volt", volt)
+                            telemetry.put("voltage12v", volt)
+                            rxParts.add("volt=${volt}V")
+                        }
+                    }
                 }
+                is ElmCommandOutcome.Disconnected -> return
+                is ElmCommandOutcome.Timeout, is ElmCommandOutcome.Error -> Unit
             }
 
             // Slow PIDs every 4th cycle
@@ -739,6 +939,7 @@ class ObdConnectionManager(
                     if (b.size >= 2) ((b[0] * 256.0 + b[1]) / 100.0) else null
                 }
             }
+            if (transportLost || released || !connected) return
             pollCycle++
 
             val maf = pids.optDouble("maf", Double.NaN)
@@ -788,8 +989,10 @@ class ObdConnectionManager(
     }
 
     private fun disconnectInternal(emitEvent: Boolean) {
-        pollFuture?.cancel(true)
-        pollFuture = null
+        synchronized(executorLock) {
+            pollFuture?.cancel(true)
+            pollFuture = null
+        }
         synchronized(ioLock) {
             try {
                 transport?.close()
@@ -942,7 +1145,7 @@ class ObdConnectionManager(
     }
 
     private interface ElmTransport {
-        fun sendCommand(cmd: String, timeoutMs: Long): String
+        fun sendCommand(cmd: String, timeoutMs: Long): ElmCommandOutcome
         fun close()
     }
 
@@ -953,30 +1156,45 @@ class ObdConnectionManager(
         private val output: OutputStream = socket.outputStream
         private val closed = AtomicBoolean(false)
 
-        override fun sendCommand(cmd: String, timeoutMs: Long): String {
-            if (closed.get() || !socket.isConnected) throw IOException("SPP socket closed")
-            // Drain stale bytes if any
-            while (input.available() > 0) {
-                input.read()
+        override fun sendCommand(cmd: String, timeoutMs: Long): ElmCommandOutcome {
+            if (closed.get() || !socket.isConnected) {
+                return ElmCommandOutcome.Disconnected("RFCOMM SPP сокет закрыт", "SPP_DISCONNECTED")
             }
-            output.write("$cmd\r".toByteArray(StandardCharsets.US_ASCII))
-            output.flush()
-
-            val sb = StringBuilder()
-            val deadline = SystemClock.elapsedRealtime() + timeoutMs
-            val buf = ByteArray(256)
-            while (SystemClock.elapsedRealtime() < deadline) {
-                val avail = input.available()
-                if (avail > 0) {
-                    val count = input.read(buf, 0, minOf(avail, buf.size))
-                    if (count == -1) throw IOException("SPP stream EOF")
-                    sb.append(String(buf, 0, count, StandardCharsets.US_ASCII))
-                    if (sb.indexOf(">") >= 0) break
-                } else {
-                    Thread.sleep(15)
+            try {
+                // Drain stale bytes if any
+                while (input.available() > 0) {
+                    if (input.read() == -1) {
+                        return ElmCommandOutcome.Disconnected("RFCOMM SPP EOF", "SPP_EOF")
+                    }
                 }
+                output.write("$cmd\r".toByteArray(StandardCharsets.US_ASCII))
+                output.flush()
+
+                val sb = StringBuilder()
+                val deadline = SystemClock.elapsedRealtime() + timeoutMs
+                val buf = ByteArray(256)
+                while (SystemClock.elapsedRealtime() < deadline) {
+                    if (closed.get() || !socket.isConnected) {
+                        return ElmCommandOutcome.Disconnected("RFCOMM SPP сокет закрыт", "SPP_DISCONNECTED")
+                    }
+                    val avail = input.available()
+                    if (avail > 0) {
+                        val count = input.read(buf, 0, minOf(avail, buf.size))
+                        if (count == -1) {
+                            return ElmCommandOutcome.Disconnected("RFCOMM SPP поток завершён", "SPP_EOF")
+                        }
+                        sb.append(String(buf, 0, count, StandardCharsets.US_ASCII))
+                        if (sb.indexOf(">") >= 0) {
+                            return ElmCommandOutcome.Success(sb.toString())
+                        }
+                    } else {
+                        Thread.sleep(15)
+                    }
+                }
+                return ElmCommandOutcome.Timeout(sb.toString())
+            } catch (ex: IOException) {
+                return ElmCommandOutcome.Disconnected(ex.message ?: "Разрыв RFCOMM SPP канала", "SPP_IO_ERROR")
             }
-            return if (sb.isEmpty()) "TIMEOUT" else sb.toString()
         }
 
         override fun close() {
@@ -1006,20 +1224,38 @@ class ObdConnectionManager(
         private var writeChar: BluetoothGattCharacteristic? = null
         private var notifyChar: BluetoothGattCharacteristic? = null
         private val readyLatch = CountDownLatch(1)
+
+        @Volatile
+        private var gattConnected = false
+
+        @Volatile
+        private var closed = false
+
+        @Volatile
         private var initError: String? = null
+
+        @Volatile
+        private var disconnectReason: String? = null
 
         private val responseLock = Any()
         private val rxBuffer = StringBuilder()
         private var cmdLatch: CountDownLatch? = null
+        private var lastWriteStatus: Int = BluetoothGatt.GATT_SUCCESS
 
         private val gattCallback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                    gattConnected = true
                     g.discoverServices()
-                } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                    initError = "BLE отключился (status=$status)"
+                } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
+                    gattConnected = false
+                    val reason = "BLE GATT отключился (state=$newState, status=$status)"
+                    initError = reason
+                    disconnectReason = reason
                     readyLatch.countDown()
-                    cmdLatch?.countDown()
+                    synchronized(responseLock) {
+                        cmdLatch?.countDown()
+                    }
                 }
             }
 
@@ -1078,7 +1314,23 @@ class ObdConnectionManager(
                 descriptor: BluetoothGattDescriptor,
                 status: Int,
             ) {
+                if (status != BluetoothGatt.GATT_SUCCESS) {
+                    initError = "Ошибка подписки BLE notify descriptor ($status)"
+                }
                 readyLatch.countDown()
+            }
+
+            override fun onCharacteristicWrite(
+                g: BluetoothGatt,
+                characteristic: BluetoothGattCharacteristic,
+                status: Int,
+            ) {
+                synchronized(responseLock) {
+                    lastWriteStatus = status
+                    if (status != BluetoothGatt.GATT_SUCCESS) {
+                        cmdLatch?.countDown()
+                    }
+                }
             }
 
             override fun onCharacteristicChanged(
@@ -1120,29 +1372,40 @@ class ObdConnectionManager(
                 close()
                 throw IOException("Таймаут подключения BLE GATT")
             }
-            if (initError != null || writeChar == null) {
+            if (initError != null || !gattConnected || writeChar == null) {
                 val err = initError ?: "BLE UART сервис не найден"
                 close()
                 throw IOException(err)
             }
         }
 
-        override fun sendCommand(cmd: String, timeoutMs: Long): String {
-            val g = gatt ?: throw IOException("BLE GATT не открыт")
-            val wChar = writeChar ?: throw IOException("BLE write characteristic null")
+        override fun sendCommand(cmd: String, timeoutMs: Long): ElmCommandOutcome {
+            if (closed || !gattConnected) {
+                return ElmCommandOutcome.Disconnected(
+                    disconnectReason ?: "BLE GATT отключён",
+                    "BLE_DISCONNECTED",
+                )
+            }
+            val g = gatt ?: return ElmCommandOutcome.Disconnected("BLE GATT не открыт", "BLE_NOT_OPEN")
+            val wChar = writeChar ?: return ElmCommandOutcome.Disconnected("BLE write characteristic null", "BLE_NOT_READY")
+
             val latch = CountDownLatch(1)
             synchronized(responseLock) {
                 rxBuffer.setLength(0)
+                lastWriteStatus = BluetoothGatt.GATT_SUCCESS
                 cmdLatch = latch
             }
+
             val payload = "$cmd\r".toByteArray(StandardCharsets.US_ASCII)
             val writeType = if ((wChar.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
                 BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
             } else {
                 BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                g.writeCharacteristic(wChar, payload, writeType)
+
+            val writeAccepted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val statusCode = g.writeCharacteristic(wChar, payload, writeType)
+                statusCode == BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION")
                 wChar.writeType = writeType
@@ -1151,15 +1414,58 @@ class ObdConnectionManager(
                 @Suppress("DEPRECATION")
                 g.writeCharacteristic(wChar)
             }
-            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+
+            if (!writeAccepted) {
+                synchronized(responseLock) {
+                    cmdLatch = null
+                    rxBuffer.setLength(0)
+                }
+                return if (closed || !gattConnected) {
+                    ElmCommandOutcome.Disconnected(
+                        disconnectReason ?: "BLE GATT отключён при записи",
+                        "BLE_DISCONNECTED",
+                    )
+                } else {
+                    ElmCommandOutcome.Error("BLE writeCharacteristic отклонён стеком Bluetooth", "BLE_WRITE_REJECTED")
+                }
+            }
+
+            val completed = try {
+                latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+
             synchronized(responseLock) {
                 cmdLatch = null
                 val out = rxBuffer.toString()
-                return if (out.isEmpty()) "TIMEOUT" else out
+                rxBuffer.setLength(0)
+                val writeStatus = lastWriteStatus
+                return when {
+                    closed || !gattConnected -> ElmCommandOutcome.Disconnected(
+                        disconnectReason ?: "BLE GATT отключён",
+                        "BLE_DISCONNECTED",
+                    )
+                    writeStatus != BluetoothGatt.GATT_SUCCESS -> ElmCommandOutcome.Error(
+                        "Ошибка записи BLE GATT (status=$writeStatus)",
+                        "BLE_WRITE_FAILED",
+                    )
+                    !completed || out.indexOf('>') < 0 -> ElmCommandOutcome.Timeout(out)
+                    else -> ElmCommandOutcome.Success(out)
+                }
             }
         }
 
         override fun close() {
+            closed = true
+            gattConnected = false
+            disconnectReason = disconnectReason ?: "BLE транспорт закрыт"
+            readyLatch.countDown()
+            synchronized(responseLock) {
+                cmdLatch?.countDown()
+                cmdLatch = null
+            }
             try {
                 gatt?.disconnect()
             } catch (_: Exception) {
@@ -1181,6 +1487,7 @@ class ObdConnectionManager(
         private var intf: UsbInterface? = null
         private var inEp: UsbEndpoint? = null
         private var outEp: UsbEndpoint? = null
+        private val closed = AtomicBoolean(false)
 
         fun open() {
             val found = findSerialInterface(device)
@@ -1233,42 +1540,54 @@ class ObdConnectionManager(
             }
         }
 
-        override fun sendCommand(cmd: String, timeoutMs: Long): String {
-            val c = conn ?: throw IOException("USB connection closed")
-            val out = outEp ?: throw IOException("USB OUT endpoint null")
-            val input = inEp ?: throw IOException("USB IN endpoint null")
+        override fun sendCommand(cmd: String, timeoutMs: Long): ElmCommandOutcome {
+            if (closed.get()) {
+                return ElmCommandOutcome.Disconnected("USB Serial соединение закрыто", "USB_DISCONNECTED")
+            }
+            val c = conn ?: return ElmCommandOutcome.Disconnected("USB connection closed", "USB_DISCONNECTED")
+            val out = outEp ?: return ElmCommandOutcome.Disconnected("USB OUT endpoint null", "USB_DISCONNECTED")
+            val input = inEp ?: return ElmCommandOutcome.Disconnected("USB IN endpoint null", "USB_DISCONNECTED")
 
             val tx = "$cmd\r".toByteArray(StandardCharsets.US_ASCII)
             val sent = c.bulkTransfer(out, tx, tx.size, 500)
-            if (sent < 0) throw IOException("USB write failed")
+            if (sent < 0) {
+                return ElmCommandOutcome.Disconnected("USB write завершился ошибкой ($sent)", "USB_WRITE_FAILED")
+            }
 
             val sb = StringBuilder()
             val rx = ByteArray(maxOf(input.maxPacketSize, 64))
             val deadline = SystemClock.elapsedRealtime() + timeoutMs
             while (SystemClock.elapsedRealtime() < deadline) {
+                if (closed.get()) {
+                    return ElmCommandOutcome.Disconnected("USB Serial соединение закрыто", "USB_DISCONNECTED")
+                }
                 val read = c.bulkTransfer(input, rx, rx.size, 120)
                 if (read > 0) {
                     val startIdx = if (device.vendorId == 0x0403 && read >= 2) 2 else 0 // skip FTDI 2-byte status
                     if (read > startIdx) {
                         sb.append(String(rx, startIdx, read - startIdx, StandardCharsets.US_ASCII))
-                        if (sb.indexOf(">") >= 0) break
+                        if (sb.indexOf(">") >= 0) {
+                            return ElmCommandOutcome.Success(sb.toString())
+                        }
                     }
                 }
             }
-            return if (sb.isEmpty()) "TIMEOUT" else sb.toString()
+            return ElmCommandOutcome.Timeout(sb.toString())
         }
 
         override fun close() {
-            try {
-                intf?.let { conn?.releaseInterface(it) }
-            } catch (_: Exception) {
+            if (closed.compareAndSet(false, true)) {
+                try {
+                    intf?.let { conn?.releaseInterface(it) }
+                } catch (_: Exception) {
+                }
+                try {
+                    conn?.close()
+                } catch (_: Exception) {
+                }
+                conn = null
+                intf = null
             }
-            try {
-                conn?.close()
-            } catch (_: Exception) {
-            }
-            conn = null
-            intf = null
         }
     }
 

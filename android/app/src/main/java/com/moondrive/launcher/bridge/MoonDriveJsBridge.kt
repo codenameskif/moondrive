@@ -7,21 +7,29 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.Base64
 import android.view.Window
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import com.moondrive.launcher.media.NativeMediaController
 import com.moondrive.launcher.obd.ObdConnectionManager
 import com.moondrive.launcher.system.BluetoothProfileController
 import com.moondrive.launcher.system.DeviceFeatureChecker
 import com.moondrive.launcher.system.NativeLocationController
+import com.moondrive.launcher.system.NativePhoneController
 import com.moondrive.launcher.system.PermissionManager
 import com.moondrive.launcher.system.SystemAudioController
 import com.moondrive.launcher.system.SystemBrightnessController
@@ -48,6 +56,7 @@ class MoonDriveJsBridge(
     private val obdManager: ObdConnectionManager,
     private val mediaController: NativeMediaController,
     private val locationController: NativeLocationController,
+    private val phoneController: NativePhoneController,
     private val eventDispatcher: NativeEventDispatcher,
     private val systemEventLog: SystemEventLog,
     private val onRequestRuntimePermissions: (List<String>?, String?) -> Boolean,
@@ -57,6 +66,7 @@ class MoonDriveJsBridge(
     private val appContext = context.applicationContext
     private val webViewRef = WeakReference(webView)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val appIconCache = ConcurrentHashMap<String, String>()
 
     private fun isCallerTrusted(): Boolean {
         if (!trustedOriginFlag()) return false
@@ -262,6 +272,7 @@ class MoonDriveJsBridge(
         eventDispatcher.dispatch("moondrive:hardware", capabilitiesProvider.getHardwareStateJson())
         mediaController.refreshOnResume()
         locationController.syncRegistration()
+        phoneController.refreshOnResume()
         return snapshot.toString()
     }
 
@@ -514,7 +525,7 @@ class MoonDriveJsBridge(
     @JavascriptInterface
     fun setBrightness(brightnessPercent: Int): String {
         if (!isCallerTrusted()) return untrustedResult("setBrightness")
-        val result = brightnessController.setBrightnessPercent(brightnessPercent)
+        val result = brightnessController.setBrightnessPercent(brightnessPercent, windowProvider())
         if (result.optString("status") == BridgeResult.STATUS_SUCCESS) {
             eventDispatcher.dispatch(
                 "moondrive:hardware",
@@ -708,9 +719,56 @@ class MoonDriveJsBridge(
             put("telemetry", JSONObject().put("available", true).put("connected", obdManager.isConnected()))
             put("gps", JSONObject().put("available", permissionManager.isGranted(PermissionManager.KEY_LOCATION)).put("connected", locationController.isConnected()))
             put("bluetooth", JSONObject().put("available", permissionManager.isGranted(PermissionManager.KEY_BLUETOOTH)).put("connected", hasBtConnected))
+            put("phone", JSONObject().put("available", phoneController.isAvailable()).put("connected", phoneController.isInCall()))
             put("media", JSONObject().put("available", permissionManager.isNotificationListenerEnabled()).put("connected", mediaController.isConnected()))
             put("fm", JSONObject().put("available", false).put("connected", false))
         }.toString()
+    }
+
+    // =========================================================================
+    // Android Telephony, Dialer, Contacts & Call Log
+    // =========================================================================
+
+    @JavascriptInterface
+    fun getPhoneState(): String {
+        if (!isCallerTrusted()) return "{}"
+        return phoneController.getPhoneStateJson().toString()
+    }
+
+    @JavascriptInterface
+    fun dial(number: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("dial")
+        return phoneController.dial(number).toString()
+    }
+
+    @JavascriptInterface
+    fun answerCall(): String {
+        if (!isCallerTrusted()) return untrustedResult("answerCall")
+        return phoneController.answerCall().toString()
+    }
+
+    @JavascriptInterface
+    fun endCall(): String {
+        if (!isCallerTrusted()) return untrustedResult("endCall")
+        return phoneController.endCall().toString()
+    }
+
+    @JavascriptInterface
+    fun getContacts(): String {
+        if (!isCallerTrusted()) return "[]"
+        return phoneController.getContactsArray().toString()
+    }
+
+    @JavascriptInterface
+    fun getCallLogs(): String {
+        if (!isCallerTrusted()) return "[]"
+        return phoneController.getCallLogsArray().toString()
+    }
+
+    @JavascriptInterface
+    fun syncPhone(): String {
+        if (!isCallerTrusted()) return untrustedResult("syncPhone")
+        return phoneController.syncPhone().toString()
     }
 
     // =========================================================================
@@ -784,6 +842,32 @@ class MoonDriveJsBridge(
         }
     }
 
+    private fun resolveAppIconDataUrl(pm: PackageManager, info: ResolveInfo, pkg: String): String? {
+        appIconCache[pkg]?.let { return it }
+        return try {
+            val drawable = info.loadIcon(pm) ?: pm.getApplicationIcon(pkg)
+            val size = 72
+            val bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
+                val src = drawable.bitmap
+                if (src.width == size && src.height == size) src
+                else Bitmap.createScaledBitmap(src, size, size, true)
+            } else {
+                val created = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(created)
+                drawable.setBounds(0, 0, canvas.width, canvas.height)
+                drawable.draw(canvas)
+                created
+            }
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.PNG, 90, out)
+            val dataUrl = "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            appIconCache[pkg] = dataUrl
+            dataUrl
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun queryInstalledAppsArray(): JSONArray {
         val pm = appContext.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -795,11 +879,15 @@ class MoonDriveJsBridge(
             val pkg = info.activityInfo?.packageName ?: continue
             if (pkg == appContext.packageName || !seen.add(pkg)) continue
             val label = info.loadLabel(pm)?.toString()?.take(64) ?: pkg
+            val iconDataUrl = resolveAppIconDataUrl(pm, info, pkg)
             array.put(
                 JSONObject().apply {
                     put("packageName", pkg)
                     put("label", label)
                     put("category", classifyPackage(pkg))
+                    if (iconDataUrl != null) {
+                        put("iconDataUrl", iconDataUrl)
+                    }
                 },
             )
         }
@@ -899,6 +987,7 @@ class MoonDriveJsBridge(
         private val ALLOWED_PERMISSION_KEYS = setOf(
             PermissionManager.KEY_LOCATION,
             PermissionManager.KEY_BLUETOOTH,
+            PermissionManager.KEY_PHONE,
             PermissionManager.KEY_NOTIFICATIONS,
             PermissionManager.KEY_WRITE_SETTINGS,
             PermissionManager.KEY_NOTIFICATION_LISTENER,

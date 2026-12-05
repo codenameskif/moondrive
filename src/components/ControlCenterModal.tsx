@@ -35,6 +35,7 @@ interface ControlCenterModalProps {
   isNativeAndroid?: boolean;
   capabilities?: SystemCapabilities;
   hardwareFeedback?: HardwareActionFeedback | null;
+  onOpenPermissionSettings?: (key: string) => boolean;
   onToggleHardware: (
     key: keyof Pick<HardwareModules, 'wifiEnabled' | 'hotspotEnabled' | 'bluetoothEnabled' | 'gsmEnabled' | 'airplaneMode' | 'gpsEnabled'>,
   ) => void;
@@ -143,6 +144,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
   isNativeAndroid = false,
   capabilities,
   hardwareFeedback,
+  onOpenPermissionSettings,
   onToggleHardware,
   onAudioChange,
   onThemeModeChange,
@@ -286,6 +288,21 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
             ariaLabel="Яркость экрана"
             onChange={(nextVal) => onAudioChange({ brightness: nextVal })}
           />
+
+          {isNativeAndroid && capabilities && !capabilities.canWriteSettings && (
+            <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+              <span>Яркость работает в пределах окна приложения</span>
+              {onOpenPermissionSettings && (
+                <button
+                  type="button"
+                  onClick={() => onOpenPermissionSettings('write_settings')}
+                  className="font-medium text-zinc-800 dark:text-zinc-200 underline underline-offset-2 cursor-pointer shrink-0"
+                >
+                  Разрешить системную
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Row 4: 5 System Action Tiles (Display Off, Theme, Settings, Reboot, Power Off) */}

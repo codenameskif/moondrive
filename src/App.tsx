@@ -67,6 +67,12 @@ export default function App() {
   const lastNativeBrightnessRef = useRef<number | null>(null);
   const lastVolumeUiEditAtRef = useRef<number>(0);
   const lastBrightnessUiEditAtRef = useRef<number>(0);
+  const lastVolumeSyncSentAtRef = useRef<number>(0);
+  const lastBrightnessSyncSentAtRef = useRef<number>(0);
+  const pendingVolumeRef = useRef<number | null>(null);
+  const pendingBrightnessRef = useRef<number | null>(null);
+  const volumeThrottleTimerRef = useRef<number | null>(null);
+  const brightnessThrottleTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!hardwareFeedback) return;
@@ -166,7 +172,19 @@ export default function App() {
     return subscribeNativeEvent('apps', onAppsEvent);
   }, []);
 
-  // Track last non-zero volume and sync volume/brightness to Android Native Bridge (debounced + echo-guarded)
+  // Cleanup pending throttle timers on unmount
+  useEffect(() => {
+    return () => {
+      if (volumeThrottleTimerRef.current !== null) {
+        window.clearTimeout(volumeThrottleTimerRef.current);
+      }
+      if (brightnessThrottleTimerRef.current !== null) {
+        window.clearTimeout(brightnessThrottleTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Track last non-zero volume and sync volume/brightness to Android Native Bridge (50ms throttled + echo-guarded)
   useEffect(() => {
     if (profile.audioSettings.volume > 0) {
       lastNonZeroVolumeRef.current = profile.audioSettings.volume;
@@ -176,10 +194,14 @@ export default function App() {
       return;
     }
     const targetVolume = profile.audioSettings.volume;
-    lastVolumeUiEditAtRef.current = Date.now();
-    const timer = window.setTimeout(() => {
-      lastVolumeUiEditAtRef.current = Date.now();
-      const raw = getNativeBridge()?.setVolume?.(targetVolume);
+    const nowMs = Date.now();
+    lastVolumeUiEditAtRef.current = nowMs;
+    pendingVolumeRef.current = targetVolume;
+
+    const sendVolume = (val: number) => {
+      lastVolumeSyncSentAtRef.current = Date.now();
+      lastVolumeUiEditAtRef.current = lastVolumeSyncSentAtRef.current;
+      const raw = getNativeBridge()?.setVolume?.(val);
       if (raw !== undefined) {
         const res = parseBridgeOperationResult(raw);
         if (res.status !== 'success') {
@@ -190,8 +212,26 @@ export default function App() {
           });
         }
       }
-    }, 45);
-    return () => window.clearTimeout(timer);
+    };
+
+    const elapsed = nowMs - lastVolumeSyncSentAtRef.current;
+    if (elapsed >= 50) {
+      if (volumeThrottleTimerRef.current !== null) {
+        window.clearTimeout(volumeThrottleTimerRef.current);
+        volumeThrottleTimerRef.current = null;
+      }
+      pendingVolumeRef.current = null;
+      sendVolume(targetVolume);
+    } else if (volumeThrottleTimerRef.current === null) {
+      volumeThrottleTimerRef.current = window.setTimeout(() => {
+        volumeThrottleTimerRef.current = null;
+        const pending = pendingVolumeRef.current;
+        pendingVolumeRef.current = null;
+        if (pending !== null) {
+          sendVolume(pending);
+        }
+      }, 50 - elapsed);
+    }
   }, [profile.audioSettings.volume]);
 
   useEffect(() => {
@@ -200,22 +240,44 @@ export default function App() {
       return;
     }
     const targetBrightness = profile.audioSettings.brightness;
-    lastBrightnessUiEditAtRef.current = Date.now();
-    const timer = window.setTimeout(() => {
-      lastBrightnessUiEditAtRef.current = Date.now();
-      const raw = getNativeBridge()?.setBrightness?.(targetBrightness);
+    const nowMs = Date.now();
+    lastBrightnessUiEditAtRef.current = nowMs;
+    pendingBrightnessRef.current = targetBrightness;
+
+    const sendBrightness = (val: number) => {
+      lastBrightnessSyncSentAtRef.current = Date.now();
+      lastBrightnessUiEditAtRef.current = lastBrightnessSyncSentAtRef.current;
+      const raw = getNativeBridge()?.setBrightness?.(val);
       if (raw !== undefined) {
         const res = parseBridgeOperationResult(raw);
         if (res.status !== 'success') {
           setHardwareFeedback({
             outcome: res.status,
             module: 'brightness',
-            message: res.reason || 'Не удалось изменить глобальную яркость',
+            message: res.reason || 'Не удалось изменить яркость экрана',
           });
         }
       }
-    }, 45);
-    return () => window.clearTimeout(timer);
+    };
+
+    const elapsed = nowMs - lastBrightnessSyncSentAtRef.current;
+    if (elapsed >= 50) {
+      if (brightnessThrottleTimerRef.current !== null) {
+        window.clearTimeout(brightnessThrottleTimerRef.current);
+        brightnessThrottleTimerRef.current = null;
+      }
+      pendingBrightnessRef.current = null;
+      sendBrightness(targetBrightness);
+    } else if (brightnessThrottleTimerRef.current === null) {
+      brightnessThrottleTimerRef.current = window.setTimeout(() => {
+        brightnessThrottleTimerRef.current = null;
+        const pending = pendingBrightnessRef.current;
+        pendingBrightnessRef.current = null;
+        if (pending !== null) {
+          sendBrightness(pending);
+        }
+      }, 50 - elapsed);
+    }
   }, [profile.audioSettings.brightness]);
 
   // Listen to native hardware state changes and HOME launcher events pushed from Android Core
@@ -1080,6 +1142,7 @@ export default function App() {
           isNativeAndroid={isNativeAndroid}
           capabilities={capabilities}
           hardwareFeedback={hardwareFeedback}
+          onOpenPermissionSettings={openPermissionSettings}
           onToggleHardware={handleToggleHardware}
           onAudioChange={(patch) =>
             updateProfile((p) => ({
@@ -1145,7 +1208,7 @@ export default function App() {
         {!capabilities.canSetBrightness && brightnessOverlayOpacity > 0 && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-black z-40"
+            className="pointer-events-none absolute inset-0 bg-black z-[70]"
             style={{ opacity: brightnessOverlayOpacity }}
           />
         )}
@@ -1155,7 +1218,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setDisplayOff(false)}
-            className="absolute inset-0 z-50 bg-black text-zinc-200 flex flex-col items-center justify-center gap-2 cursor-pointer"
+            className="absolute inset-0 z-[80] bg-black text-zinc-200 flex flex-col items-center justify-center gap-2 cursor-pointer"
           >
             <span className="font-mono-tabular text-6xl font-bold tracking-tight">
               {now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
@@ -1168,7 +1231,7 @@ export default function App() {
 
         {/* Rebooting Overlay */}
         {rebooting && (
-          <div className="absolute inset-0 z-50 bg-black text-white flex flex-col items-center justify-center gap-3">
+          <div className="absolute inset-0 z-[80] bg-black text-white flex flex-col items-center justify-center gap-3">
             <div className="w-9 h-9 rounded-full border-2 border-zinc-700 border-t-[var(--accent-color)] animate-spin" />
             <span className="font-display text-sm tracking-wide text-zinc-300">
               Перезагрузка системы...
@@ -1181,7 +1244,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setPowerOff(false)}
-            className="absolute inset-0 z-50 bg-black text-zinc-500 flex flex-col items-center justify-center gap-2 cursor-pointer"
+            className="absolute inset-0 z-[80] bg-black text-zinc-500 flex flex-col items-center justify-center gap-2 cursor-pointer"
           >
             <span className="text-sm font-medium text-zinc-400">Устройство выключено</span>
             <span className="text-xs text-zinc-600">Коснитесь экрана для включения</span>
