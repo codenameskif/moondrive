@@ -11,7 +11,7 @@ import {
   RefreshCw,
   Settings,
 } from 'lucide-react';
-import { MAX_DOCK_APPS } from '../../data/dockIcons';
+import { MAX_DOCK_APPS, toAndroidDockId } from '../../data/dockIcons';
 import type {
   ActiveScreen,
   AndroidTarget,
@@ -45,6 +45,7 @@ interface AppsViewProps {
   activeUtility?: UtilityPanel;
   onUtilityChange?: (next: UtilityPanel) => void;
   dockApps?: DockItemId[];
+  androidApps?: InstalledAndroidApp[];
   onTogglePinApp?: (id: DockItemId) => void;
   onStartDemoObd: () => void;
   onToggleDemoObd: () => void;
@@ -77,6 +78,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
   activeUtility,
   onUtilityChange,
   dockApps = [],
+  androidApps: androidAppsProp,
   onTogglePinApp,
   onStartDemoObd,
   onToggleDemoObd,
@@ -109,22 +111,26 @@ export const AppsView: React.FC<AppsViewProps> = ({
   const [heapInfo, setHeapInfo] = useState<{ usedMb: number; limitMb: number } | null>(() =>
     readJsHeapMb(),
   );
-  const [androidApps, setAndroidApps] = useState<InstalledAndroidApp[]>(() => {
+  const [internalAndroidApps, setInternalAndroidApps] = useState<InstalledAndroidApp[]>(() => {
+    if (androidAppsProp !== undefined) return androidAppsProp;
     const bridge = getNativeBridge();
     const list = parseBridgePayload<InstalledAndroidApp[]>(bridge?.getInstalledApps?.());
     return Array.isArray(list) ? list : [];
   });
 
   useEffect(() => {
+    if (androidAppsProp !== undefined) return;
     const onAppsEvent = (ev: Event) => {
       const detail = (ev as CustomEvent<{ apps?: InstalledAndroidApp[] } | InstalledAndroidApp[]>).detail;
       const list = Array.isArray(detail) ? detail : detail?.apps;
       if (Array.isArray(list)) {
-        setAndroidApps(list);
+        setInternalAndroidApps(list);
       }
     };
     return subscribeNativeEvent('apps', onAppsEvent);
-  }, []);
+  }, [androidAppsProp]);
+
+  const androidApps = androidAppsProp ?? internalAndroidApps;
 
   const apps: Array<{
     id: string;
@@ -163,7 +169,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
       dockId: 'obd',
       label: 'OBD-II CAN',
       sub:
-        canStatus.source === 'demo-emu'
+        obdState.demo || canStatus.source === 'demo-emu'
           ? 'Демо активно · ELM327'
           : canStatus.connected
             ? canStatus.protocol ?? 'Подключено'
@@ -308,34 +314,66 @@ export const AppsView: React.FC<AppsViewProps> = ({
             Установленные приложения Android ({androidApps.length})
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
-            {androidApps.map((nativeApp) => (
-              <button
-                key={nativeApp.packageName}
-                type="button"
-                onClick={() => getNativeBridge()?.launchApp?.(nativeApp.packageName)}
-                className="min-h-[60px] p-2.5 sm:p-3 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 flex items-center gap-2.5 text-left car-transition cursor-pointer"
-              >
-                <span className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center shrink-0 overflow-hidden">
-                  {nativeApp.iconDataUrl ? (
-                    <img
-                      src={nativeApp.iconDataUrl}
-                      alt={nativeApp.label}
-                      className="w-7 h-7 object-contain"
-                    />
-                  ) : (
-                    <AppWindow className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />
+            {androidApps.map((nativeApp) => {
+              const dockId = toAndroidDockId(nativeApp.packageName);
+              const pinned = dockApps.includes(dockId);
+              const dockFull = !pinned && dockCount >= MAX_DOCK_APPS;
+              return (
+                <div
+                  key={nativeApp.packageName}
+                  className="relative min-h-[60px] p-2.5 sm:p-3 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 flex items-center gap-2.5 car-transition"
+                >
+                  <button
+                    type="button"
+                    onClick={() => getNativeBridge()?.launchApp?.(nativeApp.packageName)}
+                    className="flex-1 min-w-0 min-h-[44px] flex items-center gap-2.5 text-left cursor-pointer"
+                  >
+                    <span className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center shrink-0 overflow-hidden">
+                      {nativeApp.iconDataUrl ? (
+                        <img
+                          src={nativeApp.iconDataUrl}
+                          alt={nativeApp.label}
+                          className="w-7 h-7 object-contain"
+                        />
+                      ) : (
+                        <AppWindow className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                        {nativeApp.label}
+                      </span>
+                      <span className="block text-[10px] font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate">
+                        {nativeApp.packageName}
+                      </span>
+                    </span>
+                  </button>
+
+                  {onTogglePinApp && (
+                    <button
+                      type="button"
+                      disabled={dockFull || (pinned && dockCount <= 1)}
+                      onClick={() => onTogglePinApp(dockId)}
+                      title={
+                        pinned
+                          ? 'Убрать из дока'
+                          : dockFull
+                            ? `Док заполнен (макс. ${MAX_DOCK_APPS})`
+                            : 'Закрепить в доке'
+                      }
+                      aria-label={pinned ? 'Убрать из дока' : 'Закрепить в доке'}
+                      className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
+                        pinned
+                          ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                          : 'text-zinc-400 dark:text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-800 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      {pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+                    </button>
                   )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                    {nativeApp.label}
-                  </span>
-                  <span className="block text-[10px] font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate">
-                    {nativeApp.packageName}
-                  </span>
-                </span>
-              </button>
-            ))}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

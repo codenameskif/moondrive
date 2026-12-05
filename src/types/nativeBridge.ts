@@ -312,6 +312,9 @@ export interface MoonDriveNativeBridge {
   getDeviceFeatures?: () => DeviceFeaturesSnapshot | string | null;
   getSystemEvents?: () => SystemEventLogEntry[] | string | null;
   clearSystemEvents?: () => NativeOperationResult | string | null;
+  saveDiagnosticFile?: (filename: string, content: string) => NativeOperationResult | string | null;
+  shareDiagnosticText?: (title: string, content: string) => NativeOperationResult | string | null;
+  copyToClipboard?: (label: string, text: string) => NativeOperationResult | string | null;
   setHardwareModule?: (
     module: string,
     enabled: boolean,

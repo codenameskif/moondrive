@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS } from '../data/defaults';
 import { MAX_DOCK_APPS } from '../data/dockIcons';
 import type { LauncherSettings } from '../types/launcher';
+import { recordAppError } from '../utils/errorLog';
 import { sanitizeLauncherSettings } from '../utils/validation';
 
 const LOCAL_STORAGE_KEY = 'moondrive_launcher_profile_v1';
@@ -39,7 +40,14 @@ function loadLocalSettings(): LauncherSettings {
     }
 
     return sanitized;
-  } catch {
+  } catch (err) {
+    recordAppError({
+      level: 'warn',
+      source: 'storage',
+      code: 'SETTINGS_LOAD_ERROR',
+      message: err instanceof Error ? err.message : 'Ошибка чтения профиля из localStorage',
+      stack: err instanceof Error ? err.stack : undefined,
+    });
     return DEFAULT_SETTINGS;
   }
 }
@@ -51,8 +59,13 @@ export function useLocalSettings() {
   useEffect(() => {
     try {
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(settings));
-    } catch {
-      // Ignore storage quota errors
+    } catch (err) {
+      recordAppError({
+        level: 'warn',
+        source: 'storage',
+        code: 'SETTINGS_SAVE_ERROR',
+        message: err instanceof Error ? err.message : 'Ошибка записи профиля в localStorage',
+      });
     }
   }, [settings]);
 

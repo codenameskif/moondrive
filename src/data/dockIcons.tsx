@@ -26,9 +26,16 @@ import {
   Wifi,
   Zap,
 } from 'lucide-react';
-import type { DockIconKey, DockItemId } from '../types/launcher';
+import type {
+  BuiltinDockItemId,
+  DockIconKey,
+  DockItemId,
+  PinnedAndroidAppMeta,
+} from '../types/launcher';
+import type { InstalledAndroidApp } from '../types/nativeBridge';
+import { DOCK_CATALOG } from './defaults';
 
-export const ALL_DOCK_APP_IDS: Exclude<DockItemId, 'home'>[] = [
+export const ALL_DOCK_APP_IDS: Exclude<BuiltinDockItemId, 'home'>[] = [
   'navi',
   'media',
   'obd',
@@ -39,7 +46,7 @@ export const ALL_DOCK_APP_IDS: Exclude<DockItemId, 'home'>[] = [
 
 export const MAX_DOCK_APPS = 8;
 
-export const DEFAULT_DOCK_ICONS: Record<DockItemId, DockIconKey> = {
+export const DEFAULT_DOCK_ICONS: Record<BuiltinDockItemId, DockIconKey> = {
   home: 'home',
   media: 'music',
   vehicle: 'car',
@@ -83,11 +90,59 @@ export const DOCK_ICON_CHOICES: Array<{ key: DockIconKey; label: string }> = [
   { key: 'home', label: 'Дом' },
 ];
 
+export function isAndroidDockId(id: string): id is `android:${string}` {
+  return id.startsWith('android:');
+}
+
+export function toAndroidDockId(packageName: string): DockItemId {
+  return `android:${packageName}`;
+}
+
+export function getAndroidPackageFromDockId(id: DockItemId): string | null {
+  return isAndroidDockId(id) ? id.slice('android:'.length) : null;
+}
+
+export function getDockItemMeta(
+  id: DockItemId,
+  androidApps?: InstalledAndroidApp[],
+  pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>,
+): { label: string; sub: string; iconDataUrl?: string; category?: InstalledAndroidApp['category'] } {
+  const pkg = getAndroidPackageFromDockId(id);
+  if (pkg !== null) {
+    const live = androidApps?.find((app) => app.packageName === pkg);
+    const saved = pinnedAndroidApps?.[pkg];
+    return {
+      label: live?.label || saved?.label || pkg,
+      sub: pkg,
+      iconDataUrl: live?.iconDataUrl || saved?.iconDataUrl,
+      category: live?.category ?? saved?.category,
+    };
+  }
+  const builtin = DOCK_CATALOG[id as BuiltinDockItemId];
+  return builtin ?? { label: id, sub: '' };
+}
+
 export function resolveDockIconKey(
   id: DockItemId,
   overrides?: Partial<Record<DockItemId, DockIconKey>>,
+  category?: InstalledAndroidApp['category'],
 ): DockIconKey {
-  return overrides?.[id] ?? DEFAULT_DOCK_ICONS[id] ?? 'grid';
+  if (overrides?.[id]) return overrides[id]!;
+  if (isAndroidDockId(id)) {
+    switch (category) {
+      case 'navi':
+        return 'map-pinned';
+      case 'media':
+        return 'music';
+      case 'comm':
+        return 'phone';
+      case 'system':
+        return 'settings';
+      default:
+        return 'smartphone';
+    }
+  }
+  return DEFAULT_DOCK_ICONS[id as BuiltinDockItemId] ?? 'grid';
 }
 
 export function renderDockIconByKey(
@@ -152,6 +207,25 @@ export function renderDockIcon(
   id: DockItemId,
   overrides?: Partial<Record<DockItemId, DockIconKey>>,
   className = 'w-5 h-5',
+  androidApps?: InstalledAndroidApp[],
+  pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>,
 ): React.ReactElement {
+  const pkg = getAndroidPackageFromDockId(id);
+  if (pkg !== null) {
+    if (overrides?.[id]) {
+      return renderDockIconByKey(overrides[id]!, className);
+    }
+    const meta = getDockItemMeta(id, androidApps, pinnedAndroidApps);
+    if (meta.iconDataUrl) {
+      return (
+        <img
+          src={meta.iconDataUrl}
+          alt={meta.label}
+          className={`${className} object-contain rounded`}
+        />
+      );
+    }
+    return renderDockIconByKey(resolveDockIconKey(id, overrides, meta.category), className);
+  }
   return renderDockIconByKey(resolveDockIconKey(id, overrides), className);
 }

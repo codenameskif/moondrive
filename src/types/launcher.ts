@@ -16,7 +16,7 @@ export type WidgetId =
 
 export type WidgetSize = 'compact' | 'column' | 'full';
 
-export type DockItemId =
+export type BuiltinDockItemId =
   | 'home'
   | 'media'
   | 'vehicle'
@@ -30,6 +30,15 @@ export type DockItemId =
   | 'compass'
   | 'obd'
   | 'widgets';
+
+export type DockItemId = BuiltinDockItemId | `android:${string}`;
+
+export interface PinnedAndroidAppMeta {
+  packageName: string;
+  label: string;
+  category?: 'navi' | 'media' | 'comm' | 'system' | 'other';
+  iconDataUrl?: string;
+}
 
 export type DockIconKey =
   | 'home'
@@ -282,6 +291,7 @@ export interface VehicleSettings {
 export interface LauncherLayout {
   dockApps: DockItemId[];
   dockIconOverrides?: Partial<Record<DockItemId, DockIconKey>>;
+  pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>;
   homeWidgets: WidgetId[];
   widgetSizes: Record<WidgetId, WidgetSize>;
   showMapTile: boolean;

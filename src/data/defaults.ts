@@ -1,7 +1,7 @@
 import type {
+  BuiltinDockItemId,
   CanBusStatus,
   CarTelemetry,
-  DockItemId,
   EqPreset,
   LauncherSettings,
   ObdThresholdKey,
@@ -117,6 +117,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
   launcherLayout: {
     dockApps: ['navi', 'media', 'obd', 'phone', 'apps', 'settings'],
     dockIconOverrides: {},
+    pinnedAndroidApps: {},
     homeWidgets: ['media', 'vehicle_tpms', 'connectivity', 'clock_weather', 'speed_trip'],
     widgetSizes: {
       media: 'compact',
@@ -253,7 +254,7 @@ export const WIDGET_CATALOG: Record<WidgetId, { title: string; subtitle: string 
   speed_trip: { title: 'Поездка и скорость', subtitle: 'Скорость, обороты, заряд и пробег по OBD/CAN' },
 };
 
-export const DOCK_CATALOG: Record<DockItemId, { label: string; sub: string }> = {
+export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: string }> = {
   home: { label: 'Главная', sub: 'Домашний экран и виджеты' },
   media: { label: 'Медиа', sub: 'Плеер, локальные файлы и внешний звук' },
   vehicle: { label: 'Авто', sub: 'CAN-шина, климат, режимы и TPMS' },

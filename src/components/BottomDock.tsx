@@ -13,22 +13,31 @@ import {
   RotateCcw,
   Sliders,
 } from 'lucide-react';
-import { DOCK_CATALOG } from '../data/defaults';
 import {
   ALL_DOCK_APP_IDS,
   DOCK_ICON_CHOICES,
+  getDockItemMeta,
   MAX_DOCK_APPS,
   renderDockIcon,
   renderDockIconByKey,
   resolveDockIconKey,
+  toAndroidDockId,
 } from '../data/dockIcons';
-import type { ActiveScreen, DockIconKey, DockItemId } from '../types/launcher';
+import type {
+  ActiveScreen,
+  DockIconKey,
+  DockItemId,
+  PinnedAndroidAppMeta,
+} from '../types/launcher';
+import type { InstalledAndroidApp } from '../types/nativeBridge';
 
 interface BottomDockProps {
   activeScreen: ActiveScreen;
   activeUtility?: 'none' | 'obd' | 'dvr' | 'compass';
   dockApps: DockItemId[];
   dockIconOverrides?: Partial<Record<DockItemId, DockIconKey>>;
+  pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>;
+  androidApps?: InstalledAndroidApp[];
   volume: number;
   onDockAction: (id: DockItemId) => void;
   onChangeDock: (
@@ -45,6 +54,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   activeUtility = 'none',
   dockApps,
   dockIconOverrides,
+  pinnedAndroidApps,
+  androidApps = [],
   volume,
   onDockAction,
   onChangeDock,
@@ -272,7 +283,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     }
   };
 
-  const availableForPicker = pickerState
+  const availableBuiltinForPicker = pickerState
     ? ALL_DOCK_APP_IDS.filter(
         (k) =>
           (pickerState.mode === 'replace' && k === visibleDockApps[pickerState.slot]) ||
@@ -280,9 +291,22 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       )
     : [];
 
+  const availableAndroidForPicker: DockItemId[] = pickerState
+    ? androidApps
+        .map((a) => toAndroidDockId(a.packageName))
+        .filter(
+          (k) =>
+            (pickerState.mode === 'replace' && k === visibleDockApps[pickerState.slot]) ||
+            !visibleDockApps.includes(k),
+        )
+    : [];
+
+  const totalAvailableForPicker =
+    availableBuiltinForPicker.length + availableAndroidForPicker.length;
+
   return (
     <>
-      <footer className="h-13 shrink-0 px-2 sm:px-3 flex items-center justify-between gap-2 bg-white dark:bg-[#141417] border-t border-zinc-200 dark:border-zinc-800 select-none z-20">
+      <footer className="h-13 shrink-0 px-2 sm:px-3 flex items-center justify-between gap-2 bg-white/95 dark:bg-[#141417]/95 border-t border-zinc-200 dark:border-zinc-800 select-none z-20">
         {/* Left: Home (Circle) + Volume Touch Controls */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
@@ -349,6 +373,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           {visibleDockApps.map((item, slot) => {
             const active = isDockItemActive(item);
             const isDragging = draggingId === item;
+            const meta = getDockItemMeta(item, androidApps, pinnedAndroidApps);
             return (
               <button
                 key={item}
@@ -357,8 +382,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   else itemRefs.current.delete(item);
                 }}
                 type="button"
-                aria-label={DOCK_CATALOG[item].label}
-                title={`${DOCK_CATALOG[item].label} (удерживайте или перетащите для настройки)`}
+                aria-label={meta.label}
+                title={`${meta.label} (удерживайте или перетащите для настройки)`}
                 onPointerDown={(e) => {
                   if (e.button > 0) return;
                   lpFired.current = false;
@@ -401,7 +426,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                       : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                 }`}
               >
-                {renderDockIcon(item, dockIconOverrides, 'w-5 h-5')}
+                {renderDockIcon(item, dockIconOverrides, 'w-5 h-5', androidApps, pinnedAndroidApps)}
               </button>
             );
           })}
@@ -419,7 +444,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           >
             <div className="px-3 py-2 flex items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800/80 mb-1">
               <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 truncate">
-                {DOCK_CATALOG[quickMenu.appId].label}
+                {getDockItemMeta(quickMenu.appId, androidApps, pinnedAndroidApps).label}
               </span>
               {visibleDockApps.length > 1 && (
                 <div className="flex items-center gap-0.5 shrink-0">
@@ -540,44 +565,89 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               </span>
             </div>
 
-            {availableForPicker.length === 0 ? (
+            {totalAvailableForPicker === 0 ? (
               <p className="text-sm text-zinc-500 dark:text-zinc-400 py-4 text-center">
-                Все приложения уже закреплены в доке.
+                Все доступные программы уже закреплены в доке.
               </p>
             ) : (
-              availableForPicker.map((k) => {
-                const cur =
-                  pickerState.mode === 'replace' && visibleDockApps[pickerState.slot] === k;
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => {
-                      if (pickerState.mode === 'replace') {
-                        handleReplaceSlot(pickerState.slot, k);
-                      } else {
-                        handleAddApp(k);
-                      }
-                    }}
-                    className={`flex items-center gap-3.5 p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800/90 car-transition cursor-pointer ${
-                      cur ? 'ring-2 ring-[var(--accent-color)]' : ''
-                    }`}
-                  >
-                    <span className="text-[var(--accent-color)] shrink-0">
-                      {renderDockIcon(k, dockIconOverrides, 'w-6 h-6')}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <b className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                        {DOCK_CATALOG[k].label}
-                      </b>
-                      <small className="block text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                        {DOCK_CATALOG[k].sub}
-                      </small>
+              <>
+                {availableBuiltinForPicker.map((k) => {
+                  const cur =
+                    pickerState.mode === 'replace' && visibleDockApps[pickerState.slot] === k;
+                  const meta = getDockItemMeta(k, androidApps, pinnedAndroidApps);
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => {
+                        if (pickerState.mode === 'replace') {
+                          handleReplaceSlot(pickerState.slot, k);
+                        } else {
+                          handleAddApp(k);
+                        }
+                      }}
+                      className={`flex items-center gap-3.5 p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800/90 car-transition cursor-pointer ${
+                        cur ? 'ring-2 ring-[var(--accent-color)]' : ''
+                      }`}
+                    >
+                      <span className="text-[var(--accent-color)] shrink-0">
+                        {renderDockIcon(k, dockIconOverrides, 'w-6 h-6', androidApps, pinnedAndroidApps)}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <b className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                          {meta.label}
+                        </b>
+                        <small className="block text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                          {meta.sub}
+                        </small>
+                      </div>
+                      {cur && <Check className="w-5 h-5 text-[var(--accent-color)] shrink-0" />}
+                    </button>
+                  );
+                })}
+
+                {availableAndroidForPicker.length > 0 && (
+                  <>
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1 pt-2">
+                      Приложения Android ({availableAndroidForPicker.length})
                     </div>
-                    {cur && <Check className="w-5 h-5 text-[var(--accent-color)] shrink-0" />}
-                  </button>
-                );
-              })
+                    {availableAndroidForPicker.map((k) => {
+                      const cur =
+                        pickerState.mode === 'replace' && visibleDockApps[pickerState.slot] === k;
+                      const meta = getDockItemMeta(k, androidApps, pinnedAndroidApps);
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => {
+                            if (pickerState.mode === 'replace') {
+                              handleReplaceSlot(pickerState.slot, k);
+                            } else {
+                              handleAddApp(k);
+                            }
+                          }}
+                          className={`flex items-center gap-3.5 p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800/90 car-transition cursor-pointer ${
+                            cur ? 'ring-2 ring-[var(--accent-color)]' : ''
+                          }`}
+                        >
+                          <span className="text-[var(--accent-color)] shrink-0 w-6 h-6 flex items-center justify-center">
+                            {renderDockIcon(k, dockIconOverrides, 'w-6 h-6', androidApps, pinnedAndroidApps)}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <b className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                              {meta.label}
+                            </b>
+                            <small className="block text-[11px] font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate">
+                              {meta.sub}
+                            </small>
+                          </div>
+                          {cur && <Check className="w-5 h-5 text-[var(--accent-color)] shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+              </>
             )}
 
             <button
@@ -611,7 +681,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   Сменить иконку
                 </h4>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {DOCK_CATALOG[iconPickerFor].label}
+                  {getDockItemMeta(iconPickerFor, androidApps, pinnedAndroidApps).label}
                 </p>
               </div>
               {dockIconOverrides?.[iconPickerFor] && (
@@ -629,7 +699,11 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="grid grid-cols-6 gap-2">
               {DOCK_ICON_CHOICES.map((choice) => {
                 const selected =
-                  resolveDockIconKey(iconPickerFor, dockIconOverrides) === choice.key;
+                  resolveDockIconKey(
+                    iconPickerFor,
+                    dockIconOverrides,
+                    getDockItemMeta(iconPickerFor, androidApps, pinnedAndroidApps).category,
+                  ) === choice.key;
                 return (
                   <button
                     key={choice.key}

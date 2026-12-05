@@ -401,7 +401,8 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   }, []);
 
   const readFreezeFrame = useCallback(async () => {
-    const hasNativeObd = Boolean(getNativeBridge()?.sendObdRaw);
+    const bridge = getNativeBridge();
+    const hasNativeObd = Boolean(bridge?.sendObdRawAsync || bridge?.sendObdRaw);
     if (!demoActiveRef.current && !transportRef.current && !hasNativeObd) return;
     setObdState((prev) => ({ ...prev, ffBusy: true }));
     try {
@@ -444,7 +445,8 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   }, [execObdCommand]);
 
   const readDtc = useCallback(async () => {
-    const hasNativeObd = Boolean(getNativeBridge()?.sendObdRaw);
+    const bridge = getNativeBridge();
+    const hasNativeObd = Boolean(bridge?.sendObdRawAsync || bridge?.sendObdRaw);
     if (!demoActiveRef.current && !transportRef.current && !hasNativeObd) return;
     setObdState((prev) => ({ ...prev, dtcBusy: true }));
     try {
@@ -519,7 +521,8 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   }, [execObdCommand, readFreezeFrame]);
 
   const clearDtc = useCallback(async () => {
-    const hasNativeObd = Boolean(getNativeBridge()?.sendObdRaw);
+    const bridge = getNativeBridge();
+    const hasNativeObd = Boolean(bridge?.sendObdRawAsync || bridge?.sendObdRaw);
     if (!demoActiveRef.current && !transportRef.current && !hasNativeObd) return;
     setObdState((prev) => ({ ...prev, dtcBusy: true }));
     try {
@@ -681,12 +684,12 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   }, [appendLog, disconnectCan, execObdCommand, mergeTelemetry, readDtc, recordSamples]);
 
   const toggleDemoObd = useCallback(async () => {
-    if (canStatus.source === 'demo-emu') {
+    if (demoActiveRef.current || canStatusRef.current.source === 'demo-emu') {
       await disconnectCan();
     } else {
       await startDemoObd();
     }
-  }, [canStatus.source, disconnectCan, startDemoObd]);
+  }, [disconnectCan, startDemoObd]);
 
   // Listen for Android Head-Unit Native Bridge or CustomEvents (with per-module status checks)
   useEffect(() => {
@@ -753,6 +756,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     }
 
     const handleNativeEvent = (ev: Event) => {
+      if (demoActiveRef.current) return;
       const customEv = ev as CustomEvent<
         Partial<CarTelemetry> & {
           connected?: boolean;
@@ -767,29 +771,48 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       const isCanEvent = ev.type.endsWith(':can');
       const isConnected = customEv.detail.connected !== false;
 
+      if (
+        !isConnected &&
+        (canStatusRef.current.source === 'obd-serial' ||
+          canStatusRef.current.source === 'obd-ble' ||
+          canStatusRef.current.source === 'can-ws')
+      ) {
+        return;
+      }
+
       mergeTelemetry(customEv.detail);
-      setCanStatus((prev) => ({
-        ...prev,
-        connected: isConnected,
-        source: isConnected
-          ? customEv.detail.source ?? (prev.source === 'disconnected' ? 'android-bridge' : prev.source)
-          : 'disconnected',
-        adapterName:
-          customEv.detail.adapterName ??
-          prev.adapterName ??
-          (isConnected ? (isCanEvent ? 'Android CAN' : 'Android Telemetry') : null),
-        protocol:
-          customEv.detail.protocol ??
-          prev.protocol ??
-          (isConnected && isCanEvent ? 'CAN-Bus' : null),
-        dtcCodes: customEv.detail.dtcCodes ?? prev.dtcCodes,
-        dtcCount: customEv.detail.dtcCodes ? customEv.detail.dtcCodes.length : prev.dtcCount,
-        lastFrameAt: isConnected ? Date.now() : prev.lastFrameAt,
-        error: customEv.detail.error !== undefined ? customEv.detail.error : null,
-      }));
+      setCanStatus((prev) => {
+        if (prev.source === 'demo-emu') return prev;
+        if (
+          !isConnected &&
+          (prev.source === 'obd-serial' || prev.source === 'obd-ble' || prev.source === 'can-ws')
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          connected: isConnected,
+          source: isConnected
+            ? customEv.detail.source ?? (prev.source === 'disconnected' ? 'android-bridge' : prev.source)
+            : 'disconnected',
+          adapterName:
+            customEv.detail.adapterName ??
+            prev.adapterName ??
+            (isConnected ? (isCanEvent ? 'Android CAN' : 'Android Telemetry') : null),
+          protocol:
+            customEv.detail.protocol ??
+            prev.protocol ??
+            (isConnected && isCanEvent ? 'CAN-Bus' : null),
+          dtcCodes: customEv.detail.dtcCodes ?? prev.dtcCodes,
+          dtcCount: customEv.detail.dtcCodes ? customEv.detail.dtcCodes.length : prev.dtcCount,
+          lastFrameAt: isConnected ? Date.now() : prev.lastFrameAt,
+          error: customEv.detail.error !== undefined ? customEv.detail.error : null,
+        };
+      });
     };
 
     const handleNativeObdEvent = (ev: Event) => {
+      if (demoActiveRef.current) return;
       const detail = (ev as CustomEvent<NativeObdEventPayload>).detail;
       if (!detail || typeof detail !== 'object') return;
 
@@ -820,6 +843,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         Boolean(detail.telemetry && Object.keys(detail.telemetry).length > 0);
 
       setCanStatus((prev) => {
+        if (prev.source === 'demo-emu') return prev;
         const nextConnected =
           typeof detail.connected === 'boolean'
             ? detail.connected

@@ -17,6 +17,7 @@ import type {
   LauncherSettings,
   NetworkLiveStatus,
   ObdAlertEvent,
+  ObdDiagnosticsState,
 } from '../../types/launcher';
 import type {
   DeviceFeaturesSnapshot,
@@ -41,6 +42,7 @@ interface SettingsViewProps {
   nightReason: string;
   network: NetworkLiveStatus;
   canStatus: CanBusStatus;
+  obdState: ObdDiagnosticsState;
   obdEvents: ObdAlertEvent[];
   savedBtDevices: BluetoothDevice[];
   androidPairedDevices: BluetoothDevice[];
@@ -106,6 +108,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   nightReason,
   network,
   canStatus,
+  obdState,
   obdEvents,
   savedBtDevices,
   androidPairedDevices,
@@ -210,7 +213,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               settings={settings}
               network={network}
               canStatus={canStatus}
+              obdState={obdState}
               obdEvents={obdEvents}
+              onOpenApkDiagnostics={() => setActiveTab('apk')}
               savedBtDevices={savedBtDevices}
               androidPairedDevices={androidPairedDevices}
               connectedBtDevices={connectedBtDevices}

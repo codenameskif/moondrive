@@ -8,10 +8,11 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
-import { DOCK_CATALOG, WIDGET_CATALOG } from '../data/defaults';
+import { WIDGET_CATALOG } from '../data/defaults';
 import {
   ALL_DOCK_APP_IDS,
   DOCK_ICON_CHOICES,
+  getDockItemMeta,
   MAX_DOCK_APPS,
   renderDockIcon,
   renderDockIconByKey,
@@ -24,6 +25,7 @@ import type {
   WidgetId,
   WidgetSize,
 } from '../types/launcher';
+import type { InstalledAndroidApp } from '../types/nativeBridge';
 import {
   applyWidgetSizeChange,
   computeHomeGridPlan,
@@ -35,6 +37,7 @@ interface WidgetCustomizerModalProps {
   open: boolean;
   onClose: () => void;
   layout: LauncherLayout;
+  androidApps?: InstalledAndroidApp[];
   onChangeLayout: (next: LauncherLayout) => void;
 }
 
@@ -52,6 +55,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
   open,
   onClose,
   layout,
+  androidApps = [],
   onChangeLayout,
 }) => {
   const [iconPickerFor, setIconPickerFor] = useState<DockItemId | null>(null);
@@ -380,6 +384,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
             {activeDockApps.map((dockId) => {
               const isDragging = draggingDockId === dockId;
               const isPicking = iconPickerFor === dockId;
+              const meta = getDockItemMeta(dockId, androidApps, layout.pinnedAndroidApps);
               return (
                 <div
                   key={dockId}
@@ -413,24 +418,30 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                       setIconPickerFor((prev) => (prev === dockId ? null : dockId))
                     }
                     title="Заменить иконку"
-                    aria-label={`Заменить иконку ${DOCK_CATALOG[dockId].label}`}
+                    aria-label={`Заменить иконку ${meta.label}`}
                     className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border car-transition cursor-pointer ${
                       isPicking
                         ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-transparent'
                         : 'bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400'
                     }`}
                   >
-                    {renderDockIcon(dockId, layout.dockIconOverrides, 'w-4 h-4')}
+                    {renderDockIcon(
+                      dockId,
+                      layout.dockIconOverrides,
+                      'w-4 h-4',
+                      androidApps,
+                      layout.pinnedAndroidApps,
+                    )}
                   </button>
                   <span className="text-xs font-medium truncate flex-1 min-w-0">
-                    {DOCK_CATALOG[dockId].label}
+                    {meta.label}
                   </span>
                   {activeDockApps.length > 1 && (
                     <button
                       type="button"
                       onClick={() => removeDockItem(dockId)}
-                      title={`Удалить ${DOCK_CATALOG[dockId].label}`}
-                      aria-label={`Удалить ${DOCK_CATALOG[dockId].label}`}
+                      title={`Удалить ${meta.label}`}
+                      aria-label={`Удалить ${meta.label}`}
                       className="w-6 h-6 rounded-md flex items-center justify-center text-zinc-400 hover:text-[var(--accent-color)] hover:bg-zinc-200/70 dark:hover:bg-zinc-800 shrink-0 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -446,7 +457,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
             <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                  Выбор иконки для «{DOCK_CATALOG[iconPickerFor].label}»
+                  Выбор иконки для «{getDockItemMeta(iconPickerFor, androidApps, layout.pinnedAndroidApps).label}»
                 </span>
                 <div className="flex items-center gap-1.5">
                   {layout.dockIconOverrides?.[iconPickerFor] && (
@@ -472,8 +483,11 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
               <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5">
                 {DOCK_ICON_CHOICES.map((choice) => {
                   const selected =
-                    resolveDockIconKey(iconPickerFor, layout.dockIconOverrides) ===
-                    choice.key;
+                    resolveDockIconKey(
+                      iconPickerFor,
+                      layout.dockIconOverrides,
+                      getDockItemMeta(iconPickerFor, androidApps, layout.pinnedAndroidApps).category,
+                    ) === choice.key;
                   return (
                     <button
                       key={choice.key}
@@ -504,6 +518,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
               <div className="flex flex-wrap gap-1.5">
                 {unusedDockApps.map((dockId) => {
                   const full = activeDockApps.length >= MAX_DOCK_APPS;
+                  const meta = getDockItemMeta(dockId, androidApps, layout.pinnedAndroidApps);
                   return (
                     <button
                       key={dockId}
@@ -513,8 +528,14 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                       className="min-h-[36px] px-3 rounded-xl text-xs font-medium border bg-white dark:bg-[#141417] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5 car-transition cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5 text-[var(--accent-color)]" />
-                      {renderDockIcon(dockId, layout.dockIconOverrides, 'w-3.5 h-3.5')}
-                      <span>{DOCK_CATALOG[dockId].label}</span>
+                      {renderDockIcon(
+                        dockId,
+                        layout.dockIconOverrides,
+                        'w-3.5 h-3.5',
+                        androidApps,
+                        layout.pinnedAndroidApps,
+                      )}
+                      <span>{meta.label}</span>
                     </button>
                   );
                 })}

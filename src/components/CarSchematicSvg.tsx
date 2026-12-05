@@ -81,8 +81,8 @@ export const CarSchematicSvg: React.FC<CarSchematicSvgProps> = ({
           <rect x="100" y="146" width="10" height="28" rx="3" className="fill-zinc-800 dark:fill-zinc-300" />
 
           {/* Side Mirrors */}
-          <path d="M18 68 L6 73 L6 78 L18 76 Z" className="fill-zinc-400 dark:fill-zinc-600" />
-          <path d="M102 68 L114 73 L114 78 L102 76 Z" className="fill-zinc-400 dark:fill-zinc-600" />
+          <path d="M18 68 L6 73 L6 78 L18 76 Z" className="fill-zinc-300 dark:fill-zinc-700" />
+          <path d="M102 68 L114 73 L114 78 L102 76 Z" className="fill-zinc-300 dark:fill-zinc-700" />
 
           {/* Car Body Shell */}
           <rect
@@ -91,14 +91,14 @@ export const CarSchematicSvg: React.FC<CarSchematicSvgProps> = ({
             width="84"
             height="180"
             rx="28"
-            className="fill-zinc-200 dark:fill-zinc-800 stroke-zinc-400 dark:stroke-zinc-600"
+            className="fill-zinc-100 dark:fill-zinc-800 stroke-zinc-300 dark:stroke-zinc-600"
             strokeWidth="2"
           />
 
           {/* Hood & Windshield */}
           <path
             d="M27 66 C34 55, 86 55, 93 66 L89 92 C78 88, 42 88, 31 92 Z"
-            className="fill-zinc-700 dark:fill-zinc-950"
+            className="fill-zinc-800 dark:fill-zinc-950"
           />
 
           {/* Panoramic Roof */}
@@ -108,14 +108,14 @@ export const CarSchematicSvg: React.FC<CarSchematicSvgProps> = ({
             width="58"
             height="58"
             rx="10"
-            className="fill-zinc-800 dark:fill-black stroke-zinc-500 dark:stroke-zinc-700"
+            className="fill-zinc-900 dark:fill-black stroke-zinc-700"
             strokeWidth="1"
           />
 
           {/* Rear Glass */}
           <path
             d="M32 157 L88 157 L83 177 C72 181, 48 181, 37 177 Z"
-            className="fill-zinc-700 dark:fill-zinc-950"
+            className="fill-zinc-800 dark:fill-zinc-950"
           />
 
           {/* Headlights */}
@@ -126,7 +126,7 @@ export const CarSchematicSvg: React.FC<CarSchematicSvgProps> = ({
             height="5"
             rx="2.5"
             fill={headlightsOn ? 'var(--accent-color)' : 'currentColor'}
-            className={headlightsOn ? '' : 'text-zinc-400 dark:text-zinc-500'}
+            className={headlightsOn ? '' : 'text-zinc-300 dark:text-zinc-600'}
           />
           <rect
             x="80"
@@ -135,7 +135,7 @@ export const CarSchematicSvg: React.FC<CarSchematicSvgProps> = ({
             height="5"
             rx="2.5"
             fill={headlightsOn ? 'var(--accent-color)' : 'currentColor'}
-            className={headlightsOn ? '' : 'text-zinc-400 dark:text-zinc-500'}
+            className={headlightsOn ? '' : 'text-zinc-300 dark:text-zinc-600'}
           />
 
           {/* Taillights */}

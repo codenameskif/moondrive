@@ -1,6 +1,7 @@
 import type {
   AccentColor,
   AndroidTarget,
+  BuiltinDockItemId,
   CurrencyCode,
   CustomPidDef,
   DateDisplayMode,
@@ -17,6 +18,7 @@ import type {
   MapProviderMode,
   ObdThresholdKey,
   OsmTileSource,
+  PinnedAndroidAppMeta,
   QuickMapAppTarget,
   QuickMusicAppTarget,
   RegenLevel,
@@ -61,7 +63,7 @@ const VALID_REGEN: RegenLevel[] = ['low', 'standard', 'high'];
 const VALID_TPMS: TpmsUnit[] = ['bar', 'psi'];
 const VALID_RESOLUTIONS: ResolutionPreset[] = ['auto', '1024x600', '1280x720', '2000x1200'];
 const VALID_ANDROID_TARGETS: AndroidTarget[] = ['android-6', 'android-7+'];
-const VALID_DOCK_APPS: DockItemId[] = [
+const VALID_DOCK_APPS: BuiltinDockItemId[] = [
   'navi',
   'media',
   'obd',
@@ -69,6 +71,18 @@ const VALID_DOCK_APPS: DockItemId[] = [
   'apps',
   'settings',
 ];
+const ANDROID_PKG_RE = /^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/;
+const VALID_ANDROID_CATEGORIES = ['navi', 'media', 'comm', 'system', 'other'] as const;
+
+function isValidDockItemId(val: unknown): val is DockItemId {
+  if (typeof val !== 'string') return false;
+  if ((VALID_DOCK_APPS as string[]).includes(val)) return true;
+  if (val.startsWith('android:')) {
+    const pkg = val.slice('android:'.length);
+    return pkg.length <= 128 && ANDROID_PKG_RE.test(pkg);
+  }
+  return false;
+}
 const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'home',
   'music',
@@ -147,7 +161,7 @@ export function sanitizeLauncherSettings(
       (Array.isArray(input.launcherLayout?.dockApps)
         ? input.launcherLayout.dockApps
         : defaults.launcherLayout.dockApps
-      ).filter((item): item is DockItemId => VALID_DOCK_APPS.includes(item)),
+      ).filter(isValidDockItemId),
     ),
   );
 
@@ -156,11 +170,38 @@ export function sanitizeLauncherSettings(
   const dockIconOverrides: Partial<Record<DockItemId, DockIconKey>> = {};
   const rawOverrides = input.launcherLayout?.dockIconOverrides;
   if (rawOverrides && typeof rawOverrides === 'object') {
-    for (const appId of VALID_DOCK_APPS) {
-      const candidate = rawOverrides[appId];
-      if (candidate && VALID_DOCK_ICON_KEYS.includes(candidate)) {
-        dockIconOverrides[appId] = candidate;
+    for (const [appId, candidate] of Object.entries(rawOverrides)) {
+      if (isValidDockItemId(appId) && candidate && VALID_DOCK_ICON_KEYS.includes(candidate as DockIconKey)) {
+        dockIconOverrides[appId] = candidate as DockIconKey;
       }
+    }
+  }
+
+  const pinnedAndroidApps: Record<string, PinnedAndroidAppMeta> = {};
+  const rawPinnedAndroid = input.launcherLayout?.pinnedAndroidApps;
+  if (rawPinnedAndroid && typeof rawPinnedAndroid === 'object') {
+    let count = 0;
+    for (const [pkg, meta] of Object.entries(rawPinnedAndroid)) {
+      if (count >= 16) break;
+      if (!ANDROID_PKG_RE.test(pkg) || pkg.length > 128 || !meta || typeof meta !== 'object') continue;
+      const category = VALID_ANDROID_CATEGORIES.includes(
+        meta.category as (typeof VALID_ANDROID_CATEGORIES)[number],
+      )
+        ? (meta.category as PinnedAndroidAppMeta['category'])
+        : undefined;
+      const iconDataUrl =
+        typeof meta.iconDataUrl === 'string' &&
+        meta.iconDataUrl.startsWith('data:image/') &&
+        meta.iconDataUrl.length <= 200_000
+          ? meta.iconDataUrl
+          : undefined;
+      pinnedAndroidApps[pkg] = {
+        packageName: pkg,
+        label: safeString(meta.label, 64, pkg),
+        ...(category ? { category } : {}),
+        ...(iconDataUrl ? { iconDataUrl } : {}),
+      };
+      count += 1;
     }
   }
 
@@ -327,6 +368,7 @@ export function sanitizeLauncherSettings(
     launcherLayout: {
       dockApps,
       dockIconOverrides,
+      pinnedAndroidApps,
       homeWidgets,
       widgetSizes: VALID_WIDGETS.reduce(
         (acc, id) => {

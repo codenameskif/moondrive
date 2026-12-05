@@ -3,12 +3,15 @@ import {
   Bluetooth,
   Cable,
   Check,
+  Copy,
   Download,
+  FileText,
   Maximize2,
   Play,
   PlugZap,
   Plus,
   RotateCcw,
+  Share2,
   Sliders,
   Square,
   Trash2,
@@ -35,6 +38,7 @@ import type {
   LauncherSettings,
   NetworkLiveStatus,
   ObdAlertEvent,
+  ObdDiagnosticsState,
   ObdThresholdKey,
   ResolutionPreset,
   TireCountryCode,
@@ -51,7 +55,17 @@ import type {
   SystemCapabilities,
   SystemEventLogEntry,
 } from '../../../types/nativeBridge';
+import {
+  buildDiagnosticFilename,
+  buildDiagnosticReportText,
+  clearAppErrorLog,
+  copyDiagnosticText,
+  exportDiagnosticReportFile,
+  shareDiagnosticReport,
+  useAppErrorLog,
+} from '../../../utils/errorLog';
 import { getNativeBridge, subscribeNativeEvent } from '../../../utils/nativeBridge';
+import { NumericInput } from '../../NumericInput';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
 
 export interface SecondaryTabsProps {
@@ -59,7 +73,9 @@ export interface SecondaryTabsProps {
   settings: LauncherSettings;
   network: NetworkLiveStatus;
   canStatus: CanBusStatus;
+  obdState?: ObdDiagnosticsState;
   obdEvents: ObdAlertEvent[];
+  onOpenApkDiagnostics?: () => void;
   savedBtDevices: BluetoothDevice[];
   androidPairedDevices: BluetoothDevice[];
   connectedBtDevices: BluetoothDevice[];
@@ -155,7 +171,9 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   settings,
   network,
   canStatus,
+  obdState,
   obdEvents,
+  onOpenApkDiagnostics,
   savedBtDevices,
   androidPairedDevices,
   connectedBtDevices,
@@ -198,8 +216,10 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   const [btProbeMsg, setBtProbeMsg] = useState<string | null>(null);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
   const [apkNotice, setApkNotice] = useState<string | null>(null);
-  const [sysLogFilter, setSysLogFilter] = useState<'all' | 'issues'>('all');
+  const [diagNotice, setDiagNotice] = useState<string | null>(null);
+  const [sysLogFilter, setSysLogFilter] = useState<'all' | 'issues' | 'app' | 'android'>('all');
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const appLogs = useAppErrorLog();
 
   useEffect(() => {
     return subscribeNativeEvent('operation', (ev: Event) => {
@@ -222,21 +242,67 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   const currencySymbol =
     CURRENCY_OPTIONS.find((c) => c.code === maint.currency)?.symbol ?? '₽';
 
+  const buildFullReport = () =>
+    buildDiagnosticReportText({
+      appLogs,
+      systemEvents,
+      settings,
+      canStatus,
+      obdState,
+      obdEvents,
+      deviceFeatures,
+      capabilities,
+      launcherStatus,
+      permissionsState,
+      isNativeAndroid,
+    });
+
+  const handleDownloadDiagnosticLog = () => {
+    const report = buildFullReport();
+    const res = exportDiagnosticReportFile(report, buildDiagnosticFilename('txt'));
+    setDiagNotice(res.message);
+  };
+
+  const handleCopyDiagnosticLog = async () => {
+    const report = buildFullReport();
+    const res = await copyDiagnosticText(report);
+    setDiagNotice(res.message);
+  };
+
+  const handleShareDiagnosticLog = async () => {
+    const report = buildFullReport();
+    const res = await shareDiagnosticReport(
+      'MoonDrive Diagnostic Log',
+      report,
+      buildDiagnosticFilename('txt'),
+    );
+    setDiagNotice(res.message);
+  };
+
+  const handleClearAllLogs = () => {
+    clearAppErrorLog();
+    onClearSystemEvents();
+    setDiagNotice('Журналы ошибок и событий очищены');
+  };
+
+  const totalIssueCount =
+    appLogs.filter((e) => e.level === 'error' || e.level === 'warn').length +
+    systemEvents.filter((e) => e.status !== 'success' || e.level === 'error').length;
+
   const exportSettingsJson = () => {
     try {
       const payload = JSON.stringify(settings, null, 2);
-      const blob = new Blob([payload], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `moondrive-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      onUpdateSettings((p) => ({
-        ...p,
-        systemSettings: { ...p.systemSettings, lastBackupAt: Date.now() },
-      }));
-      setBackupMsg('Резервная копия сохранена в файл JSON');
+      const res = exportDiagnosticReportFile(
+        payload,
+        `moondrive-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      );
+      if (res.ok) {
+        onUpdateSettings((p) => ({
+          ...p,
+          systemSettings: { ...p.systemSettings, lastBackupAt: Date.now() },
+        }));
+      }
+      setBackupMsg(res.message);
     } catch {
       setBackupMsg('Не удалось экспортировать файл');
     }
@@ -333,16 +399,18 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Текущий пробег (км)</span>
-            <input
-              type="number"
+            <NumericInput
               min={0}
+              max={2_000_000}
+              fallback={0}
+              integer
               value={maint.currentOdoKm}
-              onChange={(e) =>
+              onChange={(nextVal) =>
                 onUpdateSettings((p) => ({
                   ...p,
                   maintenanceSettings: {
                     ...p.maintenanceSettings,
-                    currentOdoKm: Number(e.target.value) || 0,
+                    currentOdoKm: nextVal,
                   },
                 }))
               }
@@ -352,17 +420,18 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Интервал масла (км)</span>
-            <input
-              type="number"
+            <NumericInput
               min={1000}
-              step={500}
+              max={50_000}
+              fallback={8000}
+              integer
               value={maint.oilIntervalKm}
-              onChange={(e) =>
+              onChange={(nextVal) =>
                 onUpdateSettings((p) => ({
                   ...p,
                   maintenanceSettings: {
                     ...p.maintenanceSettings,
-                    oilIntervalKm: Number(e.target.value) || 8000,
+                    oilIntervalKm: nextVal,
                   },
                 }))
               }
@@ -372,17 +441,18 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Интервал ТО (км)</span>
-            <input
-              type="number"
+            <NumericInput
               min={1000}
-              step={1000}
+              max={100_000}
+              fallback={15000}
+              integer
               value={maint.serviceIntervalKm}
-              onChange={(e) =>
+              onChange={(nextVal) =>
                 onUpdateSettings((p) => ({
                   ...p,
                   maintenanceSettings: {
                     ...p.maintenanceSettings,
-                    serviceIntervalKm: Number(e.target.value) || 15000,
+                    serviceIntervalKm: nextVal,
                   },
                 }))
               }
@@ -392,17 +462,18 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Объём бака (литры)</span>
-            <input
-              type="number"
+            <NumericInput
               min={10}
               max={200}
+              fallback={55}
+              integer
               value={maint.tankLiters}
-              onChange={(e) =>
+              onChange={(nextVal) =>
                 onUpdateSettings((p) => ({
                   ...p,
                   maintenanceSettings: {
                     ...p.maintenanceSettings,
-                    tankLiters: Number(e.target.value) || 55,
+                    tankLiters: nextVal,
                   },
                 }))
               }
@@ -414,17 +485,17 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               Цена топлива за 1 л ({currencySymbol})
             </span>
-            <input
-              type="number"
+            <NumericInput
               min={0}
-              step={0.5}
+              max={10_000}
+              fallback={0}
               value={maint.fuelPrice}
-              onChange={(e) =>
+              onChange={(nextVal) =>
                 onUpdateSettings((p) => ({
                   ...p,
                   maintenanceSettings: {
                     ...p.maintenanceSettings,
-                    fuelPrice: Number(e.target.value) || 0,
+                    fuelPrice: nextVal,
                   },
                 }))
               }
@@ -608,17 +679,18 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2">
                   <div className="font-semibold">Переход на зимнюю</div>
                   <div className="flex items-center gap-2">
-                    <input
-                      type="number"
+                    <NumericInput
                       min={1}
                       max={31}
+                      fallback={1}
+                      integer
                       value={maint.winterStartDay}
-                      onChange={(e) =>
+                      onChange={(nextVal) =>
                         onUpdateSettings((p) => ({
                           ...p,
                           maintenanceSettings: {
                             ...p.maintenanceSettings,
-                            winterStartDay: Math.min(31, Math.max(1, Number(e.target.value) || 1)),
+                            winterStartDay: nextVal,
                           },
                         }))
                       }
@@ -648,17 +720,18 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2">
                   <div className="font-semibold">Переход на летнюю</div>
                   <div className="flex items-center gap-2">
-                    <input
-                      type="number"
+                    <NumericInput
                       min={1}
                       max={31}
+                      fallback={1}
+                      integer
                       value={maint.summerStartDay}
-                      onChange={(e) =>
+                      onChange={(nextVal) =>
                         onUpdateSettings((p) => ({
                           ...p,
                           maintenanceSettings: {
                             ...p.maintenanceSettings,
-                            summerStartDay: Math.min(31, Math.max(1, Number(e.target.value) || 1)),
+                            summerStartDay: nextVal,
                           },
                         }))
                       }
@@ -1023,17 +1096,18 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               </div>
             </div>
             <div className="flex items-center gap-1.5">
-              <input
-                type="number"
+              <NumericInput
                 min={20}
                 max={240}
+                fallback={60}
+                integer
                 value={safety.speedLimitKmh}
-                onChange={(e) =>
+                onChange={(nextVal) =>
                   onUpdateSettings((p) => ({
                     ...p,
                     safetySettings: {
                       ...p.safetySettings,
-                      speedLimitKmh: Number(e.target.value) || 60,
+                      speedLimitKmh: nextVal,
                     },
                   }))
                 }
@@ -1153,13 +1227,12 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                     <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800 text-xs">
                       <label className="space-y-1">
                         <span className="text-zinc-500">Предупреждение ({item.unit})</span>
-                        <input
-                          type="number"
-                          step={item.step}
+                        <NumericInput
                           min={item.min}
                           max={item.max}
+                          fallback={cfg.warn}
                           value={cfg.warn}
-                          onChange={(e) =>
+                          onChange={(nextVal) =>
                             onUpdateSettings((p) => ({
                               ...p,
                               safetySettings: {
@@ -1168,7 +1241,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                                   ...p.safetySettings.obdThresholds,
                                   [item.key]: {
                                     ...p.safetySettings.obdThresholds[item.key],
-                                    warn: Number(e.target.value),
+                                    warn: nextVal,
                                   },
                                 },
                               },
@@ -1179,13 +1252,12 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                       </label>
                       <label className="space-y-1">
                         <span className="text-zinc-500">Критично ({item.unit})</span>
-                        <input
-                          type="number"
-                          step={item.step}
+                        <NumericInput
                           min={item.min}
                           max={item.max}
+                          fallback={cfg.crit}
                           value={cfg.crit}
-                          onChange={(e) =>
+                          onChange={(nextVal) =>
                             onUpdateSettings((p) => ({
                               ...p,
                               safetySettings: {
@@ -1194,7 +1266,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                                   ...p.safetySettings.obdThresholds,
                                   [item.key]: {
                                     ...p.safetySettings.obdThresholds[item.key],
-                                    crit: Number(e.target.value),
+                                    crit: nextVal,
                                   },
                                 },
                               },
@@ -1776,6 +1848,64 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           />
         </div>
 
+        {/* Диагностика и выгрузка лога ошибок */}
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-semibold">Логи и отчёт об ошибках</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                Сохраните файл диагностики (ошибки JS/React, Android Core и OBD-II), чтобы приложить в чат для разбора.
+              </div>
+            </div>
+            {totalIssueCount > 0 && (
+              <span className="px-2.5 py-0.5 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-mono-tabular font-semibold">
+                Ошибок: {totalIssueCount}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadDiagnosticLog}
+              className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Скачать лог (.txt)
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleShareDiagnosticLog()}
+              className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              Поделиться
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyDiagnosticLog()}
+              className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              Копировать
+            </button>
+            {onOpenApkDiagnostics && (
+              <button
+                type="button"
+                onClick={onOpenApkDiagnostics}
+                className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                Открыть журнал ({appLogs.length + systemEvents.length})
+              </button>
+            )}
+          </div>
+          {diagNotice && (
+            <div className="text-xs text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 break-all">
+              {diagNotice}
+            </div>
+          )}
+        </div>
+
         {/* При включении */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
           <div className="text-sm font-semibold">При включении</div>
@@ -2106,88 +2236,176 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           )}
         </div>
 
-        {/* Журнал системных событий и ошибок */}
+        {/* Единый журнал ошибок и системных событий */}
         <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-sm font-medium">
-                Журнал системных событий и ошибок ({systemEvents.length})
+                Чтение ошибок и системный лог ({appLogs.length + systemEvents.length})
               </div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Единые статусы операций: success, rejected, unavailable, error
+                JS/React: {appLogs.length} · Android Core: {systemEvents.length} · Ошибок: {totalIssueCount}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <SegmentedSwitch<'all' | 'issues'>
-                value={sysLogFilter}
-                options={[
-                  { value: 'all', label: 'Все' },
-                  { value: 'issues', label: 'Ошибки и отказы' },
-                ]}
-                onChange={setSysLogFilter}
-                size="sm"
-                ariaLabel="Фильтр журнала системных событий"
-              />
               <button
                 type="button"
-                onClick={() => onClearSystemEvents()}
-                disabled={systemEvents.length === 0}
-                className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium disabled:opacity-40 cursor-pointer"
+                onClick={handleDownloadDiagnosticLog}
+                className="min-h-[34px] px-3 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Скачать (.txt)
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareDiagnosticLog()}
+                className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                Отправить
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyDiagnosticLog()}
+                className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                Копировать
+              </button>
+              <button
+                type="button"
+                onClick={handleClearAllLogs}
+                disabled={appLogs.length === 0 && systemEvents.length === 0}
+                className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-rose-600 dark:text-rose-400 disabled:opacity-40 cursor-pointer"
               >
                 Очистить
               </button>
             </div>
           </div>
 
+          <SegmentedSwitch<'all' | 'issues' | 'app' | 'android'>
+            value={sysLogFilter}
+            options={[
+              { value: 'all', label: `Все (${appLogs.length + systemEvents.length})` },
+              { value: 'issues', label: `Ошибки (${totalIssueCount})` },
+              { value: 'app', label: `JS / React (${appLogs.length})` },
+              { value: 'android', label: `Android (${systemEvents.length})` },
+            ]}
+            onChange={setSysLogFilter}
+            size="sm"
+            ariaLabel="Фильтр журнала ошибок"
+          />
+
+          {diagNotice && (
+            <div className="text-xs text-zinc-700 dark:text-zinc-300 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 break-all">
+              {diagNotice}
+            </div>
+          )}
+
           {(() => {
-            const visibleEvents =
-              sysLogFilter === 'issues'
-                ? systemEvents.filter((e) => e.status !== 'success' || e.level === 'error')
-                : systemEvents;
+            type MergedLogItem = {
+              id: string;
+              timestamp: number;
+              origin: 'app' | 'android';
+              badge: string;
+              badgeTone: 'ok' | 'warn' | 'err';
+              meta: string;
+              message: string;
+              stack?: string;
+              count?: number;
+            };
+
+            const merged: MergedLogItem[] = [
+              ...appLogs.map((entry) => ({
+                id: entry.id,
+                timestamp: entry.timestamp,
+                origin: 'app' as const,
+                badge: entry.level,
+                badgeTone: (
+                  entry.level === 'error' ? 'err' : entry.level === 'warn' ? 'warn' : 'ok'
+                ) as 'ok' | 'warn' | 'err',
+                meta: `JS/${entry.source} · ${entry.code}${entry.location ? ` · ${entry.location}` : ''}`,
+                message: entry.message,
+                stack: entry.stack || entry.componentStack,
+                count: entry.count,
+              })),
+              ...systemEvents.map((ev) => ({
+                id: ev.id,
+                timestamp: ev.timestamp,
+                origin: 'android' as const,
+                badge: ev.status,
+                badgeTone: (
+                  ev.status === 'success' && ev.level !== 'error'
+                    ? 'ok'
+                    : ev.status === 'unavailable' || ev.level === 'warn'
+                      ? 'warn'
+                      : 'err'
+                ) as 'ok' | 'warn' | 'err',
+                meta: `Android/${ev.category} · ${ev.code}`,
+                message: ev.message,
+              })),
+            ].sort((a, b) => b.timestamp - a.timestamp);
+
+            const visibleEvents = merged.filter((item) => {
+              if (sysLogFilter === 'issues') return item.badgeTone !== 'ok';
+              if (sysLogFilter === 'app') return item.origin === 'app';
+              if (sysLogFilter === 'android') return item.origin === 'android';
+              return true;
+            });
+
             if (visibleEvents.length === 0) {
               return (
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">
                   {sysLogFilter === 'issues'
-                    ? 'Системных ошибок и отказов пока не зафиксировано.'
-                    : 'Системный журнал пока пуст.'}
+                    ? 'Ошибок и сбоев пока не зафиксировано.'
+                    : 'Журнал пока пуст.'}
                 </div>
               );
             }
+
             return (
-              <div className="space-y-1.5 max-h-60 overflow-y-auto car-scroll">
+              <div className="space-y-1.5 max-h-72 overflow-y-auto car-scroll">
                 {visibleEvents.map((ev) => (
                   <div
                     key={ev.id}
-                    className="p-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-start justify-between gap-2 text-xs"
+                    className="p-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1 text-xs"
                   >
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono-tabular font-semibold ${
-                            ev.status === 'success'
-                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                              : ev.status === 'unavailable'
-                                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                                : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                          }`}
-                        >
-                          {ev.status}
-                        </span>
-                        <span className="font-mono-tabular text-[10px] text-zinc-400">
-                          {ev.category} · {ev.code}
-                        </span>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono-tabular font-semibold ${
+                              ev.badgeTone === 'ok'
+                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                : ev.badgeTone === 'warn'
+                                  ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                                  : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {ev.badge}
+                          </span>
+                          <span className="font-mono-tabular text-[10px] text-zinc-400 break-all">
+                            {ev.meta}
+                            {ev.count && ev.count > 1 ? ` · ×${ev.count}` : ''}
+                          </span>
+                        </div>
+                        <div className="text-zinc-800 dark:text-zinc-200 break-words">
+                          {ev.message}
+                        </div>
                       </div>
-                      <div className="text-zinc-800 dark:text-zinc-200 break-words">
-                        {ev.message}
-                      </div>
+                      <span className="font-mono-tabular text-[10px] text-zinc-400 shrink-0">
+                        {new Date(ev.timestamp).toLocaleTimeString('ru-RU', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
+                      </span>
                     </div>
-                    <span className="font-mono-tabular text-[10px] text-zinc-400 shrink-0">
-                      {new Date(ev.timestamp).toLocaleTimeString('ru-RU', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        second: '2-digit',
-                      })}
-                    </span>
+                    {ev.stack && (
+                      <pre className="text-[10px] font-mono-tabular text-zinc-500 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-900 rounded-lg p-2 max-h-24 overflow-auto whitespace-pre-wrap break-all">
+                        {ev.stack}
+                      </pre>
+                    )}
                   </div>
                 ))}
               </div>

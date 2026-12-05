@@ -3,6 +3,7 @@ import type {
   NativeHardwareActionResult,
   NativeOperationResult,
 } from '../types/nativeBridge';
+import { recordAppError } from './errorLog';
 
 export const NATIVE_EVENTS = {
   telemetry: 'moondrive:telemetry',
@@ -79,7 +80,14 @@ export function parseBridgePayload<T>(raw: T | string | null | undefined): T | n
     if (!trimmed) return null;
     try {
       return JSON.parse(trimmed) as T;
-    } catch {
+    } catch (err) {
+      recordAppError({
+        level: 'warn',
+        source: 'bridge',
+        code: 'BRIDGE_JSON_PARSE',
+        message: err instanceof Error ? err.message : 'Ошибка парсинга ответа нативного моста',
+        details: { sample: trimmed.slice(0, 120) },
+      });
       return null;
     }
   }
@@ -212,7 +220,13 @@ export function sendBridgeCommand(command: string, payload?: unknown): boolean {
           : JSON.stringify(payload);
     const result = bridge.sendCommand(command, serialized);
     return result === true;
-  } catch {
+  } catch (err) {
+    recordAppError({
+      level: 'error',
+      source: 'bridge',
+      code: 'BRIDGE_COMMAND_ERROR',
+      message: err instanceof Error ? err.message : `Ошибка команды моста: ${command}`,
+    });
     return false;
   }
 }

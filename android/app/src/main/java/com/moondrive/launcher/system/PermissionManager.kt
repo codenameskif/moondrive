@@ -263,21 +263,6 @@ class PermissionManager(context: Context) {
         return missing.toTypedArray()
     }
 
-    fun getUnaskedMissingRuntimePermissions(): Array<String> {
-        val missing = LinkedHashSet<String>()
-        for (desc in getDescriptors()) {
-            if (desc.kind != PermissionDescriptor.Kind.RUNTIME) continue
-            for (perm in desc.androidPermissions) {
-                val granted = ContextCompat.checkSelfPermission(appContext, perm) == PackageManager.PERMISSION_GRANTED
-                val askedBefore = prefs.getBoolean(askedPrefKey(perm), false)
-                if (!granted && !askedBefore) {
-                    missing.add(perm)
-                }
-            }
-        }
-        return missing.toTypedArray()
-    }
-
     fun markPermissionsRequested(permissions: Array<String>) {
         if (permissions.isEmpty()) return
         val editor = prefs.edit()

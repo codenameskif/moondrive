@@ -1,15 +1,22 @@
 package com.moondrive.launcher.bridge
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.view.Window
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import java.io.File
 import com.moondrive.launcher.media.NativeMediaController
 import com.moondrive.launcher.obd.ObdConnectionManager
 import com.moondrive.launcher.system.BluetoothProfileController
@@ -117,6 +124,124 @@ class MoonDriveJsBridge(
         systemEventLog.clear()
         return BridgeResult.success("clearSystemEvents", "Журнал системных событий очищен")
             .toString()
+    }
+
+    @JavascriptInterface
+    fun copyToClipboard(label: String?, text: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("copyToClipboard")
+        val value = text ?: ""
+        if (value.isEmpty()) {
+            return BridgeResult.rejected("copyToClipboard", "Пустой текст для копирования", "EMPTY_TEXT")
+                .toString()
+        }
+        return try {
+            val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                ?: return BridgeResult.unavailable("copyToClipboard", "Буфер обмена недоступен", "CLIPBOARD_UNAVAILABLE").toString()
+            val safeLabel = (label ?: "MoonDrive").take(48)
+            val safeValue = value.take(250_000)
+            cm.setPrimaryClip(ClipData.newPlainText(safeLabel, safeValue))
+            BridgeResult.success("copyToClipboard", "Скопировано в буфер обмена").toString()
+        } catch (ex: Exception) {
+            BridgeResult.error("copyToClipboard", ex.message ?: "Ошибка копирования в буфер", "CLIPBOARD_ERROR")
+                .toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun saveDiagnosticFile(filename: String?, content: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("saveDiagnosticFile")
+        val rawName = filename?.trim().orEmpty()
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .replace("..", "_")
+        val safeName = if (rawName.length >= 3) rawName.take(80) else "moondrive-logs.txt"
+        val payload = (content ?: "").take(2_000_000)
+        val mimeType = if (safeName.endsWith(".json", ignoreCase = true)) "application/json" else "text/plain"
+
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/MoonDrive")
+                }
+                val resolver = appContext.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    resolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(payload.toByteArray(Charsets.UTF_8))
+                    }
+                    return BridgeResult.success(
+                        operation = "saveDiagnosticFile",
+                        message = "Файл сохранён в Загрузки/MoonDrive/$safeName",
+                        extra = mapOf("filename" to safeName, "path" to "Download/MoonDrive/$safeName"),
+                    ).toString()
+                }
+            }
+
+            // Legacy Android (6.0 - 9.0): try public Downloads first, fallback to app external Downloads dir
+            @Suppress("DEPRECATION")
+            val publicDownloads = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "MoonDrive",
+            )
+            val targetFile: File = try {
+                if (!publicDownloads.exists()) publicDownloads.mkdirs()
+                val candidate = File(publicDownloads, safeName)
+                candidate.writeText(payload, Charsets.UTF_8)
+                candidate
+            } catch (_: Exception) {
+                val appDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                    ?: File(appContext.filesDir, "diagnostics")
+                if (!appDir.exists()) appDir.mkdirs()
+                val candidate = File(appDir, safeName)
+                candidate.writeText(payload, Charsets.UTF_8)
+                candidate
+            }
+
+            BridgeResult.success(
+                operation = "saveDiagnosticFile",
+                message = "Файл сохранён: ${targetFile.absolutePath}",
+                extra = mapOf("filename" to safeName, "path" to targetFile.absolutePath),
+            ).toString()
+        } catch (ex: Exception) {
+            val err = BridgeResult.error(
+                operation = "saveDiagnosticFile",
+                reason = ex.message ?: "Не удалось сохранить файл лога",
+                code = "DIAGNOSTIC_SAVE_ERROR",
+            )
+            systemEventLog.recordFromResult("diagnostics", err)
+            err.toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun shareDiagnosticText(title: String?, content: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("shareDiagnosticText")
+        val text = (content ?: "").take(200_000)
+        if (text.isEmpty()) {
+            return BridgeResult.rejected("shareDiagnosticText", "Лог пуст", "EMPTY_TEXT").toString()
+        }
+        val safeTitle = (title ?: "MoonDrive Diagnostic Log").take(80)
+        return try {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, safeTitle)
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            val chooser = Intent.createChooser(sendIntent, safeTitle).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            appContext.startActivity(chooser)
+            BridgeResult.success("shareDiagnosticText", "Открыто окно отправки отчёта").toString()
+        } catch (ex: Exception) {
+            BridgeResult.error(
+                operation = "shareDiagnosticText",
+                reason = ex.message ?: "Нет доступного приложения для отправки текста",
+                code = "SHARE_UNAVAILABLE",
+            ).toString()
+        }
     }
 
     // =========================================================================

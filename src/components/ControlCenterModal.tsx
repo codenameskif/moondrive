@@ -64,7 +64,9 @@ const WideSliderRow: React.FC<WideSliderRowProps> = ({
   onChange,
 }) => {
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const clamped = Math.min(max, Math.max(min, value));
+  const [dragValue, setDragValue] = useState<number | null>(null);
+  const activeVal = dragValue ?? value;
+  const clamped = Math.min(max, Math.max(min, activeVal));
   const pct = ((clamped - min) / Math.max(1, max - min)) * 100;
 
   const updateFromPointer = (clientX: number) => {
@@ -73,7 +75,9 @@ const WideSliderRow: React.FC<WideSliderRowProps> = ({
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0) return;
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    onChange(Math.round(min + ratio * (max - min)));
+    const next = Math.round(min + ratio * (max - min));
+    setDragValue(next);
+    onChange(next);
   };
 
   return (
@@ -100,6 +104,13 @@ const WideSliderRow: React.FC<WideSliderRowProps> = ({
             updateFromPointer(e.clientX);
           }
         }}
+        onPointerUp={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+          setDragValue(null);
+        }}
+        onPointerCancel={() => setDragValue(null)}
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
             e.preventDefault();
@@ -270,7 +281,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
           <WideSliderRow
             icon={<Sun className="w-5 h-5" />}
             value={audio.brightness}
-            min={15}
+            min={5}
             max={100}
             ariaLabel="Яркость экрана"
             onChange={(nextVal) => onAudioChange({ brightness: nextVal })}

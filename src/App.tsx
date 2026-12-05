@@ -9,7 +9,7 @@ import { HomeView } from './components/views/HomeView';
 import { MediaView } from './components/views/MediaView';
 import { PhoneView } from './components/views/PhoneView';
 import { SettingsView, type SettingsCategory } from './components/views/SettingsView';
-import { MAX_DOCK_APPS } from './data/dockIcons';
+import { getAndroidPackageFromDockId, MAX_DOCK_APPS } from './data/dockIcons';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { useAutoNightMode } from './hooks/useAutoNightMode';
 import { useHeadUnitHardware } from './hooks/useHeadUnitHardware';
@@ -27,6 +27,7 @@ import {
 import type {
   HardwareActionFeedback,
   HardwareActionOutcome,
+  InstalledAndroidApp,
   NativeHardwareActionResult,
   NativeHardwareEventPayload,
   NativeLauncherEventPayload,
@@ -37,6 +38,7 @@ import type {
   DockIconKey,
   DockItemId,
   HardwareModules,
+  PinnedAndroidAppMeta,
   ThemeMode,
   WidgetId,
   WidgetSize,
@@ -55,9 +57,16 @@ export default function App() {
   const [drivingScreenMode, setDrivingScreenMode] = useState<'closed' | 'test' | 'auto'>('closed');
   const [drivingBypassed, setDrivingBypassed] = useState<boolean>(false);
   const [hardwareFeedback, setHardwareFeedback] = useState<HardwareActionFeedback | null>(null);
+  const [androidApps, setAndroidApps] = useState<InstalledAndroidApp[]>(() => {
+    const bridge = getNativeBridge();
+    const list = parseBridgePayload<InstalledAndroidApp[]>(bridge?.getInstalledApps?.());
+    return Array.isArray(list) ? list : [];
+  });
   const lastNonZeroVolumeRef = useRef<number>(40);
   const lastNativeVolumeRef = useRef<number | null>(null);
   const lastNativeBrightnessRef = useRef<number | null>(null);
+  const lastVolumeUiEditAtRef = useRef<number>(0);
+  const lastBrightnessUiEditAtRef = useRef<number>(0);
 
   useEffect(() => {
     if (!hardwareFeedback) return;
@@ -145,7 +154,19 @@ export default function App() {
 
   const liveSpeedKmh = telemetry.speedKmh ?? gps.speedKmh;
 
-  // Track last non-zero volume and sync volume/brightness to Android Native Bridge
+  // Keep installed Android apps synchronized across Dock and AppsView
+  useEffect(() => {
+    const onAppsEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ apps?: InstalledAndroidApp[] } | InstalledAndroidApp[]>).detail;
+      const list = Array.isArray(detail) ? detail : detail?.apps;
+      if (Array.isArray(list)) {
+        setAndroidApps(list);
+      }
+    };
+    return subscribeNativeEvent('apps', onAppsEvent);
+  }, []);
+
+  // Track last non-zero volume and sync volume/brightness to Android Native Bridge (debounced + echo-guarded)
   useEffect(() => {
     if (profile.audioSettings.volume > 0) {
       lastNonZeroVolumeRef.current = profile.audioSettings.volume;
@@ -154,17 +175,23 @@ export default function App() {
       lastNativeVolumeRef.current = null;
       return;
     }
-    const raw = getNativeBridge()?.setVolume?.(profile.audioSettings.volume);
-    if (raw !== undefined) {
-      const res = parseBridgeOperationResult(raw);
-      if (res.status !== 'success') {
-        setHardwareFeedback({
-          outcome: res.status,
-          module: 'volume',
-          message: res.reason || 'Не удалось изменить громкость ОС',
-        });
+    const targetVolume = profile.audioSettings.volume;
+    lastVolumeUiEditAtRef.current = Date.now();
+    const timer = window.setTimeout(() => {
+      lastVolumeUiEditAtRef.current = Date.now();
+      const raw = getNativeBridge()?.setVolume?.(targetVolume);
+      if (raw !== undefined) {
+        const res = parseBridgeOperationResult(raw);
+        if (res.status !== 'success') {
+          setHardwareFeedback({
+            outcome: res.status,
+            module: 'volume',
+            message: res.reason || 'Не удалось изменить громкость ОС',
+          });
+        }
       }
-    }
+    }, 45);
+    return () => window.clearTimeout(timer);
   }, [profile.audioSettings.volume]);
 
   useEffect(() => {
@@ -172,17 +199,23 @@ export default function App() {
       lastNativeBrightnessRef.current = null;
       return;
     }
-    const raw = getNativeBridge()?.setBrightness?.(profile.audioSettings.brightness);
-    if (raw !== undefined) {
-      const res = parseBridgeOperationResult(raw);
-      if (res.status !== 'success') {
-        setHardwareFeedback({
-          outcome: res.status,
-          module: 'brightness',
-          message: res.reason || 'Не удалось изменить глобальную яркость',
-        });
+    const targetBrightness = profile.audioSettings.brightness;
+    lastBrightnessUiEditAtRef.current = Date.now();
+    const timer = window.setTimeout(() => {
+      lastBrightnessUiEditAtRef.current = Date.now();
+      const raw = getNativeBridge()?.setBrightness?.(targetBrightness);
+      if (raw !== undefined) {
+        const res = parseBridgeOperationResult(raw);
+        if (res.status !== 'success') {
+          setHardwareFeedback({
+            outcome: res.status,
+            module: 'brightness',
+            message: res.reason || 'Не удалось изменить глобальную яркость',
+          });
+        }
       }
-    }
+    }, 45);
+    return () => window.clearTimeout(timer);
   }, [profile.audioSettings.brightness]);
 
   // Listen to native hardware state changes and HOME launcher events pushed from Android Core
@@ -238,11 +271,24 @@ export default function App() {
     const onHardwareEvent = (ev: Event) => {
       const detail = (ev as CustomEvent<NativeHardwareEventPayload>).detail;
       if (!detail || typeof detail !== 'object') return;
-      if (typeof detail.volume === 'number') {
-        lastNativeVolumeRef.current = Math.min(100, Math.max(0, detail.volume));
+      const nowMs = Date.now();
+      const allowVolumeSync =
+        typeof detail.volume === 'number' && nowMs - lastVolumeUiEditAtRef.current >= 1800;
+      const allowBrightnessSync =
+        typeof detail.brightness === 'number' && nowMs - lastBrightnessUiEditAtRef.current >= 1800;
+
+      const syncedVolume = allowVolumeSync
+        ? Math.min(100, Math.max(0, detail.volume!))
+        : null;
+      const syncedBrightness = allowBrightnessSync
+        ? Math.min(100, Math.max(5, detail.brightness!))
+        : null;
+
+      if (syncedVolume !== null) {
+        lastNativeVolumeRef.current = syncedVolume;
       }
-      if (typeof detail.brightness === 'number') {
-        lastNativeBrightnessRef.current = Math.min(100, Math.max(5, detail.brightness));
+      if (syncedBrightness !== null) {
+        lastNativeBrightnessRef.current = syncedBrightness;
       }
       updateProfile((p) => ({
         ...p,
@@ -260,8 +306,8 @@ export default function App() {
         },
         audioSettings: {
           ...p.audioSettings,
-          ...(typeof detail.volume === 'number' ? { volume: Math.min(100, Math.max(0, detail.volume)) } : {}),
-          ...(typeof detail.brightness === 'number' ? { brightness: Math.min(100, Math.max(5, detail.brightness)) } : {}),
+          ...(syncedVolume !== null ? { volume: syncedVolume } : {}),
+          ...(syncedBrightness !== null ? { brightness: syncedBrightness } : {}),
         },
       }));
     };
@@ -571,8 +617,42 @@ export default function App() {
     [connectOrDisconnectNativeBt],
   );
 
+  const buildPinnedAndroidAppsMap = useCallback(
+    (
+      nextApps: DockItemId[],
+      existingPinned?: Record<string, PinnedAndroidAppMeta>,
+    ): Record<string, PinnedAndroidAppMeta> => {
+      const map: Record<string, PinnedAndroidAppMeta> = {};
+      for (const item of nextApps) {
+        const pkg = getAndroidPackageFromDockId(item);
+        if (!pkg) continue;
+        const live = androidApps.find((a) => a.packageName === pkg);
+        const saved = existingPinned?.[pkg];
+        if (live) {
+          map[pkg] = {
+            packageName: live.packageName,
+            label: live.label,
+            category: live.category,
+            iconDataUrl: live.iconDataUrl,
+          };
+        } else if (saved) {
+          map[pkg] = saved;
+        } else {
+          map[pkg] = { packageName: pkg, label: pkg };
+        }
+      }
+      return map;
+    },
+    [androidApps],
+  );
+
   const handleDockAction = useCallback(
     (id: DockItemId) => {
+      const androidPkg = getAndroidPackageFromDockId(id);
+      if (androidPkg !== null) {
+        getNativeBridge()?.launchApp?.(androidPkg);
+        return;
+      }
       switch (id) {
         case 'home':
           setActiveScreen('home');
@@ -627,27 +707,28 @@ export default function App() {
         const current = p.launcherLayout.dockApps
           .filter((d): d is DockItemId => d !== 'home')
           .slice(0, MAX_DOCK_APPS);
+        let nextApps: DockItemId[];
         if (current.includes(id)) {
           if (current.length <= 1) return p;
-          return {
-            ...p,
-            launcherLayout: {
-              ...p.launcherLayout,
-              dockApps: current.filter((d) => d !== id),
-            },
-          };
+          nextApps = current.filter((d) => d !== id);
+        } else {
+          if (current.length >= MAX_DOCK_APPS) return p;
+          nextApps = [...current, id];
         }
-        if (current.length >= MAX_DOCK_APPS) return p;
         return {
           ...p,
           launcherLayout: {
             ...p.launcherLayout,
-            dockApps: [...current, id],
+            dockApps: nextApps,
+            pinnedAndroidApps: buildPinnedAndroidAppsMap(
+              nextApps,
+              p.launcherLayout.pinnedAndroidApps,
+            ),
           },
         };
       });
     },
-    [updateProfile],
+    [buildPinnedAndroidAppsMap, updateProfile],
   );
 
   const resolutionStyle = (() => {
@@ -834,6 +915,7 @@ export default function App() {
               activeUtility={appsUtility}
               onUtilityChange={setAppsUtility}
               dockApps={profile.launcherLayout.dockApps}
+              androidApps={androidApps}
               onTogglePinApp={handleTogglePinDockApp}
               onStartDemoObd={startDemoObd}
               onToggleDemoObd={toggleDemoObd}
@@ -874,6 +956,7 @@ export default function App() {
               nightReason={reason}
               network={network}
               canStatus={canStatus}
+              obdState={obdState}
               obdEvents={obdEvents}
               savedBtDevices={savedBtDevices}
               androidPairedDevices={androidPairedDevices}
@@ -927,6 +1010,8 @@ export default function App() {
           activeUtility={appsUtility}
           dockApps={profile.launcherLayout.dockApps}
           dockIconOverrides={profile.launcherLayout.dockIconOverrides}
+          pinnedAndroidApps={profile.launcherLayout.pinnedAndroidApps}
+          androidApps={androidApps}
           volume={profile.audioSettings.volume}
           onDockAction={handleDockAction}
           onChangeDock={(
@@ -938,6 +1023,10 @@ export default function App() {
               launcherLayout: {
                 ...p.launcherLayout,
                 dockApps: nextApps,
+                pinnedAndroidApps: buildPinnedAndroidAppsMap(
+                  nextApps,
+                  p.launcherLayout.pinnedAndroidApps,
+                ),
                 ...(nextOverrides !== undefined ? { dockIconOverrides: nextOverrides } : {}),
               },
             }))
@@ -1052,8 +1141,8 @@ export default function App() {
           }
         />
 
-        {/* Software Brightness Dimmer Overlay (browser preview only; Android uses hardware Settings.System) */}
-        {!isNativeAndroid && !capabilities.canSetBrightness && brightnessOverlayOpacity > 0 && (
+        {/* Software Brightness Dimmer Overlay (active whenever global Settings.System brightness is unavailable) */}
+        {!capabilities.canSetBrightness && brightnessOverlayOpacity > 0 && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-black z-40"

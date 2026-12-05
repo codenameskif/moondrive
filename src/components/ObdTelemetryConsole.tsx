@@ -42,6 +42,8 @@ import {
   tempUnitLabel,
   URGENCY_LABELS,
 } from '../utils/obdDiagnostics';
+import { copyDiagnosticText, exportDiagnosticReportFile } from '../utils/errorLog';
+import { NumericInput } from './NumericInput';
 
 export type ObdConsoleTab = 'live' | 'dtc' | 'custom' | 'log';
 
@@ -192,7 +194,8 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
   const [pidMax, setPidMax] = useState(100);
   const [pidFormError, setPidFormError] = useState<string | null>(null);
 
-  const isDemo = canStatus.source === 'demo-emu';
+  const isDemo = obdState.demo || canStatus.source === 'demo-emu';
+  const isConnected = canStatus.connected || isDemo;
   const totalDtcCount = useMemo(() => {
     if (obdState.dtc) {
       return obdState.dtc.st.length + obdState.dtc.pe.length + obdState.dtc.pm.length;
@@ -236,15 +239,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
 
   const handleDownloadReport = () => {
     const txt = exportObdReport(canStatus.adapterName, obdState, tempUnit);
-    const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `moondrive-obd-${new Date().toISOString().slice(0, 10)}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    exportDiagnosticReportFile(txt, `moondrive-obd-${new Date().toISOString().slice(0, 10)}.txt`);
   };
 
   const handleCopyLog = async () => {
@@ -253,12 +248,10 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
       const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
       return `${t} [${x.kind.toUpperCase()}] ${x.msg}`;
     });
-    try {
-      await navigator.clipboard.writeText(lines.join('\n') || 'Журнал пуст');
+    const res = await copyDiagnosticText(lines.join('\n') || 'Журнал пуст');
+    if (res.ok) {
       setCopiedReport(true);
       window.setTimeout(() => setCopiedReport(false), 1800);
-    } catch {
-      // Ignore clipboard failure
     }
   };
 
@@ -390,10 +383,10 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
               Диагностика OBD-II и телеметрия
             </div>
             <div className="text-xs font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate">
-              {canStatus.connected
-                ? `${canStatus.adapterName ?? 'ELM327'} · ${canStatus.protocol ?? 'CAN'}${
-                    obdState.vin ? ` · VIN ${obdState.vin}` : ''
-                  }`
+              {isConnected
+                ? `${canStatus.adapterName ?? (isDemo ? 'Демо ELM327 v1.5 (CAN)' : 'ELM327')} · ${
+                    canStatus.protocol ?? (isDemo ? 'ISO 15765-4 (CAN 11/500)' : 'CAN')
+                  }${obdState.vin ? ` · VIN ${obdState.vin}` : ''}`
                 : 'Адаптер не подключён · Выберите USB, BLE или Демо'}
             </div>
           </div>
@@ -439,7 +432,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
             </>
           )}
 
-          {canStatus.connected && (
+          {isConnected && (
             <>
               <button
                 type="button"
@@ -493,7 +486,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
             { id: 'live', label: 'Датчики', icon: <Activity className="w-3.5 h-3.5" /> },
             {
               id: 'dtc',
-              label: `Ошибки DTC${canStatus.connected ? ` (${totalDtcCount})` : ''}`,
+              label: `Ошибки DTC${isConnected ? ` (${totalDtcCount})` : ''}`,
               icon: <ShieldAlert className="w-3.5 h-3.5" />,
             },
             {
@@ -537,7 +530,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
       <div className="flex-1 min-h-0 overflow-y-auto car-scroll space-y-4 pr-0.5">
         {tab === 'live' && (
           <div className="space-y-4">
-            {!canStatus.connected && (
+            {!isConnected && (
               <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
@@ -769,7 +762,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
 
         {tab === 'dtc' && (
           <div className="space-y-4">
-            {!canStatus.connected ? (
+            {!isConnected ? (
               <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   Подключите ELM327 или включите Демо OBD-II, чтобы прочитать коды неисправностей (Mode 03 / 07 / 0A) и стоп-кадр.
@@ -1001,20 +994,22 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                   className="min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 focus:outline-none"
                 />
                 <div className="flex gap-1.5">
-                  <input
-                    type="number"
+                  <NumericInput
                     min={0}
                     max={3}
+                    fallback={0}
+                    integer
                     value={pidDec}
-                    onChange={(e) => setPidDec(Number(e.target.value))}
+                    onChange={setPidDec}
                     title="Знаков после запятой"
                     className="w-16 min-h-[42px] px-2 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 font-mono-tabular text-center focus:outline-none"
                   />
-                  <input
-                    type="number"
+                  <NumericInput
                     min={1}
+                    max={1_000_000}
+                    fallback={100}
                     value={pidMax}
-                    onChange={(e) => setPidMax(Number(e.target.value))}
+                    onChange={setPidMax}
                     title="Максимум шкалы"
                     className="flex-1 min-w-0 min-h-[42px] px-2 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 font-mono-tabular focus:outline-none"
                   />

@@ -1,44 +1,15 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
-import { transform as lightningTransform } from 'lightningcss';
 import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
     base: './',
-    build: {
-      target: 'chrome80',
-      cssTarget: 'chrome80',
-    },
     plugins: [
       react(),
       tailwindcss(),
-      {
-        name: 'android-webview-css-compat',
-        apply: 'build',
-        enforce: 'post',
-        generateBundle(_options, bundle) {
-          for (const chunk of Object.values(bundle)) {
-            if (chunk.type === 'asset' && chunk.fileName.endsWith('.css')) {
-              const raw = typeof chunk.source === 'string'
-                ? Buffer.from(chunk.source, 'utf-8')
-                : Buffer.from(chunk.source);
-              const transformed = lightningTransform({
-                filename: chunk.fileName,
-                code: raw,
-                minify: true,
-                targets: {
-                  chrome: 80 << 16,
-                  android: 80 << 16,
-                },
-              });
-              chunk.source = Buffer.from(transformed.code).toString('utf-8');
-            }
-          }
-        },
-      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -64,6 +35,9 @@ export default defineConfig(() => {
       },
     },
     server: {
+      host: '0.0.0.0',
+      port: 3000,
+      allowedHosts: true as const,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
