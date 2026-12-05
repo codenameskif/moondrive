@@ -11,6 +11,9 @@ export const NATIVE_EVENTS = {
   media: 'moondrive:media',
   lux: 'moondrive:lux',
   hardware: 'moondrive:hardware',
+  permissions: 'moondrive:permissions',
+  system: 'moondrive:system',
+  launcher: 'moondrive:launcher',
   phone: 'moondrive:phone',
   apps: 'moondrive:apps',
 } as const;
@@ -23,6 +26,9 @@ export const LEGACY_NATIVE_EVENTS: Record<keyof typeof NATIVE_EVENTS, string> = 
   media: 'monodrive:media',
   lux: 'monodrive:lux',
   hardware: 'monodrive:hardware',
+  permissions: 'monodrive:permissions',
+  system: 'monodrive:system',
+  launcher: 'monodrive:launcher',
   phone: 'monodrive:phone',
   apps: 'monodrive:apps',
 };
@@ -70,49 +76,55 @@ export function parseBridgePayload<T>(raw: T | string | null | undefined): T | n
   return raw;
 }
 
+function normalizeBridgeStatus(
+  status: string | undefined,
+): NativeHardwareActionResult['status'] | null {
+  if (status === 'success' || status === 'changed') return 'success';
+  if (status === 'rejected') return 'rejected';
+  if (status === 'unavailable') return 'unavailable';
+  if (status === 'error') return 'error';
+  return null;
+}
+
 export function parseHardwareActionResult(raw: unknown): NativeHardwareActionResult {
-  if (raw === true) return { status: 'changed' };
+  if (raw === true) return { status: 'success' };
   if (raw === false || raw === null || raw === undefined) {
     return { status: 'rejected' };
   }
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
-    if (trimmed === 'true' || trimmed === 'changed') return { status: 'changed' };
+    if (trimmed === 'true' || trimmed === 'changed' || trimmed === 'success') {
+      return { status: 'success' };
+    }
     if (trimmed === 'unavailable') return { status: 'unavailable' };
+    if (trimmed === 'error') return { status: 'error' };
     if (trimmed === 'false' || trimmed === 'rejected') return { status: 'rejected' };
-    const parsed = parseBridgePayload<Partial<NativeHardwareActionResult>>(trimmed);
-    if (
-      parsed &&
-      (parsed.status === 'changed' ||
-        parsed.status === 'rejected' ||
-        parsed.status === 'unavailable')
-    ) {
+    const parsed = parseBridgePayload<Partial<NativeHardwareActionResult> & { status?: string }>(
+      trimmed,
+    );
+    const normalized = normalizeBridgeStatus(parsed?.status);
+    if (parsed && normalized) {
       return {
-        status: parsed.status,
-        enabled: parsed.enabled,
-        reason: parsed.reason,
-        openedSettings: parsed.openedSettings,
+        ...parsed,
+        status: normalized,
       };
     }
-    return { status: 'rejected' };
+    return { status: 'error', reason: 'Некорректный ответ нативного модуля' };
   }
   if (typeof raw === 'object') {
-    const obj = raw as Partial<NativeHardwareActionResult>;
-    if (
-      obj.status === 'changed' ||
-      obj.status === 'rejected' ||
-      obj.status === 'unavailable'
-    ) {
+    const obj = raw as Partial<NativeHardwareActionResult> & { status?: string };
+    const normalized = normalizeBridgeStatus(obj.status);
+    if (normalized) {
       return {
-        status: obj.status,
-        enabled: obj.enabled,
-        reason: obj.reason,
-        openedSettings: obj.openedSettings,
+        ...obj,
+        status: normalized,
       };
     }
   }
-  return { status: 'rejected' };
+  return { status: 'error', reason: 'Неподдерживаемый формат ответа нативного модуля' };
 }
+
+export const parseBridgeOperationResult = parseHardwareActionResult;
 
 export function sendBridgeCommand(command: string, payload?: unknown): boolean {
   const bridge = getNativeBridge();

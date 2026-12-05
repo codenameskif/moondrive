@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="moondrive_bg">#0B0B0D</color>
+    <color name="moondrive_surface">#141417</color>
+    <color name="moondrive_accent">#D71921</color>
+</resources>

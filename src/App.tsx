@@ -20,8 +20,8 @@ import { applyWidgetSizeChange } from './utils/gridLayout';
 import { launchExternalNavigator } from './utils/navigation';
 import {
   getNativeBridge,
+  parseBridgeOperationResult,
   parseBridgePayload,
-  parseHardwareActionResult,
   subscribeNativeEvent,
 } from './utils/nativeBridge';
 import type {
@@ -29,6 +29,7 @@ import type {
   HardwareActionOutcome,
   NativeHardwareActionResult,
   NativeHardwareEventPayload,
+  NativeLauncherEventPayload,
   NativeSystemSettingsSection,
 } from './types/nativeBridge';
 import type {
@@ -55,6 +56,8 @@ export default function App() {
   const [drivingBypassed, setDrivingBypassed] = useState<boolean>(false);
   const [hardwareFeedback, setHardwareFeedback] = useState<HardwareActionFeedback | null>(null);
   const lastNonZeroVolumeRef = useRef<number>(40);
+  const lastNativeVolumeRef = useRef<number | null>(null);
+  const lastNativeBrightnessRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!hardwareFeedback) return;
@@ -106,6 +109,19 @@ export default function App() {
     saveBtDevice,
     removeSavedBtDevice,
     capabilities,
+    deviceFeatures,
+    launcherStatus,
+    systemEvents,
+    appendSystemEvent,
+    clearSystemEvents,
+    refreshSystemDiagnostics,
+    requestDefaultLauncher,
+    permissionsState,
+    permissionFeedback,
+    recheckPermissions,
+    requestPermission,
+    requestAllRuntimePermissions,
+    openPermissionSettings,
     isNativeAndroid,
     ramTotalGb,
     readJsHeapMb,
@@ -134,31 +150,87 @@ export default function App() {
     if (profile.audioSettings.volume > 0) {
       lastNonZeroVolumeRef.current = profile.audioSettings.volume;
     }
-    getNativeBridge()?.setVolume?.(profile.audioSettings.volume);
+    if (lastNativeVolumeRef.current === profile.audioSettings.volume) {
+      lastNativeVolumeRef.current = null;
+      return;
+    }
+    const raw = getNativeBridge()?.setVolume?.(profile.audioSettings.volume);
+    if (raw !== undefined) {
+      const res = parseBridgeOperationResult(raw);
+      if (res.status !== 'success') {
+        setHardwareFeedback({
+          outcome: res.status,
+          module: 'volume',
+          message: res.reason || 'Не удалось изменить громкость ОС',
+        });
+      }
+    }
   }, [profile.audioSettings.volume]);
 
   useEffect(() => {
-    getNativeBridge()?.setBrightness?.(profile.audioSettings.brightness);
+    if (lastNativeBrightnessRef.current === profile.audioSettings.brightness) {
+      lastNativeBrightnessRef.current = null;
+      return;
+    }
+    const raw = getNativeBridge()?.setBrightness?.(profile.audioSettings.brightness);
+    if (raw !== undefined) {
+      const res = parseBridgeOperationResult(raw);
+      if (res.status !== 'success') {
+        setHardwareFeedback({
+          outcome: res.status,
+          module: 'brightness',
+          message: res.reason || 'Не удалось изменить глобальную яркость',
+        });
+      }
+    }
   }, [profile.audioSettings.brightness]);
 
-  // Listen to native hardware state changes pushed from Android Core
+  // Listen to native hardware state changes and HOME launcher events pushed from Android Core
   useEffect(() => {
     const bridge = getNativeBridge();
-    const initialHw = parseBridgePayload<NativeHardwareEventPayload>(bridge?.getHardwareState?.());
-    if (initialHw) {
+    const initialHw = parseBridgePayload<NativeHardwareEventPayload>(
+      bridge?.getActualSystemState?.() ?? bridge?.getHardwareState?.(),
+    );
+    const nativeVol = bridge?.getVolume?.();
+    const nativeBri = bridge?.getBrightness?.();
+    const resolvedInitVol =
+      typeof initialHw?.volume === 'number'
+        ? initialHw.volume
+        : typeof nativeVol === 'number' && nativeVol >= 0
+          ? nativeVol
+          : null;
+    const resolvedInitBri =
+      typeof initialHw?.brightness === 'number'
+        ? initialHw.brightness
+        : typeof nativeBri === 'number' && nativeBri >= 0
+          ? nativeBri
+          : null;
+
+    if (initialHw || resolvedInitVol !== null || resolvedInitBri !== null) {
+      if (resolvedInitVol !== null) {
+        lastNativeVolumeRef.current = Math.min(100, Math.max(0, resolvedInitVol));
+      }
+      if (resolvedInitBri !== null) {
+        lastNativeBrightnessRef.current = Math.min(100, Math.max(5, resolvedInitBri));
+      }
       updateProfile((p) => ({
         ...p,
         hardwareModules: {
           ...p.hardwareModules,
-          ...(typeof initialHw.wifiEnabled === 'boolean' ? { wifiEnabled: initialHw.wifiEnabled } : {}),
-          ...(typeof initialHw.wifiSsid === 'string' ? { wifiSsid: initialHw.wifiSsid } : {}),
-          ...(typeof initialHw.hotspotEnabled === 'boolean' ? { hotspotEnabled: initialHw.hotspotEnabled } : {}),
-          ...(typeof initialHw.bluetoothEnabled === 'boolean' ? { bluetoothEnabled: initialHw.bluetoothEnabled } : {}),
-          ...(typeof initialHw.bluetoothDevice === 'string' ? { bluetoothDevice: initialHw.bluetoothDevice } : {}),
-          ...(typeof initialHw.gsmEnabled === 'boolean' ? { gsmEnabled: initialHw.gsmEnabled } : {}),
-          ...(typeof initialHw.gsmOperator === 'string' ? { gsmOperator: initialHw.gsmOperator } : {}),
-          ...(typeof initialHw.airplaneMode === 'boolean' ? { airplaneMode: initialHw.airplaneMode } : {}),
-          ...(typeof initialHw.gpsEnabled === 'boolean' ? { gpsEnabled: initialHw.gpsEnabled } : {}),
+          ...(typeof initialHw?.wifiEnabled === 'boolean' ? { wifiEnabled: initialHw.wifiEnabled } : {}),
+          ...(typeof initialHw?.wifiSsid === 'string' ? { wifiSsid: initialHw.wifiSsid } : {}),
+          ...(typeof initialHw?.hotspotEnabled === 'boolean' ? { hotspotEnabled: initialHw.hotspotEnabled } : {}),
+          ...(typeof initialHw?.bluetoothEnabled === 'boolean' ? { bluetoothEnabled: initialHw.bluetoothEnabled } : {}),
+          ...(typeof initialHw?.bluetoothDevice === 'string' ? { bluetoothDevice: initialHw.bluetoothDevice } : {}),
+          ...(typeof initialHw?.gsmEnabled === 'boolean' ? { gsmEnabled: initialHw.gsmEnabled } : {}),
+          ...(typeof initialHw?.gsmOperator === 'string' ? { gsmOperator: initialHw.gsmOperator } : {}),
+          ...(typeof initialHw?.airplaneMode === 'boolean' ? { airplaneMode: initialHw.airplaneMode } : {}),
+          ...(typeof initialHw?.gpsEnabled === 'boolean' ? { gpsEnabled: initialHw.gpsEnabled } : {}),
+        },
+        audioSettings: {
+          ...p.audioSettings,
+          ...(resolvedInitVol !== null ? { volume: Math.min(100, Math.max(0, resolvedInitVol)) } : {}),
+          ...(resolvedInitBri !== null ? { brightness: Math.min(100, Math.max(5, resolvedInitBri)) } : {}),
         },
       }));
     }
@@ -166,6 +238,12 @@ export default function App() {
     const onHardwareEvent = (ev: Event) => {
       const detail = (ev as CustomEvent<NativeHardwareEventPayload>).detail;
       if (!detail || typeof detail !== 'object') return;
+      if (typeof detail.volume === 'number') {
+        lastNativeVolumeRef.current = Math.min(100, Math.max(0, detail.volume));
+      }
+      if (typeof detail.brightness === 'number') {
+        lastNativeBrightnessRef.current = Math.min(100, Math.max(5, detail.brightness));
+      }
       updateProfile((p) => ({
         ...p,
         hardwareModules: {
@@ -188,7 +266,20 @@ export default function App() {
       }));
     };
 
-    return subscribeNativeEvent('hardware', onHardwareEvent);
+    const unsubHw = subscribeNativeEvent('hardware', onHardwareEvent);
+    const unsubLauncher = subscribeNativeEvent('launcher', (ev: Event) => {
+      const detail = (ev as CustomEvent<NativeLauncherEventPayload>).detail;
+      if (detail?.action === 'home_pressed') {
+        setControlCenterOpen(false);
+        setTelemetryModalOpen(false);
+        setActiveScreen('home');
+      }
+    });
+
+    return () => {
+      unsubHw();
+      unsubLauncher();
+    };
   }, [updateProfile]);
 
   // Automatic Driving Mode based on speed threshold
@@ -224,8 +315,23 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Screen Wake Lock when enabled
+  // Screen Wake Lock (PowerManager via Android Bridge or Web WakeLock fallback)
   useEffect(() => {
+    const bridge = getNativeBridge();
+    if (typeof bridge?.setWakeLock === 'function') {
+      bridge.setWakeLock(profile.themeSettings.wakeLock);
+      const releaseNative = () => {
+        bridge.setWakeLock?.(false);
+      };
+      window.addEventListener('pagehide', releaseNative);
+      window.addEventListener('error', releaseNative);
+      return () => {
+        window.removeEventListener('pagehide', releaseNative);
+        window.removeEventListener('error', releaseNative);
+        releaseNative();
+      };
+    }
+
     if (!profile.themeSettings.wakeLock) return;
     const nav = navigator as Navigator & {
       wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
@@ -299,11 +405,20 @@ export default function App() {
         // 1. Функция недоступна (ограничение ОС или отсутствует метод в Kotlin)
         if (!capAllowed || typeof bridge.setHardwareModule !== 'function') {
           const opened = bridge.openSystemSettings?.(section) === true;
+          const msg = `${moduleLabel}: прямое переключение недоступно в Android${opened ? ' — открыты настройки ОС' : ''}`;
           setHardwareFeedback({
             outcome: 'unavailable',
             module: key,
             openedSettings: opened,
-            message: `${moduleLabel}: прямое переключение недоступно в Android${opened ? ' — открыты настройки ОС' : ''}`,
+            message: msg,
+          });
+          appendSystemEvent({
+            level: 'warn',
+            category: 'hardware',
+            code: 'UNAVAILABLE',
+            operation: `setHardwareModule:${key}`,
+            status: 'unavailable',
+            message: msg,
           });
           return 'unavailable';
         }
@@ -311,9 +426,13 @@ export default function App() {
         let result: NativeHardwareActionResult;
         try {
           const raw = bridge.setHardwareModule(key, nextVal);
-          result = parseHardwareActionResult(raw);
-        } catch {
-          result = { status: 'rejected', reason: 'Ошибка обращения к системному модулю' };
+          result = parseBridgeOperationResult(raw);
+        } catch (err) {
+          result = {
+            status: 'error',
+            reason:
+              err instanceof Error ? err.message : 'Ошибка обращения к системному модулю',
+          };
         }
 
         if (result.status === 'unavailable') {
@@ -330,6 +449,15 @@ export default function App() {
           return 'unavailable';
         }
 
+        if (result.status === 'error') {
+          setHardwareFeedback({
+            outcome: 'error',
+            module: key,
+            message: result.reason || `${moduleLabel}: ошибка выполнения системной команды`,
+          });
+          return 'error';
+        }
+
         // 2. Операция отклонена системой / контроллером
         if (result.status === 'rejected') {
           setHardwareFeedback({
@@ -340,7 +468,7 @@ export default function App() {
           return 'rejected';
         }
 
-        // 3. Состояние действительно изменилось
+        // 3. Состояние успешно изменено
         const confirmedVal = typeof result.enabled === 'boolean' ? result.enabled : nextVal;
         updateProfile((p) => {
           if (key === 'airplaneMode') {
@@ -362,11 +490,11 @@ export default function App() {
           };
         });
         setHardwareFeedback({
-          outcome: 'changed',
+          outcome: 'success',
           module: key,
           message: `${moduleLabel}: ${confirmedVal ? 'включено' : 'выключено'}`,
         });
-        return 'changed';
+        return 'success';
       }
 
       // Веб-режим (без Android Kotlin Bridge)
@@ -390,13 +518,13 @@ export default function App() {
         };
       });
       setHardwareFeedback({
-        outcome: 'changed',
+        outcome: 'success',
         module: key,
         message: `${moduleLabel}: ${nextVal ? 'включено' : 'выключено'}`,
       });
-      return 'changed';
+      return 'success';
     },
-    [capabilities, profile.hardwareModules, updateProfile],
+    [appendSystemEvent, capabilities, profile.hardwareModules, updateProfile],
   );
 
   const handleVolumeDelta = useCallback(
@@ -751,6 +879,18 @@ export default function App() {
               androidPairedDevices={androidPairedDevices}
               connectedBtDevices={connectedBtDevices}
               capabilities={capabilities}
+              deviceFeatures={deviceFeatures}
+              launcherStatus={launcherStatus}
+              systemEvents={systemEvents}
+              onClearSystemEvents={clearSystemEvents}
+              onRefreshSystemDiagnostics={refreshSystemDiagnostics}
+              onRequestDefaultLauncher={requestDefaultLauncher}
+              permissionsState={permissionsState}
+              permissionFeedback={permissionFeedback}
+              onRecheckPermissions={recheckPermissions}
+              onRequestPermission={requestPermission}
+              onRequestAllRuntimePermissions={requestAllRuntimePermissions}
+              onOpenPermissionSettings={openPermissionSettings}
               isNativeAndroid={isNativeAndroid}
               hardwareFeedback={hardwareFeedback}
               savedCityName={weatherState.savedCityName}
@@ -912,8 +1052,8 @@ export default function App() {
           }
         />
 
-        {/* Hardware Brightness Dimmer Overlay (fallback when native setBrightness is unavailable) */}
-        {!getNativeBridge()?.setBrightness && brightnessOverlayOpacity > 0 && (
+        {/* Software Brightness Dimmer Overlay (active whenever global Settings.System brightness is unavailable) */}
+        {!capabilities.canSetBrightness && brightnessOverlayOpacity > 0 && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-black z-40"

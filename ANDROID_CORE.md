@@ -4,40 +4,28 @@
 
 ### Сборка фронтенда для Android WebView
 - В `vite.config.ts` задан `base: './'`, а в `index.html` используются относительные пути (`./src/main.tsx`).
-- Собранную папку `dist/` нужно поместить в `android/app/src/main/assets/www/` и отдавать через `androidx.webkit.WebViewAssetLoader` (например, `https://appassets.androidplatform.net/assets/www/index.html`) — это избавляет от ограничений `file://` для ES-модулей и локальных ресурсов.
+- Выполните `npm run build:android` — скрипт соберёт `dist/` и скопирует бандл в `android/app/src/main/assets/www/`.
+- В `MainActivity.kt` подключён `androidx.webkit.WebViewAssetLoader` с изолированным origin `https://appassets.androidplatform.net/assets/www/index.html`, отключённым `file://` доступом и проверкой доверенного origin на вызовах `MoonDriveBridge`.
 
 ---
 
-## 1. Структура Kotlin-модулей
+## 1. Структура Kotlin-модулей (реализовано в `android/`)
 
 ```text
 android/app/src/main/java/com/moondrive/launcher/
-├── ui/
-│   ├── LauncherActivity.kt          # HOME-активность (CATEGORY_HOME / DEFAULT), WebView host, BACK/HOME lifecycle
-│   └── WebViewConfigurator.kt       # WebSettings, WebViewAssetLoader (assets/www/), JS bridge
+├── MainActivity.kt                      # HOME/LAUNCHER Activity, WebViewAssetLoader, RoleManager HOME, ресиверы пакетов и onResume-проверка
 ├── bridge/
-│   ├── MoonDriveJsBridge.kt         # @JavascriptInterface для window.MoonDriveBridge (все вызовы в UI/IO потоки)
-│   └── NativeEventDispatcher.kt     # Потокобезопасная отправка CustomEvent в WebView через evaluateJavascript
-├── obd/
-│   ├── ObdManager.kt                # Единый менеджер ELM327 (очередь AT/PID команд, init ATZ/ATE0/ATSP0, цикл опроса)
-│   ├── ObdBtSppTransport.kt         # Классический Bluetooth SPP (RFCOMM UUID 00001101-...) для дешёвых ELM327
-│   ├── ObdBleTransport.kt           # BLE GATT UART (FFF0 / FFE0 / E7810A71...)
-│   ├── ObdUsbSerialTransport.kt     # USB OTG UART (CH340 / CP2102 / FTDI через usb-serial-for-android)
-│   └── Elm327PidDecoder.kt          # Декодер стандартных PID (010C, 010D, 0105, ATRV...) -> moondrive:obd
-├── media/
-│   ├── MediaNotificationListener.kt # NotificationListenerService -> MediaSessionManager.getActiveSessions()
-│   ├── MediaSessionController.kt    # Чтение title/artist/album/bitmap, play/pause/next/prev/seek -> moondrive:media
-│   └── FmTunerBridge.kt             # Адаптер под OEM/MCU FM-тюнер магнитолы (при наличии)
-├── location/
-│   ├── LocationTracker.kt           # FusedLocationProviderClient / LocationManager -> moondrive:gps
-│   └── LuxSensorTracker.kt          # SensorManager (TYPE_LIGHT) -> moondrive:lux
-├── phone/
-│   ├── ContactsSyncHelper.kt        # ContactsContract + CallLog.Calls (при синхронизации через системный BT-стек ГУ)
-│   └── HfpCallObserver.kt           # Telecom/PhoneState/OEM BT broadcast -> moondrive:phone
+│   ├── BridgeResult.kt                  # Единый формат результатов операций: success | rejected | unavailable | error
+│   ├── MoonDriveJsBridge.kt             # Защищённый @JavascriptInterface для window.MoonDriveBridge
+│   ├── NativeEventDispatcher.kt         # Потокобезопасная отправка CustomEvent с буферизацией ранних событий и проверкой origin
+│   └── SystemEventLog.kt                # Кольцевой журнал системных событий и ошибок с трансляцией в React
 └── system/
-    ├── AppCatalogManager.kt         # PackageManager (ACTION_MAIN + CATEGORY_LAUNCHER) + запуск сторонних APK
-    ├── HardwareController.kt        # SystemCapabilities, AudioManager, WRITE_SETTINGS, Settings.Panel fallback для Android 10+
-    └── PowerController.kt           # Перезагрузка / сон / выключение (системные или OEM intents)
+    ├── DeviceFeatureChecker.kt          # Проверка аппаратных и системных возможностей конкретного устройства
+    ├── PermissionManager.kt             # Единый менеджер runtime и специальных разрешений с отслеживанием отказов и возврата из настроек
+    ├── SystemAudioController.kt         # AudioManager (STREAM_MUSIC get/set) + BroadcastReceiver внешних изменений громкости/mute
+    ├── SystemBrightnessController.kt    # Settings.System.SCREEN_BRIGHTNESS + проверка/запрос WRITE_SETTINGS + ContentObserver
+    ├── WakeLockController.kt            # PowerManager.WakeLock + FLAG_KEEP_SCREEN_ON с освобождением при паузе, завершении и ошибках
+    └── SystemCapabilitiesProvider.kt    # Фактические состояния модулей, SystemCapabilities, HOME-статус, ресиверы ОС и BT bondedDevices
 ```
 
 ---
@@ -49,37 +37,28 @@ android/app/src/main/java/com/moondrive/launcher/
 
 | Категория | Методы в `MoonDriveJsBridge` | Назначение |
 |---|---|---|
-| **OBD2 / CAN** | `getTelemetry(): String?` | Текущий JSON-снимок `CarTelemetry` |
-| | `getObdStatus(): String?` / `getCanStatus(): String?` | Реальное состояние подключения OBD/CAN (`{ available, connected, source, adapterName, protocol }`) |
-| | `getModuleStates(): String?` | Сводное состояние модулей (`obd`, `can`, `telemetry`, `gps`, `bluetooth`, `media`, `fm`) |
-| | `connectObd(transport, addressOrPort?): Boolean` | Подключение (`bt-spp` \| `ble` \| `usb-serial` \| `can`) |
-| | `disconnectObd()` | Закрытие транспорта и остановка опроса |
-| | `sendObdRaw(cmd): String?` | Отправка одиночной AT/PID команды (для терминала, DTC, Freeze Frame) |
-| | `sendCommand(command, payloadJson?): Boolean` | Универсальная CAN/системная команда (возвращает `true` только при успехе) |
-| **GPS / Свет** | `getLocation(): String?` | Последние координаты `GpsReading` |
-| | `setGpsEnabled(enabled: Boolean)` | Вкл/выкл подписки на локацию |
-| | `getLux(): Int?` | Текущая освещённость (люкс) |
-| **MediaSession / FM** | `getExternalMediaState(): String?` | JSON `ExternalMediaSessionState` |
-| | `getActiveMediaApp(): String?` | JSON `{ name, packageName, iconDataUrl }` |
-| | `openMediaApp(packageName?)` | Запуск активного аудиоприложения |
-| | `mediaControl(action, positionSec?): Boolean` | `play` \| `pause` \| `toggle` \| `next` \| `prev` \| `seek` (интерфейс ждёт подтверждения через `moondrive:media`) |
-| | `setFmFrequency(freq): Boolean` | Настройка частоты FM-тюнера ГУ |
-| | `openMediaListenerSettings()` | `ACTION_NOTIFICATION_LISTENER_SETTINGS` |
-| **Аудио / Экран / Модули** | `getSystemCapabilities(): String` | JSON `SystemCapabilities` (какие переключатели реально доступны на этом Android/ГУ) |
-| | `setVolume(percent: Int)` | `AudioManager.setStreamVolume(STREAM_MUSIC, ...)` |
-| | `setBrightness(percent: Int)` | `Settings.System.SCREEN_BRIGHTNESS` |
-| | `getHardwareState(): String?` | JSON `HardwareModules` |
-| | `setHardwareModule(module, enabled): String \| Boolean` | Возвращает `true`/`false` или JSON `{ status: 'changed' \| 'rejected' \| 'unavailable', enabled?, reason?, openedSettings? }` |
-| | `getBluetoothDevices(): String?` | Список устройств из `BluetoothAdapter.bondedDevices` с реальным флагом `connected` (A2DP/HFP/SPP) |
-| | `connectBluetoothDevice(address): Boolean` / `disconnectBluetoothDevice(address): Boolean` | Подключение/отключение реального BT-профиля (должно возвращать `true` только при фактическом запуске/выполнении) |
-| **Телефон** | `dial(number)` / `answerCall()` / `endCall()` | Управление звонками |
-| | `getContacts(): String?` / `getCallLogs(): String?` | Контакты и журнал вызовов |
-| **Лаунчер / Система** | `getInstalledApps(): String` | JSON-список `InstalledAndroidApp[]` с иконками (Base64 PNG) |
-| | `launchApp(packageName): Boolean` | `startActivity(getLaunchIntentForPackage(...))` |
-| | `openNavigation(target, lat?, lon?)` | Запуск Яндекс Карт / Google Maps / Waze / 2ГИС по Intent |
-| | `openLauncherChooser()` | Открыть выбор домашнего экрана (HOME) |
-| | `openSystemSettings(section?): Boolean` | Переход в системные настройки / `Settings.Panel` (`main`, `wifi`, `bluetooth`, `display`, `location`) |
-| | `reboot()` / `shutdown()` | Перезагрузка или выключение (при наличии привилегий) |
+| **OBD2 / CAN** | `getObdStatus(): String` / `getCanStatus(): String` | Реальное состояние подключения OBD/CAN (`{ available, connected, ... }`) |
+| | `getModuleStates(): String` | Сводное состояние модулей (`obd`, `can`, `telemetry`, `gps`, `bluetooth`, `media`, `fm`) |
+| **Разрешения (PermissionManager)** | `getPermissionsState(): String` / `recheckPermissions(): String` | Снимок всех runtime и специальных разрешений Android |
+| | `requestPermission(key): String` / `requestAllRuntimePermissions(): String` | Запрос runtime-разрешения (с обработкой отказа) или переход в настройки при постоянном отказе / special |
+| | `openPermissionSettings(key): Boolean` | Прямой переход в системные настройки (`write_settings`, `notification_listener`, `app_settings` и др.) |
+| **Громкость / Яркость / Экран** | `getVolume(): Int` / `setVolume(percent: Int): String` | Чтение и установка `AudioManager.STREAM_MUSIC` |
+| | `canWriteSettings(): Boolean` / `requestWriteSettingsPermission(): Boolean` | Проверка и запрос `Settings.ACTION_MANAGE_WRITE_SETTINGS` |
+| | `getBrightness(): Int` / `setBrightness(percent: Int): String` | Глобальная яркость через `Settings.System.SCREEN_BRIGHTNESS` |
+| | `setWakeLock(enabled: Boolean): String` / `isWakeLockActive(): Boolean` | Управление `PowerManager.WakeLock` (автоосвобождение в `onStop`/`onDestroy`, при сбое WebView и `UncaughtException`) |
+| **Диагностика / Журнал** | `getActualSystemState(): String` / `getDeviceFeatures(): String` | Фактические состояния ОС и проверка доступности функций на устройстве |
+| | `getSystemEvents(): String` / `clearSystemEvents(): String` | Журнал системных событий и ошибок Kotlin Core |
+| **Модули / Система** | `getSystemCapabilities(): String` | JSON `SystemCapabilities` (с учётом API level и `WRITE_SETTINGS`) |
+| | `getHardwareState(): String` | JSON `HardwareModules` + громкость, яркость, `launcher`, `deviceFeatures`, `capabilities`, `pairedDevices` |
+| | `setHardwareModule(module, enabled): String` | Единый `BridgeResult` (`{ status: 'success' \| 'rejected' \| 'unavailable' \| 'error', operation, code, message?, reason?, data? }`) |
+| | `getBluetoothDevices(): String` | Список устройств из `BluetoothAdapter.bondedDevices` |
+| | `connectBluetoothDevice(address): String` / `disconnectBluetoothDevice(address): String` | Возвращает статус возможности управления BT-профилем |
+| **Лаунчер / Система** | `getLauncherStatus(): String` / `requestDefaultLauncher(): String` | Проверка и запрос назначения MoonDrive главным экраном (`RoleManager.ROLE_HOME` / `ACTION_HOME_SETTINGS`) |
+| | `getInstalledApps(): String` / `launchApp(packageName): String` | Список приложений из `PackageManager` и запуск с ответом `BridgeResult` |
+| | `openNavigation(target, latStr?, lonStr?)` | Запуск навигатора (`geo:` Intent) |
+| | `openLauncherChooser(): String` | Делегирует `requestDefaultLauncher()` |
+| | `openMediaListenerSettings(): Boolean` | `Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS` |
+| | `openSystemSettings(section?): Boolean` | Переход в `Settings.Panel` / системные настройки (`main`, `wifi`, `bluetooth`, `display`, `location`) |
 
 ### 2.2 События из Kotlin в React (`CustomEvent`)
 `NativeEventDispatcher.kt` вызывает в главном потоке:
@@ -98,6 +77,9 @@ webView.evaluateJavascript(
 | `moondrive:media` | `{ active, packageName, appName, iconDataUrl, title, artist, album, artworkDataUrl, isPlaying, durationSec, positionSec }` | Смена трека / состояния в `MediaSession` |
 | `moondrive:lux` | `{ lux }` | Изменение датчика освещённости |
 | `moondrive:hardware` | `{ wifiEnabled, wifiSsid, hotspotEnabled, bluetoothEnabled, gsmEnabled, gsmOperator, airplaneMode, gpsEnabled, pairedDevices, connectedDevices, capabilities, volume, brightness }` | Смена состояния модулей или громкости |
+| `moondrive:permissions` | `{ permissions, allGranted, allRuntimeGranted, recheckedAfterSettings, changedKeys, lastRequest, summary }` | Ответ на runtime-диалог, возврат из настроек (`onResume`), `recheckPermissions` |
+| `moondrive:system` | `{ id, timestamp, level, category, code, operation, status, message, details? }` | Новая запись в журнале системных событий и ошибок |
+| `moondrive:launcher` | `{ action: 'home_pressed' \| 'role_result', launcher }` | Нажатие кнопки HOME или завершение выбора главного экрана |
 | `moondrive:phone` | `{ state: 'idle' \| 'ringing' \| 'dialing' \| 'active', number, name, contacts, callLogs }` | Входящий/активный звонок, синхронизация |
 | `moondrive:apps` | `{ apps: InstalledAndroidApp[] }` | Установка / удаление APK |
 

@@ -19,9 +19,16 @@ import type {
   ObdAlertEvent,
 } from '../../types/launcher';
 import type {
+  DeviceFeaturesSnapshot,
   HardwareActionFeedback,
+  LauncherStatusSnapshot,
   NativeHardwareActionResult,
+  NativeOperationResult,
+  NativePermissionKey,
+  NativePermissionRequestResult,
+  NativePermissionsSnapshot,
   SystemCapabilities,
+  SystemEventLogEntry,
 } from '../../types/nativeBridge';
 import { SettingsPrimaryTabs } from './settings/SettingsPrimaryTabs';
 import { SettingsSecondaryTabs } from './settings/SettingsSecondaryTabs';
@@ -39,6 +46,18 @@ interface SettingsViewProps {
   androidPairedDevices: BluetoothDevice[];
   connectedBtDevices: BluetoothDevice[];
   capabilities: SystemCapabilities;
+  deviceFeatures: DeviceFeaturesSnapshot | null;
+  launcherStatus: LauncherStatusSnapshot | null;
+  systemEvents: SystemEventLogEntry[];
+  onClearSystemEvents: () => void;
+  onRefreshSystemDiagnostics: () => void;
+  onRequestDefaultLauncher: () => NativeOperationResult;
+  permissionsState: NativePermissionsSnapshot | null;
+  permissionFeedback?: string | null;
+  onRecheckPermissions: () => NativePermissionsSnapshot | null;
+  onRequestPermission: (key: NativePermissionKey | string) => NativePermissionRequestResult;
+  onRequestAllRuntimePermissions: () => NativePermissionRequestResult;
+  onOpenPermissionSettings: (key: NativePermissionKey | string) => boolean;
   isNativeAndroid: boolean;
   hardwareFeedback?: HardwareActionFeedback | null;
   savedCityName: string | null;
@@ -92,6 +111,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   androidPairedDevices,
   connectedBtDevices,
   capabilities,
+  deviceFeatures,
+  launcherStatus,
+  systemEvents,
+  onClearSystemEvents,
+  onRefreshSystemDiagnostics,
+  onRequestDefaultLauncher,
+  permissionsState,
+  permissionFeedback,
+  onRecheckPermissions,
+  onRequestPermission,
+  onRequestAllRuntimePermissions,
+  onOpenPermissionSettings,
   isNativeAndroid,
   hardwareFeedback,
   savedCityName,
@@ -184,6 +215,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               androidPairedDevices={androidPairedDevices}
               connectedBtDevices={connectedBtDevices}
               capabilities={capabilities}
+              deviceFeatures={deviceFeatures}
+              launcherStatus={launcherStatus}
+              systemEvents={systemEvents}
+              onClearSystemEvents={onClearSystemEvents}
+              onRefreshSystemDiagnostics={onRefreshSystemDiagnostics}
+              onRequestDefaultLauncher={onRequestDefaultLauncher}
+              permissionsState={permissionsState}
+              permissionFeedback={permissionFeedback}
+              onRecheckPermissions={onRecheckPermissions}
+              onRequestPermission={onRequestPermission}
+              onRequestAllRuntimePermissions={onRequestAllRuntimePermissions}
+              onOpenPermissionSettings={onOpenPermissionSettings}
               isNativeAndroid={isNativeAndroid}
               hardwareFeedback={hardwareFeedback}
               onRefreshBluetooth={onRefreshBluetooth}

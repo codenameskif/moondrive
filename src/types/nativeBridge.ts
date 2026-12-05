@@ -92,21 +92,143 @@ export interface SystemCapabilities {
   canToggleAirplaneMode?: boolean;
   canSetVolume: boolean;
   canSetBrightness: boolean;
+  canWriteSettings?: boolean;
+  canAccessLocation?: boolean;
+  canAccessBluetooth?: boolean;
+  canAssignDefaultLauncher?: boolean;
   canRebootShutdown: boolean;
   canControlFmTuner?: boolean;
 }
 
-export type HardwareActionOutcome = 'unavailable' | 'rejected' | 'changed';
-
-export interface NativeHardwareActionResult {
-  status: HardwareActionOutcome;
-  enabled?: boolean;
-  reason?: string;
-  openedSettings?: boolean;
+export interface DeviceFeaturesSnapshot {
+  sdkInt: number;
+  androidRelease: string;
+  manufacturer: string;
+  model: string;
+  wifiHardware: boolean;
+  wifiDirectToggle: boolean;
+  bluetoothHardware: boolean;
+  bleHardware: boolean;
+  bluetoothDirectToggle: boolean;
+  gpsHardware: boolean;
+  gpsProviders: string[];
+  lightSensor: boolean;
+  telephonyHardware: boolean;
+  usbHostOtg: boolean;
+  audioVolumeFixed: boolean;
+  homeSettingsAvailable: boolean;
+  roleHomeAvailable: boolean;
+  notificationListenerAvailable: boolean;
+  installedNavigators: string[];
 }
 
+export interface LauncherStatusSnapshot {
+  isDefaultLauncher: boolean;
+  currentHomePackage: string | null;
+  currentHomeLabel: string | null;
+  roleHomeSupported: boolean;
+  homeSettingsAvailable: boolean;
+}
+
+export type BridgeOperationStatus = 'success' | 'rejected' | 'unavailable' | 'error';
+
+export type HardwareActionOutcome = BridgeOperationStatus;
+
+export interface NativeOperationResult {
+  status: BridgeOperationStatus;
+  operation?: string;
+  code?: string;
+  message?: string;
+  reason?: string;
+  data?: Record<string, unknown>;
+  timestamp?: number;
+  enabled?: boolean;
+  volume?: number;
+  brightness?: number;
+  openedSettings?: boolean;
+  openedDialog?: boolean;
+  isDefaultLauncher?: boolean;
+  granted?: boolean;
+  permanentlyDenied?: boolean;
+  key?: string;
+}
+
+export type NativeHardwareActionResult = NativeOperationResult;
+
+export interface SystemEventLogEntry {
+  id: string;
+  timestamp: number;
+  level: 'info' | 'warn' | 'error';
+  category: string;
+  code: string;
+  operation: string;
+  status: BridgeOperationStatus;
+  message: string;
+  details?: Record<string, unknown>;
+}
+
+export interface NativeLauncherEventPayload {
+  action: 'home_pressed' | 'role_result';
+  launcher?: LauncherStatusSnapshot;
+}
+
+export type NativePermissionKey =
+  | 'location'
+  | 'bluetooth'
+  | 'write_settings'
+  | 'notification_listener'
+  | 'app_settings'
+  | 'location_source'
+  | 'bluetooth_settings';
+
+export type NativePermissionStatus =
+  | 'granted'
+  | 'denied'
+  | 'permanently_denied'
+  | 'needs_settings'
+  | 'not_required';
+
+export interface NativePermissionItem {
+  key: NativePermissionKey | string;
+  label: string;
+  description: string;
+  kind: 'runtime' | 'special';
+  granted: boolean;
+  permanentlyDenied: boolean;
+  canRequestInApp: boolean;
+  requiresSystemSettings: boolean;
+  status: NativePermissionStatus;
+}
+
+export interface NativePermissionsLastRequest {
+  granted: string[];
+  denied: string[];
+  permanentlyDenied: string[];
+  hasDenied: boolean;
+  hasPermanentlyDenied: boolean;
+}
+
+export interface NativePermissionsSnapshot {
+  permissions: NativePermissionItem[];
+  allGranted: boolean;
+  allRuntimeGranted: boolean;
+  recheckedAfterSettings?: boolean;
+  checkedKey?: string;
+  changedKeys?: string[];
+  summary?: {
+    total: number;
+    granted: number;
+    deniedRuntime: number;
+    permanentlyDeniedRuntime: number;
+    pendingSpecial: number;
+  };
+  lastRequest?: NativePermissionsLastRequest;
+}
+
+export type NativePermissionRequestResult = NativeOperationResult;
+
 export interface HardwareActionFeedback {
-  outcome: HardwareActionOutcome;
+  outcome: BridgeOperationStatus;
   module: string;
   message: string;
   openedSettings?: boolean;
@@ -116,8 +238,13 @@ export interface NativeHardwareEventPayload extends Partial<HardwareModules> {
   pairedDevices?: BluetoothDevice[];
   connectedDevices?: BluetoothDevice[];
   capabilities?: Partial<SystemCapabilities>;
+  deviceFeatures?: DeviceFeaturesSnapshot;
+  launcher?: LauncherStatusSnapshot;
   volume?: number;
+  isMuted?: boolean;
   brightness?: number;
+  brightnessAutoMode?: boolean;
+  wakeLockActive?: boolean;
 }
 
 export type NativeMediaControlAction = 'play' | 'pause' | 'toggle' | 'next' | 'prev' | 'seek';
@@ -140,7 +267,7 @@ export interface MoonDriveNativeBridge {
 
   // GPS & Ambient Light
   getLocation?: () => Partial<GpsReading> | string | null;
-  setGpsEnabled?: (enabled: boolean) => boolean | NativeHardwareActionResult | string | void;
+  setGpsEnabled?: (enabled: boolean) => boolean | NativeOperationResult | string | void;
   getLux?: () => number | null;
 
   // MediaSession & FM Radio
@@ -151,23 +278,40 @@ export interface MoonDriveNativeBridge {
   setFmFrequency?: (freq: string) => boolean | void;
   openMediaListenerSettings?: () => void;
 
-  // Hardware & Audio / Display
+  // Hardware, Actual State, Device Features & Event Log
   getSystemCapabilities?: () => Partial<SystemCapabilities> | string | null;
-  getHardwareState?: () => Partial<HardwareModules> | string | null;
+  getHardwareState?: () => NativeHardwareEventPayload | string | null;
+  getActualSystemState?: () => NativeHardwareEventPayload | string | null;
+  getDeviceFeatures?: () => DeviceFeaturesSnapshot | string | null;
+  getSystemEvents?: () => SystemEventLogEntry[] | string | null;
+  clearSystemEvents?: () => NativeOperationResult | string | null;
   setHardwareModule?: (
     module: string,
     enabled: boolean,
-  ) => boolean | NativeHardwareActionResult | string | void;
+  ) => boolean | NativeOperationResult | string | void;
   getBluetoothDevices?: () => BluetoothDevice[] | string | null;
   getPairedBluetoothDevices?: () => BluetoothDevice[] | string | null;
   connectBluetoothDevice?: (
     addressOrId: string,
-  ) => boolean | NativeHardwareActionResult | string | void;
+  ) => boolean | NativeOperationResult | string | void;
   disconnectBluetoothDevice?: (
     addressOrId: string,
-  ) => boolean | NativeHardwareActionResult | string | void;
-  setVolume?: (volumePercent: number) => void;
-  setBrightness?: (brightnessPercent: number) => void;
+  ) => boolean | NativeOperationResult | string | void;
+  getVolume?: () => number | null;
+  getBrightness?: () => number | null;
+  setVolume?: (volumePercent: number) => boolean | NativeOperationResult | string | void;
+  setBrightness?: (brightnessPercent: number) => boolean | NativeOperationResult | string | void;
+  canWriteSettings?: () => boolean;
+  requestWriteSettingsPermission?: () => boolean | void;
+  setWakeLock?: (enabled: boolean) => boolean | NativeOperationResult | string | void;
+  isWakeLockActive?: () => boolean;
+
+  // Unified PermissionManager
+  getPermissionsState?: () => NativePermissionsSnapshot | string | null;
+  recheckPermissions?: () => NativePermissionsSnapshot | string | null;
+  requestPermission?: (key: NativePermissionKey | 'all' | string) => NativeOperationResult | string | null;
+  requestAllRuntimePermissions?: () => NativeOperationResult | string | null;
+  openPermissionSettings?: (key?: NativePermissionKey | string) => boolean;
 
   // Phone (HFP / PBAP)
   dial?: (number: string) => void;
@@ -176,15 +320,17 @@ export interface MoonDriveNativeBridge {
   getContacts?: () => PhoneContact[] | string | null;
   getCallLogs?: () => CallLogItem[] | string | null;
 
-  // Launcher & System
+  // HOME Launcher & System
   getInstalledApps?: () => InstalledAndroidApp[] | string | null;
-  launchApp?: (packageName: string) => boolean | void;
+  launchApp?: (packageName: string) => boolean | NativeOperationResult | string | void;
   openNavigation?: (
     target: string,
     latitude?: number | null,
     longitude?: number | null,
   ) => void;
-  openLauncherChooser?: () => void;
+  getLauncherStatus?: () => LauncherStatusSnapshot | string | null;
+  requestDefaultLauncher?: () => NativeOperationResult | string | null;
+  openLauncherChooser?: () => NativeOperationResult | string | void;
   openSystemSettings?: (section?: NativeSystemSettingsSection) => boolean | void;
   reboot?: () => void;
   shutdown?: () => void;

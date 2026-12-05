@@ -40,9 +40,16 @@ import type {
   TireCountryCode,
 } from '../../../types/launcher';
 import type {
+  DeviceFeaturesSnapshot,
   HardwareActionFeedback,
+  LauncherStatusSnapshot,
   NativeHardwareActionResult,
+  NativeOperationResult,
+  NativePermissionKey,
+  NativePermissionRequestResult,
+  NativePermissionsSnapshot,
   SystemCapabilities,
+  SystemEventLogEntry,
 } from '../../../types/nativeBridge';
 import { getNativeBridge } from '../../../utils/nativeBridge';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
@@ -57,6 +64,18 @@ export interface SecondaryTabsProps {
   androidPairedDevices: BluetoothDevice[];
   connectedBtDevices: BluetoothDevice[];
   capabilities: SystemCapabilities;
+  deviceFeatures: DeviceFeaturesSnapshot | null;
+  launcherStatus: LauncherStatusSnapshot | null;
+  systemEvents: SystemEventLogEntry[];
+  onClearSystemEvents: () => void;
+  onRefreshSystemDiagnostics: () => void;
+  onRequestDefaultLauncher: () => NativeOperationResult;
+  permissionsState: NativePermissionsSnapshot | null;
+  permissionFeedback?: string | null;
+  onRecheckPermissions: () => NativePermissionsSnapshot | null;
+  onRequestPermission: (key: NativePermissionKey | string) => NativePermissionRequestResult;
+  onRequestAllRuntimePermissions: () => NativePermissionRequestResult;
+  onOpenPermissionSettings: (key: NativePermissionKey | string) => boolean;
   isNativeAndroid: boolean;
   hardwareFeedback?: HardwareActionFeedback | null;
   onRefreshBluetooth: () => BluetoothDevice[] | null;
@@ -141,6 +160,18 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   androidPairedDevices,
   connectedBtDevices,
   capabilities,
+  deviceFeatures,
+  launcherStatus,
+  systemEvents,
+  onClearSystemEvents,
+  onRefreshSystemDiagnostics,
+  onRequestDefaultLauncher,
+  permissionsState,
+  permissionFeedback,
+  onRecheckPermissions,
+  onRequestPermission,
+  onRequestAllRuntimePermissions,
+  onOpenPermissionSettings,
   isNativeAndroid,
   hardwareFeedback,
   onRefreshBluetooth,
@@ -167,6 +198,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   const [btProbeMsg, setBtProbeMsg] = useState<string | null>(null);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
   const [apkNotice, setApkNotice] = useState<string | null>(null);
+  const [sysLogFilter, setSysLogFilter] = useState<'all' | 'issues'>('all');
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const maint = settings.maintenanceSettings;
@@ -1301,7 +1333,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               В Android 10+ переключение Wi-Fi выполняется через системную панель или с привилегиями системного приложения.
             </div>
           )}
-          {hardwareFeedback && hardwareFeedback.outcome !== 'changed' && (
+          {hardwareFeedback && hardwareFeedback.outcome !== 'success' && (
             <div
               className={`text-xs rounded-xl px-3 py-2 border ${
                 hardwareFeedback.outcome === 'unavailable'
@@ -1733,20 +1765,31 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           <div className="text-sm font-semibold">При включении</div>
           <button
             type="button"
-            onClick={() => {
-              const bridge = getNativeBridge();
-              bridge?.openLauncherChooser?.();
-            }}
+            onClick={() => onRequestDefaultLauncher()}
             className="w-full p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-left cursor-pointer"
           >
             <div>
-              <div className="text-sm font-medium">Лаунчер по умолчанию</div>
+              <div className="text-sm font-medium">Лаунчер по умолчанию (HOME)</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                Тот, что появляется при включении и при нажатии «Домой»
+                {launcherStatus?.isDefaultLauncher
+                  ? 'MoonDrive сейчас назначен главным экраном устройства'
+                  : launcherStatus?.currentHomeLabel
+                    ? `Текущий главный экран: ${launcherStatus.currentHomeLabel}`
+                    : 'Тот, что появляется при включении и при нажатии «Домой»'}
               </div>
             </div>
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
-              {getNativeBridge() ? 'Нажмите, чтобы сменить' : 'Только Android APK'}
+            <span
+              className={`text-xs font-semibold shrink-0 ${
+                launcherStatus?.isDefaultLauncher
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-zinc-500 dark:text-zinc-400'
+              }`}
+            >
+              {isNativeAndroid
+                ? launcherStatus?.isDefaultLauncher
+                  ? 'Активен'
+                  : 'Назначить'
+                : 'Только Android APK'}
             </span>
           </button>
 
@@ -1804,23 +1847,337 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            const bridge = getNativeBridge();
-            if (bridge?.openLauncherChooser) {
-              bridge.openLauncherChooser();
-            } else {
-              setApkNotice('Доступно только внутри собранного Android APK');
-            }
-          }}
-          className="w-full p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-left cursor-pointer"
-        >
-          <div className="text-sm font-medium">Выбрать лаунчером по умолчанию</div>
-          <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Откроет системное окно Android для назначения лаунчера главным экраном (Home).
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium">Главный экран Android (HOME Launcher)</span>
+              {isNativeAndroid && (
+                <span
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                    launcherStatus?.isDefaultLauncher
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  {launcherStatus?.isDefaultLauncher ? 'MoonDrive по умолчанию' : 'Не назначен'}
+                </span>
+              )}
+            </div>
+            <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              {isNativeAndroid
+                ? launcherStatus?.isDefaultLauncher
+                  ? 'Кнопка «Домой» и автозапуск оболочки закреплены за MoonDrive'
+                  : `Текущий лаунчер: ${launcherStatus?.currentHomeLabel || launcherStatus?.currentHomePackage || 'не определён'}`
+                : 'Назначение системным HOME-лаунчером доступно только внутри Android APK'}
+            </div>
           </div>
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              const res = onRequestDefaultLauncher();
+              setApkNotice(res.message || res.reason || `Статус: ${res.status}`);
+            }}
+            className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer shrink-0"
+          >
+            {launcherStatus?.isDefaultLauncher ? 'Проверить / сменить' : 'Назначить главным'}
+          </button>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-medium">Разрешения Android (PermissionManager)</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                {isNativeAndroid && permissionsState?.summary
+                  ? `Выдано ${permissionsState.summary.granted} из ${permissionsState.summary.total} · повторная проверка при возврате из настроек`
+                  : 'Единое управление runtime и специальными разрешениями Android'}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onRecheckPermissions()}
+                className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Проверить
+              </button>
+              <button
+                type="button"
+                onClick={() => onRequestAllRuntimePermissions()}
+                className="min-h-[36px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
+              >
+                Запросить runtime
+              </button>
+            </div>
+          </div>
+
+          {permissionFeedback && (
+            <div className="text-xs rounded-xl px-3 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300">
+              {permissionFeedback}
+            </div>
+          )}
+
+          {isNativeAndroid && permissionsState?.permissions ? (
+            <div className="space-y-2">
+              {permissionsState.permissions.map((perm) => {
+                const statusBadge = perm.granted
+                  ? 'Выдано'
+                  : perm.permanentlyDenied
+                    ? 'Отклонено навсегда'
+                    : perm.kind === 'special'
+                      ? 'Нужны настройки ОС'
+                      : 'Не выдано';
+                return (
+                  <div
+                    key={perm.key}
+                    className="p-3 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                          {perm.label}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                            perm.granted
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                              : perm.permanentlyDenied
+                                ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                                : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                          }`}
+                        >
+                          {statusBadge}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        {perm.description}
+                      </div>
+                    </div>
+
+                    {!perm.granted && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          perm.requiresSystemSettings
+                            ? onOpenPermissionSettings(
+                                perm.permanentlyDenied ? 'app_settings' : perm.key,
+                              )
+                            : onRequestPermission(perm.key)
+                        }
+                        className="min-h-[34px] px-3 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold shrink-0 cursor-pointer"
+                      >
+                        {perm.requiresSystemSettings ? 'Открыть настройки' : 'Запросить'}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="p-3 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-semibold">Глобальная яркость (WRITE_SETTINGS)</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  {isNativeAndroid
+                    ? capabilities.canWriteSettings || capabilities.canSetBrightness
+                      ? 'Разрешение выдано — яркость экрана управляется через Settings.System'
+                      : 'Разрешение не выдано — сейчас используется программное затемнение'
+                    : 'Доступно только внутри собранного Android APK'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenPermissionSettings('write_settings')}
+                className="min-h-[36px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer"
+              >
+                {capabilities.canWriteSettings || capabilities.canSetBrightness
+                  ? 'Разрешение активно'
+                  : 'Выдать WRITE_SETTINGS'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Проверка доступности функций на конкретном устройстве */}
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-medium">Диагностика функций устройства</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                {deviceFeatures
+                  ? `${deviceFeatures.manufacturer} ${deviceFeatures.model} · Android ${deviceFeatures.androidRelease} (SDK ${deviceFeatures.sdkInt})`
+                  : 'Аппаратные и системные возможности проверяются через Android Core'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onRefreshSystemDiagnostics()}
+              className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Обновить
+            </button>
+          </div>
+
+          {deviceFeatures ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              {[
+                {
+                  label: 'Wi-Fi / прямое вкл.',
+                  ok: deviceFeatures.wifiHardware,
+                  detail: deviceFeatures.wifiDirectToggle ? 'Прямое API' : 'Через панель ОС',
+                },
+                {
+                  label: 'Bluetooth / BLE',
+                  ok: deviceFeatures.bluetoothHardware,
+                  detail: deviceFeatures.bleHardware ? 'Classic + BLE' : 'Без BLE',
+                },
+                {
+                  label: 'GPS-модуль',
+                  ok: deviceFeatures.gpsHardware,
+                  detail:
+                    deviceFeatures.gpsProviders.length > 0
+                      ? deviceFeatures.gpsProviders.join(', ')
+                      : 'Провайдеры не найдены',
+                },
+                {
+                  label: 'Датчик освещённости (LUX)',
+                  ok: deviceFeatures.lightSensor,
+                  detail: deviceFeatures.lightSensor ? 'Доступен' : 'Отсутствует на плате',
+                },
+                {
+                  label: 'USB Host (OTG)',
+                  ok: deviceFeatures.usbHostOtg,
+                  detail: deviceFeatures.usbHostOtg ? 'ELM327 USB / CAN' : 'Нет USB Host',
+                },
+                {
+                  label: 'Системная громкость',
+                  ok: !deviceFeatures.audioVolumeFixed,
+                  detail: deviceFeatures.audioVolumeFixed
+                    ? 'Фиксированная (MCU)'
+                    : 'AudioManager STREAM_MUSIC',
+                },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className="p-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold truncate">{item.label}</div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      {item.detail}
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-semibold shrink-0 ${
+                      item.ok
+                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    {item.ok ? 'Есть' : 'Нет'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              {isNativeAndroid
+                ? 'Нажмите «Обновить» для опроса модулей устройства'
+                : 'Веб-режим: аппаратная проверка Android недоступна'}
+            </div>
+          )}
+        </div>
+
+        {/* Журнал системных событий и ошибок */}
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-medium">
+                Журнал системных событий и ошибок ({systemEvents.length})
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                Единые статусы операций: success, rejected, unavailable, error
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <SegmentedSwitch<'all' | 'issues'>
+                value={sysLogFilter}
+                options={[
+                  { value: 'all', label: 'Все' },
+                  { value: 'issues', label: 'Ошибки и отказы' },
+                ]}
+                onChange={setSysLogFilter}
+                size="sm"
+                ariaLabel="Фильтр журнала системных событий"
+              />
+              <button
+                type="button"
+                onClick={() => onClearSystemEvents()}
+                disabled={systemEvents.length === 0}
+                className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium disabled:opacity-40 cursor-pointer"
+              >
+                Очистить
+              </button>
+            </div>
+          </div>
+
+          {(() => {
+            const visibleEvents =
+              sysLogFilter === 'issues'
+                ? systemEvents.filter((e) => e.status !== 'success' || e.level === 'error')
+                : systemEvents;
+            if (visibleEvents.length === 0) {
+              return (
+                <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {sysLogFilter === 'issues'
+                    ? 'Системных ошибок и отказов пока не зафиксировано.'
+                    : 'Системный журнал пока пуст.'}
+                </div>
+              );
+            }
+            return (
+              <div className="space-y-1.5 max-h-60 overflow-y-auto car-scroll">
+                {visibleEvents.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="p-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-start justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono-tabular font-semibold ${
+                            ev.status === 'success'
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                              : ev.status === 'unavailable'
+                                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                                : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {ev.status}
+                        </span>
+                        <span className="font-mono-tabular text-[10px] text-zinc-400">
+                          {ev.category} · {ev.code}
+                        </span>
+                      </div>
+                      <div className="text-zinc-800 dark:text-zinc-200 break-words">
+                        {ev.message}
+                      </div>
+                    </div>
+                    <span className="font-mono-tabular text-[10px] text-zinc-400 shrink-0">
+                      {new Date(ev.timestamp).toLocaleTimeString('ru-RU', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      })}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+        </div>
 
         <button
           type="button"

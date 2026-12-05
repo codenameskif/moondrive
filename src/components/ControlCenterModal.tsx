@@ -244,7 +244,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
           ))}
         </div>
 
-        {hardwareFeedback && hardwareFeedback.outcome !== 'changed' && (
+        {hardwareFeedback && hardwareFeedback.outcome !== 'success' && (
           <div
             className={`px-3 py-2 rounded-xl border text-xs ${
               hardwareFeedback.outcome === 'unavailable'

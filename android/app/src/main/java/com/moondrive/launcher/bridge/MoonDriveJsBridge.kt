@@ -1,0 +1,621 @@
+package com.moondrive.launcher.bridge
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.Window
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import com.moondrive.launcher.system.DeviceFeatureChecker
+import com.moondrive.launcher.system.PermissionManager
+import com.moondrive.launcher.system.SystemAudioController
+import com.moondrive.launcher.system.SystemBrightnessController
+import com.moondrive.launcher.system.SystemCapabilitiesProvider
+import com.moondrive.launcher.system.WakeLockController
+import org.json.JSONArray
+import org.json.JSONObject
+import java.lang.ref.WeakReference
+
+class MoonDriveJsBridge(
+    context: Context,
+    webView: WebView,
+    private val activityProvider: () -> Activity?,
+    private val windowProvider: () -> Window?,
+    private val trustedOriginFlag: () -> Boolean,
+    private val trustedOriginPrefix: String,
+    private val permissionManager: PermissionManager,
+    private val featureChecker: DeviceFeatureChecker,
+    private val audioController: SystemAudioController,
+    private val brightnessController: SystemBrightnessController,
+    private val wakeLockController: WakeLockController,
+    private val capabilitiesProvider: SystemCapabilitiesProvider,
+    private val eventDispatcher: NativeEventDispatcher,
+    private val systemEventLog: SystemEventLog,
+    private val onRequestRuntimePermissions: (List<String>?) -> Boolean,
+    private val onOpenPermissionSettings: (String) -> Boolean,
+    private val onRequestDefaultLauncher: () -> JSONObject,
+) {
+    private val appContext = context.applicationContext
+    private val webViewRef = WeakReference(webView)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun isCallerTrusted(): Boolean {
+        if (!trustedOriginFlag()) return false
+        if (Looper.getMainLooper().isCurrentThread) {
+            val url = webViewRef.get()?.url ?: return false
+            return url.startsWith(trustedOriginPrefix)
+        }
+        return true
+    }
+
+    private inline fun runIfTrustedOnMain(crossinline block: () -> Unit): Boolean {
+        if (!trustedOriginFlag()) return false
+        mainHandler.post {
+            val url = webViewRef.get()?.url ?: return@post
+            if (!url.startsWith(trustedOriginPrefix)) return@post
+            block()
+        }
+        return true
+    }
+
+    private fun untrustedResult(operation: String): String =
+        BridgeResult.rejected(operation, "Недоверенный источник WebView", "UNTRUSTED_ORIGIN")
+            .toString()
+
+    // =========================================================================
+    // Actual System State, Device Features & Event/Error Log
+    // =========================================================================
+
+    @JavascriptInterface
+    fun getActualSystemState(): String {
+        if (!isCallerTrusted()) return "{}"
+        return capabilitiesProvider.getHardwareStateJson().toString()
+    }
+
+    @JavascriptInterface
+    fun getDeviceFeatures(): String {
+        if (!isCallerTrusted()) return "{}"
+        return featureChecker.getDeviceFeaturesJson().toString()
+    }
+
+    @JavascriptInterface
+    fun getSystemEvents(): String {
+        if (!isCallerTrusted()) return "[]"
+        return systemEventLog.getAllJsonArray().toString()
+    }
+
+    @JavascriptInterface
+    fun clearSystemEvents(): String {
+        if (!isCallerTrusted()) return untrustedResult("clearSystemEvents")
+        systemEventLog.clear()
+        return BridgeResult.success("clearSystemEvents", "Журнал системных событий очищен")
+            .toString()
+    }
+
+    // =========================================================================
+    // Unified PermissionManager (Runtime & Special System Permissions)
+    // =========================================================================
+
+    @JavascriptInterface
+    fun getPermissionsState(): String {
+        if (!isCallerTrusted()) return "{}"
+        return permissionManager.getSnapshotJson(activityProvider()).toString()
+    }
+
+    @JavascriptInterface
+    fun recheckPermissions(): String {
+        if (!isCallerTrusted()) return "{}"
+        val snapshot = permissionManager.getSnapshotJson(activityProvider())
+        eventDispatcher.dispatch("moondrive:permissions", snapshot)
+        eventDispatcher.dispatch("moondrive:hardware", capabilitiesProvider.getHardwareStateJson())
+        return snapshot.toString()
+    }
+
+    @JavascriptInterface
+    fun requestPermission(key: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("requestPermission")
+        val safeKey = key?.trim().orEmpty()
+        if (safeKey.isEmpty() || safeKey == "all") {
+            return requestAllRuntimePermissions()
+        }
+        if (safeKey !in ALLOWED_PERMISSION_KEYS) {
+            return BridgeResult.rejected(
+                "requestPermission",
+                "Неизвестный ключ разрешения: $safeKey",
+                "INVALID_PERMISSION_KEY",
+            ).toString()
+        }
+
+        val isSpecial = safeKey == PermissionManager.KEY_WRITE_SETTINGS ||
+            safeKey == PermissionManager.KEY_NOTIFICATION_LISTENER ||
+            safeKey == PermissionManager.KEY_APP_SETTINGS ||
+            safeKey == PermissionManager.KEY_LOCATION_SOURCE ||
+            safeKey == PermissionManager.KEY_BLUETOOTH_SETTINGS
+
+        if (isSpecial) {
+            val alreadyGranted =
+                (safeKey == PermissionManager.KEY_WRITE_SETTINGS && permissionManager.canWriteSettings()) ||
+                    (safeKey == PermissionManager.KEY_NOTIFICATION_LISTENER &&
+                        permissionManager.isNotificationListenerEnabled())
+            if (alreadyGranted) {
+                return BridgeResult.success(
+                    operation = "requestPermission:$safeKey",
+                    message = "Разрешение уже выдано",
+                    extra = mapOf("key" to safeKey, "granted" to true),
+                ).toString()
+            }
+            val queued = runIfTrustedOnMain { onOpenPermissionSettings(safeKey) }
+            val result = if (queued) {
+                BridgeResult.success(
+                    operation = "requestPermission:$safeKey",
+                    message = "Открыты системные настройки для $safeKey",
+                    extra = mapOf("key" to safeKey, "openedSettings" to true),
+                )
+            } else {
+                BridgeResult.error(
+                    operation = "requestPermission:$safeKey",
+                    reason = "Не удалось открыть настройки для $safeKey",
+                    code = "SETTINGS_DISPATCH_FAILED",
+                )
+            }
+            systemEventLog.recordFromResult("permissions", result)
+            return result.toString()
+        }
+
+        if (permissionManager.isGranted(safeKey)) {
+            return BridgeResult.success(
+                operation = "requestPermission:$safeKey",
+                message = "Разрешение уже выдано",
+                extra = mapOf("key" to safeKey, "granted" to true),
+            ).toString()
+        }
+
+        val snapshotItem = permissionManager.buildSnapshot(activityProvider())
+            .firstOrNull { it.key == safeKey }
+
+        if (snapshotItem?.permanentlyDenied == true) {
+            val queued = runIfTrustedOnMain { onOpenPermissionSettings(safeKey) }
+            val result = if (queued) {
+                BridgeResult.rejected(
+                    operation = "requestPermission:$safeKey",
+                    reason = "Разрешение заблокировано — открыты настройки приложения",
+                    code = "PERMANENTLY_DENIED",
+                    extra = mapOf(
+                        "key" to safeKey,
+                        "permanentlyDenied" to true,
+                        "openedSettings" to true,
+                    ),
+                )
+            } else {
+                BridgeResult.error(
+                    operation = "requestPermission:$safeKey",
+                    reason = "Не удалось открыть настройки приложения",
+                    code = "SETTINGS_DISPATCH_FAILED",
+                )
+            }
+            systemEventLog.recordFromResult("permissions", result)
+            return result.toString()
+        }
+
+        val queued = runIfTrustedOnMain { onRequestRuntimePermissions(listOf(safeKey)) }
+        return if (queued) {
+            BridgeResult.success(
+                operation = "requestPermission:$safeKey",
+                message = "Запрос runtime-разрешения отправлен",
+                extra = mapOf("key" to safeKey, "requested" to true),
+            ).toString()
+        } else {
+            BridgeResult.error(
+                operation = "requestPermission:$safeKey",
+                reason = "Не удалось запустить системный запрос",
+                code = "RUNTIME_REQUEST_FAILED",
+            ).toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun requestAllRuntimePermissions(): String {
+        if (!isCallerTrusted()) return untrustedResult("requestAllRuntimePermissions")
+        val missing = permissionManager.getMissingRuntimePermissionsForKeys(null)
+        if (missing.isEmpty()) {
+            return BridgeResult.success(
+                operation = "requestAllRuntimePermissions",
+                message = "Все runtime-разрешения уже выданы",
+                extra = mapOf("granted" to true),
+            ).toString()
+        }
+
+        val snapshot = permissionManager.buildSnapshot(activityProvider())
+        val runtimeDenied = snapshot.filter { it.kind == "runtime" && !it.granted }
+        if (runtimeDenied.isNotEmpty() && runtimeDenied.all { it.permanentlyDenied }) {
+            val queued = runIfTrustedOnMain {
+                onOpenPermissionSettings(PermissionManager.KEY_APP_SETTINGS)
+            }
+            val result = BridgeResult.rejected(
+                operation = "requestAllRuntimePermissions",
+                reason = "Разрешения заблокированы — открыты настройки приложения",
+                code = "PERMANENTLY_DENIED",
+                extra = mapOf("permanentlyDenied" to true, "openedSettings" to queued),
+            )
+            systemEventLog.recordFromResult("permissions", result)
+            return result.toString()
+        }
+
+        val queued = runIfTrustedOnMain { onRequestRuntimePermissions(null) }
+        return if (queued) {
+            BridgeResult.success(
+                operation = "requestAllRuntimePermissions",
+                message = "Системный диалог разрешений открыт",
+                extra = mapOf("requested" to true),
+            ).toString()
+        } else {
+            BridgeResult.error(
+                operation = "requestAllRuntimePermissions",
+                reason = "Не удалось запустить системный диалог разрешений",
+            ).toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun openPermissionSettings(key: String?): Boolean {
+        if (!isCallerTrusted()) return false
+        val safeKey = key?.trim().orEmpty().ifEmpty { PermissionManager.KEY_APP_SETTINGS }
+        if (safeKey !in ALLOWED_PERMISSION_KEYS) return false
+        return runIfTrustedOnMain { onOpenPermissionSettings(safeKey) }
+    }
+
+    // =========================================================================
+    // Volume (AudioManager) & Global Brightness (Settings.System)
+    // =========================================================================
+
+    @JavascriptInterface
+    fun getVolume(): Int {
+        if (!isCallerTrusted()) return -1
+        return audioController.getVolumePercent()
+    }
+
+    @JavascriptInterface
+    fun setVolume(volumePercent: Int): String {
+        if (!isCallerTrusted()) return untrustedResult("setVolume")
+        val result = audioController.setVolumePercent(volumePercent)
+        if (result.optString("status") == BridgeResult.STATUS_SUCCESS) {
+            eventDispatcher.dispatch(
+                "moondrive:hardware",
+                JSONObject().apply {
+                    put("volume", result.optInt("volume"))
+                    put("isMuted", result.optBoolean("muted", false))
+                },
+            )
+        } else {
+            systemEventLog.recordFromResult("audio", result)
+        }
+        return result.toString()
+    }
+
+    @JavascriptInterface
+    fun canWriteSettings(): Boolean {
+        if (!isCallerTrusted()) return false
+        return permissionManager.canWriteSettings()
+    }
+
+    @JavascriptInterface
+    fun requestWriteSettingsPermission(): Boolean {
+        if (!isCallerTrusted()) return false
+        return runIfTrustedOnMain {
+            onOpenPermissionSettings(PermissionManager.KEY_WRITE_SETTINGS)
+        }
+    }
+
+    @JavascriptInterface
+    fun getBrightness(): Int {
+        if (!isCallerTrusted()) return -1
+        return brightnessController.getBrightnessPercent()
+    }
+
+    @JavascriptInterface
+    fun setBrightness(brightnessPercent: Int): String {
+        if (!isCallerTrusted()) return untrustedResult("setBrightness")
+        val result = brightnessController.setBrightnessPercent(brightnessPercent)
+        if (result.optString("status") == BridgeResult.STATUS_SUCCESS) {
+            eventDispatcher.dispatch(
+                "moondrive:hardware",
+                JSONObject().apply {
+                    put("brightness", result.optInt("brightness"))
+                    put("brightnessAutoMode", result.optBoolean("autoMode", false))
+                },
+            )
+        } else {
+            systemEventLog.recordFromResult("brightness", result)
+        }
+        return result.toString()
+    }
+
+    // =========================================================================
+    // WakeLock (PowerManager)
+    // =========================================================================
+
+    @JavascriptInterface
+    fun setWakeLock(enabled: Boolean): String {
+        if (!isCallerTrusted()) return untrustedResult("setWakeLock")
+        return wakeLockController.setEnabled(enabled, windowProvider()).toString()
+    }
+
+    @JavascriptInterface
+    fun isWakeLockActive(): Boolean {
+        if (!isCallerTrusted()) return false
+        return wakeLockController.isActive()
+    }
+
+    // =========================================================================
+    // System Capabilities, Hardware Modules & Bluetooth Bonded Devices
+    // =========================================================================
+
+    @JavascriptInterface
+    fun getSystemCapabilities(): String {
+        if (!isCallerTrusted()) return "{}"
+        return capabilitiesProvider.getCapabilitiesJson().toString()
+    }
+
+    @JavascriptInterface
+    fun getHardwareState(): String {
+        if (!isCallerTrusted()) return "{}"
+        return capabilitiesProvider.getHardwareStateJson().toString()
+    }
+
+    @JavascriptInterface
+    fun setHardwareModule(module: String?, enabled: Boolean): String {
+        if (!isCallerTrusted()) return untrustedResult("setHardwareModule")
+        val safeModule = module?.trim().orEmpty()
+        if (safeModule.length > 40) {
+            return BridgeResult.rejected(
+                "setHardwareModule",
+                "Некорректное имя модуля",
+                "INVALID_MODULE_NAME",
+            ).toString()
+        }
+        val result = capabilitiesProvider.setHardwareModule(safeModule, enabled)
+        if (result.optString("status") == BridgeResult.STATUS_SUCCESS) {
+            eventDispatcher.dispatch("moondrive:hardware", capabilitiesProvider.getHardwareStateJson())
+        }
+        return result.toString()
+    }
+
+    @JavascriptInterface
+    fun getBluetoothDevices(): String {
+        if (!isCallerTrusted()) return "[]"
+        return capabilitiesProvider.getBluetoothDevicesArray().toString()
+    }
+
+    @JavascriptInterface
+    fun getPairedBluetoothDevices(): String = getBluetoothDevices()
+
+    @JavascriptInterface
+    fun connectBluetoothDevice(addressOrId: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("connectBluetoothDevice")
+        val res = BridgeResult.unavailable(
+            operation = "connectBluetoothDevice",
+            reason = "Прямое подключение BT-профиля A2DP/HFP не поддерживается стандартным API",
+            code = "BT_PROFILE_UNAVAILABLE",
+        )
+        systemEventLog.recordFromResult("hardware", res)
+        return res.toString()
+    }
+
+    @JavascriptInterface
+    fun disconnectBluetoothDevice(addressOrId: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("disconnectBluetoothDevice")
+        val res = BridgeResult.unavailable(
+            operation = "disconnectBluetoothDevice",
+            reason = "Прямое отключение BT-профиля A2DP/HFP не поддерживается стандартным API",
+            code = "BT_PROFILE_UNAVAILABLE",
+        )
+        systemEventLog.recordFromResult("hardware", res)
+        return res.toString()
+    }
+
+    // =========================================================================
+    // Explicit Per-Module Vehicle / OBD / FM Connection States
+    // =========================================================================
+
+    @JavascriptInterface
+    fun getObdStatus(): String {
+        if (!isCallerTrusted()) return "{}"
+        return JSONObject().apply {
+            put("available", false)
+            put("connected", false)
+            put("error", "ELM327 транспорт не подключён")
+        }.toString()
+    }
+
+    @JavascriptInterface
+    fun getCanStatus(): String {
+        if (!isCallerTrusted()) return "{}"
+        return JSONObject().apply {
+            put("available", false)
+            put("connected", false)
+            put("error", "CAN-адаптер не подключён")
+        }.toString()
+    }
+
+    @JavascriptInterface
+    fun getModuleStates(): String {
+        if (!isCallerTrusted()) return "{}"
+        return JSONObject().apply {
+            put("obd", JSONObject().put("available", false).put("connected", false))
+            put("can", JSONObject().put("available", false).put("connected", false))
+            put("telemetry", JSONObject().put("available", false).put("connected", false))
+            put("gps", JSONObject().put("available", permissionManager.isGranted(PermissionManager.KEY_LOCATION)).put("connected", false))
+            put("bluetooth", JSONObject().put("available", permissionManager.isGranted(PermissionManager.KEY_BLUETOOTH)).put("connected", false))
+            put("media", JSONObject().put("available", true).put("connected", false))
+            put("fm", JSONObject().put("available", false).put("connected", false))
+        }.toString()
+    }
+
+    // =========================================================================
+    // Android HOME Launcher & System Settings
+    // =========================================================================
+
+    @JavascriptInterface
+    fun getLauncherStatus(): String {
+        if (!isCallerTrusted()) return "{}"
+        return capabilitiesProvider.getLauncherStatusJson().toString()
+    }
+
+    @JavascriptInterface
+    fun requestDefaultLauncher(): String {
+        if (!isCallerTrusted()) return untrustedResult("requestDefaultLauncher")
+        val result = onRequestDefaultLauncher()
+        systemEventLog.recordFromResult("launcher", result)
+        return result.toString()
+    }
+
+    @JavascriptInterface
+    fun openLauncherChooser(): String {
+        return requestDefaultLauncher()
+    }
+
+    @JavascriptInterface
+    fun openSystemSettings(section: String?): Boolean {
+        if (!isCallerTrusted()) return false
+        val safeSection = when (section?.trim()) {
+            "wifi", "bluetooth", "display", "location", "main" -> section.trim()
+            else -> "main"
+        }
+        return capabilitiesProvider.openSystemSettings(safeSection)
+    }
+
+    @JavascriptInterface
+    fun openMediaListenerSettings(): Boolean {
+        if (!isCallerTrusted()) return false
+        return runIfTrustedOnMain {
+            onOpenPermissionSettings(PermissionManager.KEY_NOTIFICATION_LISTENER)
+        }
+    }
+
+    fun queryInstalledAppsArray(): JSONArray {
+        val pm = appContext.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        @Suppress("DEPRECATION")
+        val resolveInfos = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        val array = JSONArray()
+        val seen = HashSet<String>()
+        for (info in resolveInfos) {
+            val pkg = info.activityInfo?.packageName ?: continue
+            if (pkg == appContext.packageName || !seen.add(pkg)) continue
+            val label = info.loadLabel(pm)?.toString()?.take(64) ?: pkg
+            array.put(
+                JSONObject().apply {
+                    put("packageName", pkg)
+                    put("label", label)
+                    put("category", classifyPackage(pkg))
+                },
+            )
+        }
+        return array
+    }
+
+    @JavascriptInterface
+    fun getInstalledApps(): String {
+        if (!isCallerTrusted()) return "[]"
+        return queryInstalledAppsArray().toString()
+    }
+
+    @JavascriptInterface
+    fun launchApp(packageName: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("launchApp")
+        val pkg = packageName?.trim().orEmpty()
+        if (!PACKAGE_NAME_REGEX.matches(pkg)) {
+            return BridgeResult.rejected("launchApp", "Некорректный packageName", "INVALID_PACKAGE")
+                .toString()
+        }
+        val launchIntent = appContext.packageManager.getLaunchIntentForPackage(pkg)
+            ?: return BridgeResult.unavailable(
+                "launchApp",
+                "Приложение $pkg не установлено",
+                "PACKAGE_NOT_FOUND",
+            ).toString()
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            appContext.startActivity(launchIntent)
+            BridgeResult.success("launchApp", "Запущено приложение $pkg", extra = mapOf("packageName" to pkg))
+                .toString()
+        } catch (ex: Exception) {
+            val err = BridgeResult.error(
+                "launchApp",
+                ex.message ?: "Не удалось запустить $pkg",
+                "LAUNCH_ERROR",
+            )
+            systemEventLog.recordFromResult("launcher", err)
+            err.toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun openNavigation(target: String?, latStr: String?, lonStr: String?) {
+        if (!isCallerTrusted()) return
+        val lat = latStr?.toDoubleOrNull()
+        val lon = lonStr?.toDoubleOrNull()
+        val uri = if (lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0) {
+            Uri.parse("geo:$lat,$lon?q=$lat,$lon")
+        } else {
+            Uri.parse("geo:0,0")
+        }
+        val mapPkg = when (target?.trim()) {
+            "yandex" -> "ru.yandex.yandexmaps"
+            "yandexnavi" -> "ru.yandex.yandexnavi"
+            "2gis" -> "ru.dublgis.dgismobile"
+            "waze" -> "com.waze"
+            "google" -> "com.google.android.apps.maps"
+            else -> null
+        }
+        runIfTrustedOnMain {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (mapPkg != null && appContext.packageManager.getLaunchIntentForPackage(mapPkg) != null) {
+                    setPackage(mapPkg)
+                }
+            }
+            try {
+                appContext.startActivity(intent)
+            } catch (ex: Exception) {
+                systemEventLog.record(
+                    level = SystemEventLog.LEVEL_WARN,
+                    category = "launcher",
+                    code = "NAVIGATION_UNAVAILABLE",
+                    operation = "openNavigation",
+                    status = BridgeResult.STATUS_UNAVAILABLE,
+                    message = ex.message ?: "Навигационное приложение не найдено",
+                )
+            }
+        }
+    }
+
+    private fun classifyPackage(pkg: String): String {
+        val lower = pkg.lowercase()
+        return when {
+            lower.contains("map") || lower.contains("navi") || lower.contains("waze") || lower.contains("2gis") -> "navi"
+            lower.contains("music") || lower.contains("spotify") || lower.contains("radio") || lower.contains("audio") -> "media"
+            lower.contains("dialer") || lower.contains("phone") || lower.contains("telegram") || lower.contains("whatsapp") -> "comm"
+            lower.contains("settings") -> "system"
+            else -> "other"
+        }
+    }
+
+    companion object {
+        const val BRIDGE_NAME = "MoonDriveBridge"
+        private val PACKAGE_NAME_REGEX = Regex("^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+$")
+        private val ALLOWED_PERMISSION_KEYS = setOf(
+            PermissionManager.KEY_LOCATION,
+            PermissionManager.KEY_BLUETOOTH,
+            PermissionManager.KEY_WRITE_SETTINGS,
+            PermissionManager.KEY_NOTIFICATION_LISTENER,
+            PermissionManager.KEY_APP_SETTINGS,
+            PermissionManager.KEY_LOCATION_SOURCE,
+            PermissionManager.KEY_BLUETOOTH_SETTINGS,
+        )
+    }
+}

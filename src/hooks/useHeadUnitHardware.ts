@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BluetoothDevice, GpsReading, NetworkLiveStatus } from '../types/launcher';
 import type {
+  DeviceFeaturesSnapshot,
+  LauncherStatusSnapshot,
   NativeHardwareActionResult,
   NativeHardwareEventPayload,
+  NativeLauncherEventPayload,
+  NativeOperationResult,
+  NativePermissionKey,
+  NativePermissionRequestResult,
+  NativePermissionsSnapshot,
   SystemCapabilities,
+  SystemEventLogEntry,
 } from '../types/nativeBridge';
 import {
   getNativeBridge,
+  parseBridgeOperationResult,
   parseBridgePayload,
   parseHardwareActionResult,
   subscribeNativeEvent,
@@ -104,10 +113,17 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     const initial = parseBridgePayload<Partial<SystemCapabilities>>(
       bridge?.getSystemCapabilities?.(),
     );
+    const canWrite =
+      typeof bridge?.canWriteSettings === 'function'
+        ? Boolean(bridge.canWriteSettings())
+        : undefined;
     return {
       ...DEFAULT_CAPABILITIES,
       canSetVolume: typeof bridge?.setVolume === 'function',
-      canSetBrightness: typeof bridge?.setBrightness === 'function',
+      canSetBrightness:
+        initial?.canSetBrightness ??
+        (canWrite !== undefined ? canWrite : typeof bridge?.setBrightness === 'function'),
+      canWriteSettings: initial?.canWriteSettings ?? canWrite ?? false,
       canControlFmTuner: typeof bridge?.setFmFrequency === 'function',
       ...(initial ?? {}),
     };
@@ -116,6 +132,20 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     const dm = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
     return typeof dm === 'number' ? dm : null;
   });
+  const [permissionsState, setPermissionsState] = useState<NativePermissionsSnapshot | null>(() =>
+    parseBridgePayload<NativePermissionsSnapshot>(getNativeBridge()?.getPermissionsState?.()),
+  );
+  const [permissionFeedback, setPermissionFeedback] = useState<string | null>(null);
+  const [deviceFeatures, setDeviceFeatures] = useState<DeviceFeaturesSnapshot | null>(() =>
+    parseBridgePayload<DeviceFeaturesSnapshot>(getNativeBridge()?.getDeviceFeatures?.()),
+  );
+  const [launcherStatus, setLauncherStatus] = useState<LauncherStatusSnapshot | null>(() =>
+    parseBridgePayload<LauncherStatusSnapshot>(getNativeBridge()?.getLauncherStatus?.()),
+  );
+  const [systemEvents, setSystemEvents] = useState<SystemEventLogEntry[]>(() => {
+    const raw = parseBridgePayload<SystemEventLogEntry[]>(getNativeBridge()?.getSystemEvents?.());
+    return Array.isArray(raw) ? raw : [];
+  });
   const nativeGpsActiveRef = useRef<boolean>(false);
 
   const isNativeAndroid = Boolean(getNativeBridge());
@@ -123,6 +153,18 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
   const connectedBtDevices = useMemo(
     () => androidPairedDevices.filter((d) => d.connected),
     [androidPairedDevices],
+  );
+
+  const appendSystemEvent = useCallback(
+    (entry: Omit<SystemEventLogEntry, 'id' | 'timestamp'>) => {
+      const created: SystemEventLogEntry = {
+        ...entry,
+        id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: Date.now(),
+      };
+      setSystemEvents((prev) => [created, ...prev].slice(0, 150));
+    },
+    [],
   );
 
   useEffect(() => {
@@ -176,8 +218,65 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       if (detail.capabilities && typeof detail.capabilities === 'object') {
         setCapabilities((prev) => ({ ...prev, ...detail.capabilities }));
       }
+      if (detail.deviceFeatures && typeof detail.deviceFeatures === 'object') {
+        setDeviceFeatures(detail.deviceFeatures);
+      }
+      if (detail.launcher && typeof detail.launcher === 'object') {
+        setLauncherStatus(detail.launcher);
+      }
     };
-    return subscribeNativeEvent('hardware', onHardwareEvent);
+    const unsubHw = subscribeNativeEvent('hardware', onHardwareEvent);
+
+    const onPermissionsEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<NativePermissionsSnapshot>).detail;
+      if (!detail || typeof detail !== 'object' || !Array.isArray(detail.permissions)) return;
+      setPermissionsState(detail);
+
+      if (detail.recheckedAfterSettings) {
+        const changed = detail.changedKeys ?? [];
+        setPermissionFeedback(
+          changed.length > 0
+            ? `Статус разрешений обновлён после возврата из настроек (${changed.join(', ')})`
+            : 'Разрешения повторно проверены после возврата из настроек Android',
+        );
+      } else if (detail.lastRequest?.hasPermanentlyDenied) {
+        setPermissionFeedback(
+          'Часть разрешений заблокирована («Больше не спрашивать») — выдайте их в настройках приложения',
+        );
+      } else if (detail.lastRequest?.hasDenied) {
+        setPermissionFeedback(
+          'Пользователь отклонил запрос разрешения — функции могут быть ограничены',
+        );
+      } else if (detail.lastRequest && detail.lastRequest.granted.length > 0) {
+        setPermissionFeedback('Запрошенные разрешения успешно выданы');
+      }
+    };
+    const unsubPerms = subscribeNativeEvent('permissions', onPermissionsEvent);
+
+    const onSystemEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<SystemEventLogEntry>).detail;
+      if (!detail || typeof detail !== 'object' || !detail.message) return;
+      setSystemEvents((prev) => {
+        if (prev.some((item) => item.id === detail.id)) return prev;
+        return [detail, ...prev].slice(0, 150);
+      });
+    };
+    const unsubSystem = subscribeNativeEvent('system', onSystemEvent);
+
+    const onLauncherEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<NativeLauncherEventPayload>).detail;
+      if (detail?.launcher) {
+        setLauncherStatus(detail.launcher);
+      }
+    };
+    const unsubLauncher = subscribeNativeEvent('launcher', onLauncherEvent);
+
+    return () => {
+      unsubHw();
+      unsubPerms();
+      unsubSystem();
+      unsubLauncher();
+    };
   }, []);
 
   // Native Android Location API + Browser Geolocation Fallback
@@ -370,6 +469,135 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     };
   }, []);
 
+  const recheckPermissions = useCallback((): NativePermissionsSnapshot | null => {
+    const bridge = getNativeBridge();
+    if (!bridge?.recheckPermissions && !bridge?.getPermissionsState) {
+      setPermissionFeedback('Управление разрешениями Android доступно только внутри APK');
+      return null;
+    }
+    const snap = parseBridgePayload<NativePermissionsSnapshot>(
+      bridge.recheckPermissions?.() ?? bridge.getPermissionsState?.(),
+    );
+    if (snap) {
+      setPermissionsState(snap);
+      setPermissionFeedback('Статус разрешений Android обновлён');
+    }
+    return snap;
+  }, []);
+
+  const requestPermission = useCallback(
+    (key: NativePermissionKey | string): NativePermissionRequestResult => {
+      const bridge = getNativeBridge();
+      if (!bridge?.requestPermission) {
+        setPermissionFeedback('Запрос разрешений доступен только внутри Android APK');
+        return { status: 'unavailable', key };
+      }
+      const parsed = parseBridgeOperationResult(bridge.requestPermission(key));
+      if (parsed.granted) {
+        setPermissionFeedback(parsed.message || 'Это разрешение уже выдано');
+        const snap = parseBridgePayload<NativePermissionsSnapshot>(bridge.getPermissionsState?.());
+        if (snap) setPermissionsState(snap);
+      } else if (parsed.openedSettings) {
+        setPermissionFeedback(
+          parsed.reason ||
+            parsed.message ||
+            'Открыты системные настройки — после возврата статус обновится автоматически',
+        );
+      } else if (parsed.status === 'rejected' || parsed.status === 'error') {
+        setPermissionFeedback(parsed.reason || 'Не удалось запустить запрос разрешения');
+      }
+      return parsed;
+    },
+    [],
+  );
+
+  const requestAllRuntimePermissions = useCallback((): NativePermissionRequestResult => {
+    const bridge = getNativeBridge();
+    if (!bridge?.requestAllRuntimePermissions) {
+      setPermissionFeedback('Запрос разрешений доступен только внутри Android APK');
+      return { status: 'unavailable' };
+    }
+    const parsed = parseBridgeOperationResult(bridge.requestAllRuntimePermissions());
+    if (parsed.granted) {
+      setPermissionFeedback(parsed.message || 'Все runtime-разрешения уже выданы');
+    } else if (parsed.openedSettings) {
+      setPermissionFeedback(
+        parsed.reason || 'Открыты настройки приложения для ручной выдачи разрешений',
+      );
+    } else if (parsed.status === 'rejected' || parsed.status === 'error') {
+      setPermissionFeedback(parsed.reason || 'Не удалось запросить разрешения');
+    }
+    return parsed;
+  }, []);
+
+  const openPermissionSettings = useCallback(
+    (key: NativePermissionKey | string): boolean => {
+      const bridge = getNativeBridge();
+      if (!bridge?.openPermissionSettings) {
+        setPermissionFeedback('Системные настройки доступны только внутри Android APK');
+        return false;
+      }
+      const opened = bridge.openPermissionSettings(key) === true;
+      if (opened) {
+        setPermissionFeedback('Открыты настройки Android — при возврате разрешения проверятся повторно');
+      }
+      return opened;
+    },
+    [],
+  );
+
+  const requestDefaultLauncher = useCallback((): NativeOperationResult => {
+    const bridge = getNativeBridge();
+    const fn = bridge?.requestDefaultLauncher ?? bridge?.openLauncherChooser;
+    if (typeof fn !== 'function') {
+      const res: NativeOperationResult = {
+        status: 'unavailable',
+        operation: 'requestDefaultLauncher',
+        reason: 'Назначение главного экрана доступно только внутри Android APK',
+      };
+      appendSystemEvent({
+        level: 'warn',
+        category: 'launcher',
+        code: 'APK_ONLY',
+        operation: 'requestDefaultLauncher',
+        status: 'unavailable',
+        message: res.reason!,
+      });
+      return res;
+    }
+    try {
+      const parsed = parseBridgeOperationResult(fn());
+      const freshLauncher = parseBridgePayload<LauncherStatusSnapshot>(
+        bridge?.getLauncherStatus?.(),
+      );
+      if (freshLauncher) setLauncherStatus(freshLauncher);
+      return parsed;
+    } catch {
+      return {
+        status: 'error',
+        operation: 'requestDefaultLauncher',
+        reason: 'Ошибка вызова назначения главного экрана',
+      };
+    }
+  }, [appendSystemEvent]);
+
+  const refreshSystemDiagnostics = useCallback(() => {
+    const bridge = getNativeBridge();
+    if (!bridge) return;
+    const features = parseBridgePayload<DeviceFeaturesSnapshot>(bridge.getDeviceFeatures?.());
+    if (features) setDeviceFeatures(features);
+    const launcher = parseBridgePayload<LauncherStatusSnapshot>(bridge.getLauncherStatus?.());
+    if (launcher) setLauncherStatus(launcher);
+    const events = parseBridgePayload<SystemEventLogEntry[]>(bridge.getSystemEvents?.());
+    if (Array.isArray(events)) setSystemEvents(events);
+  }, []);
+
+  const clearSystemEvents = useCallback(() => {
+    const bridge = getNativeBridge();
+    bridge?.clearSystemEvents?.();
+    setSystemEvents([]);
+  }, []);
+
   return {
     network,
     gps,
@@ -381,6 +609,19 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     saveBtDevice,
     removeSavedBtDevice,
     capabilities,
+    deviceFeatures,
+    launcherStatus,
+    systemEvents,
+    appendSystemEvent,
+    clearSystemEvents,
+    refreshSystemDiagnostics,
+    requestDefaultLauncher,
+    permissionsState,
+    permissionFeedback,
+    recheckPermissions,
+    requestPermission,
+    requestAllRuntimePermissions,
+    openPermissionSettings,
     isNativeAndroid,
     ramTotalGb,
     readJsHeapMb,
