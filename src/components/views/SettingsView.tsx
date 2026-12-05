@@ -18,7 +18,11 @@ import type {
   NetworkLiveStatus,
   ObdAlertEvent,
 } from '../../types/launcher';
-import type { SystemCapabilities } from '../../types/nativeBridge';
+import type {
+  HardwareActionFeedback,
+  NativeHardwareActionResult,
+  SystemCapabilities,
+} from '../../types/nativeBridge';
 import { SettingsPrimaryTabs } from './settings/SettingsPrimaryTabs';
 import { SettingsSecondaryTabs } from './settings/SettingsSecondaryTabs';
 
@@ -36,6 +40,7 @@ interface SettingsViewProps {
   connectedBtDevices: BluetoothDevice[];
   capabilities: SystemCapabilities;
   isNativeAndroid: boolean;
+  hardwareFeedback?: HardwareActionFeedback | null;
   savedCityName: string | null;
   weatherData: WeatherData | null;
   weatherLoading: boolean;
@@ -47,7 +52,7 @@ interface SettingsViewProps {
   onUseAutoLocation: () => void;
   onRefreshWeather: () => void;
   onRefreshBluetooth: () => BluetoothDevice[] | null;
-  onConnectBtDevice: (idOrAddress: string, connect: boolean) => boolean;
+  onConnectBtDevice: (idOrAddress: string, connect: boolean) => NativeHardwareActionResult;
   onSaveBtDevice: (name: string, type?: BluetoothDevice['type']) => void;
   onRemoveSavedBtDevice: (id: string) => void;
   onToggleHardware: (
@@ -88,6 +93,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   connectedBtDevices,
   capabilities,
   isNativeAndroid,
+  hardwareFeedback,
   savedCityName,
   weatherData,
   weatherLoading,
@@ -179,6 +185,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               connectedBtDevices={connectedBtDevices}
               capabilities={capabilities}
               isNativeAndroid={isNativeAndroid}
+              hardwareFeedback={hardwareFeedback}
               onRefreshBluetooth={onRefreshBluetooth}
               onConnectBtDevice={onConnectBtDevice}
               onSaveBtDevice={onSaveBtDevice}

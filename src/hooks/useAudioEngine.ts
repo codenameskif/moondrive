@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { EQ_FREQ_LABELS } from '../data/defaults';
 import type { AudioSettings, MediaSource, MediaTrack } from '../types/launcher';
 import type { ExternalMediaSessionState } from '../types/nativeBridge';
-import { getNativeBridge, NATIVE_EVENTS, parseBridgePayload } from '../utils/nativeBridge';
+import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../utils/nativeBridge';
 
 const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000];
-const FM_PRESETS_KEY = 'monodrive_fm_presets_v1';
+const FM_PRESETS_KEY = 'moondrive_fm_presets_v1';
+const LEGACY_FM_PRESETS_KEY = 'monodrive_fm_presets_v1';
 
 export interface FmPreset {
   freq: string;
@@ -14,7 +15,9 @@ export interface FmPreset {
 
 function loadFmPresets(): FmPreset[] {
   try {
-    const raw = localStorage.getItem(FM_PRESETS_KEY);
+    const raw =
+      localStorage.getItem(FM_PRESETS_KEY) ??
+      localStorage.getItem(LEGACY_FM_PRESETS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as FmPreset[]) : [];
@@ -98,10 +101,16 @@ export function useAudioEngine(
         setExternalElapsedSec(0);
         return;
       }
-      setExternalMedia(session);
-      if (typeof session.positionSec === 'number' && Number.isFinite(session.positionSec)) {
-        setExternalElapsedSec(Math.max(0, Math.floor(session.positionSec)));
-      }
+      setExternalMedia((prev) => {
+        const trackChanged =
+          prev?.packageName !== session.packageName || prev?.title !== session.title;
+        if (typeof session.positionSec === 'number' && Number.isFinite(session.positionSec)) {
+          setExternalElapsedSec(Math.max(0, Math.floor(session.positionSec)));
+        } else if (trackChanged) {
+          setExternalElapsedSec(0);
+        }
+        return session;
+      });
     };
 
     const bridge = getNativeBridge();
@@ -116,10 +125,7 @@ export function useAudioEngine(
         applySession(detail);
       }
     };
-    window.addEventListener(NATIVE_EVENTS.media, onMediaEvent);
-    return () => {
-      window.removeEventListener(NATIVE_EVENTS.media, onMediaEvent);
-    };
+    return subscribeNativeEvent('media', onMediaEvent);
   }, [interceptExternalMedia]);
 
   // Smooth local progress ticker for active external Android MediaSession
@@ -351,7 +357,7 @@ export function useAudioEngine(
   const seekTo = useCallback(
     (sec: number) => {
       if (usingExternalMedia) {
-        setExternalElapsedSec(sec);
+        // Position is updated only when Android MediaSession confirms via moondrive:media
         getNativeBridge()?.mediaControl?.('seek', sec);
         return;
       }
@@ -367,8 +373,8 @@ export function useAudioEngine(
     if (usingExternalMedia) {
       const bridge = getNativeBridge();
       const action = externalMedia?.isPlaying ? 'pause' : 'play';
+      // State changes only on native moondrive:media event confirmation from MediaSession
       bridge?.mediaControl?.(action);
-      setExternalMedia((prev) => (prev ? { ...prev, isPlaying: !prev.isPlaying } : prev));
       return;
     }
 
@@ -390,7 +396,6 @@ export function useAudioEngine(
   const nextTrack = useCallback(() => {
     if (usingExternalMedia) {
       getNativeBridge()?.mediaControl?.('next');
-      setExternalElapsedSec(0);
       return;
     }
     if (tracks.length === 0) return;
@@ -403,7 +408,6 @@ export function useAudioEngine(
   const prevTrack = useCallback(() => {
     if (usingExternalMedia) {
       getNativeBridge()?.mediaControl?.('prev');
-      setExternalElapsedSec(0);
       return;
     }
     if (tracks.length === 0) return;

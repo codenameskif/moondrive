@@ -53,6 +53,28 @@ export interface NativeObdEventPayload {
   error?: string | null;
 }
 
+export interface NativeModuleStatus {
+  available: boolean;
+  connected: boolean;
+  source?: CanBusSource;
+  adapterName?: string | null;
+  protocol?: string | null;
+  baudRate?: number | null;
+  vin?: string | null;
+  dtcCodes?: string[];
+  error?: string | null;
+}
+
+export interface NativeModuleStates {
+  obd?: NativeModuleStatus;
+  can?: NativeModuleStatus;
+  telemetry?: { available: boolean; connected: boolean };
+  gps?: { available: boolean; connected: boolean };
+  bluetooth?: { available: boolean; connected: boolean };
+  media?: { available: boolean; connected: boolean };
+  fm?: { available: boolean; connected: boolean; frequency?: string };
+}
+
 export interface NativePhoneCallState {
   state: 'idle' | 'ringing' | 'dialing' | 'active';
   number?: string;
@@ -67,9 +89,27 @@ export interface SystemCapabilities {
   canToggleBluetooth: boolean;
   canToggleHotspot: boolean;
   canToggleGps: boolean;
+  canToggleAirplaneMode?: boolean;
   canSetVolume: boolean;
   canSetBrightness: boolean;
   canRebootShutdown: boolean;
+  canControlFmTuner?: boolean;
+}
+
+export type HardwareActionOutcome = 'unavailable' | 'rejected' | 'changed';
+
+export interface NativeHardwareActionResult {
+  status: HardwareActionOutcome;
+  enabled?: boolean;
+  reason?: string;
+  openedSettings?: boolean;
+}
+
+export interface HardwareActionFeedback {
+  outcome: HardwareActionOutcome;
+  module: string;
+  message: string;
+  openedSettings?: boolean;
 }
 
 export interface NativeHardwareEventPayload extends Partial<HardwareModules> {
@@ -84,9 +124,12 @@ export type NativeMediaControlAction = 'play' | 'pause' | 'toggle' | 'next' | 'p
 
 export type NativeSystemSettingsSection = 'main' | 'wifi' | 'bluetooth' | 'display' | 'location';
 
-export interface MonoDriveNativeBridge {
+export interface MoonDriveNativeBridge {
   // Telemetry & CAN / OBD-II
-  getTelemetry?: () => Partial<CarTelemetry> | string | null;
+  getTelemetry?: () => (Partial<CarTelemetry> & { connected?: boolean }) | string | null;
+  getObdStatus?: () => NativeModuleStatus | string | null;
+  getCanStatus?: () => NativeModuleStatus | string | null;
+  getModuleStates?: () => NativeModuleStates | string | null;
   sendCommand?: (command: string, payload?: unknown) => boolean | void;
   connectObd?: (
     transport: 'bt-spp' | 'ble' | 'usb-serial' | 'can',
@@ -97,7 +140,7 @@ export interface MonoDriveNativeBridge {
 
   // GPS & Ambient Light
   getLocation?: () => Partial<GpsReading> | string | null;
-  setGpsEnabled?: (enabled: boolean) => void;
+  setGpsEnabled?: (enabled: boolean) => boolean | NativeHardwareActionResult | string | void;
   getLux?: () => number | null;
 
   // MediaSession & FM Radio
@@ -105,17 +148,24 @@ export interface MonoDriveNativeBridge {
   getExternalMediaState?: () => ExternalMediaSessionState | string | null;
   openMediaApp?: (packageName?: string) => void;
   mediaControl?: (action: NativeMediaControlAction, positionSec?: number) => boolean | void;
-  setFmFrequency?: (freq: string) => void;
+  setFmFrequency?: (freq: string) => boolean | void;
   openMediaListenerSettings?: () => void;
 
   // Hardware & Audio / Display
   getSystemCapabilities?: () => Partial<SystemCapabilities> | string | null;
   getHardwareState?: () => Partial<HardwareModules> | string | null;
-  setHardwareModule?: (module: string, enabled: boolean) => boolean | void;
+  setHardwareModule?: (
+    module: string,
+    enabled: boolean,
+  ) => boolean | NativeHardwareActionResult | string | void;
   getBluetoothDevices?: () => BluetoothDevice[] | string | null;
   getPairedBluetoothDevices?: () => BluetoothDevice[] | string | null;
-  connectBluetoothDevice?: (addressOrId: string) => boolean | void;
-  disconnectBluetoothDevice?: (addressOrId: string) => boolean | void;
+  connectBluetoothDevice?: (
+    addressOrId: string,
+  ) => boolean | NativeHardwareActionResult | string | void;
+  disconnectBluetoothDevice?: (
+    addressOrId: string,
+  ) => boolean | NativeHardwareActionResult | string | void;
   setVolume?: (volumePercent: number) => void;
   setBrightness?: (brightnessPercent: number) => void;
 
@@ -135,15 +185,19 @@ export interface MonoDriveNativeBridge {
     longitude?: number | null,
   ) => void;
   openLauncherChooser?: () => void;
-  openSystemSettings?: (section?: NativeSystemSettingsSection) => void;
+  openSystemSettings?: (section?: NativeSystemSettingsSection) => boolean | void;
   reboot?: () => void;
   shutdown?: () => void;
 }
 
+/** @deprecated Use MoonDriveNativeBridge */
+export type MonoDriveNativeBridge = MoonDriveNativeBridge;
+
 declare global {
   interface Window {
-    MonoDriveBridge?: MonoDriveNativeBridge;
-    AndroidBridge?: MonoDriveNativeBridge;
-    CarCanBridge?: MonoDriveNativeBridge;
+    MoonDriveBridge?: MoonDriveNativeBridge;
+    MonoDriveBridge?: MoonDriveNativeBridge;
+    AndroidBridge?: MoonDriveNativeBridge;
+    CarCanBridge?: MoonDriveNativeBridge;
   }
 }

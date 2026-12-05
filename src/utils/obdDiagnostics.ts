@@ -692,7 +692,7 @@ export function exportObdReport(
 ): string {
   const pad2 = (n: number) => String(n).padStart(2, '0');
   const lines: string[] = [];
-  lines.push('=== MonoDrive Диагностический отчёт OBD-II ===');
+  lines.push('=== MoonDrive Диагностический отчёт OBD-II ===');
   lines.push(`Дата: ${new Date().toLocaleString('ru-RU')}`);
   lines.push(`Адаптер: ${adapterName || 'Не подключён'}`);
   lines.push(`VIN: ${obd.vin || 'Не получен'}`);

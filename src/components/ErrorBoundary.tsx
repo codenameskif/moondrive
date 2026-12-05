@@ -29,7 +29,7 @@ export class ErrorBoundary extends React.Component<
           <div className="max-w-lg w-full bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
             <div className="flex items-center gap-3 text-[#D71921]">
               <AlertTriangle className="w-6 h-6 shrink-0" />
-              <h1 className="font-display text-lg font-semibold">Сбой модуля MonoDrive</h1>
+              <h1 className="font-display text-lg font-semibold">Сбой модуля MoonDrive</h1>
             </div>
             <p className="text-sm text-zinc-600 dark:text-zinc-400 break-words">{this.state.message}</p>
             <button

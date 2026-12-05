@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import type { CallLogItem, HardwareModules, PhoneContact } from '../../types/launcher';
 import type { NativePhoneCallState } from '../../types/nativeBridge';
-import { getNativeBridge, NATIVE_EVENTS, parseBridgePayload } from '../../utils/nativeBridge';
+import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../../utils/nativeBridge';
 
 interface PhoneViewProps {
   hardware: HardwareModules;
@@ -39,14 +39,16 @@ const DIAL_PAD: { key: string; sub?: string }[] = [
   { key: '#' },
 ];
 
-const CALL_LOGS_KEY = 'monodrive_call_logs_v1';
-const CONTACTS_KEY = 'monodrive_contacts_v1';
+const CALL_LOGS_KEY = 'moondrive_call_logs_v1';
+const LEGACY_CALL_LOGS_KEY = 'monodrive_call_logs_v1';
+const CONTACTS_KEY = 'moondrive_contacts_v1';
+const LEGACY_CONTACTS_KEY = 'monodrive_contacts_v1';
 
 type PhoneTab = 'recent' | 'favorites' | 'contacts';
 
 function loadCallLogs(): CallLogItem[] {
   try {
-    const raw = localStorage.getItem(CALL_LOGS_KEY);
+    const raw = localStorage.getItem(CALL_LOGS_KEY) ?? localStorage.getItem(LEGACY_CALL_LOGS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as CallLogItem[]) : [];
@@ -57,7 +59,7 @@ function loadCallLogs(): CallLogItem[] {
 
 function loadContacts(): PhoneContact[] {
   try {
-    const raw = localStorage.getItem(CONTACTS_KEY);
+    const raw = localStorage.getItem(CONTACTS_KEY) ?? localStorage.getItem(LEGACY_CONTACTS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as PhoneContact[]) : [];
@@ -106,10 +108,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
         setActiveCall(detail);
       }
     };
-    window.addEventListener(NATIVE_EVENTS.phone, onPhoneEvent);
-    return () => {
-      window.removeEventListener(NATIVE_EVENTS.phone, onPhoneEvent);
-    };
+    return subscribeNativeEvent('phone', onPhoneEvent);
   }, []);
 
   const btReady = hardware.bluetoothEnabled && !hardware.airplaneMode;

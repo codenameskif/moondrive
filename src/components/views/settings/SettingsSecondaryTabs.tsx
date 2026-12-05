@@ -39,7 +39,11 @@ import type {
   ResolutionPreset,
   TireCountryCode,
 } from '../../../types/launcher';
-import type { SystemCapabilities } from '../../../types/nativeBridge';
+import type {
+  HardwareActionFeedback,
+  NativeHardwareActionResult,
+  SystemCapabilities,
+} from '../../../types/nativeBridge';
 import { getNativeBridge } from '../../../utils/nativeBridge';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
 
@@ -54,8 +58,9 @@ export interface SecondaryTabsProps {
   connectedBtDevices: BluetoothDevice[];
   capabilities: SystemCapabilities;
   isNativeAndroid: boolean;
+  hardwareFeedback?: HardwareActionFeedback | null;
   onRefreshBluetooth: () => BluetoothDevice[] | null;
-  onConnectBtDevice: (idOrAddress: string, connect: boolean) => boolean;
+  onConnectBtDevice: (idOrAddress: string, connect: boolean) => NativeHardwareActionResult;
   onSaveBtDevice: (name: string, type?: BluetoothDevice['type']) => void;
   onRemoveSavedBtDevice: (id: string) => void;
   onToggleHardware: (
@@ -137,6 +142,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   connectedBtDevices,
   capabilities,
   isNativeAndroid,
+  hardwareFeedback,
   onRefreshBluetooth,
   onConnectBtDevice,
   onSaveBtDevice,
@@ -176,7 +182,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `monodrive-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `moondrive-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
       onUpdateSettings((p) => ({
@@ -221,6 +227,23 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
     } else {
       setBtProbeMsg('В Android нет спаренных Bluetooth-устройств. Откройте настройки BT Android.');
     }
+  };
+
+  const handleBtConnectionClick = (devName: string, idOrAddress: string, connect: boolean) => {
+    const res = onConnectBtDevice(idOrAddress, connect);
+    if (res.status === 'unavailable') {
+      setBtProbeMsg(res.reason || 'Управление подключением Bluetooth недоступно');
+      return;
+    }
+    if (res.status === 'rejected') {
+      setBtProbeMsg(res.reason || `Операция для ${devName} отклонена системой`);
+      return;
+    }
+    setBtProbeMsg(
+      connect
+        ? `Запрос подключения к ${devName} отправлен — ожидание подтверждения от Android BT`
+        : `Запрос отключения ${devName} отправлен — ожидание подтверждения от Android BT`,
+    );
   };
 
   if (activeTab === 'maint') {
@@ -1278,6 +1301,17 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               В Android 10+ переключение Wi-Fi выполняется через системную панель или с привилегиями системного приложения.
             </div>
           )}
+          {hardwareFeedback && hardwareFeedback.outcome !== 'changed' && (
+            <div
+              className={`text-xs rounded-xl px-3 py-2 border ${
+                hardwareFeedback.outcome === 'unavailable'
+                  ? 'bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-300'
+                  : 'bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              {hardwareFeedback.message}
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
               <div className="text-zinc-500 dark:text-zinc-400">Текущий статус сети ОС</div>
@@ -1376,7 +1410,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => onConnectBtDevice(dev.address || dev.id, false)}
+                    onClick={() => handleBtConnectionClick(dev.name, dev.address || dev.id, false)}
                     className="min-h-[32px] px-3 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 font-medium cursor-pointer shrink-0"
                   >
                     Отключить
@@ -1411,7 +1445,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => onConnectBtDevice(dev.address || dev.id, true)}
+                      onClick={() => handleBtConnectionClick(dev.name, dev.address || dev.id, true)}
                       className="min-h-[32px] px-3 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold cursor-pointer shrink-0"
                     >
                       Подключить
@@ -1700,7 +1734,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           <button
             type="button"
             onClick={() => {
-              const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+              const bridge = getNativeBridge();
               bridge?.openLauncherChooser?.();
             }}
             className="w-full p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-left cursor-pointer"
@@ -1712,7 +1746,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               </div>
             </div>
             <span className="text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
-              {window.MonoDriveBridge || window.AndroidBridge ? 'Нажмите, чтобы сменить' : 'Только Android APK'}
+              {getNativeBridge() ? 'Нажмите, чтобы сменить' : 'Только Android APK'}
             </span>
           </button>
 
@@ -1743,9 +1777,9 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
       <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-display text-base font-bold">MonoDrive</span>
+          <span className="font-display text-base font-bold">MoonDrive</span>
           <span className="px-2.5 py-0.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-mono-tabular">
-            {window.MonoDriveBridge || window.AndroidBridge ? 'Android APK' : 'Веб / PWA'}
+            {getNativeBridge() ? 'Android APK' : 'Веб / PWA'}
           </span>
         </div>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -1773,7 +1807,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         <button
           type="button"
           onClick={() => {
-            const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+            const bridge = getNativeBridge();
             if (bridge?.openLauncherChooser) {
               bridge.openLauncherChooser();
             } else {
@@ -1791,7 +1825,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         <button
           type="button"
           onClick={() => {
-            const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+            const bridge = getNativeBridge();
             if (bridge?.openSystemSettings) {
               bridge.openSystemSettings('main');
             } else {

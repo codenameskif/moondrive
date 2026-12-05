@@ -1027,9 +1027,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
           <button
             type="button"
             onClick={() => {
-              const bridge = window.MonoDriveBridge as
-                | { openMediaListenerSettings?: () => void }
-                | undefined;
+              const bridge = window.MoonDriveBridge ?? window.MonoDriveBridge ?? window.AndroidBridge;
               if (bridge?.openMediaListenerSettings) {
                 bridge.openMediaListenerSettings();
               } else {

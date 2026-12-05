@@ -1,9 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BluetoothDevice, GpsReading, NetworkLiveStatus } from '../types/launcher';
-import type { NativeHardwareEventPayload, SystemCapabilities } from '../types/nativeBridge';
-import { getNativeBridge, NATIVE_EVENTS, parseBridgePayload } from '../utils/nativeBridge';
+import type {
+  NativeHardwareActionResult,
+  NativeHardwareEventPayload,
+  SystemCapabilities,
+} from '../types/nativeBridge';
+import {
+  getNativeBridge,
+  parseBridgePayload,
+  parseHardwareActionResult,
+  subscribeNativeEvent,
+} from '../utils/nativeBridge';
 
-const SAVED_BT_STORAGE_KEY = 'monodrive_saved_bt_v1';
+const SAVED_BT_STORAGE_KEY = 'moondrive_saved_bt_v1';
+const LEGACY_SAVED_BT_STORAGE_KEY = 'monodrive_saved_bt_v1';
 const LEGACY_BT_STORAGE_KEY = 'monodrive_paired_bt_v1';
 
 const DEFAULT_CAPABILITIES: SystemCapabilities = {
@@ -12,9 +22,11 @@ const DEFAULT_CAPABILITIES: SystemCapabilities = {
   canToggleBluetooth: false,
   canToggleHotspot: false,
   canToggleGps: false,
+  canToggleAirplaneMode: false,
   canSetVolume: false,
   canSetBrightness: false,
   canRebootShutdown: false,
+  canControlFmTuner: false,
 };
 
 interface NetworkInfoLike {
@@ -60,6 +72,7 @@ function loadSavedBtDevices(): BluetoothDevice[] {
   try {
     const raw =
       localStorage.getItem(SAVED_BT_STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_SAVED_BT_STORAGE_KEY) ??
       localStorage.getItem(LEGACY_BT_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
@@ -93,8 +106,9 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     );
     return {
       ...DEFAULT_CAPABILITIES,
-      canSetVolume: Boolean(bridge?.setVolume),
-      canSetBrightness: Boolean(bridge?.setBrightness),
+      canSetVolume: typeof bridge?.setVolume === 'function',
+      canSetBrightness: typeof bridge?.setBrightness === 'function',
+      canControlFmTuner: typeof bridge?.setFmFrequency === 'function',
       ...(initial ?? {}),
     };
   });
@@ -163,10 +177,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
         setCapabilities((prev) => ({ ...prev, ...detail.capabilities }));
       }
     };
-    window.addEventListener(NATIVE_EVENTS.hardware, onHardwareEvent);
-    return () => {
-      window.removeEventListener(NATIVE_EVENTS.hardware, onHardwareEvent);
-    };
+    return subscribeNativeEvent('hardware', onHardwareEvent);
   }, []);
 
   // Native Android Location API + Browser Geolocation Fallback
@@ -227,7 +238,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
         applyNativeGps(detail);
       }
     };
-    window.addEventListener(NATIVE_EVENTS.gps, onNativeGps);
+    const unsubNativeGps = subscribeNativeEvent('gps', onNativeGps);
 
     let watchId: number | null = null;
     if (!hasNativeLocationApi && typeof navigator !== 'undefined' && navigator.geolocation) {
@@ -271,7 +282,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     }
 
     return () => {
-      window.removeEventListener(NATIVE_EVENTS.gps, onNativeGps);
+      unsubNativeGps();
       if (watchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
         navigator.geolocation.clearWatch(watchId);
       }
@@ -289,14 +300,45 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     return normalized;
   }, []);
 
-  const connectOrDisconnectNativeBt = useCallback((idOrAddress: string, connect: boolean): boolean => {
-    const bridge = getNativeBridge();
-    if (!bridge) return false;
-    const result = connect
-      ? bridge.connectBluetoothDevice?.(idOrAddress)
-      : bridge.disconnectBluetoothDevice?.(idOrAddress);
-    return result !== false;
-  }, []);
+  const connectOrDisconnectNativeBt = useCallback(
+    (idOrAddress: string, connect: boolean): NativeHardwareActionResult => {
+      const bridge = getNativeBridge();
+      if (!bridge) {
+        return {
+          status: 'unavailable',
+          reason: 'Android Bridge недоступен в браузерном режиме',
+        };
+      }
+      const fn = connect ? bridge.connectBluetoothDevice : bridge.disconnectBluetoothDevice;
+      if (typeof fn !== 'function') {
+        return {
+          status: 'unavailable',
+          reason: connect
+            ? 'Метод connectBluetoothDevice отсутствует в Kotlin-модуле'
+            : 'Метод disconnectBluetoothDevice отсутствует в Kotlin-модуле',
+        };
+      }
+      try {
+        const raw = fn(idOrAddress);
+        const parsed = parseHardwareActionResult(raw);
+        if (parsed.status === 'rejected' && !parsed.reason) {
+          return {
+            status: 'rejected',
+            reason: connect
+              ? 'Система отклонила подключение к Bluetooth-устройству'
+              : 'Система отклонила отключение Bluetooth-устройства',
+          };
+        }
+        return parsed;
+      } catch {
+        return {
+          status: 'rejected',
+          reason: 'Ошибка вызова нативного Bluetooth-метода',
+        };
+      }
+    },
+    [],
+  );
 
   const saveBtDevice = useCallback((name: string, type: BluetoothDevice['type'] = 'audio') => {
     const clean = name.trim();

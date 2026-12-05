@@ -17,7 +17,11 @@ import {
 } from 'lucide-react';
 import { EQ_FREQ_LABELS, EQ_PRESET_BANDS } from '../../data/defaults';
 import type { FmPreset } from '../../hooks/useAudioEngine';
-import type { ActiveMediaAppInfo, ExternalMediaSessionState } from '../../types/nativeBridge';
+import type {
+  ActiveMediaAppInfo,
+  ExternalMediaSessionState,
+  NativeModuleStates,
+} from '../../types/nativeBridge';
 import type { AudioSettings, EqPreset, MediaSource, MediaTrack, WidgetSize } from '../../types/launcher';
 import { getNativeBridge, parseBridgePayload } from '../../utils/nativeBridge';
 import { SegmentedSwitch } from '../SegmentedSwitch';
@@ -83,7 +87,7 @@ const SOURCE_APP_INFO: Record<
   MediaSource,
   { name: string; Icon: React.ComponentType<{ className?: string }> }
 > = {
-  local: { name: 'MonoDrive Аудиоплеер', Icon: Music2 },
+  local: { name: 'MoonDrive Аудиоплеер', Icon: Music2 },
   bluetooth: { name: 'Bluetooth Audio', Icon: Bluetooth },
   fm: { name: 'FM Радио ГУ', Icon: Radio },
   usb: { name: 'USB Медиаплеер', Icon: Usb },
@@ -518,7 +522,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
         <button
           type="button"
           onClick={() => {
-            const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+            const bridge = getNativeBridge();
             if (nativeMediaApp?.packageName && bridge?.openMediaApp) {
               bridge.openMediaApp(nativeMediaApp.packageName);
             } else {
@@ -621,13 +625,20 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               <div className="font-mono-tabular text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100">
                 FM {fmFrequency} МГц
               </div>
-              {size !== 'compact' && (
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {window.MonoDriveBridge?.setFmFrequency
-                    ? 'Тюнер ГУ подключен'
-                    : 'Ожидание FM-тюнера ГУ'}
-                </div>
-              )}
+              {size !== 'compact' && (() => {
+                const bridge = getNativeBridge();
+                const fmState = parseBridgePayload<NativeModuleStates>(bridge?.getModuleStates?.())?.fm;
+                const statusText = fmState?.connected
+                  ? 'Тюнер ГУ подключен'
+                  : bridge?.setFmFrequency || fmState?.available
+                    ? 'FM-модуль доступен (ожидание тюнера)'
+                    : 'Ожидание FM-тюнера ГУ';
+                return (
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {statusText}
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

@@ -18,8 +18,19 @@ import { useVehicleBridge } from './hooks/useVehicleBridge';
 import { useWeather } from './hooks/useWeather';
 import { applyWidgetSizeChange } from './utils/gridLayout';
 import { launchExternalNavigator } from './utils/navigation';
-import { getNativeBridge, NATIVE_EVENTS, parseBridgePayload, sendBridgeCommand } from './utils/nativeBridge';
-import type { NativeHardwareEventPayload } from './types/nativeBridge';
+import {
+  getNativeBridge,
+  parseBridgePayload,
+  parseHardwareActionResult,
+  subscribeNativeEvent,
+} from './utils/nativeBridge';
+import type {
+  HardwareActionFeedback,
+  HardwareActionOutcome,
+  NativeHardwareActionResult,
+  NativeHardwareEventPayload,
+  NativeSystemSettingsSection,
+} from './types/nativeBridge';
 import type {
   ActiveScreen,
   DockIconKey,
@@ -42,7 +53,14 @@ export default function App() {
   const [rebooting, setRebooting] = useState<boolean>(false);
   const [drivingScreenMode, setDrivingScreenMode] = useState<'closed' | 'test' | 'auto'>('closed');
   const [drivingBypassed, setDrivingBypassed] = useState<boolean>(false);
+  const [hardwareFeedback, setHardwareFeedback] = useState<HardwareActionFeedback | null>(null);
   const lastNonZeroVolumeRef = useRef<number>(40);
+
+  useEffect(() => {
+    if (!hardwareFeedback) return;
+    const timer = window.setTimeout(() => setHardwareFeedback(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [hardwareFeedback]);
 
   const {
     settings: profile,
@@ -170,10 +188,7 @@ export default function App() {
       }));
     };
 
-    window.addEventListener(NATIVE_EVENTS.hardware, onHardwareEvent);
-    return () => {
-      window.removeEventListener(NATIVE_EVENTS.hardware, onHardwareEvent);
-    };
+    return subscribeNativeEvent('hardware', onHardwareEvent);
   }, [updateProfile]);
 
   // Automatic Driving Mode based on speed threshold
@@ -245,9 +260,18 @@ export default function App() {
         HardwareModules,
         'wifiEnabled' | 'hotspotEnabled' | 'bluetoothEnabled' | 'gsmEnabled' | 'airplaneMode' | 'gpsEnabled'
       >,
-    ) => {
+    ): HardwareActionOutcome => {
       const bridge = getNativeBridge();
       const nextVal = !profile.hardwareModules[key];
+      const moduleLabels: Record<typeof key, string> = {
+        wifiEnabled: 'Wi-Fi',
+        hotspotEnabled: 'Точка доступа',
+        bluetoothEnabled: 'Bluetooth',
+        gsmEnabled: 'Мобильная сеть',
+        airplaneMode: 'Режим полёта',
+        gpsEnabled: 'GPS',
+      };
+      const moduleLabel = moduleLabels[key];
 
       if (bridge) {
         const capAllowed =
@@ -261,24 +285,91 @@ export default function App() {
                   ? capabilities.canToggleHotspot
                   : key === 'gpsEnabled'
                     ? capabilities.canToggleGps
-                    : false;
+                    : Boolean(capabilities.canToggleAirplaneMode);
 
-        const handled = bridge.setHardwareModule?.(key, nextVal);
-        if (!capAllowed && handled !== true) {
-          const section =
-            key === 'wifiEnabled' || key === 'hotspotEnabled'
-              ? 'wifi'
-              : key === 'bluetoothEnabled'
-                ? 'bluetooth'
-                : key === 'gpsEnabled'
-                  ? 'location'
-                  : 'main';
-          bridge.openSystemSettings?.(section);
-          return;
+        const section: NativeSystemSettingsSection =
+          key === 'wifiEnabled' || key === 'hotspotEnabled'
+            ? 'wifi'
+            : key === 'bluetoothEnabled'
+              ? 'bluetooth'
+              : key === 'gpsEnabled'
+                ? 'location'
+                : 'main';
+
+        // 1. Функция недоступна (ограничение ОС или отсутствует метод в Kotlin)
+        if (!capAllowed || typeof bridge.setHardwareModule !== 'function') {
+          const opened = bridge.openSystemSettings?.(section) === true;
+          setHardwareFeedback({
+            outcome: 'unavailable',
+            module: key,
+            openedSettings: opened,
+            message: `${moduleLabel}: прямое переключение недоступно в Android${opened ? ' — открыты настройки ОС' : ''}`,
+          });
+          return 'unavailable';
         }
-        sendBridgeCommand('set_hardware', { key, enabled: nextVal });
+
+        let result: NativeHardwareActionResult;
+        try {
+          const raw = bridge.setHardwareModule(key, nextVal);
+          result = parseHardwareActionResult(raw);
+        } catch {
+          result = { status: 'rejected', reason: 'Ошибка обращения к системному модулю' };
+        }
+
+        if (result.status === 'unavailable') {
+          const opened =
+            result.openedSettings || bridge.openSystemSettings?.(section) === true;
+          setHardwareFeedback({
+            outcome: 'unavailable',
+            module: key,
+            openedSettings: opened,
+            message:
+              result.reason ||
+              `${moduleLabel}: функция недоступна на устройстве${opened ? ' — открыты настройки ОС' : ''}`,
+          });
+          return 'unavailable';
+        }
+
+        // 2. Операция отклонена системой / контроллером
+        if (result.status === 'rejected') {
+          setHardwareFeedback({
+            outcome: 'rejected',
+            module: key,
+            message: result.reason || `${moduleLabel}: операция отклонена системой`,
+          });
+          return 'rejected';
+        }
+
+        // 3. Состояние действительно изменилось
+        const confirmedVal = typeof result.enabled === 'boolean' ? result.enabled : nextVal;
+        updateProfile((p) => {
+          if (key === 'airplaneMode') {
+            return {
+              ...p,
+              hardwareModules: {
+                ...p.hardwareModules,
+                airplaneMode: confirmedVal,
+              },
+            };
+          }
+          return {
+            ...p,
+            hardwareModules: {
+              ...p.hardwareModules,
+              airplaneMode: false,
+              [key]: confirmedVal,
+            },
+          };
+        });
+        setHardwareFeedback({
+          outcome: 'changed',
+          module: key,
+          message: `${moduleLabel}: ${confirmedVal ? 'включено' : 'выключено'}`,
+        });
+        return 'changed';
       }
 
+      // Веб-режим (без Android Kotlin Bridge)
       updateProfile((p) => {
         if (key === 'airplaneMode') {
           return {
@@ -298,6 +389,12 @@ export default function App() {
           },
         };
       });
+      setHardwareFeedback({
+        outcome: 'changed',
+        module: key,
+        message: `${moduleLabel}: ${nextVal ? 'включено' : 'выключено'}`,
+      });
+      return 'changed';
     },
     [capabilities, profile.hardwareModules, updateProfile],
   );
@@ -584,16 +681,13 @@ export default function App() {
           {activeScreen === 'phone' && (
             <PhoneView
               hardware={profile.hardwareModules}
-              onEnableBluetooth={() =>
-                updateProfile((p) => ({
-                  ...p,
-                  hardwareModules: {
-                    ...p.hardwareModules,
-                    airplaneMode: false,
-                    bluetoothEnabled: true,
-                  },
-                }))
-              }
+              onEnableBluetooth={() => {
+                if (!profile.hardwareModules.bluetoothEnabled) {
+                  void handleToggleHardware('bluetoothEnabled');
+                } else if (profile.hardwareModules.airplaneMode) {
+                  void handleToggleHardware('airplaneMode');
+                }
+              }}
             />
           )}
 
@@ -658,6 +752,7 @@ export default function App() {
               connectedBtDevices={connectedBtDevices}
               capabilities={capabilities}
               isNativeAndroid={isNativeAndroid}
+              hardwareFeedback={hardwareFeedback}
               savedCityName={weatherState.savedCityName}
               weatherData={weatherState.weather}
               weatherLoading={weatherState.loading}
@@ -755,6 +850,7 @@ export default function App() {
           currentLux={currentLux}
           isNativeAndroid={isNativeAndroid}
           capabilities={capabilities}
+          hardwareFeedback={hardwareFeedback}
           onToggleHardware={handleToggleHardware}
           onAudioChange={(patch) =>
             updateProfile((p) => ({
@@ -771,7 +867,7 @@ export default function App() {
           onDisplayOff={() => setDisplayOff(true)}
           onOpenSettings={() => setActiveScreen('settings')}
           onReboot={() => {
-            const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+            const bridge = getNativeBridge();
             bridge?.reboot?.();
             sendCanCommand('reboot');
             setRebooting(true);
@@ -780,7 +876,7 @@ export default function App() {
             }, 900);
           }}
           onPowerOff={() => {
-            const bridge = window.MonoDriveBridge ?? window.AndroidBridge;
+            const bridge = getNativeBridge();
             bridge?.shutdown?.();
             sendCanCommand('shutdown');
             setPowerOff(true);

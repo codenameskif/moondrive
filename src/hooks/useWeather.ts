@@ -42,12 +42,15 @@ interface SavedWeatherLocation {
   longitude: number;
 }
 
-const WEATHER_LOC_STORAGE_KEY = 'monodrive_weather_location_v1';
+const WEATHER_LOC_STORAGE_KEY = 'moondrive_weather_location_v1';
+const LEGACY_WEATHER_LOC_STORAGE_KEY = 'monodrive_weather_location_v1';
 const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 
 function loadSavedLocation(): SavedWeatherLocation | null {
   try {
-    const raw = localStorage.getItem(WEATHER_LOC_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(WEATHER_LOC_STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_WEATHER_LOC_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<SavedWeatherLocation>;
     if (

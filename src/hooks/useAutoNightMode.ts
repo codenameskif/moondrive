@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ThemeSettings } from '../types/launcher';
-import { getNativeBridge, NATIVE_EVENTS } from '../utils/nativeBridge';
+import { getNativeBridge, subscribeNativeEvent } from '../utils/nativeBridge';
 
 interface AmbientSensorInstance {
   illuminance: number | null;
@@ -41,7 +41,7 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
         setSensorAvailable(true);
       }
     };
-    window.addEventListener(NATIVE_EVENTS.lux, onNativeLux);
+    const unsubscribeLux = subscribeNativeEvent('lux', onNativeLux);
 
     const luxPollId = bridge?.getLux
       ? window.setInterval(() => {
@@ -54,7 +54,7 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
         setSensorAvailable(false);
       }
       return () => {
-        window.removeEventListener(NATIVE_EVENTS.lux, onNativeLux);
+        unsubscribeLux();
         if (luxPollId !== null) window.clearInterval(luxPollId);
       };
     }
@@ -77,7 +77,7 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
     }
 
     return () => {
-      window.removeEventListener(NATIVE_EVENTS.lux, onNativeLux);
+      unsubscribeLux();
       if (luxPollId !== null) window.clearInterval(luxPollId);
       if (sensor) {
         try {

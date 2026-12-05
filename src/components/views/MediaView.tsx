@@ -20,7 +20,8 @@ import {
 import { EQ_FREQ_LABELS, EQ_PRESET_BANDS } from '../../data/defaults';
 import type { FmPreset } from '../../hooks/useAudioEngine';
 import type { AudioSettings, EqPreset, MediaSource, MediaTrack } from '../../types/launcher';
-import type { ExternalMediaSessionState } from '../../types/nativeBridge';
+import type { ExternalMediaSessionState, NativeModuleStates } from '../../types/nativeBridge';
+import { getNativeBridge, parseBridgePayload } from '../../utils/nativeBridge';
 import { SegmentedSwitch } from '../SegmentedSwitch';
 import { ThinProgressBar } from '../ThinProgressBar';
 
@@ -193,9 +194,15 @@ export const MediaView: React.FC<MediaViewProps> = ({
                   </button>
                 </div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {window.MonoDriveBridge?.setFmFrequency
-                    ? 'Управление аппаратным FM-тюнером ГУ активно'
-                    : 'FM-тюнер управляется через Android Bridge ГУ при подключении'}
+                  {(() => {
+                    const bridge = getNativeBridge();
+                    const fmState = parseBridgePayload<NativeModuleStates>(bridge?.getModuleStates?.())?.fm;
+                    if (fmState?.connected) return 'Управление аппаратным FM-тюнером ГУ активно';
+                    if (bridge?.setFmFrequency || fmState?.available) {
+                      return 'FM-интерфейс доступен (ожидание подключения тюнера ГУ)';
+                    }
+                    return 'FM-тюнер управляется через Android Bridge ГУ при подключении';
+                  })()}
                 </p>
                 <button
                   type="button"

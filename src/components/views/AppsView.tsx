@@ -26,7 +26,7 @@ import type {
 } from '../../types/launcher';
 import type { InstalledAndroidApp } from '../../types/nativeBridge';
 import { getNavigatorLabel } from '../../utils/navigation';
-import { getNativeBridge, NATIVE_EVENTS, parseBridgePayload } from '../../utils/nativeBridge';
+import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../../utils/nativeBridge';
 import { ObdTelemetryConsole } from '../ObdTelemetryConsole';
 
 type UtilityPanel = 'none' | 'obd' | 'dvr' | 'compass';
@@ -123,10 +123,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
         setAndroidApps(list);
       }
     };
-    window.addEventListener(NATIVE_EVENTS.apps, onAppsEvent);
-    return () => {
-      window.removeEventListener(NATIVE_EVENTS.apps, onAppsEvent);
-    };
+    return subscribeNativeEvent('apps', onAppsEvent);
   }, []);
 
   const apps: Array<{

@@ -4,12 +4,16 @@ import { MAX_DOCK_APPS } from '../data/dockIcons';
 import type { LauncherSettings } from '../types/launcher';
 import { sanitizeLauncherSettings } from '../utils/validation';
 
-const LOCAL_STORAGE_KEY = 'monodrive_launcher_profile_v1';
-const NAVI_DOCK_MIGRATED_KEY = 'monodrive_dock_navi_v1';
+const LOCAL_STORAGE_KEY = 'moondrive_launcher_profile_v1';
+const LEGACY_LOCAL_STORAGE_KEY = 'monodrive_launcher_profile_v1';
+const NAVI_DOCK_MIGRATED_KEY = 'moondrive_dock_navi_v1';
+const LEGACY_NAVI_DOCK_MIGRATED_KEY = 'monodrive_dock_navi_v1';
 
 function loadLocalSettings(): LauncherSettings {
   try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(LOCAL_STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_LOCAL_STORAGE_KEY);
     if (!raw) {
       localStorage.setItem(NAVI_DOCK_MIGRATED_KEY, '1');
       return DEFAULT_SETTINGS;
@@ -17,7 +21,10 @@ function loadLocalSettings(): LauncherSettings {
     const parsed = JSON.parse(raw) as Partial<LauncherSettings>;
     const sanitized = sanitizeLauncherSettings(parsed, DEFAULT_SETTINGS);
 
-    if (!localStorage.getItem(NAVI_DOCK_MIGRATED_KEY)) {
+    if (
+      !localStorage.getItem(NAVI_DOCK_MIGRATED_KEY) &&
+      !localStorage.getItem(LEGACY_NAVI_DOCK_MIGRATED_KEY)
+    ) {
       localStorage.setItem(NAVI_DOCK_MIGRATED_KEY, '1');
       const apps = sanitized.launcherLayout.dockApps;
       if (!apps.includes('navi') && apps.length < MAX_DOCK_APPS) {

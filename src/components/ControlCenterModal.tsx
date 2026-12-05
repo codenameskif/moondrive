@@ -20,7 +20,7 @@ import type {
   NetworkLiveStatus,
   ThemeMode,
 } from '../types/launcher';
-import type { SystemCapabilities } from '../types/nativeBridge';
+import type { HardwareActionFeedback, SystemCapabilities } from '../types/nativeBridge';
 
 interface ControlCenterModalProps {
   open: boolean;
@@ -34,6 +34,7 @@ interface ControlCenterModalProps {
   currentLux: number | null;
   isNativeAndroid?: boolean;
   capabilities?: SystemCapabilities;
+  hardwareFeedback?: HardwareActionFeedback | null;
   onToggleHardware: (
     key: keyof Pick<HardwareModules, 'wifiEnabled' | 'hotspotEnabled' | 'bluetoothEnabled' | 'gsmEnabled' | 'airplaneMode' | 'gpsEnabled'>,
   ) => void;
@@ -130,6 +131,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
   isDark,
   isNativeAndroid = false,
   capabilities,
+  hardwareFeedback,
   onToggleHardware,
   onAudioChange,
   onThemeModeChange,
@@ -241,6 +243,18 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
             </button>
           ))}
         </div>
+
+        {hardwareFeedback && hardwareFeedback.outcome !== 'changed' && (
+          <div
+            className={`px-3 py-2 rounded-xl border text-xs ${
+              hardwareFeedback.outcome === 'unavailable'
+                ? 'bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-300'
+                : 'bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300'
+            }`}
+          >
+            {hardwareFeedback.message}
+          </div>
+        )}
 
         {/* Row 2 & 3: Wide Volume & Brightness Sliders */}
         <div className="space-y-2.5">
