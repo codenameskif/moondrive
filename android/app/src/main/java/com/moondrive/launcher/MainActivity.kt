@@ -13,7 +13,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
+import android.webkit.GeolocationPermissions
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -24,6 +29,7 @@ import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -32,13 +38,19 @@ import com.moondrive.launcher.bridge.BridgeResult
 import com.moondrive.launcher.bridge.MoonDriveJsBridge
 import com.moondrive.launcher.bridge.NativeEventDispatcher
 import com.moondrive.launcher.bridge.SystemEventLog
+import com.moondrive.launcher.media.NativeMediaController
+import com.moondrive.launcher.obd.ObdConnectionManager
+import com.moondrive.launcher.system.BluetoothProfileController
 import com.moondrive.launcher.system.DeviceFeatureChecker
+import com.moondrive.launcher.system.NativeLocationController
 import com.moondrive.launcher.system.PermissionManager
 import com.moondrive.launcher.system.SystemAudioController
 import com.moondrive.launcher.system.SystemBrightnessController
 import com.moondrive.launcher.system.SystemCapabilitiesProvider
 import com.moondrive.launcher.system.WakeLockController
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.util.Collections
 
 class MainActivity : AppCompatActivity() {
 
@@ -50,13 +62,27 @@ class MainActivity : AppCompatActivity() {
     private lateinit var audioController: SystemAudioController
     private lateinit var brightnessController: SystemBrightnessController
     private lateinit var wakeLockController: WakeLockController
+    private lateinit var bluetoothController: BluetoothProfileController
+    private lateinit var obdManager: ObdConnectionManager
+    private lateinit var mediaController: NativeMediaController
+    private lateinit var locationController: NativeLocationController
     private lateinit var capabilitiesProvider: SystemCapabilitiesProvider
     private lateinit var jsBridge: MoonDriveJsBridge
 
     @Volatile
     private var isTrustedOriginLoaded = false
 
+    @Volatile
+    private var currentMainFrameUrl: String? = null
+
+    @Volatile
+    private var bridgeAttached = false
+
     private var packageReceiverRegistered = false
+
+    private val pendingRuntimePermReqIds = Collections.synchronizedList(mutableListOf<String>())
+    private val pendingSettingsReqIds = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
+    private val pendingHomeRoleReqIds = Collections.synchronizedList(mutableListOf<String>())
 
     private val packageChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -71,37 +97,64 @@ class MainActivity : AppCompatActivity() {
     ) { grants ->
         val resultJson = permissionManager.processRuntimeRequestResult(this, grants)
         val lastReq = resultJson.optJSONObject("lastRequest")
+        val hasPermDenied = lastReq?.optBoolean("hasPermanentlyDenied") == true
+        val hasDenied = lastReq?.optBoolean("hasDenied") == true
+
+        val opStatus = when {
+            hasPermDenied || hasDenied -> BridgeResult.STATUS_REJECTED
+            else -> BridgeResult.STATUS_SUCCESS
+        }
+        val opMessage = when {
+            hasPermDenied -> "Часть runtime-разрешений отклонена без повторного показа диалога"
+            hasDenied -> "Пользователь отклонил запрос runtime-разрешения"
+            else -> "Runtime-разрешения выданы"
+        }
+
         if (lastReq != null) {
-            when {
-                lastReq.optBoolean("hasPermanentlyDenied") -> systemEventLog.record(
-                    level = SystemEventLog.LEVEL_WARN,
-                    category = "permissions",
-                    code = "PERMISSION_PERMANENTLY_DENIED",
-                    operation = "requestRuntimePermissions",
-                    status = BridgeResult.STATUS_REJECTED,
-                    message = "Часть runtime-разрешений отклонена без повторного показа диалога",
+            systemEventLog.record(
+                level = if (opStatus == BridgeResult.STATUS_SUCCESS) SystemEventLog.LEVEL_INFO else SystemEventLog.LEVEL_WARN,
+                category = "permissions",
+                code = when {
+                    hasPermDenied -> "PERMISSION_PERMANENTLY_DENIED"
+                    hasDenied -> "PERMISSION_DENIED"
+                    else -> "PERMISSION_GRANTED"
+                },
+                operation = "requestRuntimePermissions",
+                status = opStatus,
+                message = opMessage,
+            )
+        }
+
+        val reqIds: List<String>
+        synchronized(pendingRuntimePermReqIds) {
+            reqIds = pendingRuntimePermReqIds.toList()
+            pendingRuntimePermReqIds.clear()
+        }
+        for (reqId in reqIds) {
+            val opRes = if (opStatus == BridgeResult.STATUS_SUCCESS) {
+                BridgeResult.success(
+                    operation = "requestPermission",
+                    message = opMessage,
+                    extra = mapOf("granted" to true),
+                    requestId = reqId,
                 )
-                lastReq.optBoolean("hasDenied") -> systemEventLog.record(
-                    level = SystemEventLog.LEVEL_WARN,
-                    category = "permissions",
-                    code = "PERMISSION_DENIED",
-                    operation = "requestRuntimePermissions",
-                    status = BridgeResult.STATUS_REJECTED,
-                    message = "Пользователь отклонил запрос runtime-разрешения",
-                )
-                else -> systemEventLog.record(
-                    level = SystemEventLog.LEVEL_INFO,
-                    category = "permissions",
-                    code = "PERMISSION_GRANTED",
-                    operation = "requestRuntimePermissions",
-                    status = BridgeResult.STATUS_SUCCESS,
-                    message = "Runtime-разрешения выданы",
+            } else {
+                BridgeResult.rejected(
+                    operation = "requestPermission",
+                    reason = opMessage,
+                    code = if (hasPermDenied) "PERMANENTLY_DENIED" else "PERMISSION_DENIED",
+                    extra = mapOf("granted" to false, "permanentlyDenied" to hasPermDenied),
+                    requestId = reqId,
                 )
             }
+            eventDispatcher.dispatchOperationResult(opRes)
         }
+
         if (isTrustedOriginLoaded) {
             eventDispatcher.dispatch("moondrive:permissions", resultJson)
         }
+        locationController.syncRegistration()
+        bluetoothController.start()
         pushHardwareStateSync()
     }
 
@@ -109,6 +162,8 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult(),
     ) {
         recheckPermissionsAfterSettings()
+        mediaController.refreshOnResume()
+        locationController.syncRegistration()
         pushHardwareStateSync()
     }
 
@@ -117,19 +172,46 @@ class MainActivity : AppCompatActivity() {
     ) {
         val status = capabilitiesProvider.getLauncherStatusJson()
         val isDefault = status.optBoolean("isDefaultLauncher", false)
+        val msg = if (isDefault) {
+            "MoonDrive назначен главным экраном (HOME)"
+        } else {
+            "MoonDrive не выбран главным экраном"
+        }
         systemEventLog.record(
             level = if (isDefault) SystemEventLog.LEVEL_INFO else SystemEventLog.LEVEL_WARN,
             category = "launcher",
             code = if (isDefault) "HOME_LAUNCHER_ASSIGNED" else "HOME_LAUNCHER_NOT_ASSIGNED",
             operation = "requestDefaultLauncher",
             status = if (isDefault) BridgeResult.STATUS_SUCCESS else BridgeResult.STATUS_REJECTED,
-            message = if (isDefault) {
-                "MoonDrive назначен главным экраном (HOME)"
-            } else {
-                "MoonDrive не выбран главным экраном"
-            },
+            message = msg,
             details = status,
         )
+
+        val reqIds: List<String>
+        synchronized(pendingHomeRoleReqIds) {
+            reqIds = pendingHomeRoleReqIds.toList()
+            pendingHomeRoleReqIds.clear()
+        }
+        for (reqId in reqIds) {
+            val opRes = if (isDefault) {
+                BridgeResult.success(
+                    operation = "requestDefaultLauncher",
+                    message = msg,
+                    extra = mapOf("isDefaultLauncher" to true),
+                    requestId = reqId,
+                )
+            } else {
+                BridgeResult.rejected(
+                    operation = "requestDefaultLauncher",
+                    reason = msg,
+                    code = "HOME_LAUNCHER_NOT_ASSIGNED",
+                    extra = mapOf("isDefaultLauncher" to false),
+                    requestId = reqId,
+                )
+            }
+            eventDispatcher.dispatchOperationResult(opRes)
+        }
+
         if (isTrustedOriginLoaded) {
             eventDispatcher.dispatch(
                 "moondrive:launcher",
@@ -165,7 +247,11 @@ class MainActivity : AppCompatActivity() {
         rootContainer.addView(webView)
         setContentView(rootContainer)
 
-        eventDispatcher = NativeEventDispatcher(webView, TRUSTED_APP_PREFIX)
+        eventDispatcher = NativeEventDispatcher(
+            webView = webView,
+            trustedHost = TRUSTED_HOST,
+            trustedPathPrefix = TRUSTED_PATH_PREFIX,
+        )
         systemEventLog = SystemEventLog(eventDispatcher).also {
             eventDispatcher.attachEventLog(it)
         }
@@ -212,6 +298,36 @@ class MainActivity : AppCompatActivity() {
             attachCrashSafetyHandler(window)
         }
 
+        obdManager = ObdConnectionManager(
+            context = this,
+            permissionManager = permissionManager,
+            eventDispatcher = eventDispatcher,
+            systemEventLog = systemEventLog,
+            onStateChanged = { pushHardwareStateSync() },
+        )
+
+        bluetoothController = BluetoothProfileController(
+            context = this,
+            permissionManager = permissionManager,
+            eventDispatcher = eventDispatcher,
+            systemEventLog = systemEventLog,
+            activeObdAddressProvider = { obdManager.getActiveBluetoothAddress() },
+            onStateChanged = { pushHardwareStateSync() },
+        )
+
+        mediaController = NativeMediaController(
+            context = this,
+            permissionManager = permissionManager,
+            eventDispatcher = eventDispatcher,
+            systemEventLog = systemEventLog,
+        )
+
+        locationController = NativeLocationController(
+            context = this,
+            permissionManager = permissionManager,
+            eventDispatcher = eventDispatcher,
+        )
+
         capabilitiesProvider = SystemCapabilitiesProvider(
             context = this,
             audioController = audioController,
@@ -220,6 +336,7 @@ class MainActivity : AppCompatActivity() {
             featureChecker = featureChecker,
             wakeLockController = wakeLockController,
             eventLog = systemEventLog,
+            btControllerProvider = { bluetoothController },
             onExternalSystemStateChanged = { pushHardwareStateSync() },
         )
 
@@ -229,22 +346,31 @@ class MainActivity : AppCompatActivity() {
             activityProvider = { this },
             windowProvider = { window },
             trustedOriginFlag = { isTrustedOriginLoaded },
-            trustedOriginPrefix = TRUSTED_APP_PREFIX,
+            currentMainFrameUrlProvider = { currentMainFrameUrl },
             permissionManager = permissionManager,
             featureChecker = featureChecker,
             audioController = audioController,
             brightnessController = brightnessController,
             wakeLockController = wakeLockController,
             capabilitiesProvider = capabilitiesProvider,
+            bluetoothController = bluetoothController,
+            obdManager = obdManager,
+            mediaController = mediaController,
+            locationController = locationController,
             eventDispatcher = eventDispatcher,
             systemEventLog = systemEventLog,
-            onRequestRuntimePermissions = { keys -> launchRuntimePermissionsRequest(keys) },
-            onOpenPermissionSettings = { key -> launchSpecialPermissionSettings(key) },
-            onRequestDefaultLauncher = { requestHomeLauncherRoleOrChooser() },
+            onRequestRuntimePermissions = { keys, reqId -> launchRuntimePermissionsRequest(keys, reqId) },
+            onOpenPermissionSettings = { key, reqId -> launchSpecialPermissionSettings(key, reqId) },
+            onRequestDefaultLauncher = { reqId -> requestHomeLauncherRoleOrChooser(reqId) },
         )
 
         configureWebView(webView)
         setupBackNavigation()
+
+        obdManager.start()
+        bluetoothController.start()
+        mediaController.start()
+        locationController.start()
 
         systemEventLog.record(
             level = SystemEventLog.LEVEL_INFO,
@@ -255,6 +381,7 @@ class MainActivity : AppCompatActivity() {
             message = "Android Core инициализирован (${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE})",
         )
 
+        updateTrustedOriginState(ENTRY_URL, webView)
         webView.loadUrl(ENTRY_URL)
     }
 
@@ -279,6 +406,8 @@ class MainActivity : AppCompatActivity() {
         audioController.register()
         brightnessController.registerObserver()
         capabilitiesProvider.registerReceivers()
+        bluetoothController.start()
+        locationController.syncRegistration()
         registerPackageReceiver()
     }
 
@@ -286,6 +415,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         wakeLockController.reacquireIfNeeded(window)
         recheckPermissionsAfterSettings()
+        mediaController.refreshOnResume()
+        locationController.syncRegistration()
         pushHardwareStateSync()
     }
 
@@ -300,9 +431,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         wakeLockController.releaseAll(window)
+        obdManager.release()
+        bluetoothController.release()
+        mediaController.release()
+        locationController.stop()
         if (::webView.isInitialized) {
-            isTrustedOriginLoaded = false
-            webView.removeJavascriptInterface(MoonDriveJsBridge.BRIDGE_NAME)
+            revokeBridgeTrust(webView)
             webView.stopLoading()
             (webView.parent as? ViewGroup)?.removeView(webView)
             webView.destroy()
@@ -318,12 +452,12 @@ class MainActivity : AppCompatActivity() {
             addAction(Intent.ACTION_PACKAGE_REPLACED)
             addDataScheme("package")
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(packageChangeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(packageChangeReceiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            this,
+            packageChangeReceiver,
+            filter,
+            ContextCompat.RECEIVER_EXPORTED,
+        )
         packageReceiverRegistered = true
     }
 
@@ -337,17 +471,41 @@ class MainActivity : AppCompatActivity() {
         packageReceiverRegistered = false
     }
 
-    private fun launchRuntimePermissionsRequest(keys: List<String>?): Boolean {
+    private fun launchRuntimePermissionsRequest(keys: List<String>?, requestId: String?): Boolean {
         val missing = permissionManager.getMissingRuntimePermissionsForKeys(keys)
         if (missing.isEmpty()) {
             pushPermissionsSync()
+            if (!requestId.isNullOrBlank()) {
+                eventDispatcher.dispatchOperationResult(
+                    BridgeResult.success(
+                        operation = "requestPermission",
+                        message = "Разрешения уже выданы",
+                        extra = mapOf("granted" to true),
+                        requestId = requestId,
+                    ),
+                )
+            }
             return false
+        }
+        if (!requestId.isNullOrBlank()) {
+            pendingRuntimePermReqIds.add(requestId)
         }
         permissionManager.markPermissionsRequested(missing)
         return try {
             runtimePermissionsLauncher.launch(missing)
             true
         } catch (ex: Exception) {
+            if (!requestId.isNullOrBlank()) {
+                pendingRuntimePermReqIds.remove(requestId)
+                eventDispatcher.dispatchOperationResult(
+                    BridgeResult.error(
+                        operation = "requestPermission",
+                        reason = ex.message ?: "Не удалось открыть диалог runtime-разрешений",
+                        code = "PERMISSION_LAUNCH_ERROR",
+                        requestId = requestId,
+                    ),
+                )
+            }
             systemEventLog.record(
                 level = SystemEventLog.LEVEL_ERROR,
                 category = "permissions",
@@ -360,8 +518,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun launchSpecialPermissionSettings(key: String): Boolean {
+    private fun launchSpecialPermissionSettings(key: String, requestId: String?): Boolean {
         permissionManager.markPendingSettingsReturn(key)
+        if (!requestId.isNullOrBlank()) {
+            pendingSettingsReqIds.add(key to requestId)
+        }
         val primaryIntent = permissionManager.buildSpecialSettingsIntent(key)
         return try {
             specialSettingsLauncher.launch(primaryIntent)
@@ -372,6 +533,17 @@ class MainActivity : AppCompatActivity() {
                 true
             } catch (ex: Exception) {
                 permissionManager.consumeSettingsReturn(this)
+                if (!requestId.isNullOrBlank()) {
+                    pendingSettingsReqIds.removeAll { it.second == requestId }
+                    eventDispatcher.dispatchOperationResult(
+                        BridgeResult.unavailable(
+                            operation = "requestPermission:$key",
+                            reason = ex.message ?: "Экран настроек для $key недоступен на прошивке",
+                            code = "SETTINGS_INTENT_UNAVAILABLE",
+                            requestId = requestId,
+                        ),
+                    )
+                }
                 systemEventLog.record(
                     level = SystemEventLog.LEVEL_ERROR,
                     category = "permissions",
@@ -384,6 +556,17 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (ex: Exception) {
             permissionManager.consumeSettingsReturn(this)
+            if (!requestId.isNullOrBlank()) {
+                pendingSettingsReqIds.removeAll { it.second == requestId }
+                eventDispatcher.dispatchOperationResult(
+                    BridgeResult.error(
+                        operation = "requestPermission:$key",
+                        reason = ex.message ?: "Ошибка перехода в настройки ($key)",
+                        code = "SETTINGS_INTENT_ERROR",
+                        requestId = requestId,
+                    ),
+                )
+            }
             systemEventLog.record(
                 level = SystemEventLog.LEVEL_ERROR,
                 category = "permissions",
@@ -396,14 +579,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun requestHomeLauncherRoleOrChooser(): JSONObject {
+    private fun requestHomeLauncherRoleOrChooser(requestId: String?): JSONObject {
         val currentStatus = capabilitiesProvider.getLauncherStatusJson()
         if (currentStatus.optBoolean("isDefaultLauncher", false)) {
             return BridgeResult.success(
                 operation = "requestDefaultLauncher",
                 message = "MoonDrive уже назначен главным экраном",
                 extra = mapOf("isDefaultLauncher" to true, "openedDialog" to false),
+                requestId = requestId,
             )
+        }
+
+        if (!requestId.isNullOrBlank()) {
+            pendingHomeRoleReqIds.add(requestId)
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -412,59 +600,112 @@ class MainActivity : AppCompatActivity() {
                 return try {
                     val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
                     homeRoleLauncher.launch(intent)
-                    BridgeResult.success(
-                        operation = "requestDefaultLauncher",
-                        message = "Открыт системный запрос назначения главного экрана",
-                        extra = mapOf("openedDialog" to true, "method" to "role_manager"),
-                    )
+                    if (!requestId.isNullOrBlank()) {
+                        BridgeResult.pending(
+                            operation = "requestDefaultLauncher",
+                            requestId = requestId,
+                            message = "Открыт системный запрос назначения главного экрана",
+                            extra = mapOf("openedDialog" to true, "method" to "role_manager"),
+                        )
+                    } else {
+                        BridgeResult.success(
+                            operation = "requestDefaultLauncher",
+                            message = "Открыт системный запрос назначения главного экрана",
+                            extra = mapOf("openedDialog" to true, "method" to "role_manager"),
+                        )
+                    }
                 } catch (_: Exception) {
-                    launchFallbackHomeChooser()
+                    launchFallbackHomeChooser(requestId)
                 }
             }
         }
-        return launchFallbackHomeChooser()
+        return launchFallbackHomeChooser(requestId)
     }
 
-    private fun launchFallbackHomeChooser(): JSONObject {
+    private fun launchFallbackHomeChooser(requestId: String?): JSONObject {
         val intent = capabilitiesProvider.openLauncherChooserIntent()
-            ?: return BridgeResult.unavailable(
+        if (intent == null) {
+            if (!requestId.isNullOrBlank()) pendingHomeRoleReqIds.remove(requestId)
+            return BridgeResult.unavailable(
                 operation = "requestDefaultLauncher",
                 reason = "Выбор главного экрана недоступен на этой прошивке",
                 code = "HOME_CHOOSER_UNAVAILABLE",
+                requestId = requestId,
             )
+        }
         return try {
             homeRoleLauncher.launch(intent)
-            BridgeResult.success(
-                operation = "requestDefaultLauncher",
-                message = "Открыты системные настройки выбора лаунчера",
-                extra = mapOf("openedDialog" to true, "method" to "home_settings"),
-            )
+            if (!requestId.isNullOrBlank()) {
+                BridgeResult.pending(
+                    operation = "requestDefaultLauncher",
+                    requestId = requestId,
+                    message = "Открыты системные настройки выбора лаунчера",
+                    extra = mapOf("openedDialog" to true, "method" to "home_settings"),
+                )
+            } else {
+                BridgeResult.success(
+                    operation = "requestDefaultLauncher",
+                    message = "Открыты системные настройки выбора лаунчера",
+                    extra = mapOf("openedDialog" to true, "method" to "home_settings"),
+                )
+            }
         } catch (ex: Exception) {
+            if (!requestId.isNullOrBlank()) pendingHomeRoleReqIds.remove(requestId)
             BridgeResult.error(
                 operation = "requestDefaultLauncher",
                 reason = ex.message ?: "Не удалось открыть выбор главного экрана",
                 code = "HOME_CHOOSER_ERROR",
+                requestId = requestId,
             )
         }
     }
 
     private fun recheckPermissionsAfterSettings() {
-        val updated = permissionManager.consumeSettingsReturn(this) ?: return
-        val changed = updated.optJSONArray("changedKeys")
-        systemEventLog.record(
-            level = SystemEventLog.LEVEL_INFO,
-            category = "permissions",
-            code = "PERMISSIONS_RECHECKED",
-            operation = "onResumeRecheck",
-            status = BridgeResult.STATUS_SUCCESS,
-            message = if (changed != null && changed.length() > 0) {
-                "Разрешения обновлены после возврата из настроек: $changed"
+        val (checkedKey, updated) = permissionManager.consumeSettingsReturn(this)
+        if (updated != null) {
+            val changed = updated.optJSONArray("changedKeys")
+            systemEventLog.record(
+                level = SystemEventLog.LEVEL_INFO,
+                category = "permissions",
+                code = "PERMISSIONS_RECHECKED",
+                operation = "onResumeRecheck",
+                status = BridgeResult.STATUS_SUCCESS,
+                message = if (changed != null && changed.length() > 0) {
+                    "Разрешения обновлены после возврата из настроек: $changed"
+                } else {
+                    "Повторная проверка разрешений после возврата из настроек выполнена"
+                },
+            )
+            if (isTrustedOriginLoaded) {
+                eventDispatcher.dispatch("moondrive:permissions", updated)
+            }
+        }
+
+        val pendingList: List<Pair<String, String>>
+        synchronized(pendingSettingsReqIds) {
+            pendingList = pendingSettingsReqIds.toList()
+            pendingSettingsReqIds.clear()
+        }
+        for ((key, reqId) in pendingList) {
+            val targetKey = checkedKey ?: key
+            val grantedNow = permissionManager.isGranted(targetKey)
+            val opRes = if (grantedNow) {
+                BridgeResult.success(
+                    operation = "requestPermission:$targetKey",
+                    message = "Разрешение $targetKey активно после возврата из настроек",
+                    extra = mapOf("key" to targetKey, "granted" to true),
+                    requestId = reqId,
+                )
             } else {
-                "Повторная проверка разрешений после возврата из настроек выполнена"
-            },
-        )
-        if (isTrustedOriginLoaded) {
-            eventDispatcher.dispatch("moondrive:permissions", updated)
+                BridgeResult.rejected(
+                    operation = "requestPermission:$targetKey",
+                    reason = "Разрешение $targetKey не выдано после возврата из настроек",
+                    code = "SETTINGS_NOT_GRANTED",
+                    extra = mapOf("key" to targetKey, "granted" to false),
+                    requestId = reqId,
+                )
+            }
+            eventDispatcher.dispatchOperationResult(opRes)
         }
     }
 
@@ -479,6 +720,30 @@ class MainActivity : AppCompatActivity() {
     private fun pushHardwareStateSync() {
         if (!isTrustedOriginLoaded) return
         eventDispatcher.dispatch("moondrive:hardware", capabilitiesProvider.getHardwareStateJson())
+    }
+
+    private fun updateTrustedOriginState(url: String?, targetWebView: WebView?) {
+        val trusted = eventDispatcher.isTrustedUrl(url)
+        currentMainFrameUrl = if (trusted) url else null
+        isTrustedOriginLoaded = trusted
+        if (targetWebView != null) {
+            if (trusted && !bridgeAttached) {
+                targetWebView.addJavascriptInterface(jsBridge, MoonDriveJsBridge.BRIDGE_NAME)
+                bridgeAttached = true
+            } else if (!trusted && bridgeAttached) {
+                targetWebView.removeJavascriptInterface(MoonDriveJsBridge.BRIDGE_NAME)
+                bridgeAttached = false
+            }
+        }
+    }
+
+    private fun revokeBridgeTrust(targetWebView: WebView) {
+        isTrustedOriginLoaded = false
+        currentMainFrameUrl = null
+        if (bridgeAttached) {
+            targetWebView.removeJavascriptInterface(MoonDriveJsBridge.BRIDGE_NAME)
+            bridgeAttached = false
+        }
     }
 
     private fun configureAutomotiveWindow() {
@@ -519,22 +784,113 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        targetWebView.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                if (!eventDispatcher.isTrustedUri(request.origin)) {
+                    request.deny()
+                    return
+                }
+                super.onPermissionRequest(request)
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String?,
+                callback: GeolocationPermissions.Callback?,
+            ) {
+                val allowed = eventDispatcher.isTrustedUrl(origin)
+                callback?.invoke(origin, allowed, false)
+            }
+
+            override fun onJsAlert(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                result: JsResult?,
+            ): Boolean {
+                result?.cancel()
+                return true
+            }
+
+            override fun onJsConfirm(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                result: JsResult?,
+            ): Boolean {
+                result?.cancel()
+                return true
+            }
+
+            override fun onJsPrompt(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                defaultValue: String?,
+                result: JsPromptResult?,
+            ): Boolean {
+                result?.cancel()
+                return true
+            }
+        }
+
         targetWebView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
                 view: WebView,
                 request: WebResourceRequest,
             ): WebResourceResponse? {
-                return assetLoader.shouldInterceptRequest(request.url)
+                val uri = request.url
+                val scheme = uri.scheme?.lowercase().orEmpty()
+                val host = uri.host?.lowercase().orEmpty()
+
+                if (host == TRUSTED_HOST) {
+                    if (!eventDispatcher.isTrustedUri(uri)) {
+                        return forbiddenResponse()
+                    }
+                    return assetLoader.shouldInterceptRequest(uri)
+                }
+
+                // Block dangerous schemes and external document/iframe loads completely
+                if (scheme != "https") {
+                    return forbiddenResponse()
+                }
+                val secFetchDest = request.requestHeaders["Sec-Fetch-Dest"]?.lowercase()
+                if (request.isForMainFrame || secFetchDest == "iframe" || secFetchDest == "document") {
+                    return forbiddenResponse()
+                }
+                return null
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                isTrustedOriginLoaded = url?.startsWith(TRUSTED_APP_PREFIX) == true
+                updateTrustedOriginState(url, view)
+                if (!isTrustedOriginLoaded) {
+                    systemEventLog.recordInternalOnly(
+                        level = SystemEventLog.LEVEL_ERROR,
+                        category = "security",
+                        code = "UNTRUSTED_PAGE_STARTED",
+                        operation = "onPageStarted",
+                        status = BridgeResult.STATUS_REJECTED,
+                        message = "Загрузка стороннего источника запрещена; возврат в MoonDrive",
+                    )
+                    view?.stopLoading()
+                    view?.loadUrl(ENTRY_URL)
+                }
+            }
+
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                super.onPageCommitVisible(view, url)
+                updateTrustedOriginState(url, view)
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                updateTrustedOriginState(url, view)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                isTrustedOriginLoaded = url?.startsWith(TRUSTED_APP_PREFIX) == true
+                updateTrustedOriginState(url, view)
                 if (isTrustedOriginLoaded) {
                     eventDispatcher.flushPending()
                     pushPermissionsSync()
@@ -574,7 +930,7 @@ class MainActivity : AppCompatActivity() {
                     status = BridgeResult.STATUS_ERROR,
                     message = "Процесс рендеринга WebView аварийно завершился; выполняется перезапуск",
                 )
-                isTrustedOriginLoaded = false
+                view?.let { revokeBridgeTrust(it) }
                 if (!isFinishing && !isDestroyed) {
                     recreate()
                 }
@@ -586,16 +942,38 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest,
             ): Boolean {
                 val uri = request.url
-                val urlStr = uri.toString()
-                if (urlStr.startsWith(TRUSTED_APP_PREFIX)) {
+                if (eventDispatcher.isTrustedUri(uri)) {
                     return false
                 }
-                openExternalUriSafely(uri)
+                if (request.isForMainFrame && !request.isRedirect) {
+                    openExternalUriSafely(uri)
+                } else {
+                    systemEventLog.record(
+                        level = SystemEventLog.LEVEL_WARN,
+                        category = "security",
+                        code = "BLOCKED_WEBVIEW_NAV",
+                        operation = "shouldOverrideUrlLoading",
+                        status = BridgeResult.STATUS_REJECTED,
+                        message = "Заблокирован переход WebView на внешний ресурс (${uri.scheme})",
+                    )
+                }
                 return true
             }
         }
 
         targetWebView.addJavascriptInterface(jsBridge, MoonDriveJsBridge.BRIDGE_NAME)
+        bridgeAttached = true
+    }
+
+    private fun forbiddenResponse(): WebResourceResponse {
+        return WebResourceResponse(
+            "text/plain",
+            "UTF-8",
+            403,
+            "Forbidden",
+            mapOf("Cache-Control" to "no-store"),
+            ByteArrayInputStream(ByteArray(0)),
+        )
     }
 
     private fun openExternalUriSafely(uri: Uri) {
@@ -633,7 +1011,8 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TRUSTED_HOST = "appassets.androidplatform.net"
-        private const val TRUSTED_APP_PREFIX = "https://$TRUSTED_HOST/assets/www/"
+        private const val TRUSTED_PATH_PREFIX = "/assets/www/"
+        private const val TRUSTED_APP_PREFIX = "https://$TRUSTED_HOST$TRUSTED_PATH_PREFIX"
         private const val ENTRY_URL = "${TRUSTED_APP_PREFIX}index.html"
     }
 }

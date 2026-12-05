@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.role.RoleManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
-import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -31,6 +30,7 @@ class SystemCapabilitiesProvider(
     private val featureChecker: DeviceFeatureChecker,
     private val wakeLockController: WakeLockController,
     private val eventLog: SystemEventLog? = null,
+    private val btControllerProvider: () -> BluetoothProfileController? = { null },
     private val onExternalSystemStateChanged: () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
@@ -50,12 +50,12 @@ class SystemCapabilitiesProvider(
             addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
             addAction(LocationManager.PROVIDERS_CHANGED_ACTION)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            appContext.registerReceiver(hardwareStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            appContext.registerReceiver(hardwareStateReceiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            appContext,
+            hardwareStateReceiver,
+            filter,
+            ContextCompat.RECEIVER_EXPORTED,
+        )
         hwReceiverRegistered = true
     }
 
@@ -205,49 +205,8 @@ class SystemCapabilitiesProvider(
     }
 
     fun getBluetoothDevicesArray(): JSONArray {
-        val array = JSONArray()
-        if (!hasBluetoothConnectPermission()) return array
-        val bm = appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        val adapter = bm?.adapter ?: return array
-        val connectedAddresses = mutableSetOf<String>()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
-            try {
-                val gattDevices = bm.getConnectedDevices(BluetoothProfile.GATT)
-                gattDevices.forEach { d -> d.address?.let { connectedAddresses.add(it) } }
-            } catch (_: SecurityException) {
-                // Ignore if permission revoked
-            }
-        }
-
-        try {
-            @Suppress("MissingPermission")
-            val bonded = adapter.bondedDevices ?: emptySet()
-            for (device in bonded) {
-                val address = device.address ?: continue
-                val name = try {
-                    @Suppress("MissingPermission")
-                    device.name ?: address
-                } catch (_: SecurityException) {
-                    address
-                }
-                val isConnected = connectedAddresses.contains(address)
-                array.put(
-                    JSONObject().apply {
-                        put("id", address)
-                        put("address", address)
-                        put("name", name)
-                        put("type", "audio")
-                        put("paired", true)
-                        put("connected", isConnected)
-                        put("origin", "android")
-                    },
-                )
-            }
-        } catch (_: SecurityException) {
-            // Permission not granted
-        }
-        return array
+        btControllerProvider()?.let { return it.getBluetoothDevicesArray() }
+        return JSONArray()
     }
 
     fun openSystemSettings(section: String?): Boolean {

@@ -1,5 +1,6 @@
 package com.moondrive.launcher.bridge
 
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebView
@@ -7,13 +8,13 @@ import org.json.JSONObject
 import java.lang.ref.WeakReference
 
 /**
- * Потокобезопасный диспетчер событий и ошибок из Kotlin в React WebView.
- * Буферизует ранние события до завершения загрузки доверенного origin и
- * фиксирует ошибки доставки в SystemEventLog.
+ * Потокобезопасный диспетчер событий, ошибок и асинхронных результатов операций
+ * из Kotlin в React WebView. Отправляет данные только в доверенный origin WebViewAssetLoader.
  */
 class NativeEventDispatcher(
     webView: WebView,
-    private val trustedOriginPrefix: String,
+    private val trustedHost: String,
+    private val trustedPathPrefix: String,
 ) {
     private val webViewRef = WeakReference(webView)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -27,13 +28,35 @@ class NativeEventDispatcher(
         eventLog = log
     }
 
+    fun isTrustedUrl(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        return try {
+            val uri = Uri.parse(rawUrl)
+            isTrustedUri(uri)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun isTrustedUri(uri: Uri?): Boolean {
+        if (uri == null) return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        val path = uri.path ?: return false
+        if (scheme != "https") return false
+        if (host != trustedHost) return false
+        if (!uri.userInfo.isNullOrEmpty()) return false
+        if (uri.port != -1 && uri.port != 443) return false
+        if (path.contains("..")) return false
+        return path.startsWith(trustedPathPrefix)
+    }
+
     fun dispatch(eventName: String, payload: JSONObject) {
         val serializedPayload = payload.toString()
         val quotedEvent = JSONObject.quote(eventName)
         mainHandler.post {
             val wv = webViewRef.get() ?: return@post
-            val currentUrl = wv.url
-            if (currentUrl == null || !currentUrl.startsWith(trustedOriginPrefix)) {
+            if (!isTrustedUrl(wv.url)) {
                 enqueueEarlyEvent(eventName, serializedPayload)
                 return@post
             }
@@ -41,11 +64,20 @@ class NativeEventDispatcher(
         }
     }
 
+    fun dispatchOperationResult(result: JSONObject) {
+        dispatch(EVENT_OPERATION, result)
+    }
+
+    fun clearPending() {
+        synchronized(bufferLock) {
+            pendingBuffer.clear()
+        }
+    }
+
     fun flushPending() {
         mainHandler.post {
             val wv = webViewRef.get() ?: return@post
-            val currentUrl = wv.url ?: return@post
-            if (!currentUrl.startsWith(trustedOriginPrefix)) return@post
+            if (!isTrustedUrl(wv.url)) return@post
 
             val toSend: List<Pair<String, String>>
             synchronized(bufferLock) {
@@ -94,6 +126,7 @@ class NativeEventDispatcher(
 
     companion object {
         const val EVENT_SYSTEM = "moondrive:system"
-        private const val MAX_BUFFERED_EVENTS = 40
+        const val EVENT_OPERATION = "moondrive:operation"
+        private const val MAX_BUFFERED_EVENTS = 64
     }
 }

@@ -2,6 +2,7 @@ package com.moondrive.launcher.system
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,16 +11,16 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.moondrive.launcher.media.MoonDriveMediaListenerService
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * Единый менеджер разрешений Android (runtime и специальные системные разрешения):
- * - проверка статуса каждого разрешения;
+ * - Location, Bluetooth (Android <= 11 / 12+), POST_NOTIFICATIONS (Android 13+);
+ * - WRITE_SETTINGS и NotificationListenerService;
  * - определение постоянного отказа («Не спрашивать снова»);
- * - запуск системного диалога runtime-разрешений и обработка отказов;
- * - переход к системным настройкам для специальных разрешений;
- * - повторная проверка состояния после возврата из настроек.
+ * - переход к системным настройкам и повторная проверка при возврате.
  */
 class PermissionManager(context: Context) {
 
@@ -79,6 +80,12 @@ class PermissionManager(context: Context) {
             emptyList()
         }
 
+        val notificationPerms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            listOf(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            emptyList()
+        }
+
         return listOf(
             PermissionDescriptor(
                 key = KEY_LOCATION,
@@ -98,6 +105,13 @@ class PermissionManager(context: Context) {
                 androidPermissions = btPerms,
             ),
             PermissionDescriptor(
+                key = KEY_NOTIFICATIONS,
+                label = "Уведомления (POST_NOTIFICATIONS)",
+                description = "Системные уведомления OBD-II, фоновые статусы и работа сервисов на Android 13+",
+                kind = PermissionDescriptor.Kind.RUNTIME,
+                androidPermissions = notificationPerms,
+            ),
+            PermissionDescriptor(
                 key = KEY_WRITE_SETTINGS,
                 label = "Глобальная яркость (WRITE_SETTINGS)",
                 description = "Изменение системной яркости экрана головного устройства",
@@ -106,7 +120,7 @@ class PermissionManager(context: Context) {
             PermissionDescriptor(
                 key = KEY_NOTIFICATION_LISTENER,
                 label = "Доступ к медиауведомлениям",
-                description = "Чтение и управление внешними плеерами через MediaSession",
+                description = "Чтение и управление внешними плеерами через Android MediaSession",
                 kind = PermissionDescriptor.Kind.SPECIAL,
             ),
         )
@@ -124,6 +138,13 @@ class PermissionManager(context: Context) {
                         Manifest.permission.BLUETOOTH_CONNECT,
                         Manifest.permission.BLUETOOTH_SCAN,
                     )
+                } else {
+                    true
+                }
+            }
+            KEY_NOTIFICATIONS -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    hasAllPermissions(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
                     true
                 }
@@ -148,8 +169,14 @@ class PermissionManager(context: Context) {
                 appContext.contentResolver,
                 "enabled_notification_listeners",
             ) ?: return false
-            enabled.split(':').any { entry ->
-                entry.startsWith("${appContext.packageName}/") || entry == appContext.packageName
+            val serviceComponent = ComponentName(appContext, MoonDriveMediaListenerService::class.java)
+            val fullName = serviceComponent.flattenToString()
+            val shortName = serviceComponent.flattenToShortString()
+            enabled.split(':').any { rawEntry ->
+                val entry = rawEntry.trim()
+                entry.equals(fullName, ignoreCase = false) ||
+                    entry.equals(shortName, ignoreCase = false) ||
+                    entry.startsWith("${appContext.packageName}/")
             }
         } catch (_: Exception) {
             false
@@ -282,7 +309,7 @@ class PermissionManager(context: Context) {
         pendingSettingsKey = key
     }
 
-    fun consumeSettingsReturn(activity: Activity?): JSONObject? {
+    fun consumeSettingsReturn(activity: Activity?): Pair<String?, JSONObject?> {
         val previous = lastSnapshotStates
         val checkedKey = pendingSettingsKey
         pendingSettingsKey = null
@@ -293,15 +320,16 @@ class PermissionManager(context: Context) {
             .map { it.key }
 
         if (checkedKey == null && changedKeys.isEmpty()) {
-            return null
+            return null to null
         }
 
-        return getSnapshotJson(
+        val snapshot = getSnapshotJson(
             activity = activity,
             recheckedAfterSettings = true,
             checkedKey = checkedKey,
             changedKeys = changedKeys,
         )
+        return checkedKey to snapshot
     }
 
     fun buildSpecialSettingsIntent(key: String): Intent {
@@ -316,7 +344,17 @@ class PermissionManager(context: Context) {
                 }
             }
             KEY_NOTIFICATION_LISTENER -> {
-                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).apply {
+                        putExtra(
+                            Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                            ComponentName(appContext, MoonDriveMediaListenerService::class.java)
+                                .flattenToString(),
+                        )
+                    }
+                } else {
+                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                }
             }
             KEY_LOCATION_SOURCE -> {
                 Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
@@ -324,8 +362,14 @@ class PermissionManager(context: Context) {
             KEY_BLUETOOTH_SETTINGS -> {
                 Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
             }
-            KEY_APP_SETTINGS, KEY_LOCATION, KEY_BLUETOOTH -> {
-                buildAppDetailsIntent()
+            KEY_APP_SETTINGS, KEY_LOCATION, KEY_BLUETOOTH, KEY_NOTIFICATIONS -> {
+                if (key == KEY_NOTIFICATIONS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, appContext.packageName)
+                    }
+                } else {
+                    buildAppDetailsIntent()
+                }
             }
             else -> buildAppDetailsIntent()
         }
@@ -429,6 +473,7 @@ class PermissionManager(context: Context) {
 
         const val KEY_LOCATION = "location"
         const val KEY_BLUETOOTH = "bluetooth"
+        const val KEY_NOTIFICATIONS = "notifications"
         const val KEY_WRITE_SETTINGS = "write_settings"
         const val KEY_NOTIFICATION_LISTENER = "notification_listener"
         const val KEY_APP_SETTINGS = "app_settings"
