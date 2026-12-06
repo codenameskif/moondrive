@@ -139,7 +139,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-4 h-full">
         {/* Left: Player */}
-        <section className="bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-7 flex flex-col justify-between gap-5">
+        <section className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-5 sm:p-7 flex flex-col justify-between gap-5">
           {/* Source Switcher */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <SegmentedSwitch<MediaSource>
@@ -159,7 +159,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="min-h-[38px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 cursor-pointer whitespace-nowrap"
               >
                 <FolderOpen className="w-3.5 h-3.5" />
                 Выбрать аудиофайлы
@@ -176,7 +176,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                     type="button"
                     onClick={() => stepFm(-0.1)}
                     aria-label="Частота ниже"
-                    className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center cursor-pointer"
                   >
                     <Minus className="w-4 h-4" />
                   </button>
@@ -188,7 +188,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                     type="button"
                     onClick={() => stepFm(0.1)}
                     aria-label="Частота выше"
-                    className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -222,7 +222,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                       className={`p-2.5 rounded-xl border flex items-center justify-between gap-1 ${
                         fmFrequency === preset.freq
                           ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                          : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
+                          : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                       }`}
                     >
                       <button
@@ -252,7 +252,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
             </div>
           ) : !currentTrack ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-4 py-6 text-center">
-              <div className="w-24 h-24 rounded-full bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center text-zinc-400">
+              <div className="w-24 h-24 rounded-full bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-400">
                 <Disc3 className="w-10 h-10" />
               </div>
               <div className="space-y-1">
@@ -282,7 +282,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
           ) : (
             <div className="flex-1 flex flex-col sm:flex-row items-center gap-6 sm:gap-8 py-2">
               <div
-                className="relative w-40 h-40 sm:w-48 sm:h-48 rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-700 overflow-hidden"
+                className="relative w-40 h-40 sm:w-48 sm:h-48 rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-600 overflow-hidden"
                 style={{ backgroundColor: currentTrack.coverTint }}
               >
                 {externalArtwork ? (
@@ -335,7 +335,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
           )}
 
           {/* Transport Bar */}
-          <div className="flex items-center justify-between gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+          <div className="flex items-center justify-between gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-700">
             <button
               type="button"
               onClick={onToggleShuffle}
@@ -364,7 +364,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
               disabled={!canSkipTracks}
               onClick={onPrev}
               aria-label="Назад"
-              className="min-w-[52px] min-h-[52px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
+              className="min-w-[52px] min-h-[52px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 cursor-pointer"
             >
               <SkipBack className="w-6 h-6" />
             </button>
@@ -385,7 +385,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
               disabled={!canSkipTracks}
               onClick={onNext}
               aria-label="Далее"
-              className="min-w-[52px] min-h-[52px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
+              className="min-w-[52px] min-h-[52px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 cursor-pointer"
             >
               <SkipForward className="w-6 h-6" />
             </button>
@@ -415,7 +415,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
         </section>
 
         {/* Right: Playlist Queue or 5-Band DSP Equalizer */}
-        <section className="bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+        <section className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
           <SegmentedSwitch<'queue' | 'dsp'>
             value={rightTab}
             options={[
@@ -444,7 +444,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[38px] px-4 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 font-medium cursor-pointer"
+                  className="min-h-[38px] px-4 rounded-xl bg-zinc-100 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 font-medium cursor-pointer"
                 >
                   Добавить файлы
                 </button>
@@ -461,7 +461,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                       className={`w-full min-h-[60px] p-3 rounded-xl border flex items-center justify-between gap-3 text-left car-transition cursor-pointer ${
                         active
                           ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                          : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800'
+                          : 'bg-zinc-50 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -534,7 +534,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
               </div>
 
               {/* Balance + Speed Compensation */}
-              <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-3">
+              <div className="pt-2 border-t border-zinc-100 dark:border-zinc-700 space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-xs text-zinc-600 dark:text-zinc-400">
                     Баланс (Л / П)
@@ -565,7 +565,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
                     className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
                       audioSettings.speedVolumeComp
                         ? 'text-white'
-                        : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400'
+                        : 'bg-zinc-100 dark:bg-[#333742] text-zinc-600 dark:text-zinc-400'
                     }`}
                     style={
                       audioSettings.speedVolumeComp

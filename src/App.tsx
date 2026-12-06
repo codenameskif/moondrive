@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomDock } from './components/BottomDock';
 import { ConnectionsModal, type ConnectionsModalTab } from './components/ConnectionsModal';
 import { DrivingSpeedScreen } from './components/DrivingSpeedScreen';
 import { TelemetryModal } from './components/TelemetryModal';
+import { WarningsModal } from './components/modals/WarningsModal';
 import { TopStatusBar } from './components/TopStatusBar';
 import { AppsView } from './components/views/AppsView';
 import { HomeView } from './components/views/HomeView';
@@ -16,6 +17,7 @@ import { useHeadUnitHardware } from './hooks/useHeadUnitHardware';
 import { useLocalSettings } from './hooks/useLocalSettings';
 import { useVehicleBridge } from './hooks/useVehicleBridge';
 import { useWeather } from './hooks/useWeather';
+import { collectDetectedProblems } from './utils/driverBriefing';
 import { launchExternalNavigator } from './utils/navigation';
 import {
   getNativeBridge,
@@ -51,6 +53,7 @@ export default function App() {
   const [connectionsModalOpen, setConnectionsModalOpen] = useState<boolean>(false);
   const [connectionsModalTab, setConnectionsModalTab] = useState<ConnectionsModalTab>('bluetooth');
   const [telemetryModalOpen, setTelemetryModalOpen] = useState<boolean>(false);
+  const [warningsModalOpen, setWarningsModalOpen] = useState<boolean>(false);
   const [displayOff, setDisplayOff] = useState<boolean>(false);
   const [powerOff, setPowerOff] = useState<boolean>(false);
   const [rebooting, setRebooting] = useState<boolean>(false);
@@ -109,7 +112,6 @@ export default function App() {
     clearObdLog,
     toggleShowPoll,
     clearObdEvents,
-    resetTrip,
   } = useVehicleBridge({
     customPids: profile.customPids,
     tempUnit: profile.mapWeatherSettings.tempUnit,
@@ -837,11 +839,33 @@ export default function App() {
     Math.min(0.65, (100 - profile.audioSettings.brightness) / 115),
   );
 
+  const detectedProblems = useMemo(
+    () =>
+      collectDetectedProblems({
+        telemetry,
+        canStatus,
+        obdState,
+        obdEvents,
+        maintenanceSettings: profile.maintenanceSettings,
+        safetySettings: profile.safetySettings,
+        weather: weatherState.weather,
+      }),
+    [
+      telemetry,
+      canStatus,
+      obdState,
+      obdEvents,
+      profile.maintenanceSettings,
+      profile.safetySettings,
+      weatherState.weather,
+    ],
+  );
+
   return (
-    <div className="h-screen w-screen bg-zinc-200 dark:bg-[#0D0E11] flex items-center justify-center overflow-hidden">
+    <div className="h-screen w-screen bg-zinc-200 dark:bg-[#1B1D23] flex items-center justify-center overflow-hidden">
       <div
         style={resolutionStyle}
-        className="relative w-full h-full flex flex-col bg-[#F4F5F7] dark:bg-[#111215] text-[#1E2024] dark:text-[#F1F2F4] overflow-hidden"
+        className="relative w-full h-full flex flex-col bg-[#F4F5F7] dark:bg-[#21232A] text-[#1E2024] dark:text-[#F1F2F4] overflow-hidden"
       >
         <TopStatusBar
           now={now}
@@ -849,6 +873,7 @@ export default function App() {
           canStatus={canStatus}
           obdState={obdState}
           obdAlertsCount={obdEvents.length}
+          warningsCount={detectedProblems.length}
           hardware={profile.hardwareModules}
           network={network}
           gps={gps}
@@ -865,6 +890,7 @@ export default function App() {
           onOpenConnections={(tab) => openConnectionsModal(tab ?? 'bluetooth')}
           onQuickToggleNight={handleQuickToggleNight}
           onOpenTelemetry={() => setTelemetryModalOpen(true)}
+          onOpenWarnings={() => setWarningsModalOpen(true)}
           onOpenMaintenance={() => {
             setSettingsCategory('maint');
             setActiveScreen('settings');
@@ -880,12 +906,17 @@ export default function App() {
             <HomeView
               now={now}
               layout={profile.launcherLayout}
+              driverName={profile.driverName}
               vehicleName={profile.vehicleName}
               telemetry={telemetry}
               canStatus={canStatus}
+              obdState={obdState}
+              obdEvents={obdEvents}
               gps={gps}
               vehicleSettings={profile.vehicleSettings}
               audioSettings={profile.audioSettings}
+              maintenanceSettings={profile.maintenanceSettings}
+              safetySettings={profile.safetySettings}
               reduceMotion={profile.themeSettings.reduceMotion}
               tracks={audio.tracks}
               currentTrack={audio.currentTrack}
@@ -921,8 +952,6 @@ export default function App() {
               readWaveform={audio.readWaveform}
               onOpenFullMedia={() => setActiveScreen('media')}
               onOpenVehicleView={() => setTelemetryModalOpen(true)}
-              onOpenSpeedScreen={() => setDrivingScreenMode('test')}
-              onResetTrip={resetTrip}
               expandedWidget={expandedWidget}
               onToggleExpandWidget={(id: WidgetId) =>
                 setExpandedWidget((prev) => (prev === id ? null : id))
@@ -1252,6 +1281,27 @@ export default function App() {
               customPids: updater(p.customPids),
             }))
           }
+        />
+
+        {/* Detected Problems / Warnings Modal */}
+        <WarningsModal
+          open={warningsModalOpen}
+          problems={detectedProblems}
+          hasObdEvents={obdEvents.length > 0}
+          onClose={() => setWarningsModalOpen(false)}
+          onClearObdEvents={clearObdEvents}
+          onAction={(target) => {
+            setWarningsModalOpen(false);
+            if (target === 'telemetry') {
+              setTelemetryModalOpen(true);
+            } else if (target === 'maintenance') {
+              setSettingsCategory('maint');
+              setActiveScreen('settings');
+            } else if (target === 'weather') {
+              setSettingsCategory('wx');
+              setActiveScreen('settings');
+            }
+          }}
         />
 
         {/* Software Brightness Dimmer Overlay (active whenever global Settings.System brightness is unavailable) */}

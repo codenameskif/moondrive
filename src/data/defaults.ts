@@ -205,6 +205,8 @@ export const EMPTY_TELEMETRY: CarTelemetry = {
   tripKm: null,
   odometerKm: null,
   driveMinutes: null,
+  fuelLevelPct: null,
+  tripFuelLiters: null,
   batterySoc: null,
   voltage12v: null,
   coolantTempC: null,
@@ -250,7 +252,7 @@ export const WIDGET_CATALOG: Record<WidgetId, { title: string; subtitle: string 
   media: { title: 'Мультимедиа', subtitle: 'Аудиофайлы с ГУ / USB, FM тюнер и DSP' },
   vehicle_tpms: { title: 'Авто и TPMS', subtitle: 'Данные CAN-шины: шины, замки и статус авто' },
   clock_weather: { title: 'Время и погода', subtitle: 'Часы с секундами, дата и актуальная погода' },
-  speed_trip: { title: 'Поездка и скорость', subtitle: 'Скорость, обороты, заряд и пробег по OBD/CAN' },
+  speed_trip: { title: 'Поездка и скорость', subtitle: 'Спидометр, обороты, топливо, пробег и затраты' },
 };
 
 export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: string }> = {

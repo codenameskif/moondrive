@@ -173,11 +173,15 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     speedSum: number;
     samples: number;
     lastTickMs: number | null;
+    lastMafGs: number | null;
+    lastConsL100: number | null;
   }>({
     startMs: null,
     speedSum: 0,
     samples: 0,
     lastTickMs: null,
+    lastMafGs: null,
+    lastConsL100: null,
   });
 
   const stopPollTimer = useCallback(() => {
@@ -207,6 +211,13 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   const recordSamples = useCallback(
     (samples: Record<string, number | null>) => {
       const { thresholds, obdAlertsEnabled } = optionsRef.current;
+
+      if (typeof samples.maf === 'number' && Number.isFinite(samples.maf)) {
+        tripTrackerRef.current.lastMafGs = samples.maf;
+      }
+      if (typeof samples.cons === 'number' && Number.isFinite(samples.cons)) {
+        tripTrackerRef.current.lastConsL100 = samples.cons;
+      }
 
       setObdState((prev) => {
         const nextValues = { ...prev.values };
@@ -303,11 +314,35 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         if (tracker.startMs === null && patch.speedKmh > 0) {
           tracker.startMs = nowMs;
         }
+        const dtSec =
+          tracker.lastTickMs !== null && nowMs > tracker.lastTickMs
+            ? Math.min(30, (nowMs - tracker.lastTickMs) / 1000)
+            : 0;
+        const dtHours = dtSec / 3600;
+        const distDelta = patch.speedKmh > 0 && dtHours > 0 ? patch.speedKmh * dtHours : 0;
+
         if (tracker.lastTickMs !== null && patch.speedKmh > 0) {
-          const dtHours = (nowMs - tracker.lastTickMs) / 3_600_000;
-          const distDelta = patch.speedKmh * dtHours;
           next.tripKm = Number(((prev.tripKm ?? 0) + distDelta).toFixed(2));
+        } else if (prev.tripKm === null) {
+          next.tripKm = 0;
         }
+
+        if (patch.tripFuelLiters === undefined) {
+          let fuelDeltaL = 0;
+          if (dtSec > 0) {
+            if (typeof tracker.lastMafGs === 'number' && tracker.lastMafGs > 0) {
+              fuelDeltaL = (tracker.lastMafGs / (14.7 * 745)) * dtSec;
+            } else if (typeof tracker.lastConsL100 === 'number' && tracker.lastConsL100 > 0 && distDelta > 0) {
+              fuelDeltaL = (distDelta * tracker.lastConsL100) / 100;
+            }
+          }
+          if (fuelDeltaL > 0) {
+            next.tripFuelLiters = Number(((prev.tripFuelLiters ?? 0) + fuelDeltaL).toFixed(4));
+          } else if (prev.tripFuelLiters === null) {
+            next.tripFuelLiters = 0;
+          }
+        }
+
         if (patch.speedKmh > 0) {
           tracker.speedSum += patch.speedKmh;
           tracker.samples += 1;
@@ -406,7 +441,14 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       // Ignore native bridge disconnect errors
     }
 
-    tripTrackerRef.current = { startMs: null, speedSum: 0, samples: 0, lastTickMs: null };
+    tripTrackerRef.current = {
+      startMs: null,
+      speedSum: 0,
+      samples: 0,
+      lastTickMs: null,
+      lastMafGs: null,
+      lastConsL100: null,
+    };
     setCanStatus(INITIAL_CAN_STATUS);
     setTelemetry(EMPTY_TELEMETRY);
     setObdState((prev) => ({
@@ -858,6 +900,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         if (typeof detail.pids.volt === 'number') telemetryPatch.voltage12v = detail.pids.volt;
         if (typeof detail.pids.out === 'number') telemetryPatch.outsideTempC = Math.round(detail.pids.out);
         if (typeof detail.pids.odo === 'number') telemetryPatch.odometerKm = Math.round(detail.pids.odo);
+        if (typeof detail.pids.fuel === 'number') telemetryPatch.fuelLevelPct = Math.round(detail.pids.fuel);
       }
       if (Object.keys(telemetryPatch).length > 0) {
         mergeTelemetry(telemetryPatch);
@@ -947,6 +990,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
             if (typeof data.voltage12v === 'number') samples.volt = data.voltage12v;
             if (typeof data.outsideTempC === 'number') samples.out = data.outsideTempC;
             if (typeof data.odometerKm === 'number') samples.odo = data.odometerKm;
+            if (typeof data.fuelLevelPct === 'number') samples.fuel = data.fuelLevelPct;
             if (Object.keys(samples).length > 0) recordSamples(samples);
 
             if (data.dtcCodes || data.protocol || data.baudRate) {
@@ -1215,6 +1259,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
                 samples[pidDef.k] = val;
                 if (pidDef.k === 'out') patch.outsideTempC = Math.round(val);
                 if (pidDef.k === 'odo') patch.odometerKm = Math.round(val);
+                if (pidDef.k === 'fuel') patch.fuelLevelPct = Math.round(val);
               }
             }
           }
@@ -1445,7 +1490,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       stopPollTimer();
       const bleEpoch = pollEpochRef.current;
 
-      const pidCycle = ['spd', 'rpm', 'tmp', 'volt', 'load', 'iat', 'fuel', 'out'];
+      const pidCycle = ['spd', 'rpm', 'tmp', 'volt', 'maf', 'load', 'iat', 'fuel', 'out'];
       let step = 0;
       const tickBle = async () => {
         if (pollInFlightRef.current || pollEpochRef.current !== bleEpoch || !transportRef.current) return;
@@ -1480,6 +1525,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
               if (def.k === 'rpm') patch.rpm = Math.round(val);
               if (def.k === 'tmp') patch.coolantTempC = Math.round(val);
               if (def.k === 'out') patch.outsideTempC = Math.round(val);
+              if (def.k === 'fuel') patch.fuelLevelPct = Math.round(val);
             }
           }
 
@@ -1545,10 +1591,18 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   );
 
   const resetTrip = useCallback(() => {
-    tripTrackerRef.current = { startMs: null, speedSum: 0, samples: 0, lastTickMs: null };
+    tripTrackerRef.current = {
+      startMs: null,
+      speedSum: 0,
+      samples: 0,
+      lastTickMs: null,
+      lastMafGs: tripTrackerRef.current.lastMafGs,
+      lastConsL100: tripTrackerRef.current.lastConsL100,
+    };
     setTelemetry((prev) => ({
       ...prev,
       tripKm: prev.tripKm !== null ? 0 : null,
+      tripFuelLiters: prev.tripFuelLiters !== null ? 0 : null,
       avgSpeedKmh: prev.avgSpeedKmh !== null ? 0 : null,
       driveMinutes: prev.driveMinutes !== null ? 0 : null,
     }));

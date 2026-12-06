@@ -539,6 +539,7 @@ export class Elm327DemoEmulator {
       speedKmh: v.spd,
       rpm: v.rpm,
       odometerKm: v.odo,
+      fuelLevelPct: v.fuel,
       batterySoc: v.soc,
       voltage12v: v.volt,
       coolantTempC: v.tmp,

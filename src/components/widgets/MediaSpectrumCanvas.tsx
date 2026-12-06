@@ -551,7 +551,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
           onClick={onCanvasClick}
           aria-label="Открыть визуализатор спектра на весь экран"
           title="Нажмите для полноэкранного визуализатора"
-          className={`w-full overflow-hidden rounded-lg hover:bg-zinc-100/70 dark:hover:bg-zinc-800/40 car-transition cursor-pointer block ${className}`}
+          className={`w-full overflow-hidden rounded-lg hover:bg-zinc-100/70 dark:hover:bg-zinc-700/40 car-transition cursor-pointer block ${className}`}
         >
           <div ref={containerRef} className="w-full h-full">
             <canvas ref={canvasRef} className="w-full h-full block" />
@@ -634,7 +634,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
               : 'Нажмите для полноэкранного режима'
             : undefined
         }
-        className={`flex-1 min-h-[120px] w-full overflow-hidden relative rounded-xl bg-zinc-50/70 dark:bg-zinc-900/50 border border-zinc-200/70 dark:border-zinc-800/80 ${
+        className={`flex-1 min-h-[120px] w-full overflow-hidden relative rounded-xl bg-zinc-50/70 dark:bg-[#333742]/50 border border-zinc-200/70 dark:border-zinc-700/80 ${
           onCanvasClick
             ? 'cursor-pointer group focus-visible:outline-2 focus-visible:outline-[var(--accent-color)]'
             : ''
@@ -642,7 +642,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
       >
         <canvas ref={canvasRef} className="w-full h-full block" />
         {onCanvasClick && !isFullscreen && (
-          <div className="pointer-events-none absolute top-2.5 right-2.5 flex items-center justify-center p-1.5 rounded-lg bg-white/80 dark:bg-zinc-950/75 border border-zinc-200/80 dark:border-zinc-800/80 text-zinc-600 dark:text-zinc-300 opacity-75 group-hover:opacity-100 car-transition">
+          <div className="pointer-events-none absolute top-2.5 right-2.5 flex items-center justify-center p-1.5 rounded-lg bg-white/80 dark:bg-[#22252D]/75 border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-600 dark:text-zinc-300 opacity-75 group-hover:opacity-100 car-transition">
             <Maximize2 className="w-3.5 h-3.5" />
           </div>
         )}

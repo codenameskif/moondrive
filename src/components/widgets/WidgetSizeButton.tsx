@@ -19,8 +19,8 @@ export const WidgetSizeButton: React.FC<WidgetSizeButtonProps> = ({ size, onCycl
       aria-label={label}
       className={`w-8 h-8 rounded-xl inline-flex items-center justify-center car-transition cursor-pointer shrink-0 ${
         isFull
-          ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 hover:opacity-90'
-          : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-800'
+          ? 'text-zinc-900 dark:text-zinc-100 hover:opacity-75'
+          : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
       }`}
     >
       {isFull ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}

@@ -196,7 +196,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
   if (utility === 'obd') {
     return (
       <div className="h-full p-2 sm:p-3 overflow-hidden">
-        <section className="h-full bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 flex flex-col overflow-hidden">
+        <section className="h-full bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-4 sm:p-5 flex flex-col overflow-hidden">
           <ObdTelemetryConsole
             canStatus={canStatus}
             obdState={obdState}
@@ -226,7 +226,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
   return (
     <div className="h-full p-3 sm:p-5 overflow-y-auto car-scroll space-y-4">
       {/* System Summary Bar */}
-      <div className="bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Cpu className="w-5 h-5 text-[var(--accent-color)]" />
           <div>
@@ -245,7 +245,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
         <button
           type="button"
           onClick={refreshMemoryStats}
-          className="min-h-[44px] px-4 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-2 cursor-pointer"
+          className="min-h-[44px] px-4 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-2 cursor-pointer"
         >
           <RefreshCw className="w-4 h-4" />
           Обновить телеметрию ОЗУ
@@ -260,14 +260,14 @@ export const AppsView: React.FC<AppsViewProps> = ({
           return (
             <div
               key={app.id}
-              className="relative min-h-[60px] p-2.5 sm:p-3 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 flex items-center gap-2.5 car-transition"
+              className="relative min-h-[60px] p-2.5 sm:p-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 flex items-center gap-2.5 car-transition"
             >
               <button
                 type="button"
                 onClick={app.action}
                 className="flex-1 min-w-0 min-h-[44px] flex items-center gap-2.5 text-left cursor-pointer"
               >
-                <span className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center text-zinc-900 dark:text-zinc-100 shrink-0">
+                <span className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-900 dark:text-zinc-100 shrink-0">
                   {app.icon}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -296,7 +296,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                   className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
                     pinned
                       ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                      : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-800 dark:hover:text-zinc-200'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#333742] hover:text-zinc-800 dark:hover:text-zinc-200'
                   }`}
                 >
                   {pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
@@ -321,14 +321,14 @@ export const AppsView: React.FC<AppsViewProps> = ({
               return (
                 <div
                   key={nativeApp.packageName}
-                  className="relative min-h-[60px] p-2.5 sm:p-3 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 flex items-center gap-2.5 car-transition"
+                  className="relative min-h-[60px] p-2.5 sm:p-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 flex items-center gap-2.5 car-transition"
                 >
                   <button
                     type="button"
                     onClick={() => getNativeBridge()?.launchApp?.(nativeApp.packageName)}
                     className="flex-1 min-w-0 min-h-[44px] flex items-center gap-2.5 text-left cursor-pointer"
                   >
-                    <span className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center shrink-0 overflow-hidden">
+                    <span className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-[#333742] flex items-center justify-center shrink-0 overflow-hidden">
                       {nativeApp.iconDataUrl ? (
                         <img
                           src={nativeApp.iconDataUrl}
@@ -365,7 +365,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                       className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
                         pinned
                           ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                          : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-800 dark:hover:text-zinc-200'
+                          : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#333742] hover:text-zinc-800 dark:hover:text-zinc-200'
                       }`}
                     >
                       {pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}

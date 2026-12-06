@@ -168,7 +168,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className="h-full p-2 overflow-hidden">
       <div className="h-full grid grid-cols-1 md:grid-cols-[230px_1fr] gap-2">
         {/* Left Navigation Sidebar */}
-        <aside className="bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-2.5 flex md:flex-col gap-1.5 overflow-x-auto md:overflow-y-auto car-scroll shrink-0">
+        <aside className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-2.5 flex md:flex-col gap-1.5 overflow-x-auto md:overflow-y-auto car-scroll shrink-0">
           {SETTINGS_CATS.map((item) => {
             const active = activeTab === item.id;
             return (
@@ -179,7 +179,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className={`min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-left text-xs sm:text-sm font-medium car-transition cursor-pointer whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#333742]'
                 }`}
               >
                 {item.icon}
@@ -190,7 +190,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </aside>
 
         {/* Right Detail Panel */}
-        <section className="bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-6 overflow-y-auto car-scroll">
+        <section className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-5 sm:p-6 overflow-y-auto car-scroll">
           {isPrimaryTab ? (
             <SettingsPrimaryTabs
               activeTab={activeTab}

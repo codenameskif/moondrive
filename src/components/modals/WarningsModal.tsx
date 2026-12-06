@@ -1,0 +1,187 @@
+import React, { useEffect } from 'react';
+import {
+  AlertTriangle,
+  BatteryWarning,
+  CheckCircle2,
+  CloudLightning,
+  CloudOff,
+  CloudRain,
+  Fuel,
+  Gauge,
+  Moon,
+  Snowflake,
+  Sun,
+  Thermometer,
+  Trash2,
+  Wind,
+  Wrench,
+} from 'lucide-react';
+import type { DetectedProblem, ProblemActionTarget } from '../../utils/driverBriefing';
+
+interface WarningsModalProps {
+  open: boolean;
+  problems: DetectedProblem[];
+  hasObdEvents: boolean;
+  onClose: () => void;
+  onAction: (target: ProblemActionTarget) => void;
+  onClearObdEvents: () => void;
+}
+
+function renderProblemIcon(icon: DetectedProblem['icon'], level: 'crit' | 'warn') {
+  const colorClass = level === 'crit' ? 'text-red-500' : 'text-amber-500';
+  const cls = `w-5 h-5 shrink-0 ${colorClass}`;
+  switch (icon) {
+    case 'alert':
+      return <AlertTriangle className={cls} />;
+    case 'battery':
+      return <BatteryWarning className={cls} />;
+    case 'thermometer':
+      return <Thermometer className={cls} />;
+    case 'fuel':
+      return <Fuel className={cls} />;
+    case 'gauge':
+      return <Gauge className={cls} />;
+    case 'wrench':
+      return <Wrench className={cls} />;
+    case 'snowflake':
+      return <Snowflake className={cls} />;
+    case 'rain':
+      return <CloudRain className={cls} />;
+    case 'lightning':
+      return <CloudLightning className={cls} />;
+    case 'wind':
+      return <Wind className={cls} />;
+    case 'cloud-off':
+      return <CloudOff className={cls} />;
+    case 'sun':
+      return <Sun className={cls} />;
+    case 'moon':
+      return <Moon className={cls} />;
+    case 'check':
+    default:
+      return <CheckCircle2 className={cls} />;
+  }
+}
+
+export const WarningsModal: React.FC<WarningsModalProps> = ({
+  open,
+  problems,
+  hasObdEvents,
+  onClose,
+  onAction,
+  onClearObdEvents,
+}) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="warnings-modal-title"
+    >
+      <div
+        className="w-full max-w-md rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-5 shadow-2xl text-zinc-900 dark:text-zinc-100"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="warnings-modal-title" className="text-lg font-bold tracking-tight">
+            Предупреждения
+          </h2>
+          {problems.length > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-xs font-mono-tabular font-semibold bg-zinc-100 dark:bg-[#333742] text-zinc-700 dark:text-zinc-200">
+              {problems.length}
+            </span>
+          )}
+        </div>
+
+        {problems.length === 0 ? (
+          <p className="mt-2 mb-5 text-sm text-zinc-500 dark:text-zinc-400">
+            Предупреждений нет
+          </p>
+        ) : (
+          <div className="mt-3.5 mb-4 max-h-[55vh] overflow-y-auto car-scroll space-y-2 pr-0.5">
+            {problems.map((problem) => {
+              const isCrit = problem.level === 'crit';
+              return (
+                <div
+                  key={problem.id}
+                  className={`rounded-xl border p-3 flex items-start gap-3 ${
+                    isCrit
+                      ? 'bg-red-500/8 border-red-500/30'
+                      : 'bg-amber-500/8 border-amber-500/25'
+                  }`}
+                >
+                  <div className="mt-0.5">{renderProblemIcon(problem.icon, problem.level)}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                        {problem.category}
+                      </span>
+                      {problem.timestamp && (
+                        <span className="text-[11px] font-mono-tabular text-zinc-500 dark:text-zinc-400">
+                          {new Date(problem.timestamp).toLocaleTimeString('ru-RU', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 leading-snug mt-0.5">
+                      {problem.title}
+                    </div>
+                    <div className="text-xs text-zinc-600 dark:text-zinc-300 leading-snug mt-0.5">
+                      {problem.detail}
+                    </div>
+                    {problem.actionTarget && problem.actionLabel && (
+                      <button
+                        type="button"
+                        onClick={() => onAction(problem.actionTarget!)}
+                        className="mt-2 inline-flex items-center text-xs font-medium text-[var(--accent-color)] hover:underline cursor-pointer"
+                      >
+                        Открыть: {problem.actionLabel}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="flex items-center gap-2">
+          {hasObdEvents && (
+            <button
+              type="button"
+              onClick={onClearObdEvents}
+              title="Очистить журнал событий OBD-II"
+              className="h-11 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-600 bg-zinc-100/70 dark:bg-[#333742]/70 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 car-transition cursor-pointer shrink-0"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Очистить</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 h-11 rounded-xl border border-zinc-200 dark:border-zinc-600 bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-sm font-medium text-zinc-900 dark:text-zinc-100 car-transition cursor-pointer"
+          >
+            Отмена
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

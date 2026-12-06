@@ -369,6 +369,8 @@ export interface CarTelemetry {
   tripKm: number | null;
   odometerKm: number | null;
   driveMinutes: number | null;
+  fuelLevelPct: number | null;
+  tripFuelLiters: number | null;
   batterySoc: number | null;
   voltage12v: number | null;
   coolantTempC: number | null;

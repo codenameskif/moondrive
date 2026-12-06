@@ -79,9 +79,12 @@ export function useAudioEngine(
 
   const effectiveElapsedSec = usingExternalMedia ? externalElapsedSec : elapsedSec;
 
-  const effectiveVolume = audioSettings.speedVolumeComp && speedKmh !== null
-    ? Math.min(100, Math.round(audioSettings.volume + speedKmh * 0.12))
-    : audioSettings.volume;
+  const effectiveVolume =
+    audioSettings.volume <= 0
+      ? 0
+      : audioSettings.speedVolumeComp && speedKmh !== null
+        ? Math.min(100, Math.round(audioSettings.volume + speedKmh * 0.12))
+        : audioSettings.volume;
 
   useEffect(() => {
     localStorage.setItem(FM_PRESETS_KEY, JSON.stringify(fmPresets));

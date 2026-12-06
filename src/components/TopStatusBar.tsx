@@ -49,6 +49,7 @@ interface TopStatusBarProps {
   canStatus: CanBusStatus;
   obdState?: ObdDiagnosticsState;
   obdAlertsCount?: number;
+  warningsCount?: number;
   hardware: HardwareModules;
   network: NetworkLiveStatus;
   gps?: GpsReading;
@@ -65,6 +66,7 @@ interface TopStatusBarProps {
   onOpenConnections: (tab?: 'bluetooth' | 'wifi' | 'vehicle' | 'system') => void;
   onQuickToggleNight: () => void;
   onOpenTelemetry?: () => void;
+  onOpenWarnings?: () => void;
   onOpenMaintenance?: () => void;
   onOpenWeatherSettings?: () => void;
 }
@@ -82,25 +84,6 @@ const OBD_ICON_IDS = new Set<StatusBarIconId>([
   'iat',
   'outTemp',
 ]);
-
-const RoadIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={2}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M4 19L8 5" />
-    <path d="M16 5l4 14" />
-    <path d="M12 8v2" />
-    <path d="M12 13v2" />
-    <path d="M12 18v1" />
-  </svg>
-);
 
 const CarBatteryIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
   <svg
@@ -160,6 +143,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   canStatus,
   obdState,
   obdAlertsCount = 0,
+  warningsCount,
   hardware,
   network,
   gps,
@@ -174,6 +158,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   onOpenConnections,
   onQuickToggleNight,
   onOpenTelemetry,
+  onOpenWarnings,
   onOpenMaintenance,
   onOpenWeatherSettings,
 }) => {
@@ -328,7 +313,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
     }
   };
 
-  const totalAlerts = obdAlertsCount + (canStatus.dtcCount ?? 0);
+  const totalAlerts = warningsCount ?? obdAlertsCount + (canStatus.dtcCount ?? 0);
 
   const renderMaintenanceBadge = () => {
     const odo = telemetry.odometerKm ?? maintenanceSettings?.currentOdoKm ?? 0;
@@ -349,7 +334,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         type="button"
         onClick={onOpenMaintenance}
         title="Статус обслуживания"
-        className={`h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer ${
+        className={`h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer ${
           warn
             ? 'text-[var(--accent-color)] font-semibold'
             : 'text-zinc-600 dark:text-zinc-400'
@@ -383,7 +368,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             type="button"
             onClick={onOpenWeatherSettings}
             title={cityLabel ? `${cityLabel}: ${tempVal}` : 'Погода'}
-            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-xs font-mono-tabular text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-xs font-mono-tabular text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             <CloudSun className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
             <span>{tempVal}</span>
@@ -402,10 +387,10 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           <button
             key={id}
             type="button"
-            onClick={onOpenTelemetry}
-            title={totalAlerts > 0 ? `Уведомления и ошибки: ${totalAlerts}` : 'Уведомления OBD'}
-            aria-label="Уведомления"
-            className={`h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer ${
+            onClick={onOpenWarnings ?? onOpenTelemetry}
+            title={totalAlerts > 0 ? `Предупреждения: ${totalAlerts}` : 'Предупреждения'}
+            aria-label="Предупреждения"
+            className={`h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer ${
               totalAlerts > 0
                 ? 'text-[var(--accent-color)] font-bold'
                 : 'text-zinc-500 dark:text-zinc-400'
@@ -422,13 +407,13 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             type="button"
             onClick={() => onOpenConnections('wifi')}
             title="Передача данных"
-            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             <ArrowUpDown
               className={`w-3.5 h-3.5 shrink-0 ${
                 network.online && !hardware.airplaneMode
                   ? 'text-zinc-900 dark:text-zinc-100'
-                  : 'text-zinc-500 dark:text-zinc-500'
+                  : 'text-zinc-500 dark:text-zinc-400'
               }`}
             />
             <span className="hidden lg:inline">
@@ -447,7 +432,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             type="button"
             onClick={() => onOpenConnections('wifi')}
             title={hardware.airplaneMode ? 'Режим полёта' : `Сеть: ${netLabel}`}
-            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-xs font-mono-tabular text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-xs font-mono-tabular text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             {hardware.airplaneMode ? (
               <Plane className="w-3.5 h-3.5 text-[var(--accent-color)]" />
@@ -457,7 +442,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
                   className={`w-3.5 h-3.5 ${
                     network.online && hardware.gsmEnabled
                       ? 'text-zinc-900 dark:text-zinc-100'
-                      : 'text-zinc-500 dark:text-zinc-500'
+                      : 'text-zinc-500 dark:text-zinc-400'
                   }`}
                 />
                 <span className="hidden md:inline text-[11px]">{netLabel}</span>
@@ -473,12 +458,12 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             onClick={() => onOpenConnections('wifi')}
             title="Wi-Fi"
             aria-label="Wi-Fi"
-            className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+            className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             {network.online && hardware.wifiEnabled && !hardware.airplaneMode ? (
               <Wifi className="w-3.5 h-3.5 text-zinc-900 dark:text-zinc-100" />
             ) : (
-              <WifiOff className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-500" />
+              <WifiOff className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
             )}
           </button>
         );
@@ -490,13 +475,13 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             onClick={() => onOpenConnections('bluetooth')}
             title="Bluetooth"
             aria-label="Bluetooth"
-            className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+            className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             <Bluetooth
               className={`w-3.5 h-3.5 ${
                 hardware.bluetoothEnabled && !hardware.airplaneMode
                   ? 'text-[var(--accent-color)]'
-                  : 'text-zinc-500 dark:text-zinc-500'
+                  : 'text-zinc-500 dark:text-zinc-400'
               }`}
             />
           </button>
@@ -508,13 +493,13 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             type="button"
             onClick={() => onOpenConnections('vehicle')}
             title={gps?.available ? 'GPS активен' : 'GPS ожидание'}
-            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-0.5 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-0.5 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             <MapPin
               className={`w-3.5 h-3.5 ${
                 gps?.available && hardware.gpsEnabled && !hardware.airplaneMode
                   ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-zinc-500 dark:text-zinc-500'
+                  : 'text-zinc-500 dark:text-zinc-400'
               }`}
             />
             <span className="hidden lg:inline text-zinc-600 dark:text-zinc-400">GPS</span>
@@ -528,13 +513,13 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             onClick={() => onOpenConnections('wifi')}
             title="Точка доступа"
             aria-label="Точка доступа"
-            className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+            className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             <Radio
               className={`w-3.5 h-3.5 ${
                 hardware.hotspotEnabled && !hardware.airplaneMode
                   ? 'text-[var(--accent-color)]'
-                  : 'text-zinc-500 dark:text-zinc-500'
+                  : 'text-zinc-500 dark:text-zinc-400'
               }`}
             />
           </button>
@@ -548,7 +533,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           >
             <Lock
               className={`w-3.5 h-3.5 ${
-                wakeLock ? 'text-zinc-700 dark:text-zinc-300' : 'text-zinc-500 dark:text-zinc-500'
+                wakeLock ? 'text-zinc-700 dark:text-zinc-300' : 'text-zinc-500 dark:text-zinc-400'
               }`}
             />
           </span>
@@ -561,7 +546,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             onClick={onQuickToggleNight}
             title={isDark ? 'Переключить на дневной режим' : 'Переключить на ночной режим'}
             aria-label="Переключить тему День / Ночь"
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             {isDark ? (
               <Moon className="w-3.5 h-3.5 text-[var(--accent-color)]" />
@@ -578,8 +563,8 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   const hasDateOrClock = Boolean(dateStr) || showClock;
 
   return (
-    <header className="h-10 shrink-0 px-3 flex items-center justify-between gap-2 bg-white/95 dark:bg-[#141417]/95 border-b border-zinc-200 dark:border-zinc-800 select-none z-20">
-      {/* Left: Odometer & Active OBD Telemetry Metrics in configured order */}
+    <header className="h-10 shrink-0 px-3 flex items-center justify-between gap-2 bg-white/95 dark:bg-[#2A2D36]/95 border-b border-zinc-200 dark:border-zinc-700 select-none z-20">
+      {/* Left: Active OBD Telemetry Metrics in configured order */}
       <button
         type="button"
         onClick={onOpenTelemetry}
@@ -588,36 +573,16 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           onOpenTelemetry ? 'cursor-pointer hover:text-zinc-900 dark:hover:text-zinc-200' : ''
         }`}
       >
-        {telemetry.odometerKm !== null && (
-          <span className="inline-flex items-center gap-1 shrink-0">
-            <RoadIcon className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
-            <span>{telemetry.odometerKm.toLocaleString('ru-RU')} км</span>
-          </span>
-        )}
-
         {obdVisibleIds.map((id, idx) => (
           <React.Fragment key={id}>
-            {(telemetry.odometerKm !== null || idx > 0) && (
-              <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700 shrink-0">
+            {idx > 0 && (
+              <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-600 shrink-0">
                 ·
               </span>
             )}
             <span className="shrink-0">{renderObdMetric(id)}</span>
           </React.Fragment>
         ))}
-
-        {canStatus.connected && canStatus.protocol && (
-          <>
-            {(telemetry.odometerKm !== null || obdVisibleIds.length > 0) && (
-              <span aria-hidden="true" className="hidden md:inline text-zinc-300 dark:text-zinc-700 shrink-0">
-                ·
-              </span>
-            )}
-            <span className="hidden md:inline text-[11px] text-emerald-600 dark:text-emerald-400 shrink-0">
-              {canStatus.protocol}
-            </span>
-          </>
-        )}
       </button>
 
       {/* Right: System Icons in configured order + Date & Clock */}
@@ -625,7 +590,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         {systemVisibleIds.map((id) => renderSystemItem(id))}
 
         {hasDateOrClock && (
-          <div className="flex items-center gap-2 pl-2 ml-0.5 border-l border-zinc-200 dark:border-zinc-800 whitespace-nowrap">
+          <div className="flex items-center gap-2 pl-2 ml-0.5 border-l border-zinc-200 dark:border-zinc-700 whitespace-nowrap">
             {dateStr && (
               <span className="text-[11px] sm:text-xs font-normal text-zinc-600 dark:text-zinc-400">
                 {dateStr}

@@ -245,7 +245,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl max-h-[88vh] overflow-y-auto car-scroll bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-6"
+        className="w-full max-w-3xl max-h-[88vh] overflow-y-auto car-scroll bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-5 sm:p-6 space-y-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-4">
@@ -261,7 +261,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Закрыть настройку виджетов"
-            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -280,8 +280,8 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                 key={id}
                 className={`p-3.5 rounded-xl border flex flex-col gap-2.5 ${
                   isActive
-                    ? 'bg-zinc-50 dark:bg-zinc-900/90 border-zinc-900 dark:border-zinc-200'
-                    : 'bg-white dark:bg-[#141417] border-zinc-200 dark:border-zinc-800 opacity-75'
+                    ? 'bg-zinc-50 dark:bg-[#333742]/90 border-zinc-900 dark:border-zinc-200'
+                    : 'bg-white dark:bg-[#2A2D36] border-zinc-200 dark:border-zinc-700 opacity-75'
                 }`}
               >
                 <div className="flex items-center justify-between gap-3">
@@ -294,7 +294,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                       className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 border ${
                         isActive
                           ? 'border-transparent text-white'
-                          : 'border-zinc-300 dark:border-zinc-700'
+                          : 'border-zinc-300 dark:border-zinc-600'
                       }`}
                       style={
                         isActive
@@ -326,7 +326,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                         onClick={() => moveWidget(id, -1)}
                         disabled={activeIdx === 0}
                         aria-label="Переместить выше"
-                        className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 disabled:opacity-30 cursor-pointer"
+                        className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowUp className="w-4 h-4" />
                       </button>
@@ -335,7 +335,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                         onClick={() => moveWidget(id, 1)}
                         disabled={activeIdx === layout.homeWidgets.length - 1}
                         aria-label="Переместить ниже"
-                        className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 disabled:opacity-30 cursor-pointer"
+                        className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowDown className="w-4 h-4" />
                       </button>
@@ -344,7 +344,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                 </div>
 
                 {isActive && (
-                  <div className="pt-2 border-t border-zinc-200/80 dark:border-zinc-800">
+                  <div className="pt-2 border-t border-zinc-200/80 dark:border-zinc-700">
                     <SegmentedSwitch<WidgetSize>
                       value={currentSize}
                       options={ALL_SIZES.map((sz) => ({
@@ -364,7 +364,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
         </div>
 
         {/* Dock Apps Customization (up to 8, drag, add, remove, icon replace) */}
-        <div className="space-y-3 pt-3 border-t border-zinc-200 dark:border-zinc-800">
+        <div className="space-y-3 pt-3 border-t border-zinc-200 dark:border-zinc-700">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
@@ -407,8 +407,8 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                     isDragging
                       ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-[var(--accent-color)] ring-2 ring-[var(--accent-color)] scale-[1.02]'
                       : isPicking
-                        ? 'bg-zinc-100 dark:bg-zinc-900 border-zinc-900 dark:border-zinc-200'
-                        : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800'
+                        ? 'bg-zinc-100 dark:bg-[#333742] border-zinc-900 dark:border-zinc-200'
+                        : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
                   }`}
                 >
                   <GripVertical className="w-3.5 h-3.5 opacity-45 shrink-0" />
@@ -422,7 +422,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                     className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border car-transition cursor-pointer ${
                       isPicking
                         ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-transparent'
-                        : 'bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400'
+                        : 'bg-white dark:bg-zinc-700 text-zinc-800 dark:text-zinc-100 border-zinc-200 dark:border-zinc-600 hover:border-zinc-400'
                     }`}
                   >
                     {renderDockIcon(
@@ -442,7 +442,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                       onClick={() => removeDockItem(dockId)}
                       title={`Удалить ${meta.label}`}
                       aria-label={`Удалить ${meta.label}`}
-                      className="w-6 h-6 rounded-md flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-[var(--accent-color)] hover:bg-zinc-200/70 dark:hover:bg-zinc-800 shrink-0 cursor-pointer"
+                      className="w-6 h-6 rounded-md flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-[var(--accent-color)] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 shrink-0 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -454,7 +454,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
 
           {/* Inline Icon Picker */}
           {iconPickerFor && (
-            <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+            <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                   Выбор иконки для «{getDockItemMeta(iconPickerFor, androidApps, layout.pinnedAndroidApps).label}»
@@ -464,7 +464,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                     <button
                       type="button"
                       onClick={() => resetDockIconOverride(iconPickerFor)}
-                      className="min-h-[28px] px-2.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[28px] px-2.5 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       По умолчанию
@@ -474,7 +474,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                     type="button"
                     onClick={() => setIconPickerFor(null)}
                     aria-label="Скрыть выбор иконки"
-                    className="w-7 h-7 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center cursor-pointer"
+                    className="w-7 h-7 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -498,7 +498,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                       className={`h-9 rounded-lg flex items-center justify-center border car-transition cursor-pointer ${
                         selected
                           ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                          : 'bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400'
+                          : 'bg-white dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-600 hover:border-zinc-400'
                       }`}
                     >
                       {renderDockIconByKey(choice.key, 'w-4 h-4')}
@@ -525,7 +525,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                       type="button"
                       disabled={full}
                       onClick={() => addDockItem(dockId)}
-                      className="min-h-[36px] px-3 rounded-xl text-xs font-medium border bg-white dark:bg-[#141417] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5 car-transition cursor-pointer"
+                      className="min-h-[36px] px-3 rounded-xl text-xs font-medium border bg-white dark:bg-[#2A2D36] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5 car-transition cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5 text-[var(--accent-color)]" />
                       {renderDockIcon(
@@ -545,7 +545,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
         </div>
 
         {/* Optional compact navigation/compass toggle */}
-        <div className="flex items-center justify-between gap-4 pt-3 border-t border-zinc-200 dark:border-zinc-800">
+        <div className="flex items-center justify-between gap-4 pt-3 border-t border-zinc-200 dark:border-zinc-700">
           <div>
             <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
               Компактный компас и навигационный информер

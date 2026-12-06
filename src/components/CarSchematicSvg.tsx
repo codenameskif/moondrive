@@ -29,7 +29,7 @@ export const CarSchematicSvg: React.FC<CarSchematicSvgProps> = ({
   const { tiresBar, headlightsOn, doorsLocked, trunkOpen } = telemetry;
 
   const svgSizeClass = mini
-    ? 'w-[54px] h-[98px]'
+    ? 'w-[48px] h-[84px]'
     : compact
       ? 'w-[74px] h-[132px]'
       : 'w-[104px] h-[188px]';

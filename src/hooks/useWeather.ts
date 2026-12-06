@@ -15,6 +15,17 @@ export interface DailyWeatherItem {
   tempMinC: number;
 }
 
+export interface HourlyRoadWeatherItem {
+  timeIso: string;
+  hourOffset: number;
+  temperatureC: number;
+  humidityPct: number;
+  precipitationMm: number;
+  snowfallCm: number;
+  weatherCode: number;
+  windGustsMs: number;
+}
+
 export interface WeatherData {
   temperatureC: number;
   apparentTempC: number;
@@ -25,6 +36,7 @@ export interface WeatherData {
   locationLabel: string;
   updatedAt: number;
   hourly3h: HourlyWeatherItem[];
+  hourly12h: HourlyRoadWeatherItem[];
   daily5d: DailyWeatherItem[];
 }
 
@@ -131,7 +143,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
         lat,
       )}&longitude=${encodeURIComponent(
         lon,
-      )}&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=6&timezone=auto`;
+      )}&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m&hourly=temperature_2m,relative_humidity_2m,precipitation,snowfall,weather_code,wind_gusts_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=6&timezone=auto`;
 
       const res = await fetch(url, { signal });
       if (!res.ok) {
@@ -150,7 +162,11 @@ export function useWeather(gps: GpsReading, online: boolean) {
         hourly?: {
           time?: string[];
           temperature_2m?: number[];
+          relative_humidity_2m?: number[];
+          precipitation?: number[];
+          snowfall?: number[];
           weather_code?: number[];
+          wind_gusts_10m?: number[];
           is_day?: number[];
         };
         daily?: {
@@ -166,24 +182,44 @@ export function useWeather(gps: GpsReading, online: boolean) {
         throw new Error('Некорректные данные погоды');
       }
 
-      // Extract next 3 upcoming hours relative to the location's current time
+      // Extract next 3 upcoming hours + 12h road-condition window relative to current location hour
       const hourly3h: HourlyWeatherItem[] = [];
+      const hourly12h: HourlyRoadWeatherItem[] = [];
       const hTimes = json.hourly?.time ?? [];
       const hTemps = json.hourly?.temperature_2m ?? [];
+      const hHumidities = json.hourly?.relative_humidity_2m ?? [];
+      const hPrecip = json.hourly?.precipitation ?? [];
+      const hSnow = json.hourly?.snowfall ?? [];
       const hCodes = json.hourly?.weather_code ?? [];
+      const hGustsKmh = json.hourly?.wind_gusts_10m ?? [];
       const hIsDay = json.hourly?.is_day ?? [];
       const currentIsoPrefix = cur.time ?? '';
+      const currentHourPrefix = currentIsoPrefix ? currentIsoPrefix.slice(0, 13) : '';
 
-      for (let i = 0; i < hTimes.length && hourly3h.length < 3; i++) {
+      for (let i = 0; i < hTimes.length; i++) {
         const t = hTimes[i];
-        if (currentIsoPrefix && t <= currentIsoPrefix) continue;
         const hhmm = t.slice(11, 16) || t;
-        hourly3h.push({
-          timeLabel: hhmm,
-          temperatureC: Math.round(hTemps[i] ?? cur.temperature_2m),
-          weatherCode: hCodes[i] ?? 3,
-          isDay: (hIsDay[i] ?? 1) !== 0,
-        });
+        if ((!currentIsoPrefix || t > currentIsoPrefix) && hourly3h.length < 3) {
+          hourly3h.push({
+            timeLabel: hhmm,
+            temperatureC: Math.round(hTemps[i] ?? cur.temperature_2m),
+            weatherCode: hCodes[i] ?? 3,
+            isDay: (hIsDay[i] ?? 1) !== 0,
+          });
+        }
+        const hourPrefix = t.slice(0, 13);
+        if ((!currentHourPrefix || hourPrefix >= currentHourPrefix) && hourly12h.length < 12) {
+          hourly12h.push({
+            timeIso: t,
+            hourOffset: hourly12h.length,
+            temperatureC: hTemps[i] ?? cur.temperature_2m,
+            humidityPct: hHumidities[i] ?? cur.relative_humidity_2m ?? 0,
+            precipitationMm: hPrecip[i] ?? 0,
+            snowfallCm: hSnow[i] ?? 0,
+            weatherCode: hCodes[i] ?? cur.weather_code ?? 3,
+            windGustsMs: (hGustsKmh[i] ?? cur.wind_speed_10m ?? 0) / 3.6,
+          });
+        }
       }
 
       // Extract 5-day forecast
@@ -212,6 +248,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
         locationLabel: label,
         updatedAt: Date.now(),
         hourly3h,
+        hourly12h,
         daily5d,
       });
       setError(null);

@@ -93,7 +93,7 @@ export const ConnectivityWidget: React.FC<ConnectivityWidgetProps> = ({
 
   return (
     <section
-      className={`bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col justify-between gap-2 h-full min-h-0 overflow-hidden ${
+      className={`bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl flex flex-col justify-between gap-2 h-full min-h-0 overflow-hidden ${
         size === 'full' ? 'p-4 sm:p-6' : 'p-3'
       }`}
     >
@@ -120,7 +120,7 @@ export const ConnectivityWidget: React.FC<ConnectivityWidgetProps> = ({
               type="button"
               onClick={onOpenWirelessSettings}
               aria-label="Настроить беспроводные модули"
-              className="min-w-[32px] min-h-[32px] rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+              className="min-w-[32px] min-h-[32px] rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer shrink-0"
             >
               <Settings2 className="w-4 h-4" />
             </button>
@@ -139,7 +139,7 @@ export const ConnectivityWidget: React.FC<ConnectivityWidgetProps> = ({
               className={`rounded-xl border px-2.5 py-2 text-left flex flex-col justify-between car-transition cursor-pointer min-w-0 ${
                 mod.active
                   ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                  : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
+                  : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
               }`}
             >
               <div className="flex items-center justify-between w-full">
@@ -169,7 +169,7 @@ export const ConnectivityWidget: React.FC<ConnectivityWidgetProps> = ({
                 className={`rounded-xl border px-3 py-2 text-left flex items-center justify-between gap-2 car-transition cursor-pointer min-w-0 ${
                   mod.active
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                    : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
+                    : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -195,7 +195,7 @@ export const ConnectivityWidget: React.FC<ConnectivityWidgetProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 pt-1.5 border-t border-zinc-100 dark:border-zinc-800/80 shrink-0 gap-2">
+          <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 pt-1.5 border-t border-zinc-100 dark:border-zinc-700/80 shrink-0 gap-2">
             <button
               type="button"
               onClick={() => onToggleModule('gpsEnabled')}
@@ -227,7 +227,7 @@ export const ConnectivityWidget: React.FC<ConnectivityWidgetProps> = ({
                 className={`p-4 rounded-2xl border text-left flex flex-col justify-between car-transition cursor-pointer min-w-0 ${
                   mod.active
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                    : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
+                    : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                 }`}
               >
                 <div className="flex items-center justify-between w-full">
@@ -258,7 +258,7 @@ export const ConnectivityWidget: React.FC<ConnectivityWidgetProps> = ({
             <button
               type="button"
               onClick={() => onToggleModule('gpsEnabled')}
-              className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-left flex items-center justify-between gap-2 cursor-pointer"
+              className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-left flex items-center justify-between gap-2 cursor-pointer"
             >
               <div className="min-w-0">
                 <div className="text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
@@ -277,7 +277,7 @@ export const ConnectivityWidget: React.FC<ConnectivityWidgetProps> = ({
             <button
               type="button"
               onClick={() => onToggleModule('hotspotEnabled')}
-              className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-left flex items-center justify-between gap-2 cursor-pointer"
+              className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-left flex items-center justify-between gap-2 cursor-pointer"
             >
               <div className="min-w-0">
                 <div className="text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
@@ -296,7 +296,7 @@ export const ConnectivityWidget: React.FC<ConnectivityWidgetProps> = ({
             <button
               type="button"
               onClick={onOpenWirelessSettings}
-              className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-left flex items-center justify-between gap-2 cursor-pointer"
+              className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-left flex items-center justify-between gap-2 cursor-pointer"
             >
               <div className="min-w-0">
                 <div className="text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">

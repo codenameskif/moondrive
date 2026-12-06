@@ -262,15 +262,15 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
     const remainingSec = durationSec > 0 ? Math.max(0, durationSec - elapsedSec) : 0;
 
     return (
-      <div className="flex-1 min-h-0 flex flex-col justify-between gap-2">
+      <div className="flex-1 min-h-0 flex flex-col justify-between gap-1">
         {/* Top Row: Square Rounded Artwork + Track Title / Artist + Resize */}
-        <div className="flex items-start justify-between gap-3 min-w-0">
-          <div className="flex items-center gap-3 min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2.5 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={onOpenFullMedia}
               aria-label="Открыть полноэкранный плеер"
-              className="relative w-12 h-12 rounded-xl shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-700 overflow-hidden cursor-pointer bg-zinc-900"
+              className="relative w-10 h-10 rounded-xl shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-600 overflow-hidden cursor-pointer bg-zinc-900"
             >
               {externalArtwork ? (
                 <img
@@ -345,8 +345,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
         </div>
 
         {/* Middle Row: Elapsed / Remaining Time + Slim Thumb Progress Bar */}
-        <div className="space-y-0.5 shrink-0">
-          <div className="flex items-center justify-between font-mono-tabular text-[11px] text-zinc-600 dark:text-zinc-400">
+        <div className="shrink-0">
+          <div className="flex items-center justify-between font-mono-tabular text-[11px] leading-none text-zinc-600 dark:text-zinc-400">
             <span>{isFm ? 'FM RDS' : track ? formatCompactTime(elapsedSec) : '0:00'}</span>
             <span>
               {isFm
@@ -369,7 +369,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
 
         {/* Bottom Row: [empty left] | Prev · Play/Pause · Next | [Source App Icon] */}
         <div className="flex items-center justify-between gap-2 shrink-0">
-          <div className="w-9 h-9 shrink-0" aria-hidden="true" />
+          <div className="w-8 h-8 shrink-0" aria-hidden="true" />
 
           <div className="flex items-center gap-4 sm:gap-5">
             <button
@@ -377,9 +377,9 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               disabled={!canSkipTracks || isFm}
               onClick={onPrev}
               aria-label="Предыдущий трек"
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 car-transition cursor-pointer"
+              className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
             >
-              <SkipBack className="w-4.5 h-4.5 fill-current" />
+              <SkipBack className="w-4 h-4 fill-current" />
             </button>
 
             <button
@@ -387,12 +387,12 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               disabled={!track && !isFm}
               onClick={onTogglePlay}
               aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 car-transition cursor-pointer"
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
             >
               {isPlaying ? (
-                <Pause className="w-5 h-5 fill-current" />
+                <Pause className="w-4.5 h-4.5 fill-current" />
               ) : (
-                <Play className="w-5 h-5 fill-current ml-0.5" />
+                <Play className="w-4.5 h-4.5 fill-current ml-0.5" />
               )}
             </button>
 
@@ -401,9 +401,9 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               disabled={!canSkipTracks || isFm}
               onClick={onNext}
               aria-label="Следующий трек"
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 car-transition cursor-pointer"
+              className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
             >
-              <SkipForward className="w-4.5 h-4.5 fill-current" />
+              <SkipForward className="w-4 h-4 fill-current" />
             </button>
           </div>
 
@@ -412,7 +412,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             onClick={handleOpenSourceApp}
             title={audioAppTitle}
             aria-label={audioAppTitle}
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer shrink-0 overflow-hidden"
+            className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0 overflow-hidden"
           >
             {nativeMediaApp?.iconDataUrl ? (
               <img
@@ -421,7 +421,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                 className="w-5 h-5 rounded-md object-contain"
               />
             ) : (
-              <SourceAppIcon className="w-4.5 h-4.5" />
+              <SourceAppIcon className="w-4 h-4" />
             )}
           </button>
         </div>
@@ -450,7 +450,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
           }}
           title={audioAppTitle}
           aria-label={audioAppTitle}
-          className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 car-transition cursor-pointer shrink-0 overflow-hidden"
+          className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0 overflow-hidden"
         >
           {nativeMediaApp?.iconDataUrl ? (
             <img
@@ -473,8 +473,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             title="Перемешать"
             className={`w-9 h-9 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
               shuffle
-                ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-zinc-900'
-                : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742]'
+                : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700'
             }`}
           >
             <Shuffle className="w-4 h-4" />
@@ -486,7 +486,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
           disabled={!canSkipTracks || activeSource === 'fm'}
           onClick={onPrev}
           aria-label="Предыдущий трек"
-          className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 car-transition cursor-pointer"
+          className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
         >
           <SkipBack className="w-4 h-4" />
         </button>
@@ -507,7 +507,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
           disabled={!canSkipTracks || activeSource === 'fm'}
           onClick={onNext}
           aria-label="Следующий трек"
-          className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 car-transition cursor-pointer"
+          className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
         >
           <SkipForward className="w-4 h-4" />
         </button>
@@ -520,8 +520,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             title="Повтор"
             className={`w-9 h-9 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
               repeat
-                ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-zinc-900'
-                : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742]'
+                : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700'
             }`}
           >
             <Repeat className="w-4 h-4" />
@@ -536,8 +536,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             title="В избранное"
             className={`w-9 h-9 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
               isLiked
-                ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-zinc-900'
-                : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742]'
+                : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700'
             }`}
           >
             <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
@@ -551,7 +551,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
           onClick={() => fileInputRef.current?.click()}
           title="Выбрать аудиофайлы"
           aria-label="Выбрать аудиофайлы"
-          className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer shrink-0"
+          className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0"
         >
           <FolderOpen className="w-4 h-4" />
         </button>
@@ -585,7 +585,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
       return (
         <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 text-center">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-zinc-900 dark:bg-zinc-800 text-white flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 rounded-full bg-zinc-900 dark:bg-zinc-700 text-white flex items-center justify-center shrink-0">
               <Radio className="w-5 h-5" />
             </div>
             <div className="text-left">
@@ -618,7 +618,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   onFmChange(n.toFixed(1));
                 }}
                 aria-label="Частота ниже"
-                className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Minus className="w-3.5 h-3.5" />
                 0.1
@@ -640,7 +640,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   onFmChange(n.toFixed(1));
                 }}
                 aria-label="Частота выше"
-                className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 0.1
@@ -666,7 +666,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               {fmPresets.map((p) => (
                 <div
                   key={p.freq}
-                  className="p-2 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center"
+                  className="p-2 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-center"
                 >
                   <div className="font-mono-tabular text-xs font-semibold">{p.freq}</div>
                   <div className="text-[10px] text-zinc-500 truncate">{p.name}</div>
@@ -685,7 +685,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               <div
                 className={`${
                   isFullLeft ? 'w-16 h-16' : 'w-12 h-12'
-                } rounded-full bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center text-zinc-500 dark:text-zinc-400`}
+                } rounded-full bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-500 dark:text-zinc-400`}
               >
                 <Disc3 className={isFullLeft ? 'w-8 h-8' : 'w-6 h-6'} />
               </div>
@@ -723,7 +723,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             type="button"
             onClick={onOpenFullMedia}
             aria-label="Открыть полноэкранный плеер"
-            className="relative w-12 h-12 rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-700 overflow-hidden cursor-pointer bg-zinc-900"
+            className="relative w-12 h-12 rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-600 overflow-hidden cursor-pointer bg-zinc-900"
           >
             <div className="absolute inset-0 dot-matrix-bg text-white/20" />
             <div
@@ -770,7 +770,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
           <div
             className={`relative ${
               isFullLeft ? 'w-20 h-20 xl:w-24 xl:h-24' : 'w-18 h-18 xl:w-20 xl:h-20'
-            } rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-700 overflow-hidden bg-zinc-900`}
+            } rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-600 overflow-hidden bg-zinc-900`}
           >
             {externalArtwork ? (
               <img
@@ -826,8 +826,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
 
   return (
     <section
-      className={`bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col justify-between gap-2 h-full min-h-0 overflow-hidden ${
-        size === 'full' ? 'p-3 sm:p-4' : 'p-3'
+      className={`bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl flex flex-col justify-between gap-1 h-full min-h-0 overflow-hidden ${
+        size === 'full' ? 'p-3 sm:p-4' : size === 'compact' ? 'p-2.5' : 'p-3'
       }`}
     >
       <input
@@ -904,13 +904,13 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
           </div>
 
           {/* Right: Size control + Список / Визуал / DSP */}
-          <div className="min-h-0 h-full flex flex-col gap-3 border-t md:border-t-0 md:border-l border-zinc-200 dark:border-zinc-800 pt-3 md:pt-0 md:pl-6">
+          <div className="min-h-0 h-full flex flex-col gap-3 border-t md:border-t-0 md:border-l border-zinc-200 dark:border-zinc-700 pt-3 md:pt-0 md:pl-6">
             <div className="flex items-center justify-end gap-1 shrink-0">
               {isStandaloneFullScreen ? (
                 <button
                   type="button"
                   onClick={onCycleSize}
-                  className="h-8 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   На главную
@@ -1015,7 +1015,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   ))}
                 </div>
 
-                <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2.5">
+                <div className="pt-2 border-t border-zinc-100 dark:border-zinc-700 space-y-2.5">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-xs text-zinc-600 dark:text-zinc-400">
                       Баланс (Л / П)
@@ -1056,7 +1056,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                       className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
                         fmFrequency === p.freq
                           ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                          : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800'
+                          : 'bg-zinc-50 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700'
                       }`}
                     >
                       <button
@@ -1133,7 +1133,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                     className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-left cursor-pointer ${
                       track && item.id === track.id
                         ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                        : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800'
+                        : 'bg-zinc-50 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700'
                     }`}
                   >
                     <div className="min-w-0">
@@ -1168,12 +1168,12 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Полноэкранный визуализатор спектра звука"
-            className="fixed inset-0 z-[75] flex flex-col justify-between gap-3 sm:gap-4 bg-[#F4F5F7] dark:bg-[#111215] text-[#1E2024] dark:text-[#F1F2F4] p-4 sm:p-6 select-none"
+            className="fixed inset-0 z-[75] flex flex-col justify-between gap-3 sm:gap-4 bg-[#F4F5F7] dark:bg-[#21232A] text-[#1E2024] dark:text-[#F1F2F4] p-4 sm:p-6 select-none"
           >
             {/* Top Bar: Track Identity + Mode Switcher + Exit Fullscreen */}
             <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="relative w-11 h-11 rounded-xl shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-800 overflow-hidden bg-zinc-900 text-white">
+                <div className="relative w-11 h-11 rounded-xl shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-700 overflow-hidden bg-zinc-900 text-white">
                   {externalArtwork ? (
                     <img
                       src={externalArtwork}
@@ -1226,7 +1226,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsVisualizerFullscreen(false)}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 car-transition cursor-pointer shrink-0"
+                  className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 inline-flex items-center gap-1.5 car-transition cursor-pointer shrink-0"
                 >
                   <Minimize2 className="w-4 h-4" />
                   <span>Свернуть</span>
@@ -1255,7 +1255,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             </div>
 
             {/* Bottom Strip: Progress + Transport Controls */}
-            <div className="flex items-center justify-between gap-4 shrink-0 bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl px-4 py-2.5">
+            <div className="flex items-center justify-between gap-4 shrink-0 bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl px-4 py-2.5">
               <div className="flex-1 min-w-0 flex items-center gap-3">
                 <span className="font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
                   {activeSource === 'fm' ? 'FM RDS' : track ? formatTime(elapsedSec) : '00:00'}
@@ -1283,7 +1283,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   disabled={!canSkipTracks || activeSource === 'fm'}
                   onClick={onPrev}
                   aria-label="Предыдущий трек"
-                  className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 car-transition cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
                 >
                   <SkipBack className="w-5 h-5" />
                 </button>
@@ -1305,7 +1305,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   disabled={!canSkipTracks || activeSource === 'fm'}
                   onClick={onNext}
                   aria-label="Следующий трек"
-                  className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 car-transition cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
                 >
                   <SkipForward className="w-5 h-5" />
                 </button>

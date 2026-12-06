@@ -60,7 +60,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
     <div className="h-full p-3 sm:p-5 overflow-y-auto car-scroll">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 h-full">
         {/* Left: Car Schematic, TPMS, Doors & Optics */}
-        <section className="bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col justify-between gap-4">
+        <section className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-5 flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
@@ -93,7 +93,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
             <CarSchematicSvg telemetry={telemetry} tpmsUnit={vehicleSettings.tpmsUnit} />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-700">
             <button
               type="button"
               onClick={onToggleLock}
@@ -101,7 +101,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
               className={`min-h-[46px] px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer disabled:opacity-45 ${
                 telemetry.doorsLocked === false
                   ? 'text-white'
-                  : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200'
+                  : 'bg-zinc-100 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200'
               }`}
               style={
                 telemetry.doorsLocked === false
@@ -120,7 +120,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
               className={`min-h-[46px] px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer disabled:opacity-45 ${
                 telemetry.trunkOpen
                   ? 'text-white'
-                  : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200'
+                  : 'bg-zinc-100 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200'
               }`}
               style={
                 telemetry.trunkOpen
@@ -139,7 +139,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
               className={`min-h-[46px] px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer disabled:opacity-45 ${
                 telemetry.headlightsOn
                   ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                  : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200'
+                  : 'bg-zinc-100 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200'
               }`}
             >
               <Lightbulb className="w-4 h-4" />
@@ -150,7 +150,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
               type="button"
               onClick={onCalibrateTpms}
               disabled={!canStatus.connected}
-              className="min-h-[46px] px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-medium bg-zinc-100 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-45 cursor-pointer"
+              className="min-h-[46px] px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-medium bg-zinc-100 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-45 cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" />
               Сброс TPMS
@@ -159,7 +159,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
         </section>
 
         {/* Right: OBD-II / CAN-Bus Connection & Live Diagnostics */}
-        <section className="bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col justify-between gap-4">
+        <section className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-5 flex flex-col justify-between gap-4">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
@@ -172,7 +172,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
                 <button
                   type="button"
                   onClick={onDisconnectCan}
-                  className="min-h-[34px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-xs font-medium text-[var(--accent-color)] cursor-pointer"
+                  className="min-h-[34px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-[var(--accent-color)] cursor-pointer"
                 >
                   Отключить
                 </button>
@@ -191,7 +191,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
               <button
                 type="button"
                 onClick={onConnectBleObd}
-                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Bluetooth className="w-4 h-4" />
                 OBD-II BLE (ELM327)
@@ -204,7 +204,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
                 value={wsInput}
                 onChange={(e) => setWsInput(e.target.value)}
                 placeholder="ws://127.0.0.1:8765"
-                className="flex-1 min-h-[42px] px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 font-mono-tabular text-xs focus:outline-none"
+                className="flex-1 min-h-[42px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs focus:outline-none"
               />
               <button
                 type="button"
@@ -212,7 +212,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
                   onUpdateCanWsUrl(wsInput);
                   onConnectWsCan(wsInput);
                 }}
-                className="min-h-[42px] px-4 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="min-h-[42px] px-4 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <PlugZap className="w-4 h-4" />
                 CAN WebSocket
@@ -226,7 +226,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
             )}
           </div>
 
-          <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+          <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
             <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
               <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-300">
                 <Activity className="w-4 h-4 text-[var(--accent-color)]" />
@@ -238,38 +238,38 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 font-mono-tabular text-xs">
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900">
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742]">
                 <div className="text-zinc-500 dark:text-zinc-400">Скорость</div>
                 <div className="text-base font-semibold mt-1">
                   {telemetry.speedKmh !== null ? `${telemetry.speedKmh} км/ч` : '—'}
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900">
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742]">
                 <div className="text-zinc-500 dark:text-zinc-400">Обороты (RPM)</div>
                 <div className="text-base font-semibold mt-1">
                   {telemetry.rpm !== null ? `${telemetry.rpm}` : '—'}
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900">
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742]">
                 <div className="text-zinc-500 dark:text-zinc-400">ОЖ / Улица</div>
                 <div className="text-base font-semibold mt-1">
                   {telemetry.coolantTempC !== null ? `${telemetry.coolantTempC}°` : '—'} /{' '}
                   {telemetry.outsideTempC !== null ? `${telemetry.outsideTempC}°` : '—'}
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900">
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742]">
                 <div className="text-zinc-500 dark:text-zinc-400">Бортсеть 12V</div>
                 <div className="text-base font-semibold mt-1">
                   {telemetry.voltage12v !== null ? `${telemetry.voltage12v.toFixed(1)} В` : '—'}
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900">
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742]">
                 <div className="text-zinc-500 dark:text-zinc-400">Заряд / SOC</div>
                 <div className="text-base font-semibold mt-1">
                   {telemetry.batterySoc !== null ? `${telemetry.batterySoc}%` : '—'}
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900">
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742]">
                 <div className="text-zinc-500 dark:text-zinc-400">Ошибки DTC</div>
                 <div
                   className={`text-base font-semibold mt-1 ${

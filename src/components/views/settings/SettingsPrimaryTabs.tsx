@@ -4,6 +4,7 @@ import {
   ArrowUpDown,
   Bell,
   Bluetooth,
+  CheckCircle2,
   CloudSun,
   Contrast,
   Cpu,
@@ -104,7 +105,7 @@ const ToggleCard: React.FC<{
     role="switch"
     aria-checked={checked}
     onClick={() => onChange(!checked)}
-    className="w-full min-h-[56px] flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/70 text-left cursor-pointer car-transition"
+    className="w-full min-h-[56px] flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70 text-left cursor-pointer car-transition"
   >
     <div className="min-w-0">
       <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{label}</div>
@@ -334,20 +335,20 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                   }
                   className={`p-3.5 rounded-xl border text-left cursor-pointer car-transition space-y-3 ${
                     selected
-                      ? 'bg-zinc-50 dark:bg-zinc-900 border-zinc-900 dark:border-white'
-                      : 'bg-zinc-50/60 dark:bg-zinc-900/50 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600'
+                      ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
+                      : 'bg-zinc-50/60 dark:bg-[#333742]/50 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500'
                   }`}
                 >
                   {/* Mini grid wireframe */}
                   <div
-                    className="h-16 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#141417] p-1.5 grid grid-cols-3 grid-rows-2 gap-1"
+                    className="h-16 rounded-lg border border-zinc-200 dark:border-zinc-600 bg-white dark:bg-[#2A2D36] p-1.5 grid grid-cols-3 grid-rows-2 gap-1"
                     aria-hidden="true"
                   >
                     {preset.id === 'bottom-row' ? (
                       <>
-                        <div className="rounded border border-dashed border-zinc-200 dark:border-zinc-800" />
-                        <div className="rounded border border-dashed border-zinc-200 dark:border-zinc-800" />
-                        <div className="rounded border border-dashed border-zinc-200 dark:border-zinc-800" />
+                        <div className="rounded border border-dashed border-zinc-200 dark:border-zinc-700" />
+                        <div className="rounded border border-dashed border-zinc-200 dark:border-zinc-700" />
+                        <div className="rounded border border-dashed border-zinc-200 dark:border-zinc-700" />
                         <div
                           className={`rounded border ${
                             selected ? '' : 'bg-zinc-200 dark:bg-zinc-700 border-zinc-300 dark:border-zinc-600'
@@ -444,11 +445,16 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                       <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                         {preset.title}
                       </span>
-                      {preset.badge && (
-                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-zinc-200/80 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 shrink-0">
-                          {preset.badge}
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {preset.badge && (
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300">
+                            {preset.badge}
+                          </span>
+                        )}
+                        {selected && (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                        )}
+                      </div>
                     </div>
                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
                       {preset.desc}
@@ -462,7 +468,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
 
         {/* Яркость экрана */}
         <div className="space-y-3">
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
             <div className="flex items-center justify-between text-sm font-medium">
               <span>Яркость экрана</span>
               <span className="font-mono-tabular text-xs font-semibold">
@@ -510,7 +516,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             onChange={(e) =>
               onUpdateSettings((p) => ({ ...p, driverName: e.target.value }))
             }
-            className="w-full max-w-md min-h-[44px] px-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none"
+            className="w-full max-w-md min-h-[44px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none"
           />
         </label>
 
@@ -558,8 +564,8 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                 }
                 className={`min-h-[44px] px-3 rounded-xl border flex items-center gap-2 text-xs font-medium cursor-pointer ${
                   settings.themeSettings.accentColor === acc.id
-                    ? 'border-zinc-900 dark:border-white bg-zinc-50 dark:bg-zinc-900'
-                    : 'border-zinc-200 dark:border-zinc-800'
+                    ? 'border-zinc-900 dark:border-white bg-zinc-50 dark:bg-[#333742]'
+                    : 'border-zinc-200 dark:border-zinc-700'
                 }`}
               >
                 <span
@@ -613,12 +619,12 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
         />
 
         {/* Производительность */}
-        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             Производительность
           </div>
 
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-sm font-medium">Эффекты</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -648,7 +654,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             />
           </div>
 
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium">Проверка скорости</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -851,7 +857,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                   className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-semibold cursor-pointer ${
                     iconEditMode
                       ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                      : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800'
+                      : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
                   }`}
                 >
                   {iconEditMode ? 'Готово' : 'Порядок'}
@@ -868,7 +874,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                       },
                     }))
                   }
-                  className="min-h-[38px] px-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[38px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Сбросить
@@ -910,8 +916,8 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                             : ''
                         }${
                           enabled
-                            ? 'bg-zinc-50 dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100'
-                            : 'bg-zinc-50/40 dark:bg-zinc-900/30 border-zinc-200/60 dark:border-zinc-800/50 text-zinc-400 dark:text-zinc-600'
+                            ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-300 dark:border-zinc-600 text-zinc-900 dark:text-zinc-100'
+                            : 'bg-zinc-50/40 dark:bg-[#333742]/30 border-zinc-200/60 dark:border-zinc-700/50 text-zinc-400 dark:text-zinc-600'
                         }`}
                       >
                         <button
@@ -1011,7 +1017,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
         />
 
         {/* Единицы температуры */}
-        <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+        <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
           <div>
             <div className="text-sm font-medium">Единицы температуры</div>
             <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -1037,7 +1043,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
         </div>
 
         {/* Город для прогноза */}
-        <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3.5">
+        <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-sm font-medium flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100">
@@ -1082,7 +1088,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                     setCitySearchEmpty(false);
                     setCityQuery('');
                   }}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer whitespace-nowrap"
                 >
                   {gpsActive ? 'Сбросить на GPS' : 'Автоопределение'}
                 </button>
@@ -1091,7 +1097,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                 type="button"
                 onClick={onRefreshWeather}
                 disabled={weatherLoading}
-                className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer whitespace-nowrap disabled:opacity-60"
+                className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium inline-flex items-center gap-1.5 hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer whitespace-nowrap disabled:opacity-60"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
                 Обновить
@@ -1108,7 +1114,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                 if (citySearchEmpty) setCitySearchEmpty(false);
               }}
               placeholder="Поиск города (например: Алматы, Москва)..."
-              className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600"
+              className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-sm focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500"
             />
             <button
               type="submit"
@@ -1138,7 +1144,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                     setCitySearchEmpty(false);
                     setCityQuery('');
                   }}
-                  className="min-h-[46px] px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-[var(--accent-color)] text-left car-transition cursor-pointer"
+                  className="min-h-[46px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 hover:border-[var(--accent-color)] text-left car-transition cursor-pointer"
                 >
                   <div className="text-xs font-semibold truncate text-zinc-900 dark:text-zinc-100">
                     {c.name}
@@ -1181,7 +1187,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             }))
           }
         />
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
           <div className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
             Для перехвата музыки, радио и обложек в Android APK требуется системный доступ{' '}
             <strong className="text-zinc-700 dark:text-zinc-300">
@@ -1210,7 +1216,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
       </div>
 
       {/* Приложение для кнопки «Музыка» */}
-      <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+      <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
         <div>
           <div className="text-sm font-semibold">Приложение для кнопки «Музыка»</div>
           <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -1231,7 +1237,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               className={`min-h-[42px] px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
                 settings.mediaSettings.quickMusicApp === opt.id
                   ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                  : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
+                  : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
               }`}
             >
               {opt.label}
@@ -1255,7 +1261,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                   }))
                 }
                 placeholder="Название (например: Poweramp)"
-                className="w-full min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs focus:outline-none"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs focus:outline-none"
               />
             </label>
             <label className="block space-y-1">
@@ -1270,7 +1276,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                   }))
                 }
                 placeholder="Пакет (com.maxmpz.audioplayer)"
-                className="w-full min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 font-mono-tabular text-xs focus:outline-none"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs focus:outline-none"
               />
             </label>
           </div>
@@ -1278,9 +1284,9 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
       </div>
 
       {/* Системная громкость и компенсация от скорости */}
-      <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+      <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
         <div className="text-sm font-semibold">Громкость и аудио</div>
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-4">
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-4">
           <span className="text-sm font-medium">Мастер-громкость</span>
           <div className="flex items-center gap-3 w-56">
             <input

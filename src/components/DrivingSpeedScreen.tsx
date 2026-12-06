@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   Pause,
   Play,
   ShieldCheck,
@@ -170,7 +169,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Экран режима вождения"
-      className="absolute inset-0 z-30 flex flex-col justify-between bg-[#15171D] text-white select-none overflow-hidden"
+      className="absolute inset-0 z-30 flex flex-col justify-between bg-[#21232A] text-white select-none overflow-hidden"
     >
       {/* Subtle Automotive Ambient Curved Lines */}
       <svg
@@ -288,13 +287,6 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
         <div className="mt-3 text-sm sm:text-base font-normal tracking-wide text-zinc-300">
           км/ч
         </div>
-
-        {isOverspeed && (
-          <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-200 text-xs font-semibold">
-            <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-            <span>Превышение порога {speedLimitKmh} км/ч</span>
-          </div>
-        )}
       </div>
 
       {/* Bottom Row: Mute on left, Media Transport centered, Empty right balance */}
@@ -304,10 +296,10 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
           onClick={onToggleMute}
           aria-label={isMuted ? 'Включить звук' : 'Выключить звук'}
           title={isMuted ? 'Включить звук' : 'Выключить звук'}
-          className={`w-[54px] h-[54px] rounded-2xl border flex items-center justify-center car-transition cursor-pointer shrink-0 ${
+          className={`w-[54px] h-[54px] rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 ${
             isMuted
-              ? 'bg-red-500/20 border-red-500/40 text-red-300'
-              : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.08] text-zinc-300'
+              ? 'bg-red-500/25 text-red-300'
+              : 'bg-white/[0.08] hover:bg-white/[0.14] text-zinc-200'
           }`}
         >
           {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}

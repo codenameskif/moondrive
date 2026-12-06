@@ -121,7 +121,7 @@ const WideSliderRow: React.FC<WideSliderRowProps> = ({
             onChange(Math.max(min, clamped - 5));
           }
         }}
-        className="relative flex-1 h-13 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 overflow-hidden cursor-pointer touch-none select-none focus:outline-none"
+        className="relative flex-1 h-13 rounded-2xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 overflow-hidden cursor-pointer touch-none select-none focus:outline-none"
       >
         <div
           className="h-full bg-zinc-900 dark:bg-white transition-[width] duration-75"
@@ -175,7 +175,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
       }}
     >
       <div
-        className="w-full max-w-xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3"
+        className="w-full max-w-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Minimal Nothing OS Header */}
@@ -192,7 +192,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
               onClose();
             }}
             aria-label="Закрыть центр управления"
-            className="w-10 h-10 rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+            className="w-10 h-10 rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -245,7 +245,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
               className={`min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-1.5 text-center car-transition cursor-pointer ${
                 tile.active
                   ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                  : 'bg-zinc-100/90 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
+                  : 'bg-zinc-100/90 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
               }`}
             >
               {tile.icon}
@@ -314,7 +314,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
               onClose();
               onDisplayOff();
             }}
-            className="min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
+            className="min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl bg-zinc-100/90 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
           >
             <MonitorOff className="w-5 h-5" />
             <span className="text-[11px] font-medium truncate max-w-full">Экран выкл.</span>
@@ -326,7 +326,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
             className={`min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
               isDark
                 ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                : 'bg-zinc-100/90 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
+                : 'bg-zinc-100/90 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
             }`}
           >
             {isDark ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
@@ -340,7 +340,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
               onClose();
               onOpenSettings();
             }}
-            className="min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
+            className="min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl bg-zinc-100/90 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
           >
             <Settings className="w-5 h-5" />
             <span className="text-[11px] font-medium truncate max-w-full">Настройки</span>
@@ -354,7 +354,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
             className={`min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
               pendingPowerAction === 'reboot'
                 ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                : 'bg-zinc-100/90 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200'
+                : 'bg-zinc-100/90 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200'
             }`}
           >
             <RotateCw className="w-5 h-5" />
@@ -369,7 +369,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
             className={`min-h-[84px] sm:min-h-0 sm:aspect-square p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer col-span-2 sm:col-span-1 ${
               pendingPowerAction === 'shutdown'
                 ? ''
-                : 'bg-zinc-100/90 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
+                : 'bg-zinc-100/90 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
             }`}
             style={
               pendingPowerAction === 'shutdown'
@@ -400,7 +400,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
 
         {/* Inline Safe Confirmation for Reboot / Shutdown */}
         {pendingPowerAction && (
-          <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100">
               {pendingPowerAction === 'reboot'
                 ? 'Перезагрузить головное устройство?'
@@ -410,7 +410,7 @@ export const ControlCenterModal: React.FC<ControlCenterModalProps> = ({
               <button
                 type="button"
                 onClick={() => setPendingPowerAction(null)}
-                className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
               >
                 Отмена
               </button>

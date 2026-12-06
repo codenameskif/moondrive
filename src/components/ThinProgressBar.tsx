@@ -71,7 +71,7 @@ export const ThinProgressBar: React.FC<ThinProgressBarProps> = ({
         disabled ? 'opacity-45 cursor-default' : 'cursor-pointer'
       }`}
     >
-      <div className="relative w-full h-[3px] group-hover:h-[4px] bg-zinc-200 dark:bg-zinc-800 rounded-full transition-[height] duration-150">
+      <div className="relative w-full h-[3px] group-hover:h-[4px] bg-zinc-200 dark:bg-zinc-700 rounded-full transition-[height] duration-150">
         <div
           className={`h-full rounded-full ${
             tone === 'mono' ? 'bg-zinc-900 dark:bg-white' : ''

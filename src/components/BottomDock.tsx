@@ -306,7 +306,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
 
   return (
     <>
-      <footer className="h-13 shrink-0 px-2 sm:px-3 flex items-center justify-between gap-2 bg-white/95 dark:bg-[#141417]/95 border-t border-zinc-200 dark:border-zinc-800 select-none z-20">
+      <footer className="h-13 shrink-0 px-2 sm:px-3 flex items-center justify-between gap-2 bg-white/95 dark:bg-[#2A2D36]/95 border-t border-zinc-200 dark:border-zinc-700 select-none z-20">
         {/* Left: Home (Circle) + Volume Touch Controls */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
@@ -314,7 +314,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             onClick={onBackHome}
             title="Домой"
             aria-label="Домой"
-            className={`min-w-[40px] sm:min-w-[44px] min-h-[42px] rounded-xl flex items-center justify-center car-transition cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 ${
+            className={`min-w-[40px] sm:min-w-[44px] min-h-[42px] rounded-xl flex items-center justify-center car-transition cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-700 ${
               activeScreen === 'home'
                 ? 'text-zinc-900 dark:text-white'
                 : 'text-zinc-500 dark:text-zinc-400'
@@ -325,7 +325,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
 
           <span
             aria-hidden="true"
-            className="hidden sm:block h-6 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0"
+            className="hidden sm:block h-6 w-px bg-zinc-200 dark:bg-zinc-700 shrink-0"
           />
 
           <div className="hidden sm:flex items-center">
@@ -333,7 +333,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               type="button"
               onClick={() => onVolumeDelta(-5)}
               aria-label="Уменьшить громкость"
-              className="min-w-[36px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+              className="min-w-[36px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
             >
               <Minus className="w-4 h-4" />
             </button>
@@ -344,7 +344,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               type="button"
               onClick={() => onVolumeDelta(5)}
               aria-label="Увеличить громкость"
-              className="min-w-[36px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer"
+              className="min-w-[36px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
             </button>
@@ -362,9 +362,9 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               onClick={() => setPickerState({ mode: 'add', slot: 0 })}
               aria-label="Добавить программу"
               title={`Добавить программу (${visibleDockApps.length}/${MAX_DOCK_APPS})`}
-              className="min-w-[40px] sm:min-w-[48px] min-h-[42px] px-2 rounded-xl flex items-center justify-center text-zinc-400 dark:text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer shrink-0"
+              className="min-w-[40px] sm:min-w-[48px] min-h-[42px] px-2 rounded-xl flex items-center justify-center text-zinc-400 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0"
             >
-              <span className="p-1.5 rounded-full border-2 border-dashed border-zinc-300 dark:border-zinc-700">
+              <span className="p-1.5 rounded-full border-2 border-dashed border-zinc-300 dark:border-zinc-600">
                 <Plus className="w-4 h-4" />
               </span>
             </button>
@@ -423,7 +423,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                     ? 'scale-110 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 ring-2 ring-[var(--accent-color)] shadow-md'
                     : active
                       ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700'
                 }`}
               >
                 {renderDockIcon(item, dockIconOverrides, 'w-5 h-5', androidApps, pinnedAndroidApps)}
@@ -440,9 +440,9 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           <div
             role="menu"
             style={{ left: quickMenu.left, bottom: quickMenu.bottom }}
-            className="fixed z-50 w-62 p-1.5 rounded-2xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 shadow-lg flex flex-col"
+            className="fixed z-50 w-62 p-1.5 rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col"
           >
-            <div className="px-3 py-2 flex items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800/80 mb-1">
+            <div className="px-3 py-2 flex items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-700/80 mb-1">
               <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 truncate">
                 {getDockItemMeta(quickMenu.appId, androidApps, pinnedAndroidApps).label}
               </span>
@@ -454,7 +454,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                     onClick={() => handleShiftSlot(quickMenu.slot, -1)}
                     aria-label="Сдвинуть влево"
                     title="Сдвинуть влево"
-                    className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
+                    className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
                   </button>
@@ -464,7 +464,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                     onClick={() => handleShiftSlot(quickMenu.slot, 1)}
                     aria-label="Сдвинуть вправо"
                     title="Сдвинуть вправо"
-                    className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
+                    className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
                   >
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
@@ -482,7 +482,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                     setQuickMenu(null);
                     onConfigureQuickLaunch(target);
                   }}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-left cursor-pointer"
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-left cursor-pointer"
                 >
                   {quickMenu.appId === 'media' ? (
                     <Music className="w-4 h-4 text-[var(--accent-color)]" />
@@ -503,7 +503,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 setQuickMenu(null);
                 setPickerState({ mode: 'replace', slot: s });
               }}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-left cursor-pointer"
+              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-left cursor-pointer"
             >
               <Sliders className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
               Сменить приложение
@@ -517,7 +517,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 setQuickMenu(null);
                 setIconPickerFor(targetId);
               }}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-left cursor-pointer"
+              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-left cursor-pointer"
             >
               <Palette className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
               Сменить иконку
@@ -532,7 +532,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   setQuickMenu(null);
                   handleUnpinSlot(s);
                 }}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-left cursor-pointer"
+                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-left cursor-pointer"
               >
                 <PinOff className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
                 Открепить
@@ -554,7 +554,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Выбор программы"
-            className="w-full max-w-md max-h-[85vh] overflow-y-auto car-scroll p-5 rounded-3xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 shadow-lg flex flex-col gap-2"
+            className="w-full max-w-md max-h-[85vh] overflow-y-auto car-scroll p-5 rounded-3xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col gap-2"
           >
             <div className="flex items-center justify-between mb-1">
               <h4 className="font-display text-lg font-bold text-zinc-900 dark:text-zinc-100">
@@ -586,7 +586,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                           handleAddApp(k);
                         }
                       }}
-                      className={`flex items-center gap-3.5 p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800/90 car-transition cursor-pointer ${
+                      className={`flex items-center gap-3.5 p-3 rounded-2xl bg-zinc-50 dark:bg-[#333742] text-left hover:bg-zinc-100 dark:hover:bg-zinc-700/90 car-transition cursor-pointer ${
                         cur ? 'ring-2 ring-[var(--accent-color)]' : ''
                       }`}
                     >
@@ -626,7 +626,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                               handleAddApp(k);
                             }
                           }}
-                          className={`flex items-center gap-3.5 p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800/90 car-transition cursor-pointer ${
+                          className={`flex items-center gap-3.5 p-3 rounded-2xl bg-zinc-50 dark:bg-[#333742] text-left hover:bg-zinc-100 dark:hover:bg-zinc-700/90 car-transition cursor-pointer ${
                             cur ? 'ring-2 ring-[var(--accent-color)]' : ''
                           }`}
                         >
@@ -653,7 +653,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <button
               type="button"
               onClick={() => setPickerState(null)}
-              className="mt-2 py-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer"
+              className="mt-2 py-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer"
             >
               Отмена
             </button>
@@ -673,7 +673,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Сменить иконку"
-            className="w-full max-w-md max-h-[85vh] overflow-y-auto car-scroll p-5 rounded-3xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 shadow-lg flex flex-col gap-3"
+            className="w-full max-w-md max-h-[85vh] overflow-y-auto car-scroll p-5 rounded-3xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col gap-3"
           >
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -688,7 +688,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 <button
                   type="button"
                   onClick={() => handleResetIcon(iconPickerFor)}
-                  className="min-h-[34px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[34px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Сбросить
@@ -714,7 +714,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                     className={`h-12 rounded-2xl flex items-center justify-center border car-transition cursor-pointer ${
                       selected
                         ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white ring-2 ring-[var(--accent-color)]'
-                        : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600'
+                        : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500'
                     }`}
                   >
                     {renderDockIconByKey(choice.key, 'w-5 h-5')}
@@ -726,7 +726,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <button
               type="button"
               onClick={() => setIconPickerFor(null)}
-              className="mt-1 py-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer"
+              className="mt-1 py-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer"
             >
               Отмена
             </button>

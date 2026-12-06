@@ -41,7 +41,7 @@ export function SegmentedSwitch<T extends string | number>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={`relative p-1 rounded-full bg-zinc-200/75 dark:bg-zinc-950 border border-zinc-200/70 dark:border-zinc-800 select-none ${
+      className={`relative p-1 rounded-full bg-zinc-200/75 dark:bg-[#22252D] border border-zinc-200/70 dark:border-zinc-700 select-none ${
         fullWidth ? 'grid w-full' : 'inline-grid max-w-full'
       } ${className}`}
       style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
@@ -49,7 +49,7 @@ export function SegmentedSwitch<T extends string | number>({
       {activeIndex >= 0 && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-full bg-white dark:bg-zinc-800 shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:shadow-none dark:ring-1 dark:ring-zinc-700/80 transition-transform duration-200 ease-out motion-reduce:transition-none"
+          className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-full bg-white dark:bg-zinc-700 shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:shadow-none dark:ring-1 dark:ring-zinc-600/80 transition-transform duration-200 ease-out motion-reduce:transition-none"
           style={{
             width: `calc((100% - 8px) / ${count})`,
             transform: `translateX(${activeIndex * 100}%)`,

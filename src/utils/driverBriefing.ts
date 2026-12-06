@@ -1,0 +1,825 @@
+import type { HourlyRoadWeatherItem, WeatherData } from '../hooks/useWeather';
+import type {
+  CanBusStatus,
+  CarTelemetry,
+  MaintenanceSettings,
+  ObdAlertEvent,
+  ObdDiagnosticsState,
+  SafetySettings,
+} from '../types/launcher';
+
+export type BriefingCategory = 'greeting' | 'systems' | 'params' | 'road';
+export type BriefingLevel = 'ok' | 'info' | 'warn' | 'crit';
+
+export interface BriefingSlide {
+  id: BriefingCategory;
+  categoryLabel: string;
+  level: BriefingLevel;
+  icon:
+    | 'sun'
+    | 'moon'
+    | 'check'
+    | 'alert'
+    | 'battery'
+    | 'thermometer'
+    | 'fuel'
+    | 'gauge'
+    | 'snowflake'
+    | 'rain'
+    | 'lightning'
+    | 'wind'
+    | 'cloud-off';
+  title: string;
+  subtitle: string;
+}
+
+interface RoadHazard {
+  kind: 'ice' | 'snow' | 'rain' | 'wind';
+  level: 1 | 2 | 3;
+  icon: 'snowflake' | 'rain' | 'lightning' | 'wind';
+  title: string;
+  meta: string;
+  slot: HourlyRoadWeatherItem;
+}
+
+function fmtSignedTemp(tempC: number): string {
+  const rounded = Math.round(tempC);
+  if (rounded > 0) return `+${rounded}°C`;
+  if (rounded < 0) return `−${Math.abs(rounded)}°C`;
+  return '0°C';
+}
+
+function evaluateHourHazards(
+  slot: HourlyRoadWeatherItem,
+  prev?: HourlyRoadWeatherItem,
+): RoadHazard[] {
+  const { temperatureC: t, weatherCode: c, precipitationMm: p, snowfallCm: s, windGustsMs: g, humidityPct: rh } =
+    slot;
+  const hazards: RoadHazard[] = [];
+
+  // Ice / black ice hazard
+  const freezingPrecip = c === 56 || c === 57 || c === 66 || c === 67;
+  const liquidPrecip = p >= 0.1 && s < 0.1;
+  const iceLevel = freezingPrecip
+    ? 3
+    : (t <= 1 && t >= -4 && liquidPrecip) ||
+        (c === 48 && t <= 0) ||
+        (prev && prev.temperatureC > 0.5 && t <= 0 && (liquidPrecip || rh >= 85))
+      ? 2
+      : t <= 1 && t >= -4 && rh >= 92 && s < 0.1
+        ? 1
+        : 0;
+
+  if (iceLevel > 0) {
+    const level: 1 | 2 | 3 = iceLevel === 3 ? 3 : iceLevel === 2 ? 2 : 1;
+    hazards.push({
+      kind: 'ice',
+      level,
+      icon: 'snowflake',
+      title:
+        iceLevel === 3
+          ? 'Гололёд'
+          : iceLevel === 2
+            ? 'Возможен гололёд'
+            : 'Возможна наледь',
+      meta: p >= 0.1 ? `${p.toFixed(1)} мм/ч` : rh >= 92 ? `влажность ${Math.round(rh)}%` : '',
+      slot,
+    });
+  }
+
+  // Snow / blizzard hazard
+  const snowLevel =
+    c === 75 || c === 86 || s >= 2
+      ? 3
+      : s >= 0.5
+        ? 2
+        : s > 0 || c === 71 || c === 73 || c === 77 || c === 85
+          ? 1
+          : 0;
+
+  if (snowLevel > 0) {
+    const blizzard = g >= 14;
+    const baseLevel: 1 | 2 | 3 = snowLevel === 3 ? 3 : snowLevel === 2 ? 2 : 1;
+    hazards.push({
+      kind: 'snow',
+      level: blizzard ? 3 : baseLevel,
+      icon: 'snowflake',
+      title: blizzard
+        ? 'Метель'
+        : snowLevel === 3
+          ? 'Сильный снегопад'
+          : snowLevel === 2
+            ? 'Снегопад'
+            : 'Снег',
+      meta: s > 0 ? `${s.toFixed(1)} см/ч` : '',
+      slot,
+    });
+  }
+
+  // Rain / thunderstorm hazard
+  const thunder = c >= 95;
+  const rainLevel = thunder
+    ? 3
+    : t > 0
+      ? p >= 7.6
+        ? 3
+        : p >= 2.5
+          ? 2
+          : p >= 0.2 || (c >= 51 && c <= 65) || (c >= 80 && c <= 82)
+            ? 1
+            : 0
+      : 0;
+
+  if (rainLevel > 0) {
+    const level: 1 | 2 | 3 = rainLevel === 3 ? 3 : rainLevel === 2 ? 2 : 1;
+    hazards.push({
+      kind: 'rain',
+      level,
+      icon: thunder ? 'lightning' : 'rain',
+      title: thunder
+        ? 'Гроза'
+        : rainLevel === 3
+          ? 'Ливень'
+          : rainLevel === 2
+            ? 'Сильный дождь'
+            : 'Дождь',
+      meta: p > 0 ? `${p.toFixed(1)} мм/ч` : '',
+      slot,
+    });
+  }
+
+  // Wind gusts hazard
+  const windLevel = g >= 20 ? 3 : g >= 15 ? 2 : g >= 12 ? 1 : 0;
+  if (windLevel > 0) {
+    const level: 1 | 2 | 3 = windLevel === 3 ? 3 : windLevel === 2 ? 2 : 1;
+    hazards.push({
+      kind: 'wind',
+      level,
+      icon: 'wind',
+      title:
+        windLevel === 3
+          ? 'Штормовой ветер'
+          : windLevel === 2
+            ? 'Сильный ветер'
+            : 'Порывистый ветер',
+      meta: `порывы до ${Math.round(g)} м/с`,
+      slot,
+    });
+  }
+
+  return hazards;
+}
+
+export function buildRoadSituationSlide(
+  weather: WeatherData | null,
+  weatherLoading: boolean,
+  weatherError: string | null,
+): BriefingSlide {
+  if (!weather || weather.hourly12h.length < 3) {
+    return {
+      id: 'road',
+      categoryLabel: 'Дорожная ситуация',
+      level: 'info',
+      icon: 'cloud-off',
+      title: weatherLoading ? 'Обновление дорожной обстановки' : 'Прогноз дороги не загружен',
+      subtitle: weatherError || 'Нет свежих данных о погоде на маршруте',
+    };
+  }
+
+  const allHazards: RoadHazard[] = [];
+  weather.hourly12h.forEach((slot, idx) => {
+    evaluateHourHazards(slot, weather.hourly12h[idx - 1]).forEach((h) => allHazards.push(h));
+  });
+
+  const pickBest = (list: RoadHazard[]): RoadHazard | null => {
+    if (!list.length) return null;
+    return [...list].sort((a, b) => b.level - a.level || a.slot.hourOffset - b.slot.hourOffset)[0];
+  };
+
+  const nearHazards = allHazards.filter((h) => h.slot.hourOffset <= 5);
+  const top = pickBest(nearHazards) ?? pickBest(allHazards);
+
+  if (!top) {
+    const temps = weather.hourly12h.map((s) => s.temperatureC);
+    const minT = fmtSignedTemp(Math.min(...temps));
+    const maxT = fmtSignedTemp(Math.max(...temps));
+    return {
+      id: 'road',
+      categoryLabel: 'Дорожная ситуация',
+      level: 'ok',
+      icon: 'check',
+      title: 'Дорога безопасна',
+      subtitle: `${weather.locationLabel} · ближайшие 12 ч от ${minT} до ${maxT}, без опасных явлений`,
+    };
+  }
+
+  const level: BriefingLevel = top.level === 3 ? 'crit' : top.level === 2 ? 'warn' : 'info';
+  const when = top.slot.hourOffset === 0 ? 'сейчас' : `через ${top.slot.hourOffset} ч`;
+  const parts: string[] = [fmtSignedTemp(top.slot.temperatureC)];
+  if (top.kind === 'wind') {
+    parts.push(top.meta);
+  } else {
+    if (top.meta) parts.push(top.meta);
+    if (top.slot.windGustsMs >= 10) {
+      parts.push(`порывы ${Math.round(top.slot.windGustsMs)} м/с`);
+    }
+  }
+
+  const othersMap = new Map<string, RoadHazard>();
+  for (const h of allHazards) {
+    if (h.slot.hourOffset <= 5 && h.kind !== top.kind) {
+      const existing = othersMap.get(h.kind);
+      if (!existing || h.level > existing.level) {
+        othersMap.set(h.kind, h);
+      }
+    }
+  }
+  const otherNames = Array.from(othersMap.values())
+    .slice(0, 2)
+    .map((h) => h.title.toLowerCase());
+  if (otherNames.length) {
+    parts.push(`ещё: ${otherNames.join(', ')}`);
+  }
+
+  return {
+    id: 'road',
+    categoryLabel: 'Дорожная ситуация',
+    level,
+    icon: top.icon,
+    title: `${top.title} ${when}`,
+    subtitle: `${weather.locationLabel} · ${parts.join(', ')}`,
+  };
+}
+
+export function buildSystemsCheckSlide(input: {
+  telemetry: CarTelemetry;
+  canStatus: CanBusStatus;
+  obdState?: ObdDiagnosticsState;
+  maintenanceSettings?: MaintenanceSettings;
+  safetySettings?: SafetySettings;
+}): BriefingSlide {
+  const { telemetry, canStatus, obdState, maintenanceSettings, safetySettings } = input;
+  const connected = canStatus.connected || Boolean(obdState?.demo);
+
+  const issues: Array<{ level: BriefingLevel; icon: BriefingSlide['icon']; title: string; detail: string }> = [];
+
+  // 1. Engine DTC / MIL check
+  const dtcCount = canStatus.dtcCount ?? obdState?.mil?.n ?? 0;
+  const milOn = Boolean(obdState?.mil?.on) || dtcCount > 0;
+  if (milOn) {
+    issues.push({
+      level: 'crit',
+      icon: 'alert',
+      title: dtcCount > 0 ? `Ошибки ЭБУ: ${dtcCount}` : 'Горит Check Engine',
+      detail: canStatus.dtcCodes.length
+        ? `Коды: ${canStatus.dtcCodes.slice(0, 3).join(', ')}`
+        : 'Проверьте диагностику двигателя в разделе «Авто»',
+    });
+  }
+
+  // 2. 12V battery & charging system
+  const volt = telemetry.voltage12v ?? obdState?.values.volt ?? null;
+  const voltThr = safetySettings?.obdThresholds?.voltage;
+  const voltLowCrit = voltThr?.lowCrit ?? 11.6;
+  const voltLowWarn = voltThr?.lowWarn ?? 12.2;
+  const voltHighCrit = voltThr?.crit ?? 15.2;
+  if (volt !== null && Number.isFinite(volt)) {
+    if (volt < voltLowCrit) {
+      issues.push({
+        level: 'crit',
+        icon: 'battery',
+        title: `Критически низкий заряд АКБ: ${volt.toFixed(1)} В`,
+        detail: 'Проверьте аккумулятор и работу генератора',
+      });
+    } else if (volt > voltHighCrit) {
+      issues.push({
+        level: 'crit',
+        icon: 'battery',
+        title: `Повышенное напряжение бортсети: ${volt.toFixed(1)} В`,
+        detail: 'Возможен перезаряд — проверьте регулятор генератора',
+      });
+    } else if (volt < voltLowWarn) {
+      issues.push({
+        level: 'warn',
+        icon: 'battery',
+        title: `Слабый заряд АКБ: ${volt.toFixed(1)} В`,
+        detail: 'Бортсеть на нижней границе нормы',
+      });
+    }
+  }
+
+  // 3. Coolant temperature
+  const coolant = telemetry.coolantTempC ?? obdState?.values.tmp ?? null;
+  const coolThr = safetySettings?.obdThresholds?.coolant;
+  const coolCrit = coolThr?.crit ?? 108;
+  const coolWarn = coolThr?.warn ?? 100;
+  if (coolant !== null && Number.isFinite(coolant)) {
+    if (coolant >= coolCrit) {
+      issues.push({
+        level: 'crit',
+        icon: 'thermometer',
+        title: `Перегрев двигателя: ${Math.round(coolant)} °C`,
+        detail: 'Остановитесь и проверьте систему охлаждения',
+      });
+    } else if (coolant >= coolWarn) {
+      issues.push({
+        level: 'warn',
+        icon: 'thermometer',
+        title: `Повышенная температура ОЖ: ${Math.round(coolant)} °C`,
+        detail: 'Следите за температурой охлаждающей жидкости',
+      });
+    }
+  }
+
+  // 4. Tire pressure check
+  const tires = [
+    telemetry.tiresBar.fl.bar,
+    telemetry.tiresBar.fr.bar,
+    telemetry.tiresBar.rl.bar,
+    telemetry.tiresBar.rr.bar,
+  ].filter((v): v is number => v !== null && Number.isFinite(v));
+  const minTire = tires.length ? Math.min(...tires) : null;
+  if (minTire !== null && minTire < 1.9) {
+    issues.push({
+      level: minTire < 1.6 ? 'crit' : 'warn',
+      icon: 'alert',
+      title: `Низкое давление в шинах: ${minTire.toFixed(1)} бар`,
+      detail: 'Проверьте колёса и подкачайте шины до нормы',
+    });
+  }
+
+  // 5. Maintenance reminder check
+  if (maintenanceSettings) {
+    const odo = telemetry.odometerKm ?? maintenanceSettings.currentOdoKm;
+    const oilLeft =
+      maintenanceSettings.oilLastOdoKm + maintenanceSettings.oilIntervalKm - odo;
+    const serviceLeft =
+      maintenanceSettings.serviceLastOdoKm + maintenanceSettings.serviceIntervalKm - odo;
+    if (oilLeft <= 300 || serviceLeft <= 300) {
+      const what = oilLeft <= serviceLeft ? 'Замена масла' : 'Плановое ТО';
+      const left = Math.min(oilLeft, serviceLeft);
+      issues.push({
+        level: left <= 0 ? 'warn' : 'info',
+        icon: 'alert',
+        title: left <= 0 ? `Пора выполнить: ${what}` : `${what} через ${Math.round(left)} км`,
+        detail: `Текущий пробег: ${Math.round(odo).toLocaleString('ru-RU')} км`,
+      });
+    }
+  }
+
+  const critIssue = issues.find((i) => i.level === 'crit');
+  const warnIssue = issues.find((i) => i.level === 'warn');
+  const firstIssue = critIssue ?? warnIssue ?? issues[0];
+
+  if (firstIssue) {
+    return {
+      id: 'systems',
+      categoryLabel: 'Проверка систем',
+      level: firstIssue.level,
+      icon: firstIssue.icon,
+      title: firstIssue.title,
+      subtitle: firstIssue.detail,
+    };
+  }
+
+  if (!connected) {
+    return {
+      id: 'systems',
+      categoryLabel: 'Проверка систем',
+      level: 'info',
+      icon: 'check',
+      title: 'Проверка систем: ожидание OBD / CAN',
+      subtitle: 'Ошибок не зафиксировано · Подключите адаптер для живой диагностики',
+    };
+  }
+
+  const okParts: string[] = ['Ошибок ЭБУ нет'];
+  if (coolant !== null && Number.isFinite(coolant)) {
+    okParts.push(coolant < 60 ? `Прогрев ${Math.round(coolant)}°C` : `ОЖ ${Math.round(coolant)}°C`);
+  }
+  if (volt !== null && Number.isFinite(volt)) {
+    okParts.push(`Бортсеть ${volt.toFixed(1)} В`);
+  }
+
+  return {
+    id: 'systems',
+    categoryLabel: 'Проверка систем',
+    level: 'ok',
+    icon: 'check',
+    title: 'Все системы в норме',
+    subtitle: okParts.join(' · '),
+  };
+}
+
+export function buildTrackedParamsSlide(input: {
+  telemetry: CarTelemetry;
+  canStatus: CanBusStatus;
+  obdState?: ObdDiagnosticsState;
+  obdEvents?: ObdAlertEvent[];
+  safetySettings?: SafetySettings;
+}): BriefingSlide {
+  const { telemetry, canStatus, obdState, obdEvents = [], safetySettings } = input;
+  const connected = canStatus.connected || Boolean(obdState?.demo);
+
+  const fuel = telemetry.fuelLevelPct ?? obdState?.values.fuel ?? null;
+  const coolant = telemetry.coolantTempC ?? obdState?.values.tmp ?? null;
+  const volt = telemetry.voltage12v ?? obdState?.values.volt ?? null;
+  const rpm = telemetry.rpm ?? obdState?.values.rpm ?? null;
+  const cons = obdState?.values.cons ?? null;
+  const ltft = obdState?.values.ltft ?? null;
+
+  const latestAlert = obdEvents[0] ?? null;
+  if (latestAlert) {
+    return {
+      id: 'params',
+      categoryLabel: 'Проверка отслеживаемых параметров',
+      level: latestAlert.severity === 'crit' ? 'crit' : 'warn',
+      icon: 'gauge',
+      title: latestAlert.title,
+      subtitle: latestAlert.detail,
+    };
+  }
+
+  const fuelWarn = safetySettings?.obdThresholds?.fuel?.lowWarn ?? 15;
+  const fuelCrit = safetySettings?.obdThresholds?.fuel?.lowCrit ?? 8;
+  if (fuel !== null && Number.isFinite(fuel) && fuel <= fuelWarn) {
+    return {
+      id: 'params',
+      categoryLabel: 'Проверка отслеживаемых параметров',
+      level: fuel <= fuelCrit ? 'crit' : 'warn',
+      icon: 'fuel',
+      title: fuel <= fuelCrit ? `Критически мало топлива: ${Math.round(fuel)}%` : `Низкий уровень топлива: ${Math.round(fuel)}%`,
+      subtitle: 'Запланируйте остановку на АЗС по маршруту',
+    };
+  }
+
+  if (ltft !== null && Number.isFinite(ltft) && Math.abs(ltft) > 15) {
+    return {
+      id: 'params',
+      categoryLabel: 'Проверка отслеживаемых параметров',
+      level: 'warn',
+      icon: 'gauge',
+      title: `Топливная коррекция LTFT ${ltft > 0 ? '+' : ''}${ltft.toFixed(1)}%`,
+      subtitle: 'Смесь отклоняется от нормы — проверьте впуск и датчики',
+    };
+  }
+
+  const tracked: string[] = [];
+  if (rpm !== null && Number.isFinite(rpm)) tracked.push(`${Math.round(rpm)} об/мин`);
+  if (coolant !== null && Number.isFinite(coolant)) tracked.push(`ОЖ ${Math.round(coolant)}°C`);
+  if (volt !== null && Number.isFinite(volt)) tracked.push(`${volt.toFixed(1)} В`);
+  if (fuel !== null && Number.isFinite(fuel)) tracked.push(`Топливо ${Math.round(fuel)}%`);
+  if (cons !== null && Number.isFinite(cons)) tracked.push(`${cons.toFixed(1)} л/100`);
+
+  if (tracked.length > 0) {
+    return {
+      id: 'params',
+      categoryLabel: 'Проверка отслеживаемых параметров',
+      level: 'ok',
+      icon: 'gauge',
+      title: 'Отслеживаемые параметры в норме',
+      subtitle: tracked.slice(0, 4).join(' · '),
+    };
+  }
+
+  return {
+    id: 'params',
+    categoryLabel: 'Проверка отслеживаемых параметров',
+    level: 'info',
+    icon: 'gauge',
+    title: connected ? 'Считываю параметры автомобиля' : 'Отслеживаемые параметры в ожидании',
+    subtitle: connected
+      ? 'Ожидание ответа от датчиков ОЖ, оборотов, топлива и бортсети'
+      : 'Контроль ОЖ, бортсети 12V, топлива, оборотов и коррекций смеси',
+  };
+}
+
+export function buildGreetingSlide(input: {
+  now: Date;
+  driverName: string;
+  systems: BriefingSlide;
+  road: BriefingSlide;
+}): BriefingSlide {
+  const { now, driverName, systems, road } = input;
+  const h = now.getHours();
+  const isNight = h >= 22 || h < 5;
+  const greetingPrefix =
+    h >= 5 && h < 12
+      ? 'Доброе утро'
+      : h >= 12 && h < 18
+        ? 'Добрый день'
+        : h >= 18 && h < 23
+          ? 'Добрый вечер'
+          : 'Доброй ночи';
+
+  const cleanName = driverName.trim();
+  const title = cleanName ? `${greetingPrefix}, ${cleanName}` : greetingPrefix;
+
+  let subtitle: string;
+  let level: BriefingLevel = 'ok';
+  if (systems.level === 'crit' || systems.level === 'warn') {
+    subtitle = systems.title;
+    level = systems.level;
+  } else if (road.level === 'crit' || road.level === 'warn') {
+    subtitle = road.title;
+    level = road.level;
+  } else if (road.level === 'ok' && systems.level === 'ok') {
+    subtitle = `${systems.title} · ${road.title}`;
+  } else if (road.level === 'ok') {
+    subtitle = `${road.title} · ${systems.title}`;
+  } else {
+    subtitle = systems.title;
+  }
+
+  return {
+    id: 'greeting',
+    categoryLabel: 'Приветствие',
+    level,
+    icon: isNight ? 'moon' : 'sun',
+    title,
+    subtitle,
+  };
+}
+
+export type ProblemActionTarget = 'telemetry' | 'maintenance' | 'weather';
+
+export interface DetectedProblem {
+  id: string;
+  category: string;
+  level: 'crit' | 'warn';
+  icon: BriefingSlide['icon'] | 'wrench';
+  title: string;
+  detail: string;
+  timestamp?: number;
+  actionTarget?: ProblemActionTarget;
+  actionLabel?: string;
+}
+
+export function collectDetectedProblems(input: {
+  telemetry: CarTelemetry;
+  canStatus: CanBusStatus;
+  obdState?: ObdDiagnosticsState;
+  obdEvents?: ObdAlertEvent[];
+  maintenanceSettings?: MaintenanceSettings;
+  safetySettings?: SafetySettings;
+  weather: WeatherData | null;
+}): DetectedProblem[] {
+  const {
+    telemetry,
+    canStatus,
+    obdState,
+    obdEvents = [],
+    maintenanceSettings,
+    safetySettings,
+    weather,
+  } = input;
+
+  const problems: DetectedProblem[] = [];
+
+  // 1. ECU DTC / MIL
+  const dtcCount = canStatus.dtcCount ?? obdState?.mil?.n ?? 0;
+  const milOn = Boolean(obdState?.mil?.on) || dtcCount > 0;
+  if (milOn) {
+    problems.push({
+      id: 'ecu-dtc',
+      category: 'Диагностика ЭБУ',
+      level: 'crit',
+      icon: 'alert',
+      title: dtcCount > 0 ? `Ошибки ЭБУ: ${dtcCount}` : 'Активен индикатор Check Engine',
+      detail: canStatus.dtcCodes.length
+        ? `Коды неисправности: ${canStatus.dtcCodes.slice(0, 5).join(', ')}`
+        : 'Выполните чтение ошибок в разделе диагностики OBD-II',
+      actionTarget: 'telemetry',
+      actionLabel: 'Диагностика',
+    });
+  }
+
+  // 2. Live 12V battery thresholds
+  const volt = telemetry.voltage12v ?? obdState?.values.volt ?? null;
+  const voltThr = safetySettings?.obdThresholds?.voltage;
+  const voltLowCrit = voltThr?.lowCrit ?? 11.6;
+  const voltLowWarn = voltThr?.lowWarn ?? 12.2;
+  const voltHighCrit = voltThr?.crit ?? 15.2;
+  let hasLiveVoltProblem = false;
+  if (volt !== null && Number.isFinite(volt)) {
+    if (volt < voltLowCrit) {
+      hasLiveVoltProblem = true;
+      problems.push({
+        id: 'live-volt',
+        category: 'Бортсеть 12V',
+        level: 'crit',
+        icon: 'battery',
+        title: `Критически низкий заряд АКБ: ${volt.toFixed(1)} В`,
+        detail: `Порог ниже ${voltLowCrit.toFixed(1)} В — проверьте аккумулятор и генератор`,
+        actionTarget: 'telemetry',
+        actionLabel: 'Телеметрия',
+      });
+    } else if (volt > voltHighCrit) {
+      hasLiveVoltProblem = true;
+      problems.push({
+        id: 'live-volt',
+        category: 'Бортсеть 12V',
+        level: 'crit',
+        icon: 'battery',
+        title: `Повышенное напряжение бортсети: ${volt.toFixed(1)} В`,
+        detail: `Выше ${voltHighCrit.toFixed(1)} В — возможен перезаряд генератора`,
+        actionTarget: 'telemetry',
+        actionLabel: 'Телеметрия',
+      });
+    } else if (volt < voltLowWarn) {
+      hasLiveVoltProblem = true;
+      problems.push({
+        id: 'live-volt',
+        category: 'Бортсеть 12V',
+        level: 'warn',
+        icon: 'battery',
+        title: `Слабый заряд АКБ: ${volt.toFixed(1)} В`,
+        detail: `Напряжение ниже нормы (${voltLowWarn.toFixed(1)} В)`,
+        actionTarget: 'telemetry',
+        actionLabel: 'Телеметрия',
+      });
+    }
+  }
+
+  // 3. Live Coolant temperature thresholds
+  const coolant = telemetry.coolantTempC ?? obdState?.values.tmp ?? null;
+  const coolThr = safetySettings?.obdThresholds?.coolant;
+  const coolCrit = coolThr?.crit ?? 108;
+  const coolWarn = coolThr?.warn ?? 100;
+  let hasLiveCoolantProblem = false;
+  if (coolant !== null && Number.isFinite(coolant)) {
+    if (coolant >= coolCrit) {
+      hasLiveCoolantProblem = true;
+      problems.push({
+        id: 'live-coolant',
+        category: 'Охлаждение',
+        level: 'crit',
+        icon: 'thermometer',
+        title: `Перегрев двигателя: ${Math.round(coolant)} °C`,
+        detail: `Температура ОЖ превысила ${coolCrit} °C — остановитесь и дайте двигателю остыть`,
+        actionTarget: 'telemetry',
+        actionLabel: 'Телеметрия',
+      });
+    } else if (coolant >= coolWarn) {
+      hasLiveCoolantProblem = true;
+      problems.push({
+        id: 'live-coolant',
+        category: 'Охлаждение',
+        level: 'warn',
+        icon: 'thermometer',
+        title: `Повышенная температура ОЖ: ${Math.round(coolant)} °C`,
+        detail: `Температура выше предупредительного порога ${coolWarn} °C`,
+        actionTarget: 'telemetry',
+        actionLabel: 'Телеметрия',
+      });
+    }
+  }
+
+  // 4. Tire pressure (TPMS)
+  const tireLabels: Array<[string, number | null]> = [
+    ['ПЛ', telemetry.tiresBar.fl.bar],
+    ['ПП', telemetry.tiresBar.fr.bar],
+    ['ЗЛ', telemetry.tiresBar.rl.bar],
+    ['ЗП', telemetry.tiresBar.rr.bar],
+  ];
+  const lowTires = tireLabels.filter(
+    (entry): entry is [string, number] => entry[1] !== null && Number.isFinite(entry[1]) && entry[1] < 1.9,
+  );
+  if (lowTires.length > 0) {
+    const minBar = Math.min(...lowTires.map((t) => t[1]));
+    problems.push({
+      id: 'tpms-low',
+      category: 'Давление в шинах',
+      level: minBar < 1.6 ? 'crit' : 'warn',
+      icon: 'alert',
+      title: `Низкое давление в шинах: ${minBar.toFixed(1)} бар`,
+      detail: `Проверьте колёса: ${lowTires.map(([lbl, bar]) => `${lbl} ${bar.toFixed(1)} бар`).join(', ')}`,
+      actionTarget: 'telemetry',
+      actionLabel: 'Показатели',
+    });
+  }
+
+  // 5. Fuel level & LTFT
+  const fuel = telemetry.fuelLevelPct ?? obdState?.values.fuel ?? null;
+  const fuelWarn = safetySettings?.obdThresholds?.fuel?.lowWarn ?? 15;
+  const fuelCrit = safetySettings?.obdThresholds?.fuel?.lowCrit ?? 8;
+  let hasLiveFuelProblem = false;
+  if (fuel !== null && Number.isFinite(fuel) && fuel <= fuelWarn) {
+    hasLiveFuelProblem = true;
+    problems.push({
+      id: 'live-fuel',
+      category: 'Топливо',
+      level: fuel <= fuelCrit ? 'crit' : 'warn',
+      icon: 'fuel',
+      title:
+        fuel <= fuelCrit
+          ? `Критически мало топлива: ${Math.round(fuel)}%`
+          : `Низкий уровень топлива: ${Math.round(fuel)}%`,
+      detail: 'Запланируйте заправку по маршруту',
+    });
+  }
+
+  const ltft = obdState?.values.ltft ?? null;
+  if (ltft !== null && Number.isFinite(ltft) && Math.abs(ltft) > 15) {
+    problems.push({
+      id: 'live-ltft',
+      category: 'Топливная смесь',
+      level: 'warn',
+      icon: 'gauge',
+      title: `Отклонение коррекции LTFT: ${ltft > 0 ? '+' : ''}${ltft.toFixed(1)}%`,
+      detail: 'Долгосрочная коррекция вышла за ±15% — проверьте впуск и датчики',
+      actionTarget: 'telemetry',
+      actionLabel: 'Телеметрия',
+    });
+  }
+
+  // 6. Maintenance due/overdue
+  if (maintenanceSettings) {
+    const odo = telemetry.odometerKm ?? maintenanceSettings.currentOdoKm;
+    const oilLeft =
+      maintenanceSettings.oilLastOdoKm + maintenanceSettings.oilIntervalKm - odo;
+    const serviceLeft =
+      maintenanceSettings.serviceLastOdoKm + maintenanceSettings.serviceIntervalKm - odo;
+
+    if (oilLeft <= 300) {
+      problems.push({
+        id: 'maint-oil',
+        category: 'Обслуживание',
+        level: oilLeft <= 0 ? 'warn' : 'warn',
+        icon: 'wrench',
+        title: oilLeft <= 0 ? 'Просрочена замена масла' : `Замена масла через ${Math.round(oilLeft)} км`,
+        detail: `Пробег: ${Math.round(odo).toLocaleString('ru-RU')} км`,
+        actionTarget: 'maintenance',
+        actionLabel: 'Сервис и ТО',
+      });
+    }
+    if (serviceLeft <= 300) {
+      problems.push({
+        id: 'maint-service',
+        category: 'Обслуживание',
+        level: 'warn',
+        icon: 'wrench',
+        title: serviceLeft <= 0 ? 'Просрочено плановое ТО' : `Плановое ТО через ${Math.round(serviceLeft)} км`,
+        detail: `Пробег: ${Math.round(odo).toLocaleString('ru-RU')} км`,
+        actionTarget: 'maintenance',
+        actionLabel: 'Сервис и ТО',
+      });
+    }
+  }
+
+  // 7. Severe/warning road weather hazards in next 12h
+  if (weather && weather.hourly12h.length >= 3) {
+    const hazards: RoadHazard[] = [];
+    weather.hourly12h.forEach((slot, idx) => {
+      evaluateHourHazards(slot, weather.hourly12h[idx - 1]).forEach((h) => {
+        if (h.level >= 2) hazards.push(h);
+      });
+    });
+    if (hazards.length > 0) {
+      const top = [...hazards].sort(
+        (a, b) => b.level - a.level || a.slot.hourOffset - b.slot.hourOffset,
+      )[0];
+      const when = top.slot.hourOffset === 0 ? 'сейчас' : `через ${top.slot.hourOffset} ч`;
+      const details = [fmtSignedTemp(top.slot.temperatureC)];
+      if (top.meta) details.push(top.meta);
+      if (top.kind !== 'wind' && top.slot.windGustsMs >= 10) {
+        details.push(`порывы ${Math.round(top.slot.windGustsMs)} м/с`);
+      }
+      problems.push({
+        id: 'road-hazard',
+        category: 'Дорожная ситуация',
+        level: top.level === 3 ? 'crit' : 'warn',
+        icon: top.icon,
+        title: `${top.title} ${when}`,
+        detail: `${weather.locationLabel} · ${details.join(', ')}`,
+        actionTarget: 'weather',
+        actionLabel: 'Погода',
+      });
+    }
+  }
+
+  // 8. Logged OBD alert events (avoid obvious duplicate if same live metric is already shown)
+  for (const ev of obdEvents) {
+    if (milOn && ev.metricKey === 'dtc') continue;
+    if (hasLiveVoltProblem && ev.metricKey === 'voltage') continue;
+    if (hasLiveCoolantProblem && ev.metricKey === 'coolant') continue;
+    if (hasLiveFuelProblem && ev.metricKey === 'fuel') continue;
+    problems.push({
+      id: `obd-ev-${ev.id}`,
+      category: 'Событие OBD-II',
+      level: ev.severity === 'crit' ? 'crit' : 'warn',
+      icon: 'gauge',
+      title: ev.title,
+      detail: ev.detail,
+      timestamp: ev.at,
+      actionTarget: 'telemetry',
+      actionLabel: 'Телеметрия',
+    });
+  }
+
+  return problems.sort((a, b) => {
+    if (a.level !== b.level) return a.level === 'crit' ? -1 : 1;
+    return (b.timestamp ?? 0) - (a.timestamp ?? 0);
+  });
+}
+
