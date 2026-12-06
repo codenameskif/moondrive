@@ -440,10 +440,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           <div
             role="menu"
             style={{ left: quickMenu.left, bottom: quickMenu.bottom }}
-            className="fixed z-50 w-62 p-1.5 rounded-2xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col"
+            className="fixed z-50 w-62 p-1.5 rounded-2xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 shadow-lg flex flex-col"
           >
             <div className="px-3 py-2 flex items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800/80 mb-1">
-              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 truncate">
+              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 truncate">
                 {getDockItemMeta(quickMenu.appId, androidApps, pinnedAndroidApps).label}
               </span>
               {visibleDockApps.length > 1 && (
@@ -554,19 +554,19 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Выбор программы"
-            className="w-full max-w-md max-h-[85vh] overflow-y-auto car-scroll p-5 rounded-3xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col gap-2"
+            className="w-full max-w-md max-h-[85vh] overflow-y-auto car-scroll p-5 rounded-3xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 shadow-lg flex flex-col gap-2"
           >
             <div className="flex items-center justify-between mb-1">
-              <h4 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+              <h4 className="font-display text-lg font-bold text-zinc-900 dark:text-zinc-100">
                 {pickerState.mode === 'replace' ? 'Сменить приложение' : 'Добавить программу'}
               </h4>
-              <span className="font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400">
+              <span className="font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400">
                 {visibleDockApps.length}/{MAX_DOCK_APPS}
               </span>
             </div>
 
             {totalAvailableForPicker === 0 ? (
-              <p className="text-sm text-zinc-500 dark:text-zinc-400 py-4 text-center">
+              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400 py-4 text-left">
                 Все доступные программы уже закреплены в доке.
               </p>
             ) : (
@@ -608,7 +608,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
 
                 {availableAndroidForPicker.length > 0 && (
                   <>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1 pt-2">
+                    <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400 px-1 pt-2">
                       Приложения Android ({availableAndroidForPicker.length})
                     </div>
                     {availableAndroidForPicker.map((k) => {
@@ -673,14 +673,14 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Сменить иконку"
-            className="w-full max-w-md max-h-[85vh] overflow-y-auto car-scroll p-5 rounded-3xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 shadow-2xl flex flex-col gap-3"
+            className="w-full max-w-md max-h-[85vh] overflow-y-auto car-scroll p-5 rounded-3xl bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 shadow-lg flex flex-col gap-3"
           >
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h4 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                <h4 className="font-display text-lg font-bold text-zinc-900 dark:text-zinc-100">
                   Сменить иконку
                 </h4>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
                   {getDockItemMeta(iconPickerFor, androidApps, pinnedAndroidApps).label}
                 </p>
               </div>

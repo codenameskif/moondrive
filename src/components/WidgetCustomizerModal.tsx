@@ -32,6 +32,7 @@ import {
   WIDGET_SIZE_LABELS,
 } from '../utils/gridLayout';
 import { SegmentedSwitch } from './SegmentedSwitch';
+import { ToggleSwitch } from './ToggleSwitch';
 
 interface WidgetCustomizerModalProps {
   open: boolean;
@@ -163,7 +164,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
 
   if (!open) return null;
 
-  const plan = computeHomeGridPlan(layout.homeWidgets, layout.widgetSizes);
+  const plan = computeHomeGridPlan(layout.homeWidgets, layout.widgetSizes, layout.homePreset);
 
   const toggleWidget = (id: WidgetId) => {
     const exists = layout.homeWidgets.includes(id);
@@ -249,10 +250,10 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
       >
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            <h2 className="font-display text-lg font-bold text-zinc-900 dark:text-zinc-100">
               Настройка виджетов главного экрана
             </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
               Сетка из 6 областей (3×2) · У каждого виджета 3 размера: 1/6, колонка (1/3) и весь экран · Занято: {plan.usedSlots}/6
             </p>
           </div>
@@ -304,11 +305,11 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                       {isActive && <Check className="w-4 h-4" />}
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                      <span className="block text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
                         {isActive ? `${activeIdx + 1}. ` : ''}
                         {WIDGET_CATALOG[id].title}
                       </span>
-                      <span className="block text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                      <span className="block text-xs text-zinc-600 dark:text-zinc-400 truncate">
                         {isOverflow
                           ? plan.fullWidgetId
                             ? 'Скрыт (активен полноэкранный виджет)'
@@ -366,10 +367,10 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
         <div className="space-y-3 pt-3 border-t border-zinc-200 dark:border-zinc-800">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                 Кнопки нижней панели (до {MAX_DOCK_APPS})
               </div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="text-xs text-zinc-600 dark:text-zinc-400">
                 Перетаскивайте за плитку для порядка · Нажмите на иконку, чтобы заменить значок
               </div>
             </div>
@@ -441,7 +442,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
                       onClick={() => removeDockItem(dockId)}
                       title={`Удалить ${meta.label}`}
                       aria-label={`Удалить ${meta.label}`}
-                      className="w-6 h-6 rounded-md flex items-center justify-center text-zinc-400 hover:text-[var(--accent-color)] hover:bg-zinc-200/70 dark:hover:bg-zinc-800 shrink-0 cursor-pointer"
+                      className="w-6 h-6 rounded-md flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-[var(--accent-color)] hover:bg-zinc-200/70 dark:hover:bg-zinc-800 shrink-0 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -511,7 +512,7 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
           {/* Available Programs to Add */}
           {unusedDockApps.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
                 Доступные программы для добавления:
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -546,24 +547,18 @@ export const WidgetCustomizerModal: React.FC<WidgetCustomizerModalProps> = ({
         {/* Optional compact navigation/compass toggle */}
         <div className="flex items-center justify-between gap-4 pt-3 border-t border-zinc-200 dark:border-zinc-800">
           <div>
-            <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+            <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
               Компактный компас и навигационный информер
             </div>
-            <div className="text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="text-xs text-zinc-600 dark:text-zinc-400">
               По умолчанию скрыт (приоритет — мультимедиа и управление автомобилем)
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => onChangeLayout({ ...layout, showMapTile: !layout.showMapTile })}
-            className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap ${
-              layout.showMapTile
-                ? 'bg-[var(--accent-color)] text-white'
-                : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800'
-            }`}
-          >
-            {layout.showMapTile ? 'Включен' : 'Выключен'}
-          </button>
+          <ToggleSwitch
+            checked={layout.showMapTile}
+            onChange={(next) => onChangeLayout({ ...layout, showMapTile: next })}
+            ariaLabel="Компактный компас и навигационный информер"
+          />
         </div>
 
         <div className="flex justify-end">

@@ -44,7 +44,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl h-[92%] max-h-[820px] bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 flex flex-col overflow-hidden shadow-2xl"
+        className="w-full max-w-5xl h-[92%] max-h-[820px] bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 flex flex-col overflow-hidden shadow-lg"
         onClick={(e) => e.stopPropagation()}
       >
         <ObdTelemetryConsole {...consoleProps} onClose={onClose} />

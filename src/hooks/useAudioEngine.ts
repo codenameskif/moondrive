@@ -178,14 +178,16 @@ export function useAudioEngine(
         gain.gain.value = effectiveVolume / 100;
 
         const analyser = ctx.createAnalyser();
-        analyser.fftSize = 64;
-        analyser.smoothingTimeConstant = 0.78;
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.72;
+        analyser.minDecibels = -85;
+        analyser.maxDecibels = -15;
 
         srcNode.connect(filters[0]);
         filters[filters.length - 1].connect(panner);
-        panner.connect(gain);
-        gain.connect(analyser);
-        analyser.connect(ctx.destination);
+        panner.connect(analyser);
+        analyser.connect(gain);
+        gain.connect(ctx.destination);
 
         filtersRef.current = filters;
         pannerRef.current = panner;
@@ -453,6 +455,13 @@ export function useAudioEngine(
     return true;
   }, []);
 
+  const readWaveform = useCallback((target: Uint8Array<ArrayBuffer>) => {
+    const analyser = analyserRef.current;
+    if (!analyser) return false;
+    analyser.getByteTimeDomainData(target);
+    return true;
+  }, []);
+
   return {
     tracks,
     currentTrack,
@@ -482,6 +491,7 @@ export function useAudioEngine(
     selectTrack,
     addAudioFiles,
     readSpectrum,
+    readWaveform,
     eqLabels: EQ_FREQ_LABELS,
   };
 }

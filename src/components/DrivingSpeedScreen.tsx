@@ -279,14 +279,14 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       {/* Center: Speedometer Readout */}
       <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 text-center">
         <div
-          className={`font-mono-tabular text-[7.5rem] sm:text-[9.5rem] lg:text-[10.5rem] font-light leading-none tracking-tight car-transition ${
+          className={`font-mono-tabular text-[7.5rem] sm:text-[9.5rem] lg:text-[10.5rem] font-bold leading-none tracking-tight car-transition ${
             isOverspeed ? 'text-red-400' : 'text-white'
           }`}
         >
           {displaySpeed}
         </div>
-        <div className="mt-3 text-sm sm:text-base font-medium tracking-[0.42em] text-zinc-300 uppercase pl-[0.42em]">
-          КМ/Ч
+        <div className="mt-3 text-sm sm:text-base font-normal tracking-wide text-zinc-300">
+          км/ч
         </div>
 
         {isOverspeed && (

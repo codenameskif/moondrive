@@ -14,6 +14,7 @@ export type WidgetId =
   | 'speed_trip';
 
 export type WidgetSize = 'compact' | 'column' | 'full';
+export type HomeLayoutPreset = 'bottom-row' | 'three-columns';
 
 export type BuiltinDockItemId =
   | 'home'
@@ -291,6 +292,7 @@ export interface LauncherLayout {
   dockApps: DockItemId[];
   dockIconOverrides?: Partial<Record<DockItemId, DockIconKey>>;
   pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>;
+  homePreset: HomeLayoutPreset;
   homeWidgets: WidgetId[];
   widgetSizes: Record<WidgetId, WidgetSize>;
   showMapTile: boolean;

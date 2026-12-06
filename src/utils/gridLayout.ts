@@ -1,4 +1,4 @@
-import type { LauncherLayout, WidgetId, WidgetSize } from '../types/launcher';
+import type { HomeLayoutPreset, LauncherLayout, WidgetId, WidgetSize } from '../types/launcher';
 
 export interface PlacedWidget {
   id: WidgetId;
@@ -17,16 +17,10 @@ export interface HomeGridPlan {
 }
 
 export const WIDGET_SIZE_LABELS: Record<WidgetSize, { short: string; title: string; slots: string }> = {
-  compact: { short: '1/6', title: 'Компактный', slots: '1 область' },
-  column: { short: '1/3', title: 'Колонка', slots: '1 колонка' },
+  compact: { short: 'Комп.', title: 'Компактный', slots: '1 область' },
+  column: { short: 'Блок', title: 'Блок', slots: '1 колонка' },
   full: { short: 'Весь', title: 'Весь экран', slots: '6 областей' },
 };
-
-export function getNextWidgetSize(current: WidgetSize): WidgetSize {
-  if (current === 'compact') return 'column';
-  if (current === 'column') return 'full';
-  return 'compact';
-}
 
 /**
  * Packs widgets into the 3-column × 2-row (6-region) home workspace.
@@ -37,6 +31,7 @@ export function getNextWidgetSize(current: WidgetSize): WidgetSize {
 export function computeHomeGridPlan(
   homeWidgets: WidgetId[],
   widgetSizes: Record<WidgetId, WidgetSize>,
+  homePreset: HomeLayoutPreset = 'bottom-row',
 ): HomeGridPlan {
   if (homeWidgets.length === 0) {
     return { placed: [], overflow: [], usedSlots: 0, fullWidgetId: null };
@@ -147,7 +142,8 @@ export function computeHomeGridPlan(
   });
 
   const compactCells: Array<{ col: 1 | 2 | 3; row: 1 | 2 }> = [];
-  for (const row of [1, 2] as const) {
+  const rowOrder: readonly (1 | 2)[] = homePreset === 'bottom-row' ? [2, 1] : [1, 2];
+  for (const row of rowOrder) {
     for (const col of compactCols) {
       compactCells.push({ col, row });
     }
@@ -216,5 +212,23 @@ export function applyWidgetSizeChange(
     ...layout,
     homeWidgets: nextWidgets,
     widgetSizes: nextSizes,
+  };
+}
+
+export function applyHomeLayoutPreset(
+  layout: LauncherLayout,
+  preset: HomeLayoutPreset,
+): LauncherLayout {
+  const presetSize: WidgetSize = preset === 'three-columns' ? 'column' : 'compact';
+  return {
+    ...layout,
+    homePreset: preset,
+    homeWidgets: ['media', 'clock_weather', 'speed_trip'],
+    widgetSizes: {
+      ...layout.widgetSizes,
+      media: presetSize,
+      clock_weather: presetSize,
+      speed_trip: presetSize,
+    },
   };
 }

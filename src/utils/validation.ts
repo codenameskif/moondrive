@@ -12,6 +12,7 @@ import type {
   EqPreset,
   FontFamilyKey,
   FontScaleIdx,
+  HomeLayoutPreset,
   LanguageCode,
   LauncherSettings,
   MapColorMode,
@@ -112,6 +113,7 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
 ];
 const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip'];
 const VALID_WIDGET_SIZES: WidgetSize[] = ['compact', 'column', 'full'];
+const VALID_HOME_PRESETS: HomeLayoutPreset[] = ['bottom-row', 'three-columns'];
 
 function clampInt(val: unknown, min: number, max: number, fallback: number): number {
   const n = typeof val === 'number' && Number.isFinite(val) ? Math.round(val) : fallback;
@@ -373,6 +375,11 @@ export function sanitizeLauncherSettings(
       dockApps,
       dockIconOverrides,
       pinnedAndroidApps,
+      homePreset:
+        input.launcherLayout?.homePreset &&
+        VALID_HOME_PRESETS.includes(input.launcherLayout.homePreset)
+          ? input.launcherLayout.homePreset
+          : defaults.launcherLayout.homePreset,
       homeWidgets,
       widgetSizes: (() => {
         const nextSizes = VALID_WIDGETS.reduce(

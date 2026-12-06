@@ -407,8 +407,8 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             aria-label="Уведомления"
             className={`h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-800 car-transition cursor-pointer ${
               totalAlerts > 0
-                ? 'text-[var(--accent-color)] font-semibold'
-                : 'text-zinc-400 dark:text-zinc-500'
+                ? 'text-[var(--accent-color)] font-bold'
+                : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
             <Bell className="w-3.5 h-3.5 shrink-0" />
@@ -428,7 +428,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
               className={`w-3.5 h-3.5 shrink-0 ${
                 network.online && !hardware.airplaneMode
                   ? 'text-zinc-900 dark:text-zinc-100'
-                  : 'text-zinc-400 dark:text-zinc-600'
+                  : 'text-zinc-500 dark:text-zinc-500'
               }`}
             />
             <span className="hidden lg:inline">
@@ -457,7 +457,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
                   className={`w-3.5 h-3.5 ${
                     network.online && hardware.gsmEnabled
                       ? 'text-zinc-900 dark:text-zinc-100'
-                      : 'text-zinc-400 dark:text-zinc-600'
+                      : 'text-zinc-500 dark:text-zinc-500'
                   }`}
                 />
                 <span className="hidden md:inline text-[11px]">{netLabel}</span>
@@ -478,7 +478,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             {network.online && hardware.wifiEnabled && !hardware.airplaneMode ? (
               <Wifi className="w-3.5 h-3.5 text-zinc-900 dark:text-zinc-100" />
             ) : (
-              <WifiOff className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-600" />
+              <WifiOff className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-500" />
             )}
           </button>
         );
@@ -496,7 +496,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
               className={`w-3.5 h-3.5 ${
                 hardware.bluetoothEnabled && !hardware.airplaneMode
                   ? 'text-[var(--accent-color)]'
-                  : 'text-zinc-400 dark:text-zinc-600'
+                  : 'text-zinc-500 dark:text-zinc-500'
               }`}
             />
           </button>
@@ -514,10 +514,10 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
               className={`w-3.5 h-3.5 ${
                 gps?.available && hardware.gpsEnabled && !hardware.airplaneMode
                   ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-zinc-400 dark:text-zinc-600'
+                  : 'text-zinc-500 dark:text-zinc-500'
               }`}
             />
-            <span className="hidden lg:inline text-zinc-500 dark:text-zinc-400">GPS</span>
+            <span className="hidden lg:inline text-zinc-600 dark:text-zinc-400">GPS</span>
           </button>
         );
       case 'hotspot':
@@ -534,7 +534,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
               className={`w-3.5 h-3.5 ${
                 hardware.hotspotEnabled && !hardware.airplaneMode
                   ? 'text-[var(--accent-color)]'
-                  : 'text-zinc-400 dark:text-zinc-600'
+                  : 'text-zinc-500 dark:text-zinc-500'
               }`}
             />
           </button>
@@ -548,7 +548,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           >
             <Lock
               className={`w-3.5 h-3.5 ${
-                wakeLock ? 'text-zinc-700 dark:text-zinc-300' : 'text-zinc-400 dark:text-zinc-600'
+                wakeLock ? 'text-zinc-700 dark:text-zinc-300' : 'text-zinc-500 dark:text-zinc-500'
               }`}
             />
           </span>
@@ -627,12 +627,12 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         {hasDateOrClock && (
           <div className="flex items-center gap-2 pl-2 ml-0.5 border-l border-zinc-200 dark:border-zinc-800 whitespace-nowrap">
             {dateStr && (
-              <span className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <span className="text-[11px] sm:text-xs font-normal text-zinc-600 dark:text-zinc-400">
                 {dateStr}
               </span>
             )}
             {showClock && (
-              <span className="font-mono-tabular text-sm sm:text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              <span className="font-mono-tabular text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100">
                 {timeStr}
               </span>
             )}

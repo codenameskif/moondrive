@@ -44,6 +44,7 @@ import type {
   SystemCapabilities,
 } from '../types/nativeBridge';
 import { getNativeBridge } from '../utils/nativeBridge';
+import { ToggleTrack } from './ToggleSwitch';
 
 export type ConnectionsModalTab = 'bluetooth' | 'wifi' | 'vehicle' | 'system';
 
@@ -325,16 +326,16 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Центр подключений"
-        className="w-full max-w-3xl max-h-[88vh] bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-3xl max-h-[88vh] bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-lg flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <h2 className="font-display text-lg sm:text-xl font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+            <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 truncate">
               Подключения и беспроводные модули
             </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
               <span>Bluetooth ({connectedBtDevices.length} подкл.)</span>
               <span aria-hidden="true"> · </span>
               <span>Wi-Fi {wifiConnected ? (wifiSsid || 'в сети') : 'не подключён'}</span>
@@ -367,46 +368,56 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button
               type="button"
+              role="switch"
+              aria-checked={hardware.bluetoothEnabled && !hardware.airplaneMode}
               onClick={handleToggleBt}
-              className={`min-h-[56px] px-3 py-2 rounded-2xl border text-left flex items-center gap-2.5 car-transition cursor-pointer ${
+              className={`min-h-[56px] px-3 py-2 rounded-2xl border text-left flex items-center justify-between gap-2 car-transition cursor-pointer ${
                 hardware.bluetoothEnabled && !hardware.airplaneMode
                   ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
                   : 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800'
               }`}
             >
-              <Bluetooth className="w-4 h-4 shrink-0" />
-              <div className="min-w-0">
-                <div className="text-xs font-semibold truncate">Bluetooth</div>
-                <div className="text-[11px] opacity-75 truncate">
-                  {hardware.bluetoothEnabled && !hardware.airplaneMode
-                    ? connectedBtDevices[0]?.name || 'Включён'
-                    : 'Выключен'}
+              <div className="flex items-center gap-2 min-w-0">
+                <Bluetooth className="w-4 h-4 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold truncate">Bluetooth</div>
+                  <div className="text-[11px] opacity-75 truncate">
+                    {hardware.bluetoothEnabled && !hardware.airplaneMode
+                      ? connectedBtDevices[0]?.name || 'Активен'
+                      : 'Отключён'}
+                  </div>
                 </div>
               </div>
+              <ToggleTrack checked={hardware.bluetoothEnabled && !hardware.airplaneMode} size="sm" />
             </button>
 
             <button
               type="button"
+              role="switch"
+              aria-checked={wifiConnected && !hardware.airplaneMode}
               onClick={handleToggleWifi}
-              className={`min-h-[56px] px-3 py-2 rounded-2xl border text-left flex items-center gap-2.5 car-transition cursor-pointer ${
+              className={`min-h-[56px] px-3 py-2 rounded-2xl border text-left flex items-center justify-between gap-2 car-transition cursor-pointer ${
                 wifiConnected && !hardware.airplaneMode
                   ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
                   : 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800'
               }`}
             >
-              {wifiConnected ? (
-                <Wifi className="w-4 h-4 shrink-0" />
-              ) : (
-                <WifiOff className="w-4 h-4 shrink-0" />
-              )}
-              <div className="min-w-0">
-                <div className="text-xs font-semibold truncate">Wi-Fi</div>
-                <div className="text-[11px] opacity-75 truncate">
-                  {hardware.airplaneMode
-                    ? 'Режим полёта'
-                    : wifiSsid || (hardware.wifiEnabled ? 'Поиск сети' : 'Выключен')}
+              <div className="flex items-center gap-2 min-w-0">
+                {wifiConnected ? (
+                  <Wifi className="w-4 h-4 shrink-0" />
+                ) : (
+                  <WifiOff className="w-4 h-4 shrink-0" />
+                )}
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold truncate">Wi-Fi</div>
+                  <div className="text-[11px] opacity-75 truncate">
+                    {hardware.airplaneMode
+                      ? 'Режим полёта'
+                      : wifiSsid || (hardware.wifiEnabled ? 'Поиск сети' : 'Отключён')}
+                  </div>
                 </div>
               </div>
+              <ToggleTrack checked={wifiConnected && !hardware.airplaneMode} size="sm" />
             </button>
 
             <button
@@ -506,7 +517,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
           {activeTab === 'bluetooth' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                <div className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
                   {hardware.bluetoothEnabled
                     ? `Адаптер активен · спаренных: ${sortedPaired.length}`
                     : 'Включите Bluetooth для управления аудио (A2DP), звонками (HFP) и OBD'}
@@ -566,7 +577,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
 
               {/* Paired & Connected Devices */}
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
                   Спаренные и подключённые ({sortedPaired.length})
                 </div>
 
@@ -597,7 +608,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                               <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                                 {dev.name}
                               </div>
-                              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate font-mono-tabular">
+                              <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate font-mono-tabular">
                                 <span>{dev.connected ? 'Подключено' : 'Спарено'}</span>
                                 {dev.profiles ? (
                                   <>
@@ -644,7 +655,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     })}
                   </div>
                 ) : (
-                  <div className="px-4 py-5 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-800 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="px-4 py-5 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-800 text-left text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
                     {isNativeAndroid
                       ? 'В Android нет спаренных Bluetooth-устройств. Нажмите «Найти устройства» для сопряжения.'
                       : 'Список спаренных Android Bluetooth-устройств доступен внутри APK.'}
@@ -654,12 +665,12 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
 
               {/* Nearby Discovered Bluetooth Devices */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                <div className="flex items-center justify-between text-xs font-bold text-zinc-600 dark:text-zinc-400">
                   <span>
                     Доступные рядом ({btScanState?.discovered?.length ?? 0})
                   </span>
                   {btScanState?.scanning && (
-                    <span className="text-[11px] font-normal text-zinc-500">Сканирование эфира...</span>
+                    <span className="text-[11px] font-normal text-zinc-600 dark:text-zinc-400">Сканирование эфира...</span>
                   )}
                 </div>
 
@@ -678,7 +689,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                             <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                               {dev.name}
                             </div>
-                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono-tabular truncate">
+                            <div className="text-[11px] text-zinc-600 dark:text-zinc-400 font-mono-tabular truncate">
                               <span>{dev.address}</span>
                               {typeof dev.rssi === 'number' && dev.rssi > -150 ? (
                                 <>
@@ -702,7 +713,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <div className="px-4 py-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="px-4 py-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
                     {btScanState?.scanning
                       ? 'Идёт поиск Bluetooth-устройств поблизости...'
                       : 'Нажмите «Найти устройства», чтобы обнаружить телефоны, наушники или OBD-адаптеры без выхода из лаунчера.'}
@@ -718,17 +729,17 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
               {/* Current Wi-Fi Card + Floating Panel Triggers */}
               <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0 space-y-1">
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="text-xs text-zinc-600 dark:text-zinc-400">
                     Текущее подключение Wi-Fi
                   </div>
-                  <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                  <div className="text-base font-bold text-zinc-900 dark:text-zinc-100 truncate">
                     {wifiConnected
                       ? wifiSsid || 'Wi-Fi подключён'
                       : hardware.wifiEnabled
                         ? 'Wi-Fi включён, сеть не выбрана'
                         : 'Wi-Fi выключен'}
                   </div>
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono-tabular">
+                  <div className="text-xs text-zinc-600 dark:text-zinc-400 font-mono-tabular">
                     <span>
                       {wifiState?.signalPercent ? `Сигнал ${wifiState.signalPercent}%` : network.online ? 'Интернет доступен' : 'Офлайн'}
                     </span>
@@ -800,7 +811,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
 
               {/* Scanned Wi-Fi Networks */}
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
                   Сети Wi-Fi поблизости ({wifiState?.networks?.length ?? 0})
                 </div>
                 {wifiState?.networks && wifiState.networks.length > 0 ? (
@@ -818,7 +829,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                             <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                               {net.ssid}
                             </div>
-                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono-tabular truncate">
+                            <div className="text-[11px] text-zinc-600 dark:text-zinc-400 font-mono-tabular truncate">
                               <span>{net.connected ? 'Подключено' : net.security || 'Wi-Fi'}</span>
                               {net.frequencyMhz ? (
                                 <>
@@ -838,7 +849,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <div className="px-4 py-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="px-4 py-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
                     {isNativeAndroid
                       ? 'Нажмите «Сканировать» или откройте «Панель Wi-Fi ОС» для выбора и подключения к сети.'
                       : 'Список доступных сетей Wi-Fi отображается в Android APK.'}
@@ -864,20 +875,25 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
 
                 <button
                   type="button"
+                  role="switch"
+                  aria-checked={hardware.airplaneMode}
                   onClick={() =>
                     isNativeAndroid
                       ? openNativePanelOrSettings('internet')
                       : onToggleHardware('airplaneMode')
                   }
-                  className="min-h-[56px] p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-left flex items-center gap-2.5 cursor-pointer"
+                  className="min-h-[56px] p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-left flex items-center justify-between gap-2.5 cursor-pointer"
                 >
-                  <Plane className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold truncate">Режим полёта</div>
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      {hardware.airplaneMode ? 'Включён' : 'Выключен'}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Plane className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">Режим полёта</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                        {isNativeAndroid ? 'Панель сети ОС' : hardware.airplaneMode ? 'Авиарежим' : 'В эфире'}
+                      </div>
                     </div>
                   </div>
+                  <ToggleTrack checked={hardware.airplaneMode} size="sm" />
                 </button>
 
                 <button
@@ -902,15 +918,15 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
             <div className="space-y-4">
               <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0 space-y-1">
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="text-xs text-zinc-600 dark:text-zinc-400">
                     Адаптер автомобиля OBD-II / CAN
                   </div>
-                  <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                  <div className="text-base font-bold text-zinc-900 dark:text-zinc-100 truncate">
                     {canStatus.connected
                       ? canStatus.adapterName || canStatus.protocol || 'ELM327 подключён'
                       : 'Адаптер не подключён'}
                   </div>
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono-tabular">
+                  <div className="text-xs text-zinc-600 dark:text-zinc-400 font-mono-tabular">
                     <span>{canStatus.protocol || 'USB · BLE · BT SPP'}</span>
                     {canStatus.baudRate ? (
                       <>
@@ -952,15 +968,15 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
 
               <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400">Спутниковая навигация GPS</div>
-                  <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5 font-mono-tabular">
+                  <div className="text-xs text-zinc-600 dark:text-zinc-400">Спутниковая навигация GPS</div>
+                  <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5 font-mono-tabular">
                     {!hardware.gpsEnabled
                       ? 'Отключён'
                       : gps.available && gps.latitude !== null && gps.longitude !== null
                         ? `${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)}`
                         : gps.error || 'Поиск спутников...'}
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <div className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">
                     {gps.accuracyM !== null ? `Точность ±${gps.accuracyM} м` : 'Нативное чтение Android LocationManager'}
                   </div>
                 </div>
@@ -998,7 +1014,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 />
 
                 {isNativeAndroid && !capabilities.canWriteSettings && (
-                  <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-zinc-600 dark:text-zinc-400">
                     <span>Яркость работает в пределах окна приложения</span>
                     {onOpenPermissionSettings && (
                       <button
@@ -1142,7 +1158,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 </div>
               )}
 
-              <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 pt-1">
+              <div className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400 pt-1">
                 <span>Активная тема: {isDark ? 'Ночной режим' : 'Дневной режим'}</span>
                 <span>ОЗУ устройства: {ramTotalGb !== null ? `${ramTotalGb} ГБ` : 'Н/Д'}</span>
               </div>

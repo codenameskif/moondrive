@@ -39,7 +39,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
         <div className="flex items-center gap-1.5 min-w-0">
           <Gauge className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
           <h3
-            className={`font-display font-semibold text-zinc-900 dark:text-zinc-100 truncate ${
+            className={`font-display font-bold text-zinc-900 dark:text-zinc-100 truncate ${
               size === 'full' ? 'text-xl' : 'text-sm sm:text-base'
             }`}
           >
@@ -47,14 +47,13 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
           </h3>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          <WidgetSizeButton size={size} onCycle={onCycleSize} />
-          {size !== 'compact' && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {size === 'full' && (
             <>
               <button
                 type="button"
                 onClick={onOpenVehicleCan}
-                className={`min-h-[30px] px-2 rounded-xl text-[11px] font-medium car-transition cursor-pointer whitespace-nowrap ${
+                className={`min-h-[32px] px-2.5 rounded-xl text-[11px] font-medium car-transition cursor-pointer whitespace-nowrap ${
                   canStatus.connected
                     ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                     : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800'
@@ -67,12 +66,13 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
                 onClick={onResetTrip}
                 title="Сбросить счетчик поездки"
                 aria-label="Сбросить счетчик поездки"
-                className="min-w-[30px] min-h-[30px] rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                className="w-8 h-8 rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
             </>
           )}
+          <WidgetSizeButton size={size} onCycle={onCycleSize} />
         </div>
       </div>
 
@@ -89,26 +89,26 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
               <span className="font-mono-tabular text-4xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
                 {speedValue !== null ? speedValue : '—'}
               </span>
-              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">км/ч</span>
+              <span className="text-xs font-normal text-zinc-600 dark:text-zinc-400">км/ч</span>
             </button>
 
-            <span className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 font-mono-tabular text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+            <span className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 font-mono-tabular text-xs font-bold text-zinc-800 dark:text-zinc-200">
               {telemetry.gear ?? '—'}
             </span>
           </div>
 
           <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-zinc-100 dark:border-zinc-800/80 shrink-0">
             <div>
-              <div className="text-[10px] text-zinc-500 dark:text-zinc-400">Дистанция</div>
-              <div className="font-mono-tabular text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="text-[11px] text-zinc-600 dark:text-zinc-400">Дистанция</div>
+              <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100">
                 {telemetry.tripKm !== null ? `${telemetry.tripKm.toFixed(1)} км` : '—'}
               </div>
             </div>
             <div className="text-right">
-              <div className="text-[10px] text-zinc-500 dark:text-zinc-400">
+              <div className="text-[11px] text-zinc-600 dark:text-zinc-400">
                 {telemetry.rpm !== null ? 'Обороты' : 'Заряд / 12V'}
               </div>
-              <div className="font-mono-tabular text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100">
                 {telemetry.rpm !== null
                   ? `${telemetry.rpm} rpm`
                   : telemetry.batterySoc !== null
@@ -135,15 +135,15 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
               <div className="font-mono-tabular text-6xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
                 {speedValue !== null ? speedValue : '—'}
               </div>
-              <div className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mt-1">
+              <div className="text-xs font-normal text-zinc-600 dark:text-zinc-400 mt-1">
                 км/ч · Селектор {telemetry.gear ?? '—'} · {speedSourceLabel}
               </div>
             </button>
 
             <div className="space-y-1.5">
               <div className="bg-zinc-50 dark:bg-zinc-900 rounded-xl p-2.5 flex items-center justify-between text-xs">
-                <span className="text-zinc-500 dark:text-zinc-400">Обороты / SOC</span>
-                <span className="font-mono-tabular font-semibold text-zinc-900 dark:text-zinc-100">
+                <span className="text-zinc-600 dark:text-zinc-400">Обороты / SOC</span>
+                <span className="font-mono-tabular font-bold text-zinc-900 dark:text-zinc-100">
                   {telemetry.rpm !== null
                     ? `${telemetry.rpm} RPM`
                     : telemetry.batterySoc !== null
@@ -153,15 +153,15 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
               </div>
 
               <div className="bg-zinc-50 dark:bg-zinc-900 rounded-xl p-2.5 flex items-center justify-between text-xs">
-                <span className="text-zinc-500 dark:text-zinc-400">Одометр OBD/CAN</span>
-                <span className="font-mono-tabular font-semibold text-zinc-900 dark:text-zinc-100">
+                <span className="text-zinc-600 dark:text-zinc-400">Одометр OBD/CAN</span>
+                <span className="font-mono-tabular font-bold text-zinc-900 dark:text-zinc-100">
                   {telemetry.odometerKm !== null ? `${telemetry.odometerKm.toLocaleString('ru-RU')} км` : '—'}
                 </span>
               </div>
 
               <div className="bg-zinc-50 dark:bg-zinc-900 rounded-xl p-2.5 flex items-center justify-between text-xs">
-                <span className="text-zinc-500 dark:text-zinc-400">Бортсеть 12V</span>
-                <span className="font-mono-tabular font-semibold text-zinc-900 dark:text-zinc-100">
+                <span className="text-zinc-600 dark:text-zinc-400">Бортсеть 12V</span>
+                <span className="font-mono-tabular font-bold text-zinc-900 dark:text-zinc-100">
                   {telemetry.voltage12v !== null ? `${telemetry.voltage12v.toFixed(1)} В` : '—'}
                 </span>
               </div>
@@ -170,20 +170,20 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
 
           <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-zinc-100 dark:border-zinc-800/80 shrink-0">
             <div>
-              <div className="text-[10px] text-zinc-500 dark:text-zinc-400">Дистанция</div>
-              <div className="font-mono-tabular text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="text-[11px] text-zinc-600 dark:text-zinc-400">Дистанция</div>
+              <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100">
                 {telemetry.tripKm !== null ? `${telemetry.tripKm.toFixed(1)} км` : '—'}
               </div>
             </div>
             <div>
-              <div className="text-[10px] text-zinc-500 dark:text-zinc-400">Средняя</div>
-              <div className="font-mono-tabular text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="text-[11px] text-zinc-600 dark:text-zinc-400">Средняя</div>
+              <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100">
                 {telemetry.avgSpeedKmh !== null ? `${telemetry.avgSpeedKmh} км/ч` : '—'}
               </div>
             </div>
             <div>
-              <div className="text-[10px] text-zinc-500 dark:text-zinc-400">В пути</div>
-              <div className="font-mono-tabular text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="text-[11px] text-zinc-600 dark:text-zinc-400">В пути</div>
+              <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100">
                 {telemetry.driveMinutes !== null ? `${telemetry.driveMinutes} мин` : '—'}
               </div>
             </div>
@@ -204,55 +204,55 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
               <div className="font-mono-tabular text-7xl sm:text-8xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
                 {speedValue !== null ? speedValue : '—'}
               </div>
-              <div className="text-sm font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mt-1">
+              <div className="text-sm font-normal text-zinc-600 dark:text-zinc-400 mt-1">
                 км/ч · Передача {telemetry.gear ?? '—'} · {speedSourceLabel}
               </div>
             </button>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-xs text-zinc-500 dark:text-zinc-400">Обороты (RPM)</div>
+                <div className="text-xs text-zinc-600 dark:text-zinc-400">Обороты (RPM)</div>
                 <div className="font-mono-tabular text-2xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                   {telemetry.rpm !== null ? `${telemetry.rpm}` : '—'}
                 </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">об/мин</div>
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">об/мин</div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-xs text-zinc-500 dark:text-zinc-400">Заряд (SOC)</div>
+                <div className="text-xs text-zinc-600 dark:text-zinc-400">Заряд (SOC)</div>
                 <div className="font-mono-tabular text-2xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                   {telemetry.batterySoc !== null ? `${telemetry.batterySoc}%` : '—'}
                 </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Тяговая АКБ</div>
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">Тяговая АКБ</div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-xs text-zinc-500 dark:text-zinc-400">Одометр</div>
+                <div className="text-xs text-zinc-600 dark:text-zinc-400">Одометр</div>
                 <div className="font-mono-tabular text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                   {telemetry.odometerKm !== null ? telemetry.odometerKm.toLocaleString('ru-RU') : '—'}
                 </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Пробег, км</div>
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">Пробег, км</div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-xs text-zinc-500 dark:text-zinc-400">Бортсеть 12V</div>
+                <div className="text-xs text-zinc-600 dark:text-zinc-400">Бортсеть 12V</div>
                 <div className="font-mono-tabular text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                   {telemetry.voltage12v !== null ? `${telemetry.voltage12v.toFixed(1)} В` : '—'}
                 </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Напряжение</div>
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">Напряжение</div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-xs text-zinc-500 dark:text-zinc-400">ОЖ / Улица</div>
+                <div className="text-xs text-zinc-600 dark:text-zinc-400">ОЖ / Улица</div>
                 <div className="font-mono-tabular text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                   {telemetry.coolantTempC !== null ? `${telemetry.coolantTempC}°` : '—'} /{' '}
                   {telemetry.outsideTempC !== null ? `${telemetry.outsideTempC}°` : '—'}
                 </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Температуры</div>
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">Температуры</div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-                <div className="text-xs text-zinc-500 dark:text-zinc-400">Шина CAN / DTC</div>
+                <div className="text-xs text-zinc-600 dark:text-zinc-400">Шина CAN / DTC</div>
                 <div className="font-mono-tabular text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1 truncate">
                   {canStatus.dtcCount === null
                     ? '—'
@@ -260,7 +260,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
                       ? '0 кодов'
                       : canStatus.dtcCodes.join(', ')}
                 </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
                   {canStatus.protocol || 'Не подключено'}
                 </div>
               </div>
@@ -269,20 +269,20 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
 
           <div className="grid grid-cols-3 gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800/80 shrink-0">
             <div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">Дистанция</div>
-              <div className="font-mono-tabular text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="text-xs text-zinc-600 dark:text-zinc-400">Дистанция</div>
+              <div className="font-mono-tabular text-lg font-bold text-zinc-900 dark:text-zinc-100">
                 {telemetry.tripKm !== null ? `${telemetry.tripKm.toFixed(1)} км` : '—'}
               </div>
             </div>
             <div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">Средняя скорость</div>
-              <div className="font-mono-tabular text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="text-xs text-zinc-600 dark:text-zinc-400">Средняя скорость</div>
+              <div className="font-mono-tabular text-lg font-bold text-zinc-900 dark:text-zinc-100">
                 {telemetry.avgSpeedKmh !== null ? `${telemetry.avgSpeedKmh} км/ч` : '—'}
               </div>
             </div>
             <div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">Время в пути</div>
-              <div className="font-mono-tabular text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="text-xs text-zinc-600 dark:text-zinc-400">Время в пути</div>
+              <div className="font-mono-tabular text-lg font-bold text-zinc-900 dark:text-zinc-100">
                 {telemetry.driveMinutes !== null ? `${telemetry.driveMinutes} мин` : '—'}
               </div>
             </div>

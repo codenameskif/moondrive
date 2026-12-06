@@ -336,7 +336,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
       {activeCall && (
         <div className="shrink-0 p-2.5 sm:px-4 rounded-2xl bg-zinc-900 dark:bg-zinc-800 text-white flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+            <div className="text-[11px] font-bold text-zinc-300">
               {activeCall.state === 'ringing'
                 ? 'Входящий вызов'
                 : activeCall.state === 'dialing'
@@ -429,42 +429,42 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
             <div className="w-full h-8 lg:h-11 [@media(max-height:660px)]:h-8 flex items-center justify-center px-2 shrink-0">
               <span
                 className={`font-mono-tabular tracking-wider truncate ${
-                  dialed
-                    ? 'text-xl sm:text-2xl lg:text-3xl [@media(max-height:660px)]:text-xl font-semibold text-zinc-900 dark:text-zinc-100'
-                    : 'text-xs sm:text-sm text-zinc-400 dark:text-zinc-500'
-                }`}
-              >
-                {dialed || 'Введите номер'}
-              </span>
-            </div>
-
-            {/* 3x4 T9 Keypad */}
-            <div className="w-full grid grid-cols-3 gap-2 lg:gap-3 [@media(max-height:660px)]:gap-1.5">
-              {DIAL_PAD.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setDialed((prev) => (prev.length < 18 ? prev + item.key : prev))}
-                  onContextMenu={
-                    item.key === '0'
-                      ? (e) => {
-                          e.preventDefault();
-                          setDialed((prev) => (prev.length < 18 ? prev + '+' : prev));
-                        }
-                      : undefined
-                  }
-                  className="min-h-[44px] h-11 lg:h-14 [@media(max-height:660px)]:h-11 rounded-xl lg:rounded-2xl bg-white dark:bg-[#141417] hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200/90 dark:border-zinc-800 flex flex-col items-center justify-center leading-none car-transition cursor-pointer active:scale-[0.97]"
+                    dialed
+                      ? 'text-xl sm:text-2xl lg:text-3xl [@media(max-height:660px)]:text-xl font-bold text-zinc-900 dark:text-zinc-100'
+                      : 'text-xs sm:text-sm text-zinc-600 dark:text-zinc-400'
+                  }`}
                 >
-                  <span className="font-mono-tabular text-lg lg:text-xl [@media(max-height:660px)]:text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                    {item.key}
-                  </span>
-                  {item.sub && (
-                    <span className="font-mono-tabular text-[9px] tracking-widest text-zinc-400 dark:text-zinc-500 mt-0.5 lg:mt-1 [@media(max-height:660px)]:mt-0.5">
-                      {item.sub}
+                  {dialed || 'Введите номер'}
+                </span>
+              </div>
+
+              {/* 3x4 T9 Keypad */}
+              <div className="w-full grid grid-cols-3 gap-2 lg:gap-3 [@media(max-height:660px)]:gap-1.5">
+                {DIAL_PAD.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setDialed((prev) => (prev.length < 18 ? prev + item.key : prev))}
+                    onContextMenu={
+                      item.key === '0'
+                        ? (e) => {
+                            e.preventDefault();
+                            setDialed((prev) => (prev.length < 18 ? prev + '+' : prev));
+                          }
+                        : undefined
+                    }
+                    className="min-h-[44px] h-11 lg:h-14 [@media(max-height:660px)]:h-11 rounded-xl lg:rounded-2xl bg-white dark:bg-[#141417] hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200/90 dark:border-zinc-800 flex flex-col items-center justify-center leading-none car-transition cursor-pointer active:scale-[0.97]"
+                  >
+                    <span className="font-mono-tabular text-lg lg:text-xl [@media(max-height:660px)]:text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                      {item.key}
                     </span>
-                  )}
-                </button>
-              ))}
+                    {item.sub && (
+                      <span className="font-mono-tabular text-[10px] tracking-wider text-zinc-500 dark:text-zinc-400 mt-0.5 lg:mt-1 [@media(max-height:660px)]:mt-0.5">
+                        {item.sub}
+                      </span>
+                    )}
+                  </button>
+                ))}
             </div>
 
             {/* Bottom Row: Spacer / Circular Call Button / Backspace */}
@@ -686,8 +686,8 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
           <div className="flex-1 min-h-0 overflow-y-auto car-scroll space-y-2 pr-0.5">
             {activeTab === 'recent' ? (
               filteredLogs.length === 0 ? (
-                <div className="h-full min-h-[120px] sm:min-h-[160px] flex flex-col items-center justify-center text-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 px-3">
-                  <Phone className="w-7 h-7 opacity-35" />
+                <div className="h-full min-h-[120px] sm:min-h-[160px] flex flex-col items-start justify-center text-left gap-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400 px-3 max-w-sm mx-auto">
+                  <Phone className="w-7 h-7 text-zinc-500 dark:text-zinc-400" />
                   <span>История вызовов пуста · наберите номер или синхронизируйте HFP</span>
                 </div>
               ) : (
@@ -725,7 +725,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                         {log.number}
                       </span>
 
-                      <span className="font-mono-tabular text-xs text-zinc-400 dark:text-zinc-500 w-11 text-right shrink-0">
+                      <span className="font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400 w-11 text-right shrink-0">
                         {log.time}
                       </span>
 
@@ -743,8 +743,8 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                 })
               )
             ) : filteredContacts.length === 0 ? (
-              <div className="h-full min-h-[120px] sm:min-h-[160px] flex flex-col items-center justify-center text-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 px-3">
-                <UserPlus className="w-7 h-7 opacity-35" />
+              <div className="h-full min-h-[120px] sm:min-h-[160px] flex flex-col items-start justify-center text-left gap-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400 px-3 max-w-sm mx-auto">
+                <UserPlus className="w-7 h-7 text-zinc-500 dark:text-zinc-400" />
                 <span>
                   {activeTab === 'favorites'
                     ? 'Избранных контактов пока нет'

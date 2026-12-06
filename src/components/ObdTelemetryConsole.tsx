@@ -408,7 +408,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
             }
           >
             {isDemo ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            {isDemo ? 'Выкл. демо' : 'Демо OBD-II'}
+            {isDemo ? 'Остановить демо' : 'Демо OBD-II'}
           </button>
 
           {!isDemo && (
@@ -1029,7 +1029,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
 
             {/* Saved Custom PIDs */}
             {customPids.length === 0 ? (
-              <div className="p-4 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-xs text-zinc-500 dark:text-zinc-400 text-center">
+              <div className="p-4 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400 text-left">
                 Пользовательских PID пока нет. Выберите готовый пресет выше или добавьте свой.
               </div>
             ) : (

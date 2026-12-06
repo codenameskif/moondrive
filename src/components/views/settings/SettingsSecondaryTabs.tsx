@@ -67,6 +67,7 @@ import {
 import { getNativeBridge, subscribeNativeEvent } from '../../../utils/nativeBridge';
 import { NumericInput } from '../../NumericInput';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
+import { ToggleSwitch, ToggleTrack } from '../../ToggleSwitch';
 
 export interface SecondaryTabsProps {
   activeTab: 'maint' | 'safe' | 'system' | 'apk';
@@ -119,28 +120,19 @@ const ToggleCard: React.FC<{
   checked: boolean;
   onChange: (next: boolean) => void;
 }> = ({ label, hint, checked, onChange }) => (
-  <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    onClick={() => onChange(!checked)}
+    className="w-full min-h-[56px] flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/70 text-left cursor-pointer car-transition"
+  >
     <div className="min-w-0">
       <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{label}</div>
       {hint && <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{hint}</div>}
     </div>
-    <button
-      type="button"
-      onClick={() => onChange(!checked)}
-      className={`min-h-[38px] px-4 rounded-xl text-xs font-semibold shrink-0 cursor-pointer car-transition ${
-        checked
-          ? 'text-white'
-          : 'bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400'
-      }`}
-      style={
-        checked
-          ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }
-          : undefined
-      }
-    >
-      {checked ? 'Вкл' : 'Выкл'}
-    </button>
-  </div>
+    <ToggleTrack checked={checked} />
+  </button>
 );
 
 function playAlertBeep() {
@@ -1395,26 +1387,21 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               <Wifi className="w-4 h-4 text-[var(--accent-color)]" />
               <span>Сеть системы и Wi-Fi</span>
             </div>
-            <button
-              type="button"
-              onClick={() => onToggleHardware('wifiEnabled')}
-              className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                settings.hardwareModules.wifiEnabled
-                  ? 'text-white'
-                  : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400'
-              }`}
-              style={
-                settings.hardwareModules.wifiEnabled
-                  ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }
-                  : undefined
-              }
-            >
-              {isNativeAndroid && !capabilities.canToggleWifi
-                ? 'Настройки Wi-Fi ОС'
-                : settings.hardwareModules.wifiEnabled
-                  ? 'Wi-Fi Вкл'
-                  : 'Wi-Fi Выкл'}
-            </button>
+            {isNativeAndroid && !capabilities.canToggleWifi ? (
+              <button
+                type="button"
+                onClick={() => onToggleHardware('wifiEnabled')}
+                className="min-h-[36px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-semibold text-zinc-800 dark:text-zinc-200 cursor-pointer"
+              >
+                Настройки Wi-Fi ОС
+              </button>
+            ) : (
+              <ToggleSwitch
+                checked={settings.hardwareModules.wifiEnabled}
+                onChange={() => onToggleHardware('wifiEnabled')}
+                ariaLabel="Переключить Wi-Fi"
+              />
+            )}
           </div>
           {isNativeAndroid && !capabilities.canToggleWifi && (
             <div className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
@@ -1481,26 +1468,21 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   Настройки BT ОС
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => onToggleHardware('bluetoothEnabled')}
-                className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                  settings.hardwareModules.bluetoothEnabled
-                    ? 'text-white'
-                    : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400'
-                }`}
-                style={
-                  settings.hardwareModules.bluetoothEnabled
-                    ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }
-                    : undefined
-                }
-              >
-                {isNativeAndroid && !capabilities.canToggleBluetooth
-                  ? 'Панель BT ОС'
-                  : settings.hardwareModules.bluetoothEnabled
-                    ? 'BT Вкл'
-                    : 'BT Выкл'}
-              </button>
+              {isNativeAndroid && !capabilities.canToggleBluetooth ? (
+                <button
+                  type="button"
+                  onClick={() => onToggleHardware('bluetoothEnabled')}
+                  className="min-h-[36px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-semibold text-zinc-800 dark:text-zinc-200 cursor-pointer"
+                >
+                  Панель BT ОС
+                </button>
+              ) : (
+                <ToggleSwitch
+                  checked={settings.hardwareModules.bluetoothEnabled}
+                  onChange={() => onToggleHardware('bluetoothEnabled')}
+                  ariaLabel="Переключить Bluetooth"
+                />
+              )}
             </div>
           </div>
           {btProbeMsg && (
@@ -1511,7 +1493,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           {/* 1. Фактически подключённые устройства (только из Kotlin Bridge) */}
           <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
               Подключённые сейчас ({connectedBtDevices.length})
             </div>
             {connectedBtDevices.length > 0 ? (
@@ -1546,7 +1528,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           {/* 2. Спаренные в Android ОС (bonded devices) */}
           <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
               Спаренные в Android ({androidPairedDevices.filter((d) => !d.connected).length})
             </div>
             {androidPairedDevices.filter((d) => !d.connected).length > 0 ? (
@@ -1583,7 +1565,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           {/* 3. Локально сохранённые профили (не отражают статус подключения) */}
           <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
               Сохранённые профили ({savedBtDevices.length})
             </div>
             <div className="flex items-center gap-2">
@@ -1618,7 +1600,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   >
                     <div className="min-w-0">
                       <div className="font-semibold truncate">{dev.name}</div>
-                      <div className="text-[11px] text-zinc-400">
+                      <div className="text-[11px] text-zinc-600 dark:text-zinc-400">
                         Сохранённый профиль · не подключён
                       </div>
                     </div>
@@ -1644,8 +1626,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 <span>Подключение к OBD-II / CAN-шине</span>
               </div>
               <span
-                className={`text-xs font-mono-tabular font-semibold ${
-                  canStatus.connected ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400'
+                className={`text-xs font-mono-tabular font-bold ${
+                  canStatus.connected ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-600 dark:text-zinc-400'
                 }`}
               >
                 {canStatus.connected
@@ -1673,7 +1655,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 ) : (
                   <Play className="w-3.5 h-3.5" />
                 )}
-                {canStatus.source === 'demo-emu' ? 'Выкл. демо' : 'Демо OBD-II'}
+                {canStatus.source === 'demo-emu' ? 'Остановить демо' : 'Демо OBD-II'}
               </button>
               <button
                 type="button"

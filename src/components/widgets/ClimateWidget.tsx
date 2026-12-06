@@ -24,10 +24,10 @@ export const ClimateWidget: React.FC<ClimateWidgetProps> = ({
     <section className="bg-white dark:bg-[#141417] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3 flex flex-col justify-between gap-2 h-full min-h-0 overflow-hidden">
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
-          <h3 className="font-display text-sm sm:text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+          <h3 className="font-display text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 truncate">
             Климат-контроль
           </h3>
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono-tabular truncate">
+          <p className="text-[11px] text-zinc-600 dark:text-zinc-400 font-mono-tabular truncate">
             Салон 21°C · Улица {telemetry.outsideTempC}°C
           </p>
         </div>
@@ -62,7 +62,7 @@ export const ClimateWidget: React.FC<ClimateWidgetProps> = ({
             className="bg-zinc-50 dark:bg-zinc-900 rounded-xl p-2 flex flex-col items-center gap-1.5 min-w-0"
           >
             <div className="flex items-center justify-between w-full px-0.5">
-              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{zone.label}</span>
+              <span className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">{zone.label}</span>
               <button
                 type="button"
                 onClick={() => onCycleSeatHeat(zone.side)}
@@ -70,7 +70,7 @@ export const ClimateWidget: React.FC<ClimateWidgetProps> = ({
                 className={`min-w-[26px] min-h-[24px] px-1 rounded-lg inline-flex items-center justify-center gap-0.5 text-[11px] font-mono-tabular cursor-pointer shrink-0 ${
                   (zone.seat ?? 0) > 0
                     ? 'text-[var(--accent-color)] bg-white dark:bg-zinc-800'
-                    : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'
                 }`}
               >
                 <Flame className="w-3 h-3" />
@@ -87,7 +87,7 @@ export const ClimateWidget: React.FC<ClimateWidgetProps> = ({
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
-              <span className="font-mono-tabular text-sm lg:text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              <span className="font-mono-tabular text-sm lg:text-base font-bold text-zinc-900 dark:text-zinc-100">
                 {vehicleSettings[zone.key].toFixed(1)}°
               </span>
               <button

@@ -296,7 +296,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                   className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
                     pinned
                       ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                      : 'text-zinc-400 dark:text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-800 dark:hover:text-zinc-200'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-800 dark:hover:text-zinc-200'
                   }`}
                 >
                   {pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
@@ -310,7 +310,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
       {/* Native Android Apps Grid (visible when Android Launcher bridge provides installed apps) */}
       {androidApps.length > 0 && (
         <div className="space-y-2.5 pt-2">
-          <div className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1">
+          <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400 px-1">
             Установленные приложения Android ({androidApps.length})
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
@@ -343,7 +343,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                       <span className="block text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                         {nativeApp.label}
                       </span>
-                      <span className="block text-[10px] font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate">
+                      <span className="block text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400 truncate">
                         {nativeApp.packageName}
                       </span>
                     </span>
@@ -365,7 +365,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                       className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
                         pinned
                           ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                          : 'text-zinc-400 dark:text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-800 dark:hover:text-zinc-200'
+                          : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-800 dark:hover:text-zinc-200'
                       }`}
                     >
                       {pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}

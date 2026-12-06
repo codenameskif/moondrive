@@ -39,14 +39,14 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
           <h3
-            className={`font-display font-semibold text-zinc-900 dark:text-zinc-100 truncate ${
+            className={`font-display font-bold text-zinc-900 dark:text-zinc-100 truncate ${
               size === 'full' ? 'text-xl' : 'text-sm sm:text-base'
             }`}
           >
             {vehicleName}
           </h3>
           {size !== 'compact' && (
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono-tabular truncate">
+            <p className="text-[11px] text-zinc-600 dark:text-zinc-400 font-mono-tabular truncate">
               {statusSubtitle}
             </p>
           )}
@@ -82,9 +82,9 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-1.5 w-full shrink-0">
-            <div className="bg-zinc-50 dark:bg-zinc-900 rounded-xl p-2 text-center">
-              <div className="text-[10px] text-zinc-500 dark:text-zinc-400">Заряд / Обороты</div>
-              <div className="font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            <div className="bg-zinc-50 dark:bg-zinc-900 rounded-xl p-2 text-left">
+              <div className="text-[11px] text-zinc-600 dark:text-zinc-400">Заряд / Обороты</div>
+              <div className="font-mono-tabular text-xs font-bold text-zinc-900 dark:text-zinc-100">
                 {telemetry.batterySoc !== null
                   ? `${telemetry.batterySoc}%`
                   : telemetry.rpm !== null
@@ -92,9 +92,9 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
                     : '—'}
               </div>
             </div>
-            <div className="bg-zinc-50 dark:bg-zinc-900 rounded-xl p-2 text-center">
-              <div className="text-[10px] text-zinc-500 dark:text-zinc-400">Сеть 12V</div>
-              <div className="font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            <div className="bg-zinc-50 dark:bg-zinc-900 rounded-xl p-2 text-left">
+              <div className="text-[11px] text-zinc-600 dark:text-zinc-400">Сеть 12V</div>
+              <div className="font-mono-tabular text-xs font-bold text-zinc-900 dark:text-zinc-100">
                 {telemetry.voltage12v !== null ? `${telemetry.voltage12v.toFixed(1)} В` : '— В'}
               </div>
             </div>
@@ -121,27 +121,27 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-6 py-2">
           <div className="grid grid-cols-2 md:grid-cols-1 gap-2.5">
             <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
                 <BatteryCharging className="w-4 h-4 text-[var(--accent-color)]" />
                 Батарея / Заряд
               </div>
               <div className="font-mono-tabular text-2xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                 {telemetry.batterySoc !== null ? `${telemetry.batterySoc}%` : '—'}
               </div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="text-xs text-zinc-600 dark:text-zinc-400">
                 Бортсеть 12V: {telemetry.voltage12v !== null ? `${telemetry.voltage12v.toFixed(1)} В` : '— В'}
               </div>
             </div>
 
             <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
                 <Activity className="w-4 h-4 text-[var(--accent-color)]" />
                 Шина CAN / OBD-II
               </div>
-              <div className="font-mono-tabular text-base font-semibold text-zinc-900 dark:text-zinc-100 mt-1 truncate">
+              <div className="font-mono-tabular text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1 truncate">
                 {canStatus.connected ? canStatus.adapterName : 'Не подключено'}
               </div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="text-xs text-zinc-600 dark:text-zinc-400">
                 DTC:{' '}
                 {canStatus.dtcCount === null
                   ? '—'
@@ -162,7 +162,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
 
           <div className="grid grid-cols-2 md:grid-cols-1 gap-2.5">
             <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
                 <Gauge className="w-4 h-4 text-[var(--accent-color)]" />
                 Трансмиссия и температуры
               </div>
@@ -170,7 +170,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
                 Селектор: {telemetry.gear ?? '—'} ·{' '}
                 {telemetry.rpm !== null ? `${telemetry.rpm} rpm` : '— rpm'}
               </div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="text-xs text-zinc-600 dark:text-zinc-400">
                 ОЖ: {telemetry.coolantTempC !== null ? `${telemetry.coolantTempC}°C` : '—'} · Улица:{' '}
                 {telemetry.outsideTempC !== null ? `${telemetry.outsideTempC}°C` : '—'} · Салон:{' '}
                 {telemetry.cabinTempC !== null ? `${telemetry.cabinTempC}°C` : '—'}
@@ -178,8 +178,8 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
             </div>
 
             <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">Периметр и оптика CAN</div>
-              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mt-1">
+              <div className="text-xs text-zinc-600 dark:text-zinc-400">Периметр и оптика CAN</div>
+              <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                 Двери:{' '}
                 {telemetry.doorsLocked === null
                   ? '—'
@@ -189,7 +189,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
                 · Багажник:{' '}
                 {telemetry.trunkOpen === null ? '—' : telemetry.trunkOpen ? 'Открыт' : 'Закрыт'}
               </div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="text-xs text-zinc-600 dark:text-zinc-400">
                 Фары:{' '}
                 {telemetry.headlightsOn === null
                   ? '—'

@@ -3,8 +3,8 @@
 
 @layer base {
   :root {
-    --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-    --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+    --font-display: "Google Sans", system-ui, -apple-system, sans-serif;
+    --font-sans: "Google Sans", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
     --accent-color: #D71921;
     --accent-contrast: #FFFFFF;
@@ -26,13 +26,13 @@
   }
 
   [data-accent="pure-mono"] {
-    --accent-color: #18181B;
+    --accent-color: #1E2024;
     --accent-contrast: #FFFFFF;
   }
 
   .dark [data-accent="pure-mono"] {
-    --accent-color: #F4F4F6;
-    --accent-contrast: #111113;
+    --accent-color: #F1F2F4;
+    --accent-contrast: #141518;
   }
 
   html,
@@ -43,6 +43,7 @@
     margin: 0;
     padding: 0;
     font-family: var(--font-sans);
+    line-height: 1.5;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior: none;
   }

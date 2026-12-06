@@ -14,7 +14,7 @@ import type {
   WidgetSize,
 } from '../../types/launcher';
 import type { ExternalMediaSessionState } from '../../types/nativeBridge';
-import { computeHomeGridPlan, getNextWidgetSize } from '../../utils/gridLayout';
+import { computeHomeGridPlan } from '../../utils/gridLayout';
 import { ClockWeatherWidget } from '../widgets/ClockWeatherWidget';
 import { MediaWidget } from '../widgets/MediaWidget';
 import { SpeedTripWidget } from '../widgets/SpeedTripWidget';
@@ -54,11 +54,13 @@ interface HomeViewProps {
   onAddAudioFiles: (files: FileList, source: MediaSource) => void;
   onAudioChange: (patch: Partial<AudioSettings>) => void;
   readSpectrum: (target: Uint8Array<ArrayBuffer>) => boolean;
+  readWaveform: (target: Uint8Array<ArrayBuffer>) => boolean;
   onOpenFullMedia: () => void;
   onOpenVehicleView: () => void;
   onOpenSpeedScreen: () => void;
   onResetTrip: () => void;
-  onSetWidgetSize: (id: WidgetId, nextSize: WidgetSize) => void;
+  expandedWidget: WidgetId | null;
+  onToggleExpandWidget: (id: WidgetId) => void;
 }
 
 const COL_START_CLASS: Record<1 | 2 | 3, string> = {
@@ -116,16 +118,32 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onAddAudioFiles,
   onAudioChange,
   readSpectrum,
+  readWaveform,
   onOpenFullMedia,
   onOpenVehicleView,
   onOpenSpeedScreen,
   onResetTrip,
-  onSetWidgetSize,
+  expandedWidget,
+  onToggleExpandWidget,
 }) => {
-  const plan = computeHomeGridPlan(layout.homeWidgets, layout.widgetSizes);
+  const defaultPresetSize: WidgetSize =
+    layout.homePreset === 'three-columns' ? 'column' : 'compact';
+  const baseSizes = (Object.keys(layout.widgetSizes) as WidgetId[]).reduce(
+    (acc, widgetId) => {
+      const sz = layout.widgetSizes[widgetId];
+      acc[widgetId] = sz === 'full' ? defaultPresetSize : sz;
+      return acc;
+    },
+    { ...layout.widgetSizes } as Record<WidgetId, WidgetSize>,
+  );
+  const effectiveSizes: Record<WidgetId, WidgetSize> = expandedWidget
+    ? { ...baseSizes, [expandedWidget]: 'full' }
+    : baseSizes;
+
+  const plan = computeHomeGridPlan(layout.homeWidgets, effectiveSizes, layout.homePreset);
 
   const renderWidget = (id: WidgetId, size: WidgetSize) => {
-    const onCycleSize = () => onSetWidgetSize(id, getNextWidgetSize(size));
+    const onCycleSize = () => onToggleExpandWidget(id);
 
     switch (id) {
       case 'media':
@@ -154,6 +172,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onAddAudioFiles={onAddAudioFiles}
             onAudioChange={onAudioChange}
             readSpectrum={readSpectrum}
+            readWaveform={readWaveform}
             onOpenFullMedia={onOpenFullMedia}
             onCycleSize={onCycleSize}
           />

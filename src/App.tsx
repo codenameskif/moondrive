@@ -6,9 +6,9 @@ import { TelemetryModal } from './components/TelemetryModal';
 import { TopStatusBar } from './components/TopStatusBar';
 import { AppsView } from './components/views/AppsView';
 import { HomeView } from './components/views/HomeView';
-import { MediaView } from './components/views/MediaView';
 import { PhoneView } from './components/views/PhoneView';
 import { SettingsView, type SettingsCategory } from './components/views/SettingsView';
+import { MediaWidget } from './components/widgets/MediaWidget';
 import { getAndroidPackageFromDockId, MAX_DOCK_APPS } from './data/dockIcons';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { useAutoNightMode } from './hooks/useAutoNightMode';
@@ -16,7 +16,6 @@ import { useHeadUnitHardware } from './hooks/useHeadUnitHardware';
 import { useLocalSettings } from './hooks/useLocalSettings';
 import { useVehicleBridge } from './hooks/useVehicleBridge';
 import { useWeather } from './hooks/useWeather';
-import { applyWidgetSizeChange } from './utils/gridLayout';
 import { launchExternalNavigator } from './utils/navigation';
 import {
   getNativeBridge,
@@ -41,12 +40,12 @@ import type {
   PinnedAndroidAppMeta,
   ThemeMode,
   WidgetId,
-  WidgetSize,
 } from './types/launcher';
 
 export default function App() {
   const [now, setNow] = useState<Date>(() => new Date());
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
+  const [expandedWidget, setExpandedWidget] = useState<WidgetId | null>(null);
   const [appsUtility, setAppsUtility] = useState<'none' | 'obd' | 'dvr' | 'compass'>('none');
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('view');
   const [connectionsModalOpen, setConnectionsModalOpen] = useState<boolean>(false);
@@ -86,6 +85,10 @@ export default function App() {
     updateSettings: updateProfile,
     resetDefaults,
   } = useLocalSettings();
+
+  useEffect(() => {
+    setExpandedWidget(null);
+  }, [profile.launcherLayout.homePreset]);
 
   const {
     telemetry,
@@ -390,6 +393,7 @@ export default function App() {
       if (detail?.action === 'home_pressed') {
         setConnectionsModalOpen(false);
         setTelemetryModalOpen(false);
+        setExpandedWidget(null);
         setActiveScreen('home');
       }
     });
@@ -738,6 +742,7 @@ export default function App() {
       }
       switch (id) {
         case 'home':
+          setExpandedWidget(null);
           setActiveScreen('home');
           break;
         case 'connectivity':
@@ -833,10 +838,10 @@ export default function App() {
   );
 
   return (
-    <div className="h-screen w-screen bg-zinc-200 dark:bg-black flex items-center justify-center overflow-hidden">
+    <div className="h-screen w-screen bg-zinc-200 dark:bg-[#0D0E11] flex items-center justify-center overflow-hidden">
       <div
         style={resolutionStyle}
-        className="relative w-full h-full flex flex-col bg-[#F3F4F6] dark:bg-[#0B0B0D] text-[#111113] dark:text-[#F4F4F6] overflow-hidden shadow-2xl"
+        className="relative w-full h-full flex flex-col bg-[#F4F5F7] dark:bg-[#111215] text-[#1E2024] dark:text-[#F1F2F4] overflow-hidden"
       >
         <TopStatusBar
           now={now}
@@ -913,57 +918,64 @@ export default function App() {
                 }))
               }
               readSpectrum={audio.readSpectrum}
+              readWaveform={audio.readWaveform}
               onOpenFullMedia={() => setActiveScreen('media')}
               onOpenVehicleView={() => setTelemetryModalOpen(true)}
               onOpenSpeedScreen={() => setDrivingScreenMode('test')}
               onResetTrip={resetTrip}
-              onSetWidgetSize={(id: WidgetId, nextSize: WidgetSize) =>
-                updateProfile((p) => ({
-                  ...p,
-                  launcherLayout: applyWidgetSizeChange(p.launcherLayout, id, nextSize),
-                }))
+              expandedWidget={expandedWidget}
+              onToggleExpandWidget={(id: WidgetId) =>
+                setExpandedWidget((prev) => (prev === id ? null : id))
               }
             />
           )}
 
           {activeScreen === 'media' && (
-            <MediaView
-              tracks={audio.tracks}
-              currentTrack={audio.currentTrack}
-              trackIndex={audio.trackIndex}
-              isPlaying={audio.isPlaying}
-              elapsedSec={audio.elapsedSec}
-              externalMedia={audio.externalMedia}
-              usingExternalMedia={audio.usingExternalMedia}
-              shuffle={audio.shuffle}
-              repeat={audio.repeat}
-              likedIds={audio.likedIds}
-              activeSource={audio.activeSource}
-              fmFrequency={audio.fmFrequency}
-              fmPresets={audio.fmPresets}
-              audioSettings={profile.audioSettings}
-              effectiveVolume={audio.effectiveVolume}
-              reduceMotion={profile.themeSettings.reduceMotion}
-              onTogglePlay={audio.togglePlay}
-              onPrev={audio.prevTrack}
-              onNext={audio.nextTrack}
-              onSeek={audio.setElapsedSec}
-              onToggleShuffle={() => audio.setShuffle((s) => !s)}
-              onToggleRepeat={() => audio.setRepeat((r) => !r)}
-              onToggleLike={audio.toggleLike}
-              onSelectTrack={audio.selectTrack}
-              onAddAudioFiles={audio.addAudioFiles}
-              onSourceChange={audio.setActiveSource}
-              onFmChange={audio.setFmFrequency}
-              onSaveFmPreset={audio.saveFmPreset}
-              onRemoveFmPreset={audio.removeFmPreset}
-              onAudioChange={(patch) =>
-                updateProfile((p) => ({
-                  ...p,
-                  audioSettings: { ...p.audioSettings, ...patch },
-                }))
-              }
-            />
+            <div className="h-full p-2 overflow-hidden">
+              <MediaWidget
+                size="full"
+                isStandaloneFullScreen
+                tracks={audio.tracks}
+                track={audio.currentTrack}
+                isPlaying={audio.isPlaying}
+                elapsedSec={audio.elapsedSec}
+                externalMedia={audio.externalMedia}
+                usingExternalMedia={audio.usingExternalMedia}
+                activeSource={audio.activeSource}
+                fmFrequency={audio.fmFrequency}
+                fmPresets={audio.fmPresets}
+                audioSettings={profile.audioSettings}
+                isLiked={audio.currentTrack ? audio.likedIds.includes(audio.currentTrack.id) : false}
+                reduceMotion={profile.themeSettings.reduceMotion}
+                shuffle={audio.shuffle}
+                repeat={audio.repeat}
+                onToggleShuffle={() => audio.setShuffle((s) => !s)}
+                onToggleRepeat={() => audio.setRepeat((r) => !r)}
+                onTogglePlay={audio.togglePlay}
+                onPrev={audio.prevTrack}
+                onNext={audio.nextTrack}
+                onSeek={audio.setElapsedSec}
+                onToggleLike={() => {
+                  if (audio.currentTrack) audio.toggleLike(audio.currentTrack.id);
+                }}
+                onSourceChange={audio.setActiveSource}
+                onSelectTrack={audio.selectTrack}
+                onAddAudioFiles={audio.addAudioFiles}
+                onFmChange={audio.setFmFrequency}
+                onSaveFmPreset={audio.saveFmPreset}
+                onRemoveFmPreset={audio.removeFmPreset}
+                onAudioChange={(patch) =>
+                  updateProfile((p) => ({
+                    ...p,
+                    audioSettings: { ...p.audioSettings, ...patch },
+                  }))
+                }
+                readSpectrum={audio.readSpectrum}
+                readWaveform={audio.readWaveform}
+                onOpenFullMedia={() => setActiveScreen('media')}
+                onCycleSize={() => setActiveScreen('home')}
+              />
+            </div>
           )}
 
           {activeScreen === 'phone' && (
@@ -1114,7 +1126,10 @@ export default function App() {
             setSettingsCategory(target === 'media' ? 'media' : 'wx');
             setActiveScreen('settings');
           }}
-          onBackHome={() => setActiveScreen('home')}
+          onBackHome={() => {
+            setExpandedWidget(null);
+            setActiveScreen('home');
+          }}
           onVolumeDelta={handleVolumeDelta}
         />
 

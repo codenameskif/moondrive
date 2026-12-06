@@ -130,12 +130,12 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                   :{secStr}
                 </span>
               </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 capitalize truncate">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 capitalize truncate">
                 {dateStr}
               </p>
             </>
           ) : (
-            <h3 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            <h3 className="font-display text-lg font-bold text-zinc-900 dark:text-zinc-100">
               Время и погода
             </h3>
           )}
@@ -167,7 +167,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                         : weatherError || 'Нет данных'}
                   </span>
                 </div>
-                <div className="flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-1">
+                <div className="flex items-center gap-1 text-[11px] text-zinc-600 dark:text-zinc-400 truncate mt-1">
                   <MapPin className="w-3 h-3 shrink-0" />
                   <span className="truncate">
                     {weather ? weather.locationLabel : 'Город задается в настройках'}
@@ -232,7 +232,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                     ? 'Обновление...'
                     : weatherError || 'Нет данных'}
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 truncate">
+              <div className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 truncate">
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">
                   {weather ? weather.locationLabel : 'Город в настройках'}
@@ -253,7 +253,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                 key={`${h.timeLabel}-${idx}`}
                 className="bg-zinc-50 dark:bg-zinc-900 rounded-xl py-2 px-1.5 flex flex-col items-center justify-center gap-1 min-w-0"
               >
-                <span className="font-mono-tabular text-[11px] text-zinc-500 dark:text-zinc-400">
+                <span className="font-mono-tabular text-[11px] text-zinc-600 dark:text-zinc-400">
                   {h.timeLabel}
                 </span>
                 <span className="text-[var(--accent-color)]">
@@ -272,8 +272,8 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
               <div className="flex items-center gap-1.5 min-w-0">
                 <Wind className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight">Ветер</div>
-                  <div className="font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                  <div className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-tight">Ветер</div>
+                  <div className="font-mono-tabular text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate">
                     {weather ? `${weather.windKmh} км/ч` : '—'}
                   </div>
                 </div>
@@ -281,8 +281,8 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
               <div className="flex items-center gap-1.5 min-w-0">
                 <Droplets className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight">Влажность</div>
-                  <div className="font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                  <div className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-tight">Влажность</div>
+                  <div className="font-mono-tabular text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate">
                     {weather ? `${weather.humidityPct}%` : '—'}
                   </div>
                 </div>
@@ -292,12 +292,12 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
             <div className="bg-zinc-50 dark:bg-zinc-900 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">
                 <Compass className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
-                <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400 truncate">
+                <span className="text-[11px] font-normal text-zinc-600 dark:text-zinc-400 truncate">
                   {gpsSummary}
                 </span>
               </div>
               {gps.accuracyM !== null && (
-                <span className="font-mono-tabular text-[10px] text-zinc-500 dark:text-zinc-400 shrink-0">
+                <span className="font-mono-tabular text-[11px] text-zinc-600 dark:text-zinc-400 shrink-0">
                   ±{gps.accuracyM} м
                 </span>
               )}
@@ -324,10 +324,10 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                   :{secStr}
                 </span>
               </div>
-              <div className="text-sm font-medium text-zinc-600 dark:text-zinc-400 capitalize">
+              <div className="text-sm font-normal text-zinc-600 dark:text-zinc-400 capitalize">
                 {dateStr}
               </div>
-              <div className="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 pt-1">
+              <div className="inline-flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 pt-1">
                 <Compass className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
                 <span className="truncate">{gpsSummary}</span>
               </div>
@@ -345,7 +345,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                       <span className="font-mono-tabular text-4xl sm:text-5xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 leading-none">
                         {weather ? formatTemp(weather.temperatureC) : '—°C'}
                       </span>
-                      <span className="text-sm sm:text-base font-medium text-zinc-600 dark:text-zinc-300 truncate">
+                      <span className="text-sm sm:text-base font-normal text-zinc-700 dark:text-zinc-300 truncate">
                         {weather
                           ? describeWmoCode(weather.weatherCode)
                           : weatherLoading
@@ -353,7 +353,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                             : weatherError || 'Нет данных'}
                       </span>
                     </div>
-                    <div className="text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-2 truncate mt-1">
+                    <div className="text-xs text-zinc-600 dark:text-zinc-400 flex items-center gap-2 truncate mt-1">
                       <span className="inline-flex items-center gap-1 truncate">
                         <MapPin className="w-3.5 h-3.5 shrink-0" />
                         {weather ? weather.locationLabel : 'Город в настройках'}
@@ -397,7 +397,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                     className="bg-zinc-50 dark:bg-zinc-900 rounded-xl p-3 flex items-center justify-between gap-2 min-w-0"
                   >
                     <div className="min-w-0">
-                      <div className="font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400">
+                      <div className="font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400">
                         {h.timeLabel}
                       </div>
                       <div className="font-mono-tabular text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -415,7 +415,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
 
           {/* Bottom Half: Full-Width 5-Day Forecast */}
           <div className="space-y-2 pt-3 border-t border-zinc-100 dark:border-zinc-800 shrink-0">
-            <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
               Прогноз на 5 дней
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
@@ -425,14 +425,14 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                   className="bg-zinc-50 dark:bg-zinc-900 rounded-xl p-3 flex flex-col justify-between gap-1.5 min-w-0"
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                    <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 truncate">
                       {d.dayLabel}
                     </span>
                     <span className="text-[var(--accent-color)] shrink-0">
                       {renderWeatherIcon(d.weatherCode, true, 'w-4 h-4')}
                     </span>
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
                     {d.weatherCode !== undefined ? describeWmoCode(d.weatherCode) : 'Нет данных'}
                   </div>
                   <div className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100">
