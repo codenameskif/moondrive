@@ -176,12 +176,24 @@ export const MONTHS_SHORT_RU = [
 ];
 
 export const MAINT_PRESETS: { title: string; intervalKm: number; intervalDays: number }[] = [
+  { title: 'Замена масла ДВС', intervalKm: 8000, intervalDays: 365 },
+  { title: 'Плановое ТО', intervalKm: 15000, intervalDays: 365 },
+  { title: 'Масляный фильтр', intervalKm: 8000, intervalDays: 365 },
   { title: 'Воздушный фильтр', intervalKm: 15000, intervalDays: 365 },
   { title: 'Салонный фильтр', intervalKm: 15000, intervalDays: 365 },
+  { title: 'Топливный фильтр', intervalKm: 30000, intervalDays: 730 },
+  { title: 'Масло в АКПП / КПП', intervalKm: 60000, intervalDays: 1460 },
   { title: 'Свечи зажигания', intervalKm: 30000, intervalDays: 730 },
   { title: 'Тормозные колодки', intervalKm: 35000, intervalDays: 730 },
+  { title: 'Тормозные диски', intervalKm: 70000, intervalDays: 1460 },
+  { title: 'Тормозная жидкость', intervalKm: 40000, intervalDays: 730 },
+  { title: 'Антифриз / ОЖ', intervalKm: 60000, intervalDays: 1095 },
   { title: 'Ремень ГРМ', intervalKm: 60000, intervalDays: 1460 },
-  { title: 'ОСАГО / Страховка', intervalKm: 0, intervalDays: 365 },
+  { title: 'Сход-развал', intervalKm: 20000, intervalDays: 365 },
+  { title: 'Аккумулятор (АКБ)', intervalKm: 0, intervalDays: 1095 },
+  { title: 'Заправка кондиционера', intervalKm: 0, intervalDays: 730 },
+  { title: 'Техосмотр', intervalKm: 0, intervalDays: 365 },
+  { title: 'Страховка', intervalKm: 0, intervalDays: 365 },
 ];
 
 export const OBD_THRESHOLD_META: {

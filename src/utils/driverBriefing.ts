@@ -1,3 +1,4 @@
+import { DEFAULT_OBD_THRESHOLDS } from '../data/defaults';
 import type { HourlyRoadWeatherItem, WeatherData } from '../hooks/useWeather';
 import type {
   CanBusStatus,
@@ -5,8 +6,10 @@ import type {
   MaintenanceSettings,
   ObdAlertEvent,
   ObdDiagnosticsState,
+  ObdThresholdKey,
   SafetySettings,
 } from '../types/launcher';
+import { evaluateObdMetricLevel } from './obdDiagnostics';
 
 export type BriefingCategory = 'greeting' | 'systems' | 'params' | 'road';
 export type BriefingLevel = 'ok' | 'info' | 'warn' | 'crit';
@@ -19,6 +22,7 @@ export interface BriefingSlide {
     | 'sun'
     | 'moon'
     | 'check'
+    | 'list-todo'
     | 'alert'
     | 'battery'
     | 'thermometer'
@@ -277,58 +281,85 @@ export function buildSystemsCheckSlide(input: {
     });
   }
 
+  const alertsEnabled = safetySettings?.obdAlertsEnabled ?? true;
+  const thresholds = safetySettings?.obdThresholds ?? DEFAULT_OBD_THRESHOLDS;
+
   // 2. 12V battery & charging system
   const volt = telemetry.voltage12v ?? obdState?.values.volt ?? null;
-  const voltThr = safetySettings?.obdThresholds?.voltage;
-  const voltLowCrit = voltThr?.lowCrit ?? 11.6;
-  const voltLowWarn = voltThr?.lowWarn ?? 12.2;
-  const voltHighCrit = voltThr?.crit ?? 15.2;
-  if (volt !== null && Number.isFinite(volt)) {
-    if (volt < voltLowCrit) {
-      issues.push({
-        level: 'crit',
-        icon: 'battery',
-        title: `Критически низкий заряд АКБ: ${volt.toFixed(1)} В`,
-        detail: 'Проверьте аккумулятор и работу генератора',
-      });
-    } else if (volt > voltHighCrit) {
-      issues.push({
-        level: 'crit',
-        icon: 'battery',
-        title: `Повышенное напряжение бортсети: ${volt.toFixed(1)} В`,
-        detail: 'Возможен перезаряд — проверьте регулятор генератора',
-      });
-    } else if (volt < voltLowWarn) {
-      issues.push({
-        level: 'warn',
-        icon: 'battery',
-        title: `Слабый заряд АКБ: ${volt.toFixed(1)} В`,
-        detail: 'Бортсеть на нижней границе нормы',
-      });
-    }
+  const voltLvl = evaluateObdMetricLevel('voltage', volt, thresholds, alertsEnabled);
+  if (volt !== null && Number.isFinite(volt) && voltLvl !== 'ok') {
+    const voltThr = thresholds.voltage;
+    const isHigh = volt >= voltThr.warn;
+    issues.push({
+      level: voltLvl === 'bad' ? 'crit' : 'warn',
+      icon: 'battery',
+      title: isHigh
+        ? `Повышенное напряжение бортсети: ${volt.toFixed(1)} В`
+        : voltLvl === 'bad'
+          ? `Критически низкий заряд АКБ: ${volt.toFixed(1)} В`
+          : `Слабый заряд АКБ: ${volt.toFixed(1)} В`,
+      detail: isHigh
+        ? 'Возможен перезаряд — проверьте регулятор генератора'
+        : 'Проверьте аккумулятор и работу генератора',
+    });
   }
 
   // 3. Coolant temperature
   const coolant = telemetry.coolantTempC ?? obdState?.values.tmp ?? null;
-  const coolThr = safetySettings?.obdThresholds?.coolant;
-  const coolCrit = coolThr?.crit ?? 108;
-  const coolWarn = coolThr?.warn ?? 100;
-  if (coolant !== null && Number.isFinite(coolant)) {
-    if (coolant >= coolCrit) {
-      issues.push({
-        level: 'crit',
-        icon: 'thermometer',
-        title: `Перегрев двигателя: ${Math.round(coolant)} °C`,
-        detail: 'Остановитесь и проверьте систему охлаждения',
-      });
-    } else if (coolant >= coolWarn) {
-      issues.push({
-        level: 'warn',
-        icon: 'thermometer',
-        title: `Повышенная температура ОЖ: ${Math.round(coolant)} °C`,
-        detail: 'Следите за температурой охлаждающей жидкости',
-      });
-    }
+  const coolLvl = evaluateObdMetricLevel('coolant', coolant, thresholds, alertsEnabled);
+  if (coolant !== null && Number.isFinite(coolant) && coolLvl !== 'ok') {
+    issues.push({
+      level: coolLvl === 'bad' ? 'crit' : 'warn',
+      icon: 'thermometer',
+      title:
+        coolLvl === 'bad'
+          ? `Перегрев двигателя: ${Math.round(coolant)} °C`
+          : `Повышенная температура ОЖ: ${Math.round(coolant)} °C`,
+      detail:
+        coolLvl === 'bad'
+          ? 'Остановитесь и проверьте систему охлаждения'
+          : 'Следите за температурой охлаждающей жидкости',
+    });
+  }
+
+  // 3b. Oil temperature & pressure, RPM, Load, IAT
+  const oilTemp = obdState?.values.oil ?? null;
+  const oilLvl = evaluateObdMetricLevel('oil', oilTemp, thresholds, alertsEnabled);
+  if (oilTemp !== null && Number.isFinite(oilTemp) && oilLvl !== 'ok') {
+    issues.push({
+      level: oilLvl === 'bad' ? 'crit' : 'warn',
+      icon: 'thermometer',
+      title: `Высокая температура масла: ${Math.round(oilTemp)} °C`,
+      detail: 'Снизьте нагрузку на двигатель',
+    });
+  }
+
+  const rpm = telemetry.rpm ?? obdState?.values.rpm ?? null;
+  const rpmLvl = evaluateObdMetricLevel('rpm', rpm, thresholds, alertsEnabled);
+  if (rpm !== null && Number.isFinite(rpm) && rpmLvl !== 'ok') {
+    issues.push({
+      level: rpmLvl === 'bad' ? 'crit' : 'warn',
+      icon: 'gauge',
+      title: `Высокие обороты: ${Math.round(rpm)} rpm`,
+      detail: 'Обороты двигателя превысили порог',
+    });
+  }
+
+  const oilPress = obdState?.values.oilp ?? null;
+  if (
+    alertsEnabled &&
+    oilPress !== null &&
+    Number.isFinite(oilPress) &&
+    rpm !== null &&
+    rpm > 1200 &&
+    oilPress < 1.15
+  ) {
+    issues.push({
+      level: 'crit',
+      icon: 'alert',
+      title: `Низкое давление масла: ${oilPress.toFixed(2)} бар`,
+      detail: 'Заглушите двигатель и проверьте уровень масла',
+    });
   }
 
   // 4. Tire pressure check
@@ -387,7 +418,7 @@ export function buildSystemsCheckSlide(input: {
       id: 'systems',
       categoryLabel: 'Проверка систем',
       level: 'info',
-      icon: 'check',
+      icon: 'list-todo',
       title: 'Проверка систем: ожидание OBD / CAN',
       subtitle: 'Ошибок не зафиксировано · Подключите адаптер для живой диагностики',
     };
@@ -405,7 +436,7 @@ export function buildSystemsCheckSlide(input: {
     id: 'systems',
     categoryLabel: 'Проверка систем',
     level: 'ok',
-    icon: 'check',
+    icon: 'list-todo',
     title: 'Все системы в норме',
     subtitle: okParts.join(' · '),
   };
@@ -425,43 +456,117 @@ export function buildTrackedParamsSlide(input: {
   const coolant = telemetry.coolantTempC ?? obdState?.values.tmp ?? null;
   const volt = telemetry.voltage12v ?? obdState?.values.volt ?? null;
   const rpm = telemetry.rpm ?? obdState?.values.rpm ?? null;
+  const load = obdState?.values.load ?? null;
+  const iat = obdState?.values.iat ?? null;
   const cons = obdState?.values.cons ?? null;
+  const stft = obdState?.values.stft ?? null;
   const ltft = obdState?.values.ltft ?? null;
+  const oil = obdState?.values.oil ?? null;
 
-  const latestAlert = obdEvents[0] ?? null;
-  if (latestAlert) {
-    return {
-      id: 'params',
-      categoryLabel: 'Проверка отслеживаемых параметров',
-      level: latestAlert.severity === 'crit' ? 'crit' : 'warn',
-      icon: 'gauge',
-      title: latestAlert.title,
-      subtitle: latestAlert.detail,
-    };
-  }
+  const alertsEnabled = safetySettings?.obdAlertsEnabled ?? true;
+  const thresholds = safetySettings?.obdThresholds ?? DEFAULT_OBD_THRESHOLDS;
 
-  const fuelWarn = safetySettings?.obdThresholds?.fuel?.lowWarn ?? 15;
-  const fuelCrit = safetySettings?.obdThresholds?.fuel?.lowCrit ?? 8;
-  if (fuel !== null && Number.isFinite(fuel) && fuel <= fuelWarn) {
-    return {
-      id: 'params',
-      categoryLabel: 'Проверка отслеживаемых параметров',
-      level: fuel <= fuelCrit ? 'crit' : 'warn',
-      icon: 'fuel',
-      title: fuel <= fuelCrit ? `Критически мало топлива: ${Math.round(fuel)}%` : `Низкий уровень топлива: ${Math.round(fuel)}%`,
-      subtitle: 'Запланируйте остановку на АЗС по маршруту',
-    };
-  }
+  if (alertsEnabled) {
+    const fuelLvl = evaluateObdMetricLevel('fuel', fuel, thresholds, true);
+    if (fuel !== null && Number.isFinite(fuel) && fuelLvl !== 'ok') {
+      return {
+        id: 'params',
+        categoryLabel: 'Проверка отслеживаемых параметров',
+        level: fuelLvl === 'bad' ? 'crit' : 'warn',
+        icon: 'fuel',
+        title:
+          fuelLvl === 'bad'
+            ? `Критически мало топлива: ${Math.round(fuel)}%`
+            : `Низкий уровень топлива: ${Math.round(fuel)}%`,
+        subtitle: 'Запланируйте остановку на АЗС по маршруту',
+      };
+    }
 
-  if (ltft !== null && Number.isFinite(ltft) && Math.abs(ltft) > 15) {
-    return {
-      id: 'params',
-      categoryLabel: 'Проверка отслеживаемых параметров',
-      level: 'warn',
-      icon: 'gauge',
-      title: `Топливная коррекция LTFT ${ltft > 0 ? '+' : ''}${ltft.toFixed(1)}%`,
-      subtitle: 'Смесь отклоняется от нормы — проверьте впуск и датчики',
-    };
+    const checks: Array<{
+      key: keyof typeof thresholds;
+      val: number | null;
+      title: (lvl: 'warn' | 'bad', v: number) => string;
+      subtitle: string;
+    }> = [
+      {
+        key: 'coolant',
+        val: coolant,
+        title: (lvl, v) =>
+          lvl === 'bad' ? `Перегрев ОЖ: ${Math.round(v)}°C` : `Повышена ОЖ: ${Math.round(v)}°C`,
+        subtitle: 'Превышен заданный порог температуры охлаждающей жидкости',
+      },
+      {
+        key: 'voltage',
+        val: volt,
+        title: (_lvl, v) => `Бортсеть вне порога: ${v.toFixed(1)} В`,
+        subtitle: 'Проверьте заряд АКБ и работу генератора',
+      },
+      {
+        key: 'oil',
+        val: oil,
+        title: (_lvl, v) => `Температура масла: ${Math.round(v)}°C`,
+        subtitle: 'Снизьте нагрузку на двигатель',
+      },
+      {
+        key: 'rpm',
+        val: rpm,
+        title: (_lvl, v) => `Высокие обороты: ${Math.round(v)} rpm`,
+        subtitle: 'Обороты двигателя превысили порог',
+      },
+      {
+        key: 'load',
+        val: load,
+        title: (_lvl, v) => `Нагрузка двигателя: ${Math.round(v)}%`,
+        subtitle: 'Высокая расчётная нагрузка ЭБУ',
+      },
+      {
+        key: 'iat',
+        val: iat,
+        title: (_lvl, v) => `Впускной воздух: ${Math.round(v)}°C`,
+        subtitle: 'Повышенная температура воздуха на впуске',
+      },
+      {
+        key: 'stft',
+        val: stft,
+        title: (_lvl, v) => `Коррекция STFT ${v > 0 ? '+' : ''}${v.toFixed(1)}%`,
+        subtitle: 'Краткосрочная топливная коррекция вышла за порог',
+      },
+      {
+        key: 'ltft',
+        val: ltft,
+        title: (_lvl, v) => `Коррекция LTFT ${v > 0 ? '+' : ''}${v.toFixed(1)}%`,
+        subtitle: 'Смесь отклоняется от нормы — проверьте впуск и датчики',
+      },
+    ];
+
+    for (const c of checks) {
+      const lvl = evaluateObdMetricLevel(c.key, c.val, thresholds, true);
+      if (lvl !== 'ok' && c.val !== null && Number.isFinite(c.val)) {
+        return {
+          id: 'params',
+          categoryLabel: 'Проверка отслеживаемых параметров',
+          level: lvl === 'bad' ? 'crit' : 'warn',
+          icon: 'gauge',
+          title: c.title(lvl, c.val),
+          subtitle: c.subtitle,
+        };
+      }
+    }
+
+    const latestAlert = obdEvents.find((ev) => {
+      if (ev.metricKey === 'dtc' || ev.metricKey === 'oilp') return true;
+      return thresholds[ev.metricKey]?.enabled !== false;
+    });
+    if (latestAlert) {
+      return {
+        id: 'params',
+        categoryLabel: 'Проверка отслеживаемых параметров',
+        level: latestAlert.severity === 'crit' ? 'crit' : 'warn',
+        icon: 'gauge',
+        title: latestAlert.title,
+        subtitle: latestAlert.detail,
+      };
+    }
   }
 
   const tracked: string[] = [];
@@ -575,11 +680,15 @@ export function collectDetectedProblems(input: {
   } = input;
 
   const problems: DetectedProblem[] = [];
+  const alertsEnabled = safetySettings?.obdAlertsEnabled ?? true;
+  const thresholds = safetySettings?.obdThresholds ?? DEFAULT_OBD_THRESHOLDS;
+  const liveProblemKeys = new Set<ObdThresholdKey | 'dtc' | 'oilp'>();
 
   // 1. ECU DTC / MIL
   const dtcCount = canStatus.dtcCount ?? obdState?.mil?.n ?? 0;
   const milOn = Boolean(obdState?.mil?.on) || dtcCount > 0;
   if (milOn) {
+    liveProblemKeys.add('dtc');
     problems.push({
       id: 'ecu-dtc',
       category: 'Диагностика ЭБУ',
@@ -596,83 +705,135 @@ export function collectDetectedProblems(input: {
 
   // 2. Live 12V battery thresholds
   const volt = telemetry.voltage12v ?? obdState?.values.volt ?? null;
-  const voltThr = safetySettings?.obdThresholds?.voltage;
-  const voltLowCrit = voltThr?.lowCrit ?? 11.6;
-  const voltLowWarn = voltThr?.lowWarn ?? 12.2;
-  const voltHighCrit = voltThr?.crit ?? 15.2;
-  let hasLiveVoltProblem = false;
-  if (volt !== null && Number.isFinite(volt)) {
-    if (volt < voltLowCrit) {
-      hasLiveVoltProblem = true;
-      problems.push({
-        id: 'live-volt',
-        category: 'Бортсеть 12V',
-        level: 'crit',
-        icon: 'battery',
-        title: `Критически низкий заряд АКБ: ${volt.toFixed(1)} В`,
-        detail: `Порог ниже ${voltLowCrit.toFixed(1)} В — проверьте аккумулятор и генератор`,
-        actionTarget: 'telemetry',
-        actionLabel: 'Телеметрия',
-      });
-    } else if (volt > voltHighCrit) {
-      hasLiveVoltProblem = true;
-      problems.push({
-        id: 'live-volt',
-        category: 'Бортсеть 12V',
-        level: 'crit',
-        icon: 'battery',
-        title: `Повышенное напряжение бортсети: ${volt.toFixed(1)} В`,
-        detail: `Выше ${voltHighCrit.toFixed(1)} В — возможен перезаряд генератора`,
-        actionTarget: 'telemetry',
-        actionLabel: 'Телеметрия',
-      });
-    } else if (volt < voltLowWarn) {
-      hasLiveVoltProblem = true;
-      problems.push({
-        id: 'live-volt',
-        category: 'Бортсеть 12V',
-        level: 'warn',
-        icon: 'battery',
-        title: `Слабый заряд АКБ: ${volt.toFixed(1)} В`,
-        detail: `Напряжение ниже нормы (${voltLowWarn.toFixed(1)} В)`,
-        actionTarget: 'telemetry',
-        actionLabel: 'Телеметрия',
-      });
-    }
+  const voltLvl = evaluateObdMetricLevel('voltage', volt, thresholds, alertsEnabled);
+  if (volt !== null && Number.isFinite(volt) && voltLvl !== 'ok') {
+    liveProblemKeys.add('voltage');
+    const voltThr = thresholds.voltage;
+    const isHigh = volt >= voltThr.warn;
+    problems.push({
+      id: 'live-volt',
+      category: 'Бортсеть 12V',
+      level: voltLvl === 'bad' ? 'crit' : 'warn',
+      icon: 'battery',
+      title: isHigh
+        ? `Повышенное напряжение бортсети: ${volt.toFixed(1)} В`
+        : voltLvl === 'bad'
+          ? `Критически низкий заряд АКБ: ${volt.toFixed(1)} В`
+          : `Слабый заряд АКБ: ${volt.toFixed(1)} В`,
+      detail: isHigh
+        ? `Выше порога ${voltLvl === 'bad' ? voltThr.crit.toFixed(1) : voltThr.warn.toFixed(1)} В — проверьте генератор`
+        : `Напряжение ниже порога (${(voltLvl === 'bad' ? voltThr.lowCrit ?? 11.8 : voltThr.lowWarn ?? 12.6).toFixed(1)} В)`,
+      actionTarget: 'telemetry',
+      actionLabel: 'Телеметрия',
+    });
   }
 
   // 3. Live Coolant temperature thresholds
   const coolant = telemetry.coolantTempC ?? obdState?.values.tmp ?? null;
-  const coolThr = safetySettings?.obdThresholds?.coolant;
-  const coolCrit = coolThr?.crit ?? 108;
-  const coolWarn = coolThr?.warn ?? 100;
-  let hasLiveCoolantProblem = false;
-  if (coolant !== null && Number.isFinite(coolant)) {
-    if (coolant >= coolCrit) {
-      hasLiveCoolantProblem = true;
-      problems.push({
-        id: 'live-coolant',
-        category: 'Охлаждение',
-        level: 'crit',
-        icon: 'thermometer',
-        title: `Перегрев двигателя: ${Math.round(coolant)} °C`,
-        detail: `Температура ОЖ превысила ${coolCrit} °C — остановитесь и дайте двигателю остыть`,
-        actionTarget: 'telemetry',
-        actionLabel: 'Телеметрия',
-      });
-    } else if (coolant >= coolWarn) {
-      hasLiveCoolantProblem = true;
-      problems.push({
-        id: 'live-coolant',
-        category: 'Охлаждение',
-        level: 'warn',
-        icon: 'thermometer',
-        title: `Повышенная температура ОЖ: ${Math.round(coolant)} °C`,
-        detail: `Температура выше предупредительного порога ${coolWarn} °C`,
-        actionTarget: 'telemetry',
-        actionLabel: 'Телеметрия',
-      });
-    }
+  const coolLvl = evaluateObdMetricLevel('coolant', coolant, thresholds, alertsEnabled);
+  if (coolant !== null && Number.isFinite(coolant) && coolLvl !== 'ok') {
+    liveProblemKeys.add('coolant');
+    const coolThr = thresholds.coolant;
+    problems.push({
+      id: 'live-coolant',
+      category: 'Охлаждение',
+      level: coolLvl === 'bad' ? 'crit' : 'warn',
+      icon: 'thermometer',
+      title:
+        coolLvl === 'bad'
+          ? `Перегрев двигателя: ${Math.round(coolant)} °C`
+          : `Повышенная температура ОЖ: ${Math.round(coolant)} °C`,
+      detail: `Порог ${coolLvl === 'bad' ? coolThr.crit : coolThr.warn} °C превышен`,
+      actionTarget: 'telemetry',
+      actionLabel: 'Телеметрия',
+    });
+  }
+
+  // 3b. RPM, Engine Load, IAT, Engine Oil, Oil Pressure
+  const rpm = telemetry.rpm ?? obdState?.values.rpm ?? null;
+  const rpmLvl = evaluateObdMetricLevel('rpm', rpm, thresholds, alertsEnabled);
+  if (rpm !== null && Number.isFinite(rpm) && rpmLvl !== 'ok') {
+    liveProblemKeys.add('rpm');
+    problems.push({
+      id: 'live-rpm',
+      category: 'Обороты двигателя',
+      level: rpmLvl === 'bad' ? 'crit' : 'warn',
+      icon: 'gauge',
+      title: `Высокие обороты: ${Math.round(rpm)} rpm`,
+      detail: `Выше порога ${rpmLvl === 'bad' ? thresholds.rpm.crit : thresholds.rpm.warn} rpm`,
+      actionTarget: 'telemetry',
+      actionLabel: 'Телеметрия',
+    });
+  }
+
+  const load = obdState?.values.load ?? null;
+  const loadLvl = evaluateObdMetricLevel('load', load, thresholds, alertsEnabled);
+  if (load !== null && Number.isFinite(load) && loadLvl !== 'ok') {
+    liveProblemKeys.add('load');
+    problems.push({
+      id: 'live-load',
+      category: 'Нагрузка двигателя',
+      level: loadLvl === 'bad' ? 'crit' : 'warn',
+      icon: 'gauge',
+      title: `Высокая нагрузка ДВС: ${Math.round(load)}%`,
+      detail: `Выше порога ${loadLvl === 'bad' ? thresholds.load.crit : thresholds.load.warn}%`,
+      actionTarget: 'telemetry',
+      actionLabel: 'Телеметрия',
+    });
+  }
+
+  const iat = obdState?.values.iat ?? null;
+  const iatLvl = evaluateObdMetricLevel('iat', iat, thresholds, alertsEnabled);
+  if (iat !== null && Number.isFinite(iat) && iatLvl !== 'ok') {
+    liveProblemKeys.add('iat');
+    problems.push({
+      id: 'live-iat',
+      category: 'Впускной воздух',
+      level: iatLvl === 'bad' ? 'crit' : 'warn',
+      icon: 'thermometer',
+      title: `Горячий воздух на впуске: ${Math.round(iat)} °C`,
+      detail: `Выше порога ${iatLvl === 'bad' ? thresholds.iat.crit : thresholds.iat.warn} °C`,
+      actionTarget: 'telemetry',
+      actionLabel: 'Телеметрия',
+    });
+  }
+
+  const oilTemp = obdState?.values.oil ?? null;
+  const oilLvl = evaluateObdMetricLevel('oil', oilTemp, thresholds, alertsEnabled);
+  if (oilTemp !== null && Number.isFinite(oilTemp) && oilLvl !== 'ok') {
+    liveProblemKeys.add('oil');
+    problems.push({
+      id: 'live-oil',
+      category: 'Моторное масло',
+      level: oilLvl === 'bad' ? 'crit' : 'warn',
+      icon: 'thermometer',
+      title: `Перегрев моторного масла: ${Math.round(oilTemp)} °C`,
+      detail: `Выше порога ${oilLvl === 'bad' ? thresholds.oil.crit : thresholds.oil.warn} °C`,
+      actionTarget: 'telemetry',
+      actionLabel: 'Телеметрия',
+    });
+  }
+
+  const oilPress = obdState?.values.oilp ?? null;
+  if (
+    alertsEnabled &&
+    oilPress !== null &&
+    Number.isFinite(oilPress) &&
+    rpm !== null &&
+    rpm > 1200 &&
+    oilPress < 1.15
+  ) {
+    liveProblemKeys.add('oilp');
+    problems.push({
+      id: 'live-oilp',
+      category: 'Давление масла',
+      level: 'crit',
+      icon: 'alert',
+      title: `Низкое давление масла: ${oilPress.toFixed(2)} бар`,
+      detail: `Зафиксировано при ${Math.round(rpm)} об/мин — остановите двигатель`,
+      actionTarget: 'telemetry',
+      actionLabel: 'Телеметрия',
+    });
   }
 
   // 4. Tire pressure (TPMS)
@@ -699,35 +860,51 @@ export function collectDetectedProblems(input: {
     });
   }
 
-  // 5. Fuel level & LTFT
+  // 5. Fuel level, STFT & LTFT
   const fuel = telemetry.fuelLevelPct ?? obdState?.values.fuel ?? null;
-  const fuelWarn = safetySettings?.obdThresholds?.fuel?.lowWarn ?? 15;
-  const fuelCrit = safetySettings?.obdThresholds?.fuel?.lowCrit ?? 8;
-  let hasLiveFuelProblem = false;
-  if (fuel !== null && Number.isFinite(fuel) && fuel <= fuelWarn) {
-    hasLiveFuelProblem = true;
+  const fuelLvl = evaluateObdMetricLevel('fuel', fuel, thresholds, alertsEnabled);
+  if (fuel !== null && Number.isFinite(fuel) && fuelLvl !== 'ok') {
+    liveProblemKeys.add('fuel');
     problems.push({
       id: 'live-fuel',
       category: 'Топливо',
-      level: fuel <= fuelCrit ? 'crit' : 'warn',
+      level: fuelLvl === 'bad' ? 'crit' : 'warn',
       icon: 'fuel',
       title:
-        fuel <= fuelCrit
+        fuelLvl === 'bad'
           ? `Критически мало топлива: ${Math.round(fuel)}%`
           : `Низкий уровень топлива: ${Math.round(fuel)}%`,
       detail: 'Запланируйте заправку по маршруту',
     });
   }
 
+  const stft = obdState?.values.stft ?? null;
+  const stftLvl = evaluateObdMetricLevel('stft', stft, thresholds, alertsEnabled);
+  if (stft !== null && Number.isFinite(stft) && stftLvl !== 'ok') {
+    liveProblemKeys.add('stft');
+    problems.push({
+      id: 'live-stft',
+      category: 'Топливная смесь',
+      level: stftLvl === 'bad' ? 'crit' : 'warn',
+      icon: 'gauge',
+      title: `Коррекция STFT: ${stft > 0 ? '+' : ''}${stft.toFixed(1)}%`,
+      detail: `Вышла за ±${stftLvl === 'bad' ? thresholds.stft.crit : thresholds.stft.warn}%`,
+      actionTarget: 'telemetry',
+      actionLabel: 'Телеметрия',
+    });
+  }
+
   const ltft = obdState?.values.ltft ?? null;
-  if (ltft !== null && Number.isFinite(ltft) && Math.abs(ltft) > 15) {
+  const ltftLvl = evaluateObdMetricLevel('ltft', ltft, thresholds, alertsEnabled);
+  if (ltft !== null && Number.isFinite(ltft) && ltftLvl !== 'ok') {
+    liveProblemKeys.add('ltft');
     problems.push({
       id: 'live-ltft',
       category: 'Топливная смесь',
-      level: 'warn',
+      level: ltftLvl === 'bad' ? 'crit' : 'warn',
       icon: 'gauge',
-      title: `Отклонение коррекции LTFT: ${ltft > 0 ? '+' : ''}${ltft.toFixed(1)}%`,
-      detail: 'Долгосрочная коррекция вышла за ±15% — проверьте впуск и датчики',
+      title: `Коррекция LTFT: ${ltft > 0 ? '+' : ''}${ltft.toFixed(1)}%`,
+      detail: `Вышла за ±${ltftLvl === 'bad' ? thresholds.ltft.crit : thresholds.ltft.warn}% — проверьте впуск и датчики`,
       actionTarget: 'telemetry',
       actionLabel: 'Телеметрия',
     });
@@ -745,7 +922,7 @@ export function collectDetectedProblems(input: {
       problems.push({
         id: 'maint-oil',
         category: 'Обслуживание',
-        level: oilLeft <= 0 ? 'warn' : 'warn',
+        level: 'warn',
         icon: 'wrench',
         title: oilLeft <= 0 ? 'Просрочена замена масла' : `Замена масла через ${Math.round(oilLeft)} км`,
         detail: `Пробег: ${Math.round(odo).toLocaleString('ru-RU')} км`,
@@ -800,10 +977,7 @@ export function collectDetectedProblems(input: {
 
   // 8. Logged OBD alert events (avoid obvious duplicate if same live metric is already shown)
   for (const ev of obdEvents) {
-    if (milOn && ev.metricKey === 'dtc') continue;
-    if (hasLiveVoltProblem && ev.metricKey === 'voltage') continue;
-    if (hasLiveCoolantProblem && ev.metricKey === 'coolant') continue;
-    if (hasLiveFuelProblem && ev.metricKey === 'fuel') continue;
+    if (liveProblemKeys.has(ev.metricKey)) continue;
     problems.push({
       id: `obd-ev-${ev.id}`,
       category: 'Событие OBD-II',
@@ -822,4 +996,47 @@ export function collectDetectedProblems(input: {
     return (b.timestamp ?? 0) - (a.timestamp ?? 0);
   });
 }
+
+export function buildWarningsBannerSlide(problems: DetectedProblem[]): BriefingSlide {
+  // Weather hazards belong to the "Дорожная ситуация" step; keep "Предупреждения" focused on vehicle/OBD/maintenance
+  const vehicleProblems = problems.filter((p) => p.id !== 'road-hazard');
+
+  if (vehicleProblems.length === 0) {
+    return {
+      id: 'params',
+      categoryLabel: 'Предупреждения',
+      level: 'ok',
+      icon: 'check',
+      title: 'Предупреждений нет',
+      subtitle: 'Отклонений по параметрам и узлам автомобиля не выявлено',
+    };
+  }
+
+  const top = vehicleProblems[0];
+  const hasCrit = vehicleProblems.some((p) => p.level === 'crit');
+
+  if (vehicleProblems.length === 1) {
+    return {
+      id: 'params',
+      categoryLabel: 'Предупреждения',
+      level: top.level,
+      icon: top.icon === 'wrench' ? 'alert' : top.icon,
+      title: top.title,
+      subtitle: top.detail,
+    };
+  }
+
+  return {
+    id: 'params',
+    categoryLabel: 'Предупреждения',
+    level: hasCrit ? 'crit' : 'warn',
+    icon: top.icon === 'wrench' ? 'alert' : top.icon,
+    title: `${top.title} (+${vehicleProblems.length - 1})`,
+    subtitle: vehicleProblems
+      .slice(0, 2)
+      .map((p) => p.title)
+      .join(' · '),
+  };
+}
+
 

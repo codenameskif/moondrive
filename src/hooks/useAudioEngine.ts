@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EQ_FREQ_LABELS } from '../data/defaults';
 import type { AudioSettings, MediaSource, MediaTrack } from '../types/launcher';
-import type { ExternalMediaSessionState } from '../types/nativeBridge';
+import type { ExternalMediaSessionState, NativeMediaControlAction } from '../types/nativeBridge';
+import { recordAppError } from '../utils/errorLog';
 import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../utils/nativeBridge';
 
 const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000];
@@ -24,6 +25,19 @@ function loadFmPresets(): FmPreset[] {
   } catch {
     return [];
   }
+}
+
+export function computeEffectiveVolume(
+  baseVolume: number,
+  speedVolumeComp: boolean,
+  speedKmh: number | null,
+): number {
+  const clampedBase = Math.min(100, Math.max(0, Math.round(baseVolume)));
+  if (clampedBase <= 0) return 0;
+  if (!speedVolumeComp || speedKmh === null || !Number.isFinite(speedKmh) || speedKmh <= 0) {
+    return clampedBase;
+  }
+  return Math.min(100, Math.round(clampedBase + speedKmh * 0.12));
 }
 
 export function useAudioEngine(
@@ -79,12 +93,11 @@ export function useAudioEngine(
 
   const effectiveElapsedSec = usingExternalMedia ? externalElapsedSec : elapsedSec;
 
-  const effectiveVolume =
-    audioSettings.volume <= 0
-      ? 0
-      : audioSettings.speedVolumeComp && speedKmh !== null
-        ? Math.min(100, Math.round(audioSettings.volume + speedKmh * 0.12))
-        : audioSettings.volume;
+  const effectiveVolume = computeEffectiveVolume(
+    audioSettings.volume,
+    audioSettings.speedVolumeComp,
+    speedKmh,
+  );
 
   useEffect(() => {
     localStorage.setItem(FM_PRESETS_KEY, JSON.stringify(fmPresets));
@@ -359,11 +372,29 @@ export function useAudioEngine(
     [],
   );
 
+  const invokeMediaControl = useCallback(
+    (action: NativeMediaControlAction, positionSec = 0) => {
+      const bridge = getNativeBridge();
+      if (typeof bridge?.mediaControl !== 'function') return;
+      try {
+        bridge.mediaControl(action, positionSec);
+      } catch (err) {
+        recordAppError({
+          level: 'error',
+          source: 'bridge',
+          code: 'MEDIA_CONTROL_INVOKE_ERROR',
+          message: err instanceof Error ? err.message : `Ошибка управления медиаплеером (${action})`,
+        });
+      }
+    },
+    [],
+  );
+
   const seekTo = useCallback(
     (sec: number) => {
       if (usingExternalMedia) {
         // Position is updated only when Android MediaSession confirms via moondrive:media
-        getNativeBridge()?.mediaControl?.('seek', sec);
+        invokeMediaControl('seek', Number.isFinite(sec) ? sec : 0);
         return;
       }
       setElapsedSec(sec);
@@ -371,15 +402,14 @@ export function useAudioEngine(
         audioElRef.current.currentTime = sec;
       }
     },
-    [usingExternalMedia],
+    [usingExternalMedia, invokeMediaControl],
   );
 
   const togglePlay = useCallback(() => {
     if (usingExternalMedia) {
-      const bridge = getNativeBridge();
-      const action = externalMedia?.isPlaying ? 'pause' : 'play';
+      const action: NativeMediaControlAction = externalMedia?.isPlaying ? 'pause' : 'play';
       // State changes only on native moondrive:media event confirmation from MediaSession
-      bridge?.mediaControl?.(action);
+      invokeMediaControl(action, 0);
       return;
     }
 
@@ -396,11 +426,11 @@ export function useAudioEngine(
         .then(() => setIsPlaying(true))
         .catch(() => setIsPlaying(false));
     }
-  }, [usingExternalMedia, externalMedia?.isPlaying, localTrack, ensureAudioGraph, isPlaying]);
+  }, [usingExternalMedia, externalMedia?.isPlaying, invokeMediaControl, localTrack, ensureAudioGraph, isPlaying]);
 
   const nextTrack = useCallback(() => {
     if (usingExternalMedia) {
-      getNativeBridge()?.mediaControl?.('next');
+      invokeMediaControl('next', 0);
       return;
     }
     if (tracks.length === 0) return;
@@ -408,17 +438,17 @@ export function useAudioEngine(
       shuffle ? Math.floor(Math.random() * tracks.length) : (prev + 1) % tracks.length,
     );
     setElapsedSec(0);
-  }, [usingExternalMedia, shuffle, tracks.length]);
+  }, [usingExternalMedia, invokeMediaControl, shuffle, tracks.length]);
 
   const prevTrack = useCallback(() => {
     if (usingExternalMedia) {
-      getNativeBridge()?.mediaControl?.('prev');
+      invokeMediaControl('prev', 0);
       return;
     }
     if (tracks.length === 0) return;
     setTrackIndex((prev) => (prev - 1 + tracks.length) % tracks.length);
     setElapsedSec(0);
-  }, [usingExternalMedia, tracks.length]);
+  }, [usingExternalMedia, invokeMediaControl, tracks.length]);
 
   const selectTrack = useCallback(
     (index: number) => {

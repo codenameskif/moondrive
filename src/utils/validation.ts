@@ -5,6 +5,7 @@ import type {
   CurrencyCode,
   CustomPidDef,
   DateDisplayMode,
+  DistanceUnitMode,
   DockIconKey,
   DockItemId,
   DriveMode,
@@ -24,6 +25,7 @@ import type {
   QuickMusicAppTarget,
   RegenLevel,
   ResolutionPreset,
+  SpeedUnitMode,
   StatusBarIconId,
   TempUnit,
   ThemeMode,
@@ -62,6 +64,8 @@ const VALID_EQ_PRESETS: EqPreset[] = ['flat', 'bass', 'vocal', 'stage', 'custom'
 const VALID_DRIVE_MODES: DriveMode[] = ['eco', 'comfort', 'sport', 'snow'];
 const VALID_REGEN: RegenLevel[] = ['low', 'standard', 'high'];
 const VALID_TPMS: TpmsUnit[] = ['bar', 'psi'];
+const VALID_SPEED_UNITS: SpeedUnitMode[] = ['auto', 'kmh', 'mph'];
+const VALID_DISTANCE_UNITS: DistanceUnitMode[] = ['same', 'km', 'mi'];
 const VALID_RESOLUTIONS: ResolutionPreset[] = ['auto', '1024x600', '1280x720', '2000x1200'];
 const VALID_ANDROID_TARGETS: AndroidTarget[] = ['android-6', 'android-7+'];
 const VALID_DOCK_APPS: BuiltinDockItemId[] = [
@@ -370,6 +374,21 @@ export function sanitizeLauncherSettings(
         input.vehicleSettings?.tpmsUnit && VALID_TPMS.includes(input.vehicleSettings.tpmsUnit)
           ? input.vehicleSettings.tpmsUnit
           : defaults.vehicleSettings.tpmsUnit,
+      speedUnit:
+        input.vehicleSettings?.speedUnit && VALID_SPEED_UNITS.includes(input.vehicleSettings.speedUnit)
+          ? input.vehicleSettings.speedUnit
+          : defaults.vehicleSettings.speedUnit,
+      distanceUnit:
+        input.vehicleSettings?.distanceUnit &&
+        VALID_DISTANCE_UNITS.includes(input.vehicleSettings.distanceUnit)
+          ? input.vehicleSettings.distanceUnit
+          : defaults.vehicleSettings.distanceUnit,
+      gpsSpeedOffsetKmh: clampInt(
+        input.vehicleSettings?.gpsSpeedOffsetKmh,
+        -30,
+        30,
+        defaults.vehicleSettings.gpsSpeedOffsetKmh,
+      ),
     },
     launcherLayout: {
       dockApps,

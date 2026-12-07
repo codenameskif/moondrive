@@ -9,7 +9,8 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { MediaTrack, TimeFormatMode } from '../types/launcher';
+import type { LanguageCode, MediaTrack, SpeedUnitMode, TimeFormatMode } from '../types/launcher';
+import { convertSpeedValue, speedUnitLabel } from '../utils/units';
 
 interface DrivingSpeedScreenProps {
   open: boolean;
@@ -18,6 +19,8 @@ interface DrivingSpeedScreenProps {
   timeFormat: TimeFormatMode;
   showSeconds: boolean;
   speedKmh: number | null;
+  speedUnit?: SpeedUnitMode;
+  language?: LanguageCode;
   speedLimitAlert: boolean;
   speedLimitKmh: number;
   reduceMotion: boolean;
@@ -66,6 +69,8 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   timeFormat,
   showSeconds,
   speedKmh,
+  speedUnit = 'auto',
+  language = 'auto',
   speedLimitAlert,
   speedLimitKmh,
   reduceMotion,
@@ -86,8 +91,11 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   const unlockedFiredRef = useRef<boolean>(false);
   const lastBeepAtRef = useRef<number>(0);
 
-  const displaySpeed = speedKmh !== null && Number.isFinite(speedKmh) ? Math.max(0, Math.round(speedKmh)) : 0;
-  const isOverspeed = open && speedLimitAlert && speedKmh !== null && displaySpeed > speedLimitKmh;
+  const rawSpeedKmh = speedKmh !== null && Number.isFinite(speedKmh) ? Math.max(0, Math.round(speedKmh)) : null;
+  const displaySpeed =
+    rawSpeedKmh !== null ? (convertSpeedValue(rawSpeedKmh, speedUnit, language) ?? 0) : 0;
+  const speedUnitText = speedUnitLabel(speedUnit, language);
+  const isOverspeed = open && speedLimitAlert && rawSpeedKmh !== null && rawSpeedKmh > speedLimitKmh;
   const isMuted = volume <= 0;
 
   const timeStr = now.toLocaleTimeString('ru-RU', {
@@ -285,7 +293,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
           {displaySpeed}
         </div>
         <div className="mt-3 text-sm sm:text-base font-normal tracking-wide text-zinc-300">
-          км/ч
+          {speedUnitText}
         </div>
       </div>
 

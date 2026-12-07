@@ -6,6 +6,7 @@ import type {
   CanBusStatus,
   CarTelemetry,
   GpsReading,
+  LanguageCode,
   LauncherLayout,
   MaintenanceSettings,
   MediaSource,
@@ -22,8 +23,10 @@ import { computeHomeGridPlan } from '../../utils/gridLayout';
 import { ClockWeatherWidget } from '../widgets/ClockWeatherWidget';
 import { DriverBriefingBanner } from '../widgets/DriverBriefingBanner';
 import { MediaWidget } from '../widgets/MediaWidget';
+import { NearestMaintenanceWidget } from '../widgets/NearestMaintenanceWidget';
 import { SpeedTripWidget } from '../widgets/SpeedTripWidget';
 import { VehicleTpmsWidget } from '../widgets/VehicleTpmsWidget';
+import type { MaintenanceModalTarget } from '../modals/NearestMaintenanceModal';
 
 interface HomeViewProps {
   now: Date;
@@ -39,6 +42,7 @@ interface HomeViewProps {
   audioSettings: AudioSettings;
   maintenanceSettings?: MaintenanceSettings;
   safetySettings?: SafetySettings;
+  language?: LanguageCode;
   reduceMotion: boolean;
   tracks: MediaTrack[];
   currentTrack: MediaTrack | null;
@@ -67,6 +71,8 @@ interface HomeViewProps {
   readWaveform: (target: Uint8Array<ArrayBuffer>) => boolean;
   onOpenFullMedia: () => void;
   onOpenVehicleView: () => void;
+  onOpenMaintenance?: () => void;
+  onOpenMaintenanceTarget?: (target: MaintenanceModalTarget) => void;
   expandedWidget: WidgetId | null;
   onToggleExpandWidget: (id: WidgetId) => void;
 }
@@ -106,6 +112,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   audioSettings,
   maintenanceSettings,
   safetySettings,
+  language = 'auto',
   reduceMotion,
   tracks,
   currentTrack,
@@ -134,6 +141,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   readWaveform,
   onOpenFullMedia,
   onOpenVehicleView,
+  onOpenMaintenance,
+  onOpenMaintenanceTarget,
   expandedWidget,
   onToggleExpandWidget,
 }) => {
@@ -222,7 +231,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
             canStatus={canStatus}
             obdState={obdState}
             gps={gps}
+            speedUnit={vehicleSettings.speedUnit}
+            distanceUnit={vehicleSettings.distanceUnit}
+            language={language}
             maintenanceSettings={maintenanceSettings}
+            safetySettings={safetySettings}
             onCycleSize={onCycleSize}
           />
         );
@@ -355,21 +368,37 @@ export const HomeView: React.FC<HomeViewProps> = ({
         }`}
       >
         {isBottomCompactBarOnly && (
-          <div className="md:col-start-1 md:col-span-3 md:row-start-1 flex items-end px-1.5 sm:px-2 pb-1.5 sm:pb-2.5 min-w-0">
-            <DriverBriefingBanner
-              now={now}
-              driverName={driverName}
-              telemetry={telemetry}
-              canStatus={canStatus}
-              obdState={obdState}
-              obdEvents={obdEvents}
-              maintenanceSettings={maintenanceSettings}
-              safetySettings={safetySettings}
-              weather={weather}
-              weatherLoading={weatherLoading}
-              weatherError={weatherError}
-              reduceMotion={reduceMotion}
-            />
+          <div className="md:col-start-1 md:col-span-3 md:row-start-1 flex flex-col justify-between gap-2 px-1.5 sm:px-2 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2.5 min-w-0">
+            <div className="flex justify-end min-w-0">
+              <NearestMaintenanceWidget
+                now={now}
+                telemetry={telemetry}
+                maintenanceSettings={maintenanceSettings}
+                distanceUnit={vehicleSettings.distanceUnit}
+                speedUnit={vehicleSettings.speedUnit}
+                language={language}
+                weather={weather}
+                onOpenMaintenance={onOpenMaintenance}
+                onOpenTarget={onOpenMaintenanceTarget}
+              />
+            </div>
+            <div className="flex items-end min-w-0">
+              <DriverBriefingBanner
+                now={now}
+                driverName={driverName}
+                telemetry={telemetry}
+                canStatus={canStatus}
+                obdState={obdState}
+                obdEvents={obdEvents}
+                maintenanceSettings={maintenanceSettings}
+                safetySettings={safetySettings}
+                weather={weather}
+                weatherLoading={weatherLoading}
+                weatherError={weatherError}
+                reduceMotion={reduceMotion}
+                onRefreshWeather={onRefreshWeather}
+              />
+            </div>
           </div>
         )}
 

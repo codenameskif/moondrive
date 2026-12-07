@@ -30,6 +30,7 @@ import {
   DEFAULT_STATUS_BAR_HIDDEN_ICONS,
   DEFAULT_STATUS_BAR_ICON_ORDER,
 } from '../../../data/defaults';
+import { computeEffectiveBrightness } from '../../../hooks/useAutoNightMode';
 import type { CitySearchResult, WeatherData } from '../../../hooks/useWeather';
 import {
   FONT_SCALE_PRESETS,
@@ -49,6 +50,7 @@ import type {
   ThemeMode,
   TimeFormatMode,
 } from '../../../types/launcher';
+import type { NativePermissionsSnapshot } from '../../../types/nativeBridge';
 import { applyHomeLayoutPreset } from '../../../utils/gridLayout';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
 import { ToggleTrack } from '../../ToggleSwitch';
@@ -62,6 +64,8 @@ export interface PrimaryTabsProps {
   weatherData: WeatherData | null;
   weatherLoading: boolean;
   gpsActive: boolean;
+  permissionsState?: NativePermissionsSnapshot | null;
+  onRecheckPermissions?: () => NativePermissionsSnapshot | null;
   onSearchCities: (query: string) => Promise<CitySearchResult[]>;
   onSelectCity: (city: CitySearchResult) => void;
   onUseAutoLocation: () => void;
@@ -123,6 +127,8 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
   weatherData,
   weatherLoading,
   gpsActive,
+  permissionsState,
+  onRecheckPermissions,
   onSearchCities,
   onSelectCity,
   onUseAutoLocation,
@@ -467,48 +473,72 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
         </div>
 
         {/* Яркость экрана */}
-        <div className="space-y-3">
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
-            <div className="flex items-center justify-between text-sm font-medium">
-              <span>Яркость экрана</span>
-              <span className="font-mono-tabular text-xs font-semibold">
-                {settings.audioSettings.brightness}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min={5}
-              max={100}
-              value={settings.audioSettings.brightness}
-              onChange={(e) =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  audioSettings: { ...p.audioSettings, brightness: Number(e.target.value) },
-                }))
-              }
-              className="w-full accent-[var(--accent-color)] cursor-pointer"
-            />
-          </div>
+        {(() => {
+          const autoInfo = computeEffectiveBrightness(
+            settings.audioSettings.brightness,
+            settings.themeSettings,
+            new Date(),
+            null,
+          );
+          const autoReduced =
+            settings.themeSettings.autoBrightness &&
+            autoInfo.brightness < settings.audioSettings.brightness;
+          const autoHint = !settings.themeSettings.autoBrightness
+            ? `Снижает яркость в вечерние и ночные часы (${String(settings.themeSettings.nightStartHour).padStart(2, '0')}:00–${String(settings.themeSettings.dayStartHour).padStart(2, '0')}:00)`
+            : autoReduced
+              ? `Активно сейчас (${autoInfo.stage === 'evening' ? 'вечер' : 'ночь'}): яркость снижена до ${autoInfo.brightness}%`
+              : `Активно · днём сохраняется базовая яркость (снижение с ${String(settings.themeSettings.nightStartHour).padStart(2, '0')}:00)`;
+          return (
+            <div className="space-y-3">
+              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
+                <div className="flex items-center justify-between text-sm font-medium">
+                  <span>Яркость экрана</span>
+                  <span className="font-mono-tabular text-xs font-semibold">
+                    {autoReduced
+                      ? `${settings.audioSettings.brightness}% → ${autoInfo.brightness}% (авто)`
+                      : `${settings.audioSettings.brightness}%`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={5}
+                  max={100}
+                  value={settings.audioSettings.brightness}
+                  onChange={(e) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      audioSettings: { ...p.audioSettings, brightness: Number(e.target.value) },
+                    }))
+                  }
+                  className="w-full accent-[var(--accent-color)] cursor-pointer"
+                />
+              </div>
 
-          <ToggleCard
-            label="Автояркость по времени суток"
-            hint="Снижает яркость в вечерние и ночные часы"
-            checked={settings.themeSettings.autoBrightness}
-            onChange={(v) =>
-              onUpdateSettings((p) => ({
-                ...p,
-                themeSettings: { ...p.themeSettings, autoBrightness: v },
-              }))
-            }
-          />
-        </div>
+              <ToggleCard
+                label="Автояркость по времени суток"
+                hint={autoHint}
+                checked={settings.themeSettings.autoBrightness}
+                onChange={(v) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    themeSettings: { ...p.themeSettings, autoBrightness: v },
+                  }))
+                }
+              />
+            </div>
+          );
+        })()}
 
         {/* Имя водителя */}
-        <label className="block space-y-1.5">
-          <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-4">
+          <label
+            htmlFor="driver-name-input"
+            className="text-sm font-medium text-zinc-900 dark:text-zinc-100 shrink-0"
+          >
             Имя водителя в приветствии
-          </span>
+          </label>
           <input
+            id="driver-name-input"
             type="text"
             maxLength={32}
             placeholder="Например: Алексей"
@@ -516,9 +546,9 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             onChange={(e) =>
               onUpdateSettings((p) => ({ ...p, driverName: e.target.value }))
             }
-            className="w-full max-w-md min-h-[44px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none"
+            className="flex-1 min-w-0 h-10 px-3.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-600 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[var(--accent-color)]"
           />
-        </label>
+        </div>
 
         {/* Тема оформления */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -552,29 +582,38 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                 { id: 'ice-blue', label: 'Холодный синий', color: '#2563EB' },
                 { id: 'pure-mono', label: 'Монохром', color: '#27272A' },
               ] as { id: AccentColor; label: string; color: string }[]
-            ).map((acc) => (
-              <button
-                key={acc.id}
-                type="button"
-                onClick={() =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    themeSettings: { ...p.themeSettings, accentColor: acc.id },
-                  }))
-                }
-                className={`min-h-[44px] px-3 rounded-xl border flex items-center gap-2 text-xs font-medium cursor-pointer ${
-                  settings.themeSettings.accentColor === acc.id
-                    ? 'border-zinc-900 dark:border-white bg-zinc-50 dark:bg-[#333742]'
-                    : 'border-zinc-200 dark:border-zinc-700'
-                }`}
-              >
-                <span
-                  className="w-3.5 h-3.5 rounded-full shrink-0"
-                  style={{ backgroundColor: acc.color }}
-                />
-                <span className="truncate">{acc.label}</span>
-              </button>
-            ))}
+            ).map((acc) => {
+              const selected = settings.themeSettings.accentColor === acc.id;
+              return (
+                <button
+                  key={acc.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      themeSettings: { ...p.themeSettings, accentColor: acc.id },
+                    }))
+                  }
+                  className={`min-h-[44px] px-3 rounded-xl border flex items-center justify-between gap-2 text-xs font-medium cursor-pointer car-transition ${
+                    selected
+                      ? 'border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742]'
+                      : 'border-zinc-200 dark:border-zinc-700 bg-zinc-50/60 dark:bg-[#333742]/50 hover:border-zinc-400 dark:hover:border-zinc-500'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-3.5 h-3.5 rounded-full shrink-0"
+                      style={{ backgroundColor: acc.color }}
+                    />
+                    <span className="truncate">{acc.label}</span>
+                  </span>
+                  {selected && (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -1005,17 +1044,6 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
           />
         </div>
 
-        <ToggleCard
-          label="Показывать погоду на панели"
-          checked={settings.mapWeatherSettings.showWeatherPanel}
-          onChange={(v) =>
-            onUpdateSettings((p) => ({
-              ...p,
-              mapWeatherSettings: { ...p.mapWeatherSettings, showWeatherPanel: v },
-            }))
-          }
-        />
-
         {/* Единицы температуры */}
         <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
           <div>
@@ -1187,32 +1215,96 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             }))
           }
         />
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
-          <div className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-            Для перехвата музыки, радио и обложек в Android APK требуется системный доступ{' '}
-            <strong className="text-zinc-700 dark:text-zinc-300">
-              Особые разрешения → Доступ к уведомлениям
-            </strong>
-            . В браузерной версии работают локальные аудиофайлы и встроенное радио.
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              const bridge = window.MoonDriveBridge ?? window.MonoDriveBridge ?? window.AndroidBridge;
-              if (bridge?.openMediaListenerSettings) {
-                bridge.openMediaListenerSettings();
-              } else {
-                setMediaNotice(
-                  'Откройте Настройки Android → Особые разрешения → Доступ к уведомлениям.',
-                );
+        {(() => {
+          const notifPerm = permissionsState?.permissions?.find(
+            (item) => item.key === 'notification_listener',
+          );
+          const isGranted = Boolean(notifPerm?.granted);
+          const openNotifSettings = () => {
+            const bridge = window.MoonDriveBridge ?? window.MonoDriveBridge ?? window.AndroidBridge;
+            if (bridge?.openMediaListenerSettings) {
+              bridge.openMediaListenerSettings();
+              onRecheckPermissions?.();
+            } else {
+              setMediaNotice(
+                'Откройте Настройки Android → Особые разрешения → Доступ к уведомлениям.',
+              );
+            }
+          };
+
+          return (
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                Для перехвата музыки, радио и обложек в Android APK требуется системный доступ{' '}
+                <strong className="text-zinc-700 dark:text-zinc-300">
+                  Особые разрешения → Доступ к уведомлениям
+                </strong>
+                . В браузерной версии работают локальные аудиофайлы и встроенное радио.
+              </div>
+              {isGranted ? (
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    Доступ к уведомлениям выдан
+                  </span>
+                  <button
+                    type="button"
+                    onClick={openNotifSettings}
+                    className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer"
+                  >
+                    Настройки доступа
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={openNotifSettings}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
+                >
+                  Выдать доступ к уведомлениям
+                </button>
+              )}
+              {mediaNotice && <div className="text-xs text-zinc-500 dark:text-zinc-400">{mediaNotice}</div>}
+            </div>
+          );
+        })()}
+      </div>
+
+      {/* Громкость и компенсация от скорости */}
+      <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
+        <div className="text-sm font-semibold">Громкость и аудио</div>
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-4">
+          <span className="text-sm font-medium">Мастер-громкость</span>
+          <div className="flex items-center gap-3 w-56">
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={settings.audioSettings.volume}
+              onChange={(e) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  audioSettings: { ...p.audioSettings, volume: Number(e.target.value) },
+                }))
               }
-            }}
-            className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
-          >
-            Выдать доступ к уведомлениям
-          </button>
-          {mediaNotice && <div className="text-xs text-zinc-500 dark:text-zinc-400">{mediaNotice}</div>}
+              className="flex-1 accent-[var(--accent-color)] cursor-pointer"
+            />
+            <span className="font-mono-tabular text-xs font-semibold w-10 text-right">
+              {settings.audioSettings.volume}%
+            </span>
+          </div>
         </div>
+        <ToggleCard
+          label="Компенсация громкости от скорости"
+          hint="Автоматически прибавляет громкость при росте скорости (+0,12% за км/ч)"
+          checked={settings.audioSettings.speedVolumeComp}
+          onChange={(v) =>
+            onUpdateSettings((p) => ({
+              ...p,
+              audioSettings: { ...p.audioSettings, speedVolumeComp: v },
+            }))
+          }
+        />
       </div>
 
       {/* Приложение для кнопки «Музыка» */}
@@ -1281,42 +1373,6 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             </label>
           </div>
         )}
-      </div>
-
-      {/* Системная громкость и компенсация от скорости */}
-      <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
-        <div className="text-sm font-semibold">Громкость и аудио</div>
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-4">
-          <span className="text-sm font-medium">Мастер-громкость</span>
-          <div className="flex items-center gap-3 w-56">
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={settings.audioSettings.volume}
-              onChange={(e) =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  audioSettings: { ...p.audioSettings, volume: Number(e.target.value) },
-                }))
-              }
-              className="flex-1 accent-[var(--accent-color)] cursor-pointer"
-            />
-            <span className="font-mono-tabular text-xs font-semibold w-10 text-right">
-              {settings.audioSettings.volume}%
-            </span>
-          </div>
-        </div>
-        <ToggleCard
-          label="Компенсация громкости от скорости"
-          checked={settings.audioSettings.speedVolumeComp}
-          onChange={(v) =>
-            onUpdateSettings((p) => ({
-              ...p,
-              audioSettings: { ...p.audioSettings, speedVolumeComp: v },
-            }))
-          }
-        />
       </div>
     </div>
   );

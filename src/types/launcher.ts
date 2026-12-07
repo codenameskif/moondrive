@@ -4,6 +4,8 @@ export type EqPreset = 'flat' | 'bass' | 'vocal' | 'stage' | 'custom';
 export type DriveMode = 'eco' | 'comfort' | 'sport' | 'snow';
 export type RegenLevel = 'low' | 'standard' | 'high';
 export type TpmsUnit = 'bar' | 'psi';
+export type SpeedUnitMode = 'auto' | 'kmh' | 'mph';
+export type DistanceUnitMode = 'same' | 'km' | 'mi';
 export type ResolutionPreset = 'auto' | '1024x600' | '1280x720' | '2000x1200';
 export type AndroidTarget = 'android-6' | 'android-7+';
 
@@ -286,6 +288,9 @@ export interface VehicleSettings {
   fanSpeed: number;
   acEnabled: boolean;
   tpmsUnit: TpmsUnit;
+  speedUnit: SpeedUnitMode;
+  distanceUnit: DistanceUnitMode;
+  gpsSpeedOffsetKmh: number;
 }
 
 export interface LauncherLayout {

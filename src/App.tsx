@@ -3,6 +3,10 @@ import { BottomDock } from './components/BottomDock';
 import { ConnectionsModal, type ConnectionsModalTab } from './components/ConnectionsModal';
 import { DrivingSpeedScreen } from './components/DrivingSpeedScreen';
 import { TelemetryModal } from './components/TelemetryModal';
+import {
+  type MaintenanceModalTarget,
+  NearestMaintenanceModal,
+} from './components/modals/NearestMaintenanceModal';
 import { WarningsModal } from './components/modals/WarningsModal';
 import { TopStatusBar } from './components/TopStatusBar';
 import { AppsView } from './components/views/AppsView';
@@ -12,13 +16,14 @@ import { SettingsView, type SettingsCategory } from './components/views/Settings
 import { MediaWidget } from './components/widgets/MediaWidget';
 import { getAndroidPackageFromDockId, MAX_DOCK_APPS } from './data/dockIcons';
 import { useAudioEngine } from './hooks/useAudioEngine';
-import { useAutoNightMode } from './hooks/useAutoNightMode';
+import { computeEffectiveBrightness, useAutoNightMode } from './hooks/useAutoNightMode';
 import { useHeadUnitHardware } from './hooks/useHeadUnitHardware';
 import { useLocalSettings } from './hooks/useLocalSettings';
 import { useVehicleBridge } from './hooks/useVehicleBridge';
 import { useWeather } from './hooks/useWeather';
 import { collectDetectedProblems } from './utils/driverBriefing';
 import { launchExternalNavigator } from './utils/navigation';
+import { applyGpsSpeedCorrection } from './utils/units';
 import {
   getNativeBridge,
   parseBridgeOperationResult,
@@ -54,6 +59,7 @@ export default function App() {
   const [connectionsModalTab, setConnectionsModalTab] = useState<ConnectionsModalTab>('bluetooth');
   const [telemetryModalOpen, setTelemetryModalOpen] = useState<boolean>(false);
   const [warningsModalOpen, setWarningsModalOpen] = useState<boolean>(false);
+  const [maintModalTarget, setMaintModalTarget] = useState<MaintenanceModalTarget | null>(null);
   const [displayOff, setDisplayOff] = useState<boolean>(false);
   const [powerOff, setPowerOff] = useState<boolean>(false);
   const [rebooting, setRebooting] = useState<boolean>(false);
@@ -165,15 +171,48 @@ export default function App() {
     now,
   );
 
-  const weatherState = useWeather(gps, network.online && !profile.hardwareModules.airplaneMode);
+  const effectiveBrightness = useMemo(
+    () =>
+      computeEffectiveBrightness(
+        profile.audioSettings.brightness,
+        profile.themeSettings,
+        now,
+        currentLux,
+      ).brightness,
+    [profile.audioSettings.brightness, profile.themeSettings, now, currentLux],
+  );
+  const autoBrightnessActiveRef = useRef<boolean>(profile.themeSettings.autoBrightness);
+  autoBrightnessActiveRef.current = profile.themeSettings.autoBrightness;
+
+  const correctedGps = useMemo(
+    () => ({
+      ...gps,
+      speedKmh: applyGpsSpeedCorrection(
+        gps.speedKmh,
+        profile.vehicleSettings.gpsSpeedOffsetKmh,
+      ),
+    }),
+    [gps, profile.vehicleSettings.gpsSpeedOffsetKmh],
+  );
+
+  const weatherState = useWeather(correctedGps, network.online && !profile.hardwareModules.airplaneMode);
+
+  const liveSpeedKmh = telemetry.speedKmh ?? correctedGps.speedKmh;
 
   const audio = useAudioEngine(
     profile.audioSettings,
-    telemetry.speedKmh,
+    liveSpeedKmh,
     profile.mediaSettings.interceptExternalMedia,
   );
-
-  const liveSpeedKmh = telemetry.speedKmh ?? gps.speedKmh;
+  const speedVolumeOffsetRef = useRef<number>(0);
+  speedVolumeOffsetRef.current =
+    profile.audioSettings.speedVolumeComp &&
+    profile.audioSettings.volume > 0 &&
+    liveSpeedKmh !== null &&
+    Number.isFinite(liveSpeedKmh) &&
+    liveSpeedKmh > 0
+      ? Math.round(liveSpeedKmh * 0.12)
+      : 0;
 
   // Keep installed Android apps synchronized across Dock and AppsView
   useEffect(() => {
@@ -199,16 +238,16 @@ export default function App() {
     };
   }, []);
 
-  // Track last non-zero volume and sync volume/brightness to Android Native Bridge (50ms throttled + echo-guarded)
+  // Track last non-zero volume and sync effective volume (including speed compensation) to Android Native Bridge
   useEffect(() => {
     if (profile.audioSettings.volume > 0) {
       lastNonZeroVolumeRef.current = profile.audioSettings.volume;
     }
-    if (lastNativeVolumeRef.current === profile.audioSettings.volume) {
+    const targetVolume = audio.effectiveVolume;
+    if (lastNativeVolumeRef.current === targetVolume) {
       lastNativeVolumeRef.current = null;
       return;
     }
-    const targetVolume = profile.audioSettings.volume;
     const nowMs = Date.now();
     lastVolumeUiEditAtRef.current = nowMs;
     pendingVolumeRef.current = targetVolume;
@@ -247,14 +286,14 @@ export default function App() {
         }
       }, 50 - elapsed);
     }
-  }, [profile.audioSettings.volume]);
+  }, [profile.audioSettings.volume, audio.effectiveVolume]);
 
   useEffect(() => {
-    if (lastNativeBrightnessRef.current === profile.audioSettings.brightness) {
+    if (lastNativeBrightnessRef.current === effectiveBrightness) {
       lastNativeBrightnessRef.current = null;
       return;
     }
-    const targetBrightness = profile.audioSettings.brightness;
+    const targetBrightness = effectiveBrightness;
     const nowMs = Date.now();
     lastBrightnessUiEditAtRef.current = nowMs;
     pendingBrightnessRef.current = targetBrightness;
@@ -293,7 +332,7 @@ export default function App() {
         }
       }, 50 - elapsed);
     }
-  }, [profile.audioSettings.brightness]);
+  }, [effectiveBrightness]);
 
   // Listen to native hardware state changes and HOME launcher events pushed from Android Core
   useEffect(() => {
@@ -352,17 +391,25 @@ export default function App() {
       const allowVolumeSync =
         typeof detail.volume === 'number' && nowMs - lastVolumeUiEditAtRef.current >= 1800;
       const allowBrightnessSync =
-        typeof detail.brightness === 'number' && nowMs - lastBrightnessUiEditAtRef.current >= 1800;
+        !autoBrightnessActiveRef.current &&
+        typeof detail.brightness === 'number' &&
+        nowMs - lastBrightnessUiEditAtRef.current >= 1800;
 
-      const syncedVolume = allowVolumeSync
+      const rawHardwareVol = allowVolumeSync
         ? Math.min(100, Math.max(0, detail.volume!))
         : null;
+      const syncedVolume =
+        rawHardwareVol !== null
+          ? rawHardwareVol === 0
+            ? 0
+            : Math.min(100, Math.max(1, rawHardwareVol - speedVolumeOffsetRef.current))
+          : null;
       const syncedBrightness = allowBrightnessSync
         ? Math.min(100, Math.max(5, detail.brightness!))
         : null;
 
-      if (syncedVolume !== null) {
-        lastNativeVolumeRef.current = syncedVolume;
+      if (rawHardwareVol !== null) {
+        lastNativeVolumeRef.current = rawHardwareVol;
       }
       if (syncedBrightness !== null) {
         lastNativeBrightnessRef.current = syncedBrightness;
@@ -448,10 +495,8 @@ export default function App() {
         bridge.setWakeLock?.(false);
       };
       window.addEventListener('pagehide', releaseNative);
-      window.addEventListener('error', releaseNative);
       return () => {
         window.removeEventListener('pagehide', releaseNative);
-        window.removeEventListener('error', releaseNative);
         releaseNative();
       };
     }
@@ -836,7 +881,7 @@ export default function App() {
 
   const brightnessOverlayOpacity = Math.max(
     0,
-    Math.min(0.65, (100 - profile.audioSettings.brightness) / 115),
+    Math.min(0.75, (100 - effectiveBrightness) / 115),
   );
 
   const detectedProblems = useMemo(
@@ -874,9 +919,11 @@ export default function App() {
           obdState={obdState}
           obdAlertsCount={obdEvents.length}
           warningsCount={detectedProblems.length}
+          obdThresholds={profile.safetySettings.obdThresholds}
+          obdAlertsEnabled={profile.safetySettings.obdAlertsEnabled}
           hardware={profile.hardwareModules}
           network={network}
-          gps={gps}
+          gps={correctedGps}
           weather={weatherState.weather}
           savedCityName={weatherState.savedCityName}
           maintenanceSettings={profile.maintenanceSettings}
@@ -887,6 +934,8 @@ export default function App() {
           currentLux={currentLux}
           statusBarSettings={profile.statusBarSettings}
           tempUnit={profile.mapWeatherSettings.tempUnit}
+          speedUnit={profile.vehicleSettings.speedUnit}
+          distanceUnit={profile.vehicleSettings.distanceUnit}
           onOpenConnections={(tab) => openConnectionsModal(tab ?? 'bluetooth')}
           onQuickToggleNight={handleQuickToggleNight}
           onOpenTelemetry={() => setTelemetryModalOpen(true)}
@@ -912,11 +961,12 @@ export default function App() {
               canStatus={canStatus}
               obdState={obdState}
               obdEvents={obdEvents}
-              gps={gps}
+              gps={correctedGps}
               vehicleSettings={profile.vehicleSettings}
               audioSettings={profile.audioSettings}
               maintenanceSettings={profile.maintenanceSettings}
               safetySettings={profile.safetySettings}
+              language={profile.systemSettings.language}
               reduceMotion={profile.themeSettings.reduceMotion}
               tracks={audio.tracks}
               currentTrack={audio.currentTrack}
@@ -952,6 +1002,11 @@ export default function App() {
               readWaveform={audio.readWaveform}
               onOpenFullMedia={() => setActiveScreen('media')}
               onOpenVehicleView={() => setTelemetryModalOpen(true)}
+              onOpenMaintenance={() => {
+                setSettingsCategory('maint');
+                setActiveScreen('settings');
+              }}
+              onOpenMaintenanceTarget={(target) => setMaintModalTarget(target)}
               expandedWidget={expandedWidget}
               onToggleExpandWidget={(id: WidgetId) =>
                 setExpandedWidget((prev) => (prev === id ? null : id))
@@ -1170,6 +1225,8 @@ export default function App() {
           timeFormat={profile.statusBarSettings.timeFormat}
           showSeconds={profile.statusBarSettings.showSeconds}
           speedKmh={liveSpeedKmh}
+          speedUnit={profile.vehicleSettings.speedUnit}
+          language={profile.systemSettings.language}
           speedLimitAlert={profile.safetySettings.speedLimitAlert}
           speedLimitKmh={profile.safetySettings.speedLimitKmh}
           reduceMotion={profile.themeSettings.reduceMotion}
@@ -1302,6 +1359,21 @@ export default function App() {
               setActiveScreen('settings');
             }
           }}
+        />
+
+        {/* Quick Maintenance / Nearest Parameter Modal */}
+        <NearestMaintenanceModal
+          open={Boolean(maintModalTarget)}
+          target={maintModalTarget}
+          now={now}
+          telemetry={telemetry}
+          maintenanceSettings={profile.maintenanceSettings}
+          distanceUnit={profile.vehicleSettings.distanceUnit}
+          speedUnit={profile.vehicleSettings.speedUnit}
+          language={profile.systemSettings.language}
+          weather={weatherState.weather}
+          onClose={() => setMaintModalTarget(null)}
+          onUpdateSettings={updateProfile}
         />
 
         {/* Software Brightness Dimmer Overlay (active whenever global Settings.System brightness is unavailable) */}

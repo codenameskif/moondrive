@@ -16,6 +16,49 @@ declare global {
   }
 }
 
+export function computeEffectiveBrightness(
+  baseBrightness: number,
+  themeSettings: ThemeSettings,
+  now: Date,
+  currentLux: number | null,
+): { brightness: number; stage: 'manual' | 'day' | 'evening' | 'night' | 'lux-dark' } {
+  const clampedBase = Math.min(100, Math.max(5, Math.round(baseBrightness)));
+  if (!themeSettings.autoBrightness) {
+    return { brightness: clampedBase, stage: 'manual' };
+  }
+
+  const { dayStartHour, nightStartHour, luxThreshold } = themeSettings;
+  if (currentLux !== null && currentLux < luxThreshold) {
+    return {
+      brightness: Math.min(clampedBase, Math.max(15, Math.round(clampedBase * 0.45))),
+      stage: 'lux-dark',
+    };
+  }
+
+  const hour = now.getHours();
+  const isDay =
+    dayStartHour < nightStartHour
+      ? hour >= dayStartHour && hour < nightStartHour
+      : hour >= dayStartHour || hour < nightStartHour;
+
+  if (!isDay) {
+    return {
+      brightness: Math.min(clampedBase, Math.max(15, Math.round(clampedBase * 0.45))),
+      stage: 'night',
+    };
+  }
+
+  const eveningStartHour = (nightStartHour - 1 + 24) % 24;
+  if (hour === eveningStartHour) {
+    return {
+      brightness: Math.min(clampedBase, Math.max(25, Math.round(clampedBase * 0.72))),
+      stage: 'evening',
+    };
+  }
+
+  return { brightness: clampedBase, stage: 'day' };
+}
+
 export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
   const [hardwareLux, setHardwareLux] = useState<number | null>(null);
   const [sensorAvailable, setSensorAvailable] = useState<boolean>(false);

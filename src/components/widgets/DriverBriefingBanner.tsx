@@ -6,8 +6,9 @@ import {
   CloudLightning,
   CloudOff,
   CloudRain,
-  Gauge,
   Fuel,
+  Gauge,
+  ListTodo,
   Moon,
   Snowflake,
   Sun,
@@ -29,7 +30,8 @@ import {
   buildGreetingSlide,
   buildRoadSituationSlide,
   buildSystemsCheckSlide,
-  buildTrackedParamsSlide,
+  buildWarningsBannerSlide,
+  collectDetectedProblems,
 } from '../../utils/driverBriefing';
 
 interface DriverBriefingBannerProps {
@@ -45,12 +47,15 @@ interface DriverBriefingBannerProps {
   weatherLoading: boolean;
   weatherError: string | null;
   reduceMotion: boolean;
+  onRefreshWeather?: () => void;
 }
 
-const STEP_DURATIONS_MS = [4200, 3800, 3800] as const;
+const STEP_DURATIONS_MS = [4000, 3600, 3800] as const;
+const ONE_SHOT_ALERT_MS = 6000;
 
-// Runs startup sequence once per app launch so switching tabs does not replay it endlessly.
+// Module-level flags ensure startup greeting/checks and each alert run at most once per app launch.
 let startupSequenceFinished = false;
+const shownOneShotAlertIds = new Set<string>();
 
 function renderSlideIcon(icon: BriefingSlide['icon'], level: BriefingLevel) {
   const colorClass =
@@ -71,6 +76,8 @@ function renderSlideIcon(icon: BriefingSlide['icon'], level: BriefingLevel) {
       return <Moon className={cls} style={style} strokeWidth={1.85} />;
     case 'check':
       return <CheckCircle2 className={cls} style={style} strokeWidth={1.85} />;
+    case 'list-todo':
+      return <ListTodo className={cls} style={style} strokeWidth={1.85} />;
     case 'alert':
       return <AlertTriangle className={cls} style={style} strokeWidth={1.85} />;
     case 'battery':
@@ -120,11 +127,11 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
   weatherLoading,
   weatherError,
   reduceMotion,
+  onRefreshWeather,
 }) => {
-  const [activeIndex, setActiveIndex] = useState<number>(() =>
-    startupSequenceFinished ? 3 : 0,
-  );
-  const [autoPlaying, setAutoPlaying] = useState<boolean>(() => !startupSequenceFinished);
+  // 0 = Приветствие, 1 = Проверка систем, 2 = Предупреждения, 3 = Дорожная ситуация
+  const [stepIndex, setStepIndex] = useState<number>(() => (startupSequenceFinished ? 3 : 0));
+  const [oneShotAlert, setOneShotAlert] = useState<BriefingSlide | null>(null);
 
   const slides = useMemo<BriefingSlide[]>(() => {
     const systems = buildSystemsCheckSlide({
@@ -134,13 +141,16 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
       maintenanceSettings,
       safetySettings,
     });
-    const params = buildTrackedParamsSlide({
+    const problems = collectDetectedProblems({
       telemetry,
       canStatus,
       obdState,
       obdEvents,
+      maintenanceSettings,
       safetySettings,
+      weather,
     });
+    const warnings = buildWarningsBannerSlide(problems);
     const road = buildRoadSituationSlide(weather, weatherLoading, weatherError);
     const greeting = buildGreetingSlide({
       now,
@@ -148,7 +158,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
       systems,
       road,
     });
-    return [greeting, systems, params, road];
+    return [greeting, systems, warnings, road];
   }, [
     now,
     driverName,
@@ -163,50 +173,75 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
     weatherError,
   ]);
 
+  // One-shot startup flow: Приветствие -> Проверка систем -> Предупреждения -> Дорожная ситуация
   useEffect(() => {
-    if (!autoPlaying) return;
-    if (activeIndex >= slides.length - 1) {
+    if (startupSequenceFinished || stepIndex >= 3) {
       startupSequenceFinished = true;
-      setAutoPlaying(false);
       return;
     }
 
-    const delay = STEP_DURATIONS_MS[activeIndex] ?? 3800;
+    const delay = STEP_DURATIONS_MS[stepIndex] ?? 3800;
     const timer = window.setTimeout(() => {
-      setActiveIndex((prev) => {
-        const next = Math.min(prev + 1, slides.length - 1);
-        if (next >= slides.length - 1) {
+      setStepIndex((prev) => {
+        const next = Math.min(prev + 1, 3);
+        if (next >= 3) {
           startupSequenceFinished = true;
-          setAutoPlaying(false);
         }
         return next;
       });
     }, delay);
 
     return () => window.clearTimeout(timer);
-  }, [autoPlaying, activeIndex, slides.length]);
+  }, [stepIndex]);
 
-  const safeIndex = Math.min(activeIndex, slides.length - 1);
-  const current = slides[safeIndex];
-
-  const handleBannerClick = () => {
-    if (autoPlaying) {
-      const next = Math.min(safeIndex + 1, slides.length - 1);
-      setActiveIndex(next);
-      if (next >= slides.length - 1) {
-        startupSequenceFinished = true;
-        setAutoPlaying(false);
+  // After startup settles on Дорожная ситуация, announce any newly arrived OBD alert exactly once
+  useEffect(() => {
+    if (stepIndex < 3) {
+      // Mark alerts already present during startup as seen once startup completes step 2
+      if (stepIndex >= 2) {
+        obdEvents.forEach((ev) => shownOneShotAlertIds.add(ev.id));
       }
       return;
     }
-    setActiveIndex((prev) => (prev + 1) % slides.length);
-  };
 
-  const handleSelect = (idx: number, e: React.MouseEvent) => {
-    e.stopPropagation();
-    startupSequenceFinished = true;
-    setAutoPlaying(false);
-    setActiveIndex(idx);
+    const unseen = obdEvents.find((ev) => !shownOneShotAlertIds.has(ev.id));
+    if (!unseen) return;
+
+    shownOneShotAlertIds.add(unseen.id);
+    setOneShotAlert({
+      id: `alert-${unseen.id}` as unknown as BriefingSlide['id'],
+      categoryLabel: 'Предупреждения',
+      level: unseen.severity === 'crit' ? 'crit' : 'warn',
+      icon: 'alert',
+      title: unseen.title,
+      subtitle: unseen.detail,
+    });
+  }, [stepIndex, obdEvents]);
+
+  useEffect(() => {
+    if (!oneShotAlert) return;
+    const timer = window.setTimeout(() => {
+      setOneShotAlert(null);
+    }, ONE_SHOT_ALERT_MS);
+    return () => window.clearTimeout(timer);
+  }, [oneShotAlert]);
+
+  const current = oneShotAlert ?? slides[Math.min(stepIndex, slides.length - 1)];
+
+  const handleBannerClick = () => {
+    if (oneShotAlert) {
+      setOneShotAlert(null);
+      return;
+    }
+    if (stepIndex < 3) {
+      const next = stepIndex + 1;
+      setStepIndex(next);
+      if (next >= 3) {
+        startupSequenceFinished = true;
+      }
+      return;
+    }
+    onRefreshWeather?.();
   };
 
   return (
@@ -220,10 +255,10 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
           handleBannerClick();
         }
       }}
-      aria-label={`${current.categoryLabel}: ${current.title}. Нажмите для переключения`}
+      aria-label={`${current.categoryLabel}: ${current.title}`}
       className="group inline-flex items-center gap-3.5 sm:gap-4 max-w-2xl cursor-pointer select-none focus:outline-none py-1 pr-2"
     >
-      {/* Left accent/status bar matching the sketch */}
+      {/* Left accent/status bar */}
       <span
         className={`w-[3px] self-stretch min-h-[48px] rounded-full shrink-0 transition-colors duration-300 ${barColorClass(current.level)}`}
         style={current.level === 'info' ? { backgroundColor: 'var(--accent-color)' } : undefined}
@@ -236,33 +271,12 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
 
       {/* Category + 2 text lines */}
       <div
-        key={current.id}
+        key={`${current.categoryLabel}:${current.title}`}
         className={`min-w-0 flex-1 ${reduceMotion ? '' : 'briefing-slide-in'}`}
       >
-        <div className="flex items-center gap-2.5 mb-0.5">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            {current.categoryLabel}
-          </span>
-          <span className="inline-flex items-center gap-1" aria-hidden="true">
-            {slides.map((s, idx) => {
-              const isActive = idx === safeIndex;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={(e) => handleSelect(idx, e)}
-                  title={s.categoryLabel}
-                  className={`h-1 rounded-full transition-all duration-200 ${
-                    isActive
-                      ? 'w-4 bg-zinc-700 dark:bg-zinc-200'
-                      : 'w-1.5 bg-zinc-400/50 dark:bg-zinc-600 hover:bg-zinc-500 dark:hover:bg-zinc-400'
-                  }`}
-                />
-              );
-            })}
-          </span>
+        <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-0.5">
+          {current.categoryLabel}
         </div>
-
         <div className="text-base sm:text-[18px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50 truncate">
           {current.title}
         </div>

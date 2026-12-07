@@ -113,6 +113,9 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     fanSpeed: 3,
     acEnabled: true,
     tpmsUnit: 'bar',
+    speedUnit: 'auto',
+    distanceUnit: 'same',
+    gpsSpeedOffsetKmh: 0,
   },
   launcherLayout: {
     dockApps: ['navi', 'media', 'obd', 'phone', 'apps', 'settings'],
@@ -155,7 +158,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     tempUnit: 'c',
   },
   mediaSettings: {
-    interceptExternalMedia: false,
+    interceptExternalMedia: true,
     quickMusicApp: 'builtin',
     customAppLabel: '',
     customAppPackage: '',

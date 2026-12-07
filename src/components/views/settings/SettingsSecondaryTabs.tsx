@@ -3,10 +3,13 @@ import {
   Bluetooth,
   Cable,
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Download,
   FileText,
   Maximize2,
+  Minus,
   Play,
   PlugZap,
   Plus,
@@ -24,7 +27,6 @@ import { DEFAULT_OBD_THRESHOLDS } from '../../../data/defaults';
 import {
   CURRENCY_OPTIONS,
   LANGUAGE_OPTIONS,
-  MAINT_PRESETS,
   MONTHS_SHORT_RU,
   OBD_THRESHOLD_META,
   TIRE_COUNTRY_RULES,
@@ -34,6 +36,7 @@ import type {
   BluetoothDevice,
   CanBusStatus,
   CurrencyCode,
+  DistanceUnitMode,
   HardwareModules,
   LauncherSettings,
   NetworkLiveStatus,
@@ -41,6 +44,7 @@ import type {
   ObdDiagnosticsState,
   ObdThresholdKey,
   ResolutionPreset,
+  SpeedUnitMode,
   TireCountryCode,
 } from '../../../types/launcher';
 import type {
@@ -65,6 +69,13 @@ import {
   useAppErrorLog,
 } from '../../../utils/errorLog';
 import { getNativeBridge, subscribeNativeEvent } from '../../../utils/nativeBridge';
+import {
+  convertDistanceValue,
+  distanceUnitLabel,
+  formatDistanceValue,
+  toCanonicalKm,
+} from '../../../utils/units';
+import { MaintenancePickerModal } from '../../modals/MaintenancePickerModal';
 import { NumericInput } from '../../NumericInput';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
 import { ToggleSwitch, ToggleTrack } from '../../ToggleSwitch';
@@ -210,6 +221,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   const [apkNotice, setApkNotice] = useState<string | null>(null);
   const [diagNotice, setDiagNotice] = useState<string | null>(null);
   const [sysLogFilter, setSysLogFilter] = useState<'all' | 'issues' | 'app' | 'android'>('all');
+  const [maintPickerOpen, setMaintPickerOpen] = useState<boolean>(false);
+  const [editingSpeedOffset, setEditingSpeedOffset] = useState<boolean>(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const appLogs = useAppErrorLog();
 
@@ -353,10 +366,33 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   };
 
   if (activeTab === 'maint') {
-    const oilLeft = Math.max(0, maint.oilLastOdoKm + maint.oilIntervalKm - maint.currentOdoKm);
-    const svcLeft = Math.max(0, maint.serviceLastOdoKm + maint.serviceIntervalKm - maint.currentOdoKm);
     const activeRule =
       TIRE_COUNTRY_RULES.find((r) => r.code === maint.tireCountry) ?? TIRE_COUNTRY_RULES[0];
+    const vSet = settings.vehicleSettings;
+    const lang = settings.systemSettings.language;
+    const distLabel = distanceUnitLabel(vSet.distanceUnit, vSet.speedUnit, lang);
+    const displayOdo = Math.round(
+      convertDistanceValue(maint.currentOdoKm, vSet.distanceUnit, vSet.speedUnit, lang) ?? 0,
+    );
+    const displayOilInterval = Math.round(
+      convertDistanceValue(maint.oilIntervalKm, vSet.distanceUnit, vSet.speedUnit, lang) ?? 0,
+    );
+    const displayServiceInterval = Math.round(
+      convertDistanceValue(maint.serviceIntervalKm, vSet.distanceUnit, vSet.speedUnit, lang) ?? 0,
+    );
+    const minIntervalDisplay = Math.max(
+      500,
+      Math.round(convertDistanceValue(1000, vSet.distanceUnit, vSet.speedUnit, lang) ?? 1000),
+    );
+    const maxOdoDisplay = Math.round(
+      convertDistanceValue(2_000_000, vSet.distanceUnit, vSet.speedUnit, lang) ?? 2_000_000,
+    );
+    const maxOilDisplay = Math.round(
+      convertDistanceValue(50_000, vSet.distanceUnit, vSet.speedUnit, lang) ?? 50_000,
+    );
+    const maxServiceDisplay = Math.round(
+      convertDistanceValue(100_000, vSet.distanceUnit, vSet.speedUnit, lang) ?? 100_000,
+    );
 
     return (
       <div className="space-y-6">
@@ -365,7 +401,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             Обслуживание
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Пробег, интервалы ТО, топливо, сезонная резина и журнал обслуживания
+            Пробег, интервалы ТО, единицы измерения, топливо, сезонная резина и журнал обслуживания
           </p>
         </div>
 
@@ -390,19 +426,21 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           </label>
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Текущий пробег (км)</span>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
+              Текущий пробег ({distLabel})
+            </span>
             <NumericInput
               min={0}
-              max={2_000_000}
+              max={maxOdoDisplay}
               fallback={0}
               integer
-              value={maint.currentOdoKm}
+              value={displayOdo}
               onChange={(nextVal) =>
                 onUpdateSettings((p) => ({
                   ...p,
                   maintenanceSettings: {
                     ...p.maintenanceSettings,
-                    currentOdoKm: nextVal,
+                    currentOdoKm: toCanonicalKm(nextVal, vSet.distanceUnit, vSet.speedUnit, lang),
                   },
                 }))
               }
@@ -411,19 +449,24 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           </label>
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Интервал масла (км)</span>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
+              Интервал масла ({distLabel})
+            </span>
             <NumericInput
-              min={1000}
-              max={50_000}
-              fallback={8000}
+              min={minIntervalDisplay}
+              max={maxOilDisplay}
+              fallback={Math.round(convertDistanceValue(8000, vSet.distanceUnit, vSet.speedUnit, lang) ?? 8000)}
               integer
-              value={maint.oilIntervalKm}
+              value={displayOilInterval}
               onChange={(nextVal) =>
                 onUpdateSettings((p) => ({
                   ...p,
                   maintenanceSettings: {
                     ...p.maintenanceSettings,
-                    oilIntervalKm: nextVal,
+                    oilIntervalKm: Math.max(
+                      1000,
+                      toCanonicalKm(nextVal, vSet.distanceUnit, vSet.speedUnit, lang),
+                    ),
                   },
                 }))
               }
@@ -432,19 +475,24 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           </label>
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Интервал ТО (км)</span>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
+              Интервал ТО ({distLabel})
+            </span>
             <NumericInput
-              min={1000}
-              max={100_000}
-              fallback={15000}
+              min={minIntervalDisplay}
+              max={maxServiceDisplay}
+              fallback={Math.round(convertDistanceValue(15000, vSet.distanceUnit, vSet.speedUnit, lang) ?? 15000)}
               integer
-              value={maint.serviceIntervalKm}
+              value={displayServiceInterval}
               onChange={(nextVal) =>
                 onUpdateSettings((p) => ({
                   ...p,
                   maintenanceSettings: {
                     ...p.maintenanceSettings,
-                    serviceIntervalKm: nextVal,
+                    serviceIntervalKm: Math.max(
+                      1000,
+                      toCanonicalKm(nextVal, vSet.distanceUnit, vSet.speedUnit, lang),
+                    ),
                   },
                 }))
               }
@@ -497,99 +545,382 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         </div>
 
         {/* Валюта расчётов */}
-        <div className="space-y-2">
-          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Валюта расчётов</div>
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
-            {CURRENCY_OPTIONS.map((c) => (
-              <button
-                key={c.code}
-                type="button"
-                onClick={() =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    maintenanceSettings: {
-                      ...p.maintenanceSettings,
-                      currency: c.code as CurrencyCode,
-                    },
-                  }))
-                }
-                title={c.name}
-                className={`min-h-[38px] rounded-xl border text-xs font-semibold cursor-pointer ${
-                  maint.currency === c.code
-                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                    : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
-                }`}
-              >
-                {c.symbol}
-              </button>
-            ))}
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+          <label
+            htmlFor="maint-currency-select"
+            className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
+          >
+            Валюта расчётов
+          </label>
+          <div className="relative min-w-[200px] sm:min-w-[230px]">
+            <select
+              id="maint-currency-select"
+              value={maint.currency}
+              onChange={(e) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  maintenanceSettings: {
+                    ...p.maintenanceSettings,
+                    currency: e.target.value as CurrencyCode,
+                  },
+                }))
+              }
+              className="w-full min-h-[40px] pl-3.5 pr-9 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-900 dark:text-zinc-100 appearance-none cursor-pointer focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500"
+            >
+              {CURRENCY_OPTIONS.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.symbol} — {c.name} ({c.code})
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-4 h-4 text-zinc-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
           </div>
         </div>
 
-        {/* Отметки замены масла и ТО */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={() =>
-              onUpdateSettings((p) => ({
-                ...p,
-                maintenanceSettings: {
-                  ...p.maintenanceSettings,
-                  oilLastOdoKm: p.maintenanceSettings.currentOdoKm,
-                  log: [
-                    {
-                      id: `log-${Date.now()}`,
-                      title: 'Замена масла',
-                      note: `Интервал ${p.maintenanceSettings.oilIntervalKm} км`,
-                      odoKm: p.maintenanceSettings.currentOdoKm,
-                      dateIso: new Date().toISOString(),
-                    },
-                    ...p.maintenanceSettings.log,
-                  ],
-                },
-              }))
-            }
-            className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 text-left cursor-pointer"
-          >
-            <div className="text-sm font-semibold">Замену масла сделал</div>
-            <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Следующая через {oilLeft.toLocaleString('ru-RU')} км (было на{' '}
-              {maint.oilLastOdoKm.toLocaleString('ru-RU')} км)
+        {/* Настройка дат смены резины */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              Настройка дат смены резины
             </div>
-          </button>
+            <SegmentedSwitch<'country' | 'custom'>
+              value={maint.tireRuleMode}
+              options={[
+                { value: 'country', label: 'По закону страны' },
+                { value: 'custom', label: 'Своя дата' },
+              ]}
+              onChange={(tireRuleMode) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  maintenanceSettings: { ...p.maintenanceSettings, tireRuleMode },
+                }))
+              }
+              size="sm"
+              ariaLabel="Настройка дат смены резины"
+            />
+          </div>
 
-          <button
-            type="button"
-            onClick={() =>
-              onUpdateSettings((p) => ({
-                ...p,
-                maintenanceSettings: {
-                  ...p.maintenanceSettings,
-                  serviceLastOdoKm: p.maintenanceSettings.currentOdoKm,
-                  log: [
-                    {
-                      id: `log-${Date.now()}`,
-                      title: 'Плановое ТО',
-                      note: `Интервал ${p.maintenanceSettings.serviceIntervalKm} км`,
-                      odoKm: p.maintenanceSettings.currentOdoKm,
-                      dateIso: new Date().toISOString(),
-                    },
-                    ...p.maintenanceSettings.log,
-                  ],
-                },
-              }))
-            }
-            className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 text-left cursor-pointer"
-          >
-            <div className="text-sm font-semibold">Плановое ТО прошёл</div>
-            <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Следующее через {svcLeft.toLocaleString('ru-RU')} км (было на{' '}
-              {maint.serviceLastOdoKm.toLocaleString('ru-RU')} км)
+          {maint.tireRuleMode === 'country' ? (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+              {TIRE_COUNTRY_RULES.map((rule) => (
+                <button
+                  key={rule.code}
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      maintenanceSettings: {
+                        ...p.maintenanceSettings,
+                        tireCountry: rule.code as TireCountryCode,
+                      },
+                    }))
+                  }
+                  className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-medium cursor-pointer ${
+                    maint.tireCountry === rule.code
+                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
+                      : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
+                  }`}
+                >
+                  {rule.name}
+                </button>
+              ))}
             </div>
-          </button>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2">
+                <div className="font-semibold">Переход на зимнюю</div>
+                <div className="flex items-center gap-2">
+                  <NumericInput
+                    min={1}
+                    max={31}
+                    fallback={1}
+                    integer
+                    value={maint.winterStartDay}
+                    onChange={(nextVal) =>
+                      onUpdateSettings((p) => ({
+                        ...p,
+                        maintenanceSettings: {
+                          ...p.maintenanceSettings,
+                          winterStartDay: nextVal,
+                        },
+                      }))
+                    }
+                    className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                  />
+                  <select
+                    value={maint.winterStartMonth}
+                    onChange={(e) =>
+                      onUpdateSettings((p) => ({
+                        ...p,
+                        maintenanceSettings: {
+                          ...p.maintenanceSettings,
+                          winterStartMonth: Number(e.target.value),
+                        },
+                      }))
+                    }
+                    className="flex-1 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700"
+                  >
+                    {MONTHS_SHORT_RU.map((m, idx) => (
+                      <option key={m} value={idx + 1}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2">
+                <div className="font-semibold">Переход на летнюю</div>
+                <div className="flex items-center gap-2">
+                  <NumericInput
+                    min={1}
+                    max={31}
+                    fallback={1}
+                    integer
+                    value={maint.summerStartDay}
+                    onChange={(nextVal) =>
+                      onUpdateSettings((p) => ({
+                        ...p,
+                        maintenanceSettings: {
+                          ...p.maintenanceSettings,
+                          summerStartDay: nextVal,
+                        },
+                      }))
+                    }
+                    className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                  />
+                  <select
+                    value={maint.summerStartMonth}
+                    onChange={(e) =>
+                      onUpdateSettings((p) => ({
+                        ...p,
+                        maintenanceSettings: {
+                          ...p.maintenanceSettings,
+                          summerStartMonth: Number(e.target.value),
+                        },
+                      }))
+                    }
+                    className="flex-1 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700"
+                  >
+                    {MONTHS_SHORT_RU.map((m, idx) => (
+                      <option key={m} value={idx + 1}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Сезонная резина и TPMS */}
+        {/* Единицы измерения */}
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
+          <div className="text-sm font-semibold">Единицы измерения</div>
+
+          <div className="rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 divide-y divide-zinc-200 dark:divide-zinc-700/80 overflow-hidden">
+            {/* Скорость */}
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Скорость</div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Автоматически: мили/ч в США и Великобритании
+                </div>
+              </div>
+              <SegmentedSwitch<SpeedUnitMode>
+                value={vSet.speedUnit}
+                options={[
+                  { value: 'auto', label: 'Авто' },
+                  { value: 'kmh', label: 'km/h' },
+                  { value: 'mph', label: 'mph' },
+                ]}
+                onChange={(speedUnit) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    vehicleSettings: { ...p.vehicleSettings, speedUnit },
+                  }))
+                }
+                size="sm"
+                className="font-mono-tabular"
+                ariaLabel="Единицы скорости"
+              />
+            </div>
+
+            {/* Обслуживание */}
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  Обслуживание
+                </div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Единица вашей приборной панели, для масла и обслуживания
+                </div>
+              </div>
+              <SegmentedSwitch<DistanceUnitMode>
+                value={vSet.distanceUnit}
+                options={[
+                  { value: 'same', label: 'Как у скорости' },
+                  { value: 'km', label: 'km' },
+                  { value: 'mi', label: 'mi' },
+                ]}
+                onChange={(distanceUnit) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    vehicleSettings: { ...p.vehicleSettings, distanceUnit },
+                  }))
+                }
+                size="sm"
+                className="font-mono-tabular"
+                ariaLabel="Единицы пробега и обслуживания"
+              />
+            </div>
+
+            {/* Единицы давления в шинах (TPMS) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  Единицы давления в шинах (TPMS)
+                </div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Давление в шинах на виджете и в диагностике
+                </div>
+              </div>
+              <SegmentedSwitch<'bar' | 'psi'>
+                value={vSet.tpmsUnit}
+                options={[
+                  { value: 'bar', label: 'BAR' },
+                  { value: 'psi', label: 'PSI' },
+                ]}
+                onChange={(tpmsUnit) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    vehicleSettings: { ...p.vehicleSettings, tpmsUnit },
+                  }))
+                }
+                size="sm"
+                className="font-mono-tabular"
+                ariaLabel="Единицы давления в шинах"
+              />
+            </div>
+
+            {/* Корректировка спидометра */}
+            <div className="p-3.5 space-y-3">
+              <button
+                type="button"
+                aria-expanded={editingSpeedOffset}
+                onClick={() => setEditingSpeedOffset((prev) => !prev)}
+                className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Корректировка спидометра
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Прибавляет или вычитает из скорости GPS, чтобы она совпадала с приборной панелью автомобиля
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-xs font-mono-tabular font-semibold text-zinc-500 dark:text-zinc-300">
+                    {vSet.gpsSpeedOffsetKmh === 0
+                      ? 'Нет'
+                      : `${vSet.gpsSpeedOffsetKmh > 0 ? '+' : ''}${vSet.gpsSpeedOffsetKmh} км/ч`}
+                  </span>
+                  <ChevronRight
+                    className={`w-4 h-4 text-zinc-400 car-transition ${
+                      editingSpeedOffset ? 'rotate-90' : ''
+                    }`}
+                  />
+                </div>
+              </button>
+
+              {editingSpeedOffset && (
+                <div className="pt-2.5 border-t border-zinc-200/70 dark:border-zinc-700/70 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label="Уменьшить корректировку"
+                      onClick={() =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          vehicleSettings: {
+                            ...p.vehicleSettings,
+                            gpsSpeedOffsetKmh: Math.max(-30, p.vehicleSettings.gpsSpeedOffsetKmh - 1),
+                          },
+                        }))
+                      }
+                      className="w-9 h-9 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 grid place-items-center text-zinc-700 dark:text-zinc-200 hover:border-zinc-400 dark:hover:border-zinc-500 cursor-pointer"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <NumericInput
+                      min={-30}
+                      max={30}
+                      fallback={0}
+                      integer
+                      value={vSet.gpsSpeedOffsetKmh}
+                      onChange={(nextVal) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          vehicleSettings: {
+                            ...p.vehicleSettings,
+                            gpsSpeedOffsetKmh: nextVal,
+                          },
+                        }))
+                      }
+                      className="w-16 min-h-[36px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs font-semibold text-center focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Увеличить корректировку"
+                      onClick={() =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          vehicleSettings: {
+                            ...p.vehicleSettings,
+                            gpsSpeedOffsetKmh: Math.min(30, p.vehicleSettings.gpsSpeedOffsetKmh + 1),
+                          },
+                        }))
+                      }
+                      className="w-9 h-9 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 grid place-items-center text-zinc-700 dark:text-zinc-200 hover:border-zinc-400 dark:hover:border-zinc-500 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400 ml-1">км/ч</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {([-5, -2, 0, 2, 5, 10] as const).map((preset) => {
+                      const active = vSet.gpsSpeedOffsetKmh === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() =>
+                            onUpdateSettings((p) => ({
+                              ...p,
+                              vehicleSettings: {
+                                ...p.vehicleSettings,
+                                gpsSpeedOffsetKmh: preset,
+                              },
+                            }))
+                          }
+                          className={`min-h-[32px] px-2.5 rounded-lg text-xs font-mono-tabular font-semibold border cursor-pointer car-transition ${
+                            active
+                              ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
+                              : 'bg-white dark:bg-[#22252D] text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400'
+                          }`}
+                        >
+                          {preset === 0 ? '0' : preset > 0 ? `+${preset}` : preset}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Сезонная резина */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <div className="text-sm font-semibold">Сезонная резина</div>
 
@@ -619,141 +950,6 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             />
           </div>
 
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                Настройка дат смены резины
-              </div>
-              <SegmentedSwitch<'country' | 'custom'>
-                value={maint.tireRuleMode}
-                options={[
-                  { value: 'country', label: 'По закону страны' },
-                  { value: 'custom', label: 'Своя дата' },
-                ]}
-                onChange={(tireRuleMode) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    maintenanceSettings: { ...p.maintenanceSettings, tireRuleMode },
-                  }))
-                }
-                size="sm"
-                ariaLabel="Настройка дат смены резины"
-              />
-            </div>
-
-            {maint.tireRuleMode === 'country' ? (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                {TIRE_COUNTRY_RULES.map((rule) => (
-                  <button
-                    key={rule.code}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings((p) => ({
-                        ...p,
-                        maintenanceSettings: {
-                          ...p.maintenanceSettings,
-                          tireCountry: rule.code as TireCountryCode,
-                        },
-                      }))
-                    }
-                    className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-medium cursor-pointer ${
-                      maint.tireCountry === rule.code
-                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                        : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
-                    }`}
-                  >
-                    {rule.name}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
-                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2">
-                  <div className="font-semibold">Переход на зимнюю</div>
-                  <div className="flex items-center gap-2">
-                    <NumericInput
-                      min={1}
-                      max={31}
-                      fallback={1}
-                      integer
-                      value={maint.winterStartDay}
-                      onChange={(nextVal) =>
-                        onUpdateSettings((p) => ({
-                          ...p,
-                          maintenanceSettings: {
-                            ...p.maintenanceSettings,
-                            winterStartDay: nextVal,
-                          },
-                        }))
-                      }
-                      className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
-                    />
-                    <select
-                      value={maint.winterStartMonth}
-                      onChange={(e) =>
-                        onUpdateSettings((p) => ({
-                          ...p,
-                          maintenanceSettings: {
-                            ...p.maintenanceSettings,
-                            winterStartMonth: Number(e.target.value),
-                          },
-                        }))
-                      }
-                      className="flex-1 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700"
-                    >
-                      {MONTHS_SHORT_RU.map((m, idx) => (
-                        <option key={m} value={idx + 1}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2">
-                  <div className="font-semibold">Переход на летнюю</div>
-                  <div className="flex items-center gap-2">
-                    <NumericInput
-                      min={1}
-                      max={31}
-                      fallback={1}
-                      integer
-                      value={maint.summerStartDay}
-                      onChange={(nextVal) =>
-                        onUpdateSettings((p) => ({
-                          ...p,
-                          maintenanceSettings: {
-                            ...p.maintenanceSettings,
-                            summerStartDay: nextVal,
-                          },
-                        }))
-                      }
-                      className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
-                    />
-                    <select
-                      value={maint.summerStartMonth}
-                      onChange={(e) =>
-                        onUpdateSettings((p) => ({
-                          ...p,
-                          maintenanceSettings: {
-                            ...p.maintenanceSettings,
-                            summerStartMonth: Number(e.target.value),
-                          },
-                        }))
-                      }
-                      className="flex-1 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700"
-                    >
-                      {MONTHS_SHORT_RU.map((m, idx) => (
-                        <option key={m} value={idx + 1}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
           <ToggleCard
             label="Учитывать температуру по погоде"
             hint="Подскажет переобуться раньше при похолодании ≤ +5 °C или потеплении ≥ +10 °C"
@@ -765,26 +961,6 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               }))
             }
           />
-
-          <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
-            <span className="text-sm font-medium">Единицы давления в шинах (TPMS)</span>
-            <SegmentedSwitch<'bar' | 'psi'>
-              value={settings.vehicleSettings.tpmsUnit}
-              options={[
-                { value: 'bar', label: 'BAR' },
-                { value: 'psi', label: 'PSI' },
-              ]}
-              onChange={(tpmsUnit) =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  vehicleSettings: { ...p.vehicleSettings, tpmsUnit },
-                }))
-              }
-              size="sm"
-              className="font-mono-tabular"
-              ariaLabel="Единицы давления в шинах"
-            />
-          </div>
         </div>
 
         {/* Другое обслуживание */}
@@ -792,41 +968,37 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           <div>
             <div className="text-sm font-semibold">Другое обслуживание</div>
             <div className="text-xs text-zinc-500 dark:text-zinc-400">
-              Добавить обслуживание: фильтры, свечи, тормоза, ремень, ОСАГО...
+              Добавить обслуживание: масло, ТО, фильтры, свечи, тормоза, страховка...
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {MAINT_PRESETS.map((preset) => (
-              <button
-                key={preset.title}
-                type="button"
-                onClick={() =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    maintenanceSettings: {
-                      ...p.maintenanceSettings,
-                      customItems: [
-                        ...p.maintenanceSettings.customItems,
-                        {
-                          id: `maint-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                          title: preset.title,
-                          mode: preset.intervalKm > 0 ? 'both' : 'time',
-                          intervalKm: preset.intervalKm,
-                          lastOdoKm: p.maintenanceSettings.currentOdoKm,
-                          intervalDays: preset.intervalDays,
-                          lastDateIso: new Date().toISOString(),
-                        },
-                      ],
-                    },
-                  }))
-                }
-                className="min-h-[36px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer hover:border-zinc-400"
-              >
-                <Plus className="w-3.5 h-3.5 text-[var(--accent-color)]" />
-                {preset.title}
-              </button>
-            ))}
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              Отслеживаемые пункты
+              {maint.customItems.length > 0 && (
+                <span className="ml-2 text-xs font-mono-tabular text-zinc-500 dark:text-zinc-400">
+                  ({maint.customItems.length})
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setMaintPickerOpen(true)}
+              className="min-h-[38px] px-4 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer car-transition"
+            >
+              <Plus className="w-3.5 h-3.5 text-[var(--accent-color)]" />
+              Выбрать из списка
+            </button>
           </div>
+          <MaintenancePickerModal
+            open={maintPickerOpen}
+            currentOdoKm={maint.currentOdoKm}
+            customItems={maint.customItems}
+            distanceUnit={vSet.distanceUnit}
+            speedUnit={vSet.speedUnit}
+            language={lang}
+            onClose={() => setMaintPickerOpen(false)}
+            onUpdateSettings={onUpdateSettings}
+          />
           {maint.customItems.length > 0 && (
             <div className="space-y-2">
               {maint.customItems.map((item) => (
@@ -837,7 +1009,9 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   <div>
                     <div className="font-semibold">{item.title}</div>
                     <div className="text-zinc-500 dark:text-zinc-400">
-                      {item.intervalKm > 0 ? `Каждые ${item.intervalKm.toLocaleString('ru-RU')} км` : `${item.intervalDays} дн.`}
+                      {item.intervalKm > 0
+                        ? `Каждые ${formatDistanceValue(item.intervalKm, vSet.distanceUnit, vSet.speedUnit, lang)}`
+                        : `${item.intervalDays} дн.`}
                     </div>
                   </div>
                   <button
@@ -866,7 +1040,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           <div className="text-sm font-semibold">На главном экране</div>
           <ToggleCard
             label="Обслуживание на главном экране"
-            hint="В верхнем виджете показываются 2 ближайших по срочности параметра (масло, ТО, резина, другое)."
+            hint="В верхнем полупрозрачном виджете показывается ближайший по срочности параметр (масло, ТО, резина, другое)."
             checked={maint.showOnHome}
             onChange={(v) =>
               onUpdateSettings((p) => ({
@@ -922,7 +1096,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             className="min-h-[40px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            Добавить запись (на {maint.currentOdoKm.toLocaleString('ru-RU')} км)
+            Добавить запись (на {formatDistanceValue(maint.currentOdoKm, vSet.distanceUnit, vSet.speedUnit, lang)})
           </button>
 
           {maint.log.length > 0 && (
@@ -936,7 +1110,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                     <div className="font-semibold">{entry.title}</div>
                     <div className="text-zinc-500 dark:text-zinc-400">
                       {new Date(entry.dateIso).toLocaleDateString('ru-RU')} ·{' '}
-                      {entry.odoKm.toLocaleString('ru-RU')} км
+                      {formatDistanceValue(entry.odoKm, vSet.distanceUnit, vSet.speedUnit, lang)}
                       {entry.note ? ` · ${entry.note}` : ''}
                     </div>
                   </div>
@@ -1160,118 +1334,198 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             label="Оповещать о показателях"
             hint="Уведомления, цветовое выделение и запись событий при выходе параметров OBD за пороги"
             checked={safety.obdAlertsEnabled}
-            onChange={(v) =>
+            onChange={(v) => {
+              if (!v) setEditingThreshold(null);
               onUpdateSettings((p) => ({
                 ...p,
                 safetySettings: { ...p.safetySettings, obdAlertsEnabled: v },
-              }))
-            }
+              }));
+            }}
           />
 
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-              Когда каждый показатель подаёт сигнал
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  safetySettings: {
-                    ...p.safetySettings,
-                    obdThresholds: DEFAULT_OBD_THRESHOLDS,
-                  },
-                }))
-              }
-              className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 inline-flex items-center gap-1 cursor-pointer"
-            >
-              <RotateCcw className="w-3 h-3" />
-              Сбросить все
-            </button>
-          </div>
+          <div
+            className={`space-y-3 car-transition ${
+              safety.obdAlertsEnabled ? '' : 'opacity-50 pointer-events-none select-none'
+            }`}
+            aria-disabled={!safety.obdAlertsEnabled}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                Когда каждый показатель подаёт сигнал
+              </span>
+              <button
+                type="button"
+                disabled={!safety.obdAlertsEnabled}
+                onClick={() =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    safetySettings: {
+                      ...p.safetySettings,
+                      obdThresholds: DEFAULT_OBD_THRESHOLDS,
+                    },
+                  }))
+                }
+                className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Сбросить все
+              </button>
+            </div>
 
-          <div className="space-y-2">
-            {OBD_THRESHOLD_META.map((item) => {
-              const cfg = safety.obdThresholds[item.key];
-              const isEditing = editingThreshold === item.key;
-              return (
-                <div
-                  key={item.key}
-                  className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setEditingThreshold(isEditing ? null : item.key)}
-                    className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+            <div className="space-y-2">
+              {OBD_THRESHOLD_META.map((item) => {
+                const cfg = safety.obdThresholds[item.key];
+                const isActive = safety.obdAlertsEnabled && cfg.enabled;
+                const isEditing = isActive && editingThreshold === item.key;
+                const summaryText =
+                  item.key === 'voltage'
+                    ? `${cfg.lowCrit ?? 11.8} / ${cfg.lowWarn ?? 12.6} · ${cfg.warn} / ${cfg.crit} ${item.unit}`
+                    : item.key === 'stft' || item.key === 'ltft'
+                      ? `±${cfg.warn} / ±${cfg.crit} ${item.unit}`
+                      : `${cfg.warn} / ${cfg.crit} ${item.unit}`;
+                const updateThreshold = (patch: Partial<typeof cfg>) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    safetySettings: {
+                      ...p.safetySettings,
+                      obdThresholds: {
+                        ...p.safetySettings.obdThresholds,
+                        [item.key]: {
+                          ...p.safetySettings.obdThresholds[item.key],
+                          ...patch,
+                        },
+                      },
+                    },
+                  }));
+
+                return (
+                  <div
+                    key={item.key}
+                    className={`p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2 car-transition ${
+                      !safety.obdAlertsEnabled || cfg.enabled ? '' : 'opacity-60'
+                    }`}
                   >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold">{item.label}</div>
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                        {item.hint}
-                      </div>
-                    </div>
-                    <span className="font-mono-tabular text-xs font-semibold text-[var(--accent-color)] shrink-0">
-                      {cfg.warn} / {cfg.crit} {item.unit}
-                    </span>
-                  </button>
+                    <div className="w-full flex items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        disabled={!isActive}
+                        onClick={() => setEditingThreshold(isEditing ? null : item.key)}
+                        className={`flex-1 min-w-0 flex items-center justify-between gap-2 text-left ${
+                          isActive ? 'cursor-pointer' : 'cursor-not-allowed'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold">{item.label}</div>
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                            {item.hint}
+                          </div>
+                        </div>
+                        <span
+                          className={`font-mono-tabular text-xs font-semibold shrink-0 ${
+                            isActive
+                              ? 'text-[var(--accent-color)]'
+                              : 'text-zinc-500 dark:text-zinc-400'
+                          }`}
+                        >
+                          {summaryText}
+                        </span>
+                      </button>
 
-                  {isEditing && (
-                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-700 text-xs">
-                      <label className="space-y-1">
-                        <span className="text-zinc-500">Предупреждение ({item.unit})</span>
-                        <NumericInput
-                          min={item.min}
-                          max={item.max}
-                          fallback={cfg.warn}
-                          value={cfg.warn}
-                          onChange={(nextVal) =>
-                            onUpdateSettings((p) => ({
-                              ...p,
-                              safetySettings: {
-                                ...p.safetySettings,
-                                obdThresholds: {
-                                  ...p.safetySettings.obdThresholds,
-                                  [item.key]: {
-                                    ...p.safetySettings.obdThresholds[item.key],
-                                    warn: nextVal,
-                                  },
-                                },
-                              },
-                            }))
+                      <button
+                        type="button"
+                        role="switch"
+                        disabled={!safety.obdAlertsEnabled}
+                        aria-checked={cfg.enabled}
+                        aria-label={`Оповещение: ${item.label}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!safety.obdAlertsEnabled) return;
+                          const nextEnabled = !cfg.enabled;
+                          if (!nextEnabled && editingThreshold === item.key) {
+                            setEditingThreshold(null);
                           }
-                          className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-zinc-500">Критично ({item.unit})</span>
-                        <NumericInput
-                          min={item.min}
-                          max={item.max}
-                          fallback={cfg.crit}
-                          value={cfg.crit}
-                          onChange={(nextVal) =>
-                            onUpdateSettings((p) => ({
-                              ...p,
-                              safetySettings: {
-                                ...p.safetySettings,
-                                obdThresholds: {
-                                  ...p.safetySettings.obdThresholds,
-                                  [item.key]: {
-                                    ...p.safetySettings.obdThresholds[item.key],
-                                    crit: nextVal,
-                                  },
-                                },
-                              },
-                            }))
-                          }
-                          className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
-                        />
-                      </label>
+                          updateThreshold({ enabled: nextEnabled });
+                        }}
+                        className={`shrink-0 ${
+                          safety.obdAlertsEnabled ? 'cursor-pointer' : 'cursor-not-allowed'
+                        }`}
+                      >
+                        <ToggleTrack checked={cfg.enabled} />
+                      </button>
                     </div>
-                  )}
-                </div>
-              );
-            })}
+
+                    {isEditing && (
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-700 text-xs">
+                        {item.key === 'voltage' && (
+                          <>
+                            <label className="space-y-1">
+                              <span className="text-zinc-500">Низкое предупреждение ({item.unit})</span>
+                              <NumericInput
+                                min={item.min}
+                                max={item.max}
+                                fallback={cfg.lowWarn ?? 12.6}
+                                value={cfg.lowWarn ?? 12.6}
+                                onChange={(nextVal) => updateThreshold({ lowWarn: nextVal })}
+                                className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                              />
+                            </label>
+                            <label className="space-y-1">
+                              <span className="text-zinc-500">Критически низкое ({item.unit})</span>
+                              <NumericInput
+                                min={item.min}
+                                max={item.max}
+                                fallback={cfg.lowCrit ?? 11.8}
+                                value={cfg.lowCrit ?? 11.8}
+                                onChange={(nextVal) => updateThreshold({ lowCrit: nextVal })}
+                                className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                              />
+                            </label>
+                          </>
+                        )}
+                        <label className="space-y-1">
+                          <span className="text-zinc-500">
+                            {item.key === 'voltage'
+                              ? `Высокое предупреждение (${item.unit})`
+                              : item.key === 'fuel'
+                                ? `Предупреждение, ниже (${item.unit})`
+                                : item.key === 'stft' || item.key === 'ltft'
+                                  ? `Предупреждение (±${item.unit})`
+                                  : `Предупреждение (${item.unit})`}
+                          </span>
+                          <NumericInput
+                            min={item.min}
+                            max={item.max}
+                            fallback={cfg.warn}
+                            value={cfg.warn}
+                            onChange={(nextVal) => updateThreshold({ warn: nextVal })}
+                            className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-zinc-500">
+                            {item.key === 'voltage'
+                              ? `Критически высокое (${item.unit})`
+                              : item.key === 'fuel'
+                                ? `Критично, ниже (${item.unit})`
+                                : item.key === 'stft' || item.key === 'ltft'
+                                  ? `Критично (±${item.unit})`
+                                  : `Критично (${item.unit})`}
+                          </span>
+                          <NumericInput
+                            min={item.min}
+                            max={item.max}
+                            fallback={cfg.crit}
+                            value={cfg.crit}
+                            onChange={(nextVal) => updateThreshold({ crit: nextVal })}
+                            className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
 

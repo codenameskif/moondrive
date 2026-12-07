@@ -8,6 +8,7 @@ import {
   CloudRain,
   Fuel,
   Gauge,
+  ListTodo,
   Moon,
   Snowflake,
   Sun,
@@ -57,6 +58,8 @@ function renderProblemIcon(icon: DetectedProblem['icon'], level: 'crit' | 'warn'
       return <Sun className={cls} />;
     case 'moon':
       return <Moon className={cls} />;
+    case 'list-todo':
+      return <ListTodo className={cls} />;
     case 'check':
     default:
       return <CheckCircle2 className={cls} />;

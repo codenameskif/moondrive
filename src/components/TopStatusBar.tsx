@@ -24,24 +24,28 @@ import {
   Wind,
   Wrench,
 } from 'lucide-react';
-import { DEFAULT_STATUS_BAR_ICON_ORDER } from '../data/defaults';
+import { DEFAULT_OBD_THRESHOLDS, DEFAULT_STATUS_BAR_ICON_ORDER } from '../data/defaults';
 import type { WeatherData } from '../hooks/useWeather';
 import type {
   CanBusStatus,
   CarTelemetry,
   DateDisplayMode,
+  DistanceUnitMode,
   GpsReading,
   HardwareModules,
   LanguageCode,
   MaintenanceSettings,
   NetworkLiveStatus,
   ObdDiagnosticsState,
+  SafetySettings,
+  SpeedUnitMode,
   StatusBarIconId,
   StatusBarSettings,
   TempUnit,
   ThemeMode,
 } from '../types/launcher';
-import { convTemp, tempUnitLabel } from '../utils/obdDiagnostics';
+import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from '../utils/obdDiagnostics';
+import { convertSpeedValue, formatDistanceValue, speedUnitLabel } from '../utils/units';
 
 interface TopStatusBarProps {
   now: Date;
@@ -50,6 +54,10 @@ interface TopStatusBarProps {
   obdState?: ObdDiagnosticsState;
   obdAlertsCount?: number;
   warningsCount?: number;
+  obdThresholds?: SafetySettings['obdThresholds'];
+  obdAlertsEnabled?: boolean;
+  speedUnit?: SpeedUnitMode;
+  distanceUnit?: DistanceUnitMode;
   hardware: HardwareModules;
   network: NetworkLiveStatus;
   gps?: GpsReading;
@@ -144,6 +152,10 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   obdState,
   obdAlertsCount = 0,
   warningsCount,
+  obdThresholds = DEFAULT_OBD_THRESHOLDS,
+  obdAlertsEnabled = true,
+  speedUnit = 'auto',
+  distanceUnit = 'same',
   hardware,
   network,
   gps,
@@ -207,67 +219,115 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
     return `${Math.round(convTemp(cVal, tempUnit))}${tempSuffix}`;
   };
 
+  const levelColorClass = (lvl: 'ok' | 'warn' | 'bad') =>
+    lvl === 'bad'
+      ? 'text-red-500 font-semibold'
+      : lvl === 'warn'
+        ? 'text-amber-500 font-semibold'
+        : '';
+
+  const iconLevelClass = (lvl: 'ok' | 'warn' | 'bad') =>
+    lvl === 'bad'
+      ? 'text-red-500'
+      : lvl === 'warn'
+        ? 'text-amber-500'
+        : 'text-zinc-500 dark:text-zinc-400';
+
   const renderObdMetric = (id: StatusBarIconId): React.ReactNode => {
     switch (id) {
       case 'fuel': {
-        const v = vals.fuel ?? null;
+        const v = vals.fuel ?? telemetry.fuelLevelPct ?? null;
+        const lvl = evaluateObdMetricLevel('fuel', v, obdThresholds, obdAlertsEnabled);
         return (
-          <span key={id} title="Уровень топлива" className="inline-flex items-center gap-1">
-            <Fuel className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+          <span
+            key={id}
+            title="Уровень топлива"
+            className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
+          >
+            <Fuel className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{v !== null ? `${Math.round(v)}%` : '—%'}</span>
           </span>
         );
       }
       case 'coolant': {
         const v = vals.tmp ?? telemetry.coolantTempC ?? null;
+        const lvl = evaluateObdMetricLevel('coolant', v, obdThresholds, obdAlertsEnabled);
         return (
-          <span key={id} title="Температура ОЖ" className="inline-flex items-center gap-1">
-            <Thermometer className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+          <span
+            key={id}
+            title="Температура ОЖ"
+            className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
+          >
+            <Thermometer className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{formatObdTemp(v)}</span>
           </span>
         );
       }
       case 'voltage': {
         const v = vals.volt ?? telemetry.voltage12v ?? null;
+        const lvl = evaluateObdMetricLevel('voltage', v, obdThresholds, obdAlertsEnabled);
         return (
-          <span key={id} title="Напряжение АКБ" className="inline-flex items-center gap-1">
-            <CarBatteryIcon className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+          <span
+            key={id}
+            title="Напряжение АКБ"
+            className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
+          >
+            <CarBatteryIcon className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{v !== null ? `${v.toFixed(1)} В` : '— В'}</span>
           </span>
         );
       }
       case 'rpm': {
         const v = vals.rpm ?? telemetry.rpm ?? null;
+        const lvl = evaluateObdMetricLevel('rpm', v, obdThresholds, obdAlertsEnabled);
         return (
-          <span key={id} title="Обороты двигателя" className="inline-flex items-center gap-1">
-            <Gauge className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+          <span
+            key={id}
+            title="Обороты двигателя"
+            className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
+          >
+            <Gauge className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{v !== null ? `${Math.round(v)} об` : '— об'}</span>
           </span>
         );
       }
       case 'speed': {
         const v = vals.spd ?? telemetry.speedKmh ?? null;
+        const disp = convertSpeedValue(v, speedUnit, language);
+        const unit = speedUnitLabel(speedUnit, language);
         return (
           <span key={id} title="Скорость (ЭБУ)" className="inline-flex items-center gap-1">
             <Gauge className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
-            <span>{v !== null ? `${Math.round(v)} км/ч` : '— км/ч'}</span>
+            <span>{disp !== null ? `${disp} ${unit}` : `— ${unit}`}</span>
           </span>
         );
       }
       case 'oilTemp': {
         const v = vals.oil ?? null;
+        const lvl = evaluateObdMetricLevel('oil', v, obdThresholds, obdAlertsEnabled);
         return (
-          <span key={id} title="Температура масла" className="inline-flex items-center gap-1">
-            <Droplets className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+          <span
+            key={id}
+            title="Температура масла"
+            className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
+          >
+            <Droplets className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
             <span>Масло {formatObdTemp(v)}</span>
           </span>
         );
       }
       case 'oilPress': {
         const v = vals.oilp ?? null;
+        const rpm = vals.rpm ?? telemetry.rpm ?? null;
+        const lvl: 'ok' | 'warn' | 'bad' =
+          obdAlertsEnabled && v !== null && rpm !== null && rpm > 1200 && v < 1.15 ? 'bad' : 'ok';
         return (
-          <span key={id} title="Давление масла" className="inline-flex items-center gap-1">
-            <Activity className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+          <span
+            key={id}
+            title="Давление масла"
+            className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
+          >
+            <Activity className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{v !== null ? `${v.toFixed(1)} бар` : '— бар'}</span>
           </span>
         );
@@ -283,18 +343,28 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
       }
       case 'load': {
         const v = vals.load ?? null;
+        const lvl = evaluateObdMetricLevel('load', v, obdThresholds, obdAlertsEnabled);
         return (
-          <span key={id} title="Нагрузка двигателя" className="inline-flex items-center gap-1">
-            <Cpu className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+          <span
+            key={id}
+            title="Нагрузка двигателя"
+            className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
+          >
+            <Cpu className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{v !== null ? `${Math.round(v)}%` : '—%'}</span>
           </span>
         );
       }
       case 'iat': {
         const v = vals.iat ?? null;
+        const lvl = evaluateObdMetricLevel('iat', v, obdThresholds, obdAlertsEnabled);
         return (
-          <span key={id} title="Температура впуска" className="inline-flex items-center gap-1">
-            <Wind className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+          <span
+            key={id}
+            title="Температура впуска"
+            className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
+          >
+            <Wind className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
             <span>Впуск {formatObdTemp(v)}</span>
           </span>
         );
@@ -345,7 +415,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
           {minLeft !== null
             ? minLeft <= 0
               ? 'ТО просрочено'
-              : `ТО ${minLeft.toLocaleString('ru-RU')} км`
+              : `ТО ${formatDistanceValue(minLeft, distanceUnit, speedUnit, language)}`
             : 'ТО'}
         </span>
       </button>

@@ -149,6 +149,40 @@ const ALERT_META: Record<ObdThresholdKey, { pidKey: string; label: string; unit:
   oil: { pidKey: 'oil', label: 'Температура масла', unit: '°C' },
 };
 
+let alertAudioCtx: AudioContext | null = null;
+function playObdAlertBeep(severity: 'warn' | 'crit') {
+  try {
+    const Ctor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    if (!alertAudioCtx) {
+      alertAudioCtx = new Ctor();
+    }
+    if (alertAudioCtx.state === 'suspended') {
+      void alertAudioCtx.resume();
+    }
+    const ctx = alertAudioCtx;
+    const now = ctx.currentTime;
+    const pulses = severity === 'crit' ? [0, 0.19] : [0];
+    pulses.forEach((offset) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = severity === 'crit' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(severity === 'crit' ? 880 : 660, now + offset);
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.09, now + offset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.15);
+    });
+  } catch {
+    // Ignore Web Audio autoplay/device blocks
+  }
+}
+
 export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   const [telemetry, setTelemetry] = useState<CarTelemetry>(EMPTY_TELEMETRY);
   const [canStatus, setCanStatus] = useState<CanBusStatus>(INITIAL_CAN_STATUS);
@@ -208,10 +242,58 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     });
   }, []);
 
+  const evaluateThresholdAlerts = useCallback((samples: Record<string, number | null>) => {
+    const { thresholds, obdAlertsEnabled } = optionsRef.current;
+    if (!obdAlertsEnabled || !thresholds) return;
+
+    const nowMs = Date.now();
+    const newEvents: ObdAlertEvent[] = [];
+
+    (Object.keys(ALERT_META) as ObdThresholdKey[]).forEach((tKey) => {
+      const meta = ALERT_META[tKey];
+      const val = samples[meta.pidKey];
+      const lvl = evaluateObdMetricLevel(tKey, val, thresholds, true);
+      if (lvl === 'ok' || val === null || val === undefined) return;
+      const sev: 'warn' | 'crit' = lvl === 'bad' ? 'crit' : 'warn';
+      const prevAlert = lastAlertAtRef.current[tKey];
+      if (!prevAlert || nowMs - prevAlert.at > 45_000 || (prevAlert.severity === 'warn' && sev === 'crit')) {
+        lastAlertAtRef.current[tKey] = { at: nowMs, severity: sev };
+        newEvents.push({
+          id: `${tKey}-${nowMs}`,
+          at: nowMs,
+          severity: sev,
+          metricKey: tKey,
+          title: `${meta.label}: ${sev === 'crit' ? 'критическое значение' : 'отклонение'}`,
+          detail: `Зафиксировано ${val} ${meta.unit}`,
+        });
+      }
+    });
+
+    const oilpVal = samples.oilp;
+    const rpmVal = samples.rpm;
+    if (typeof oilpVal === 'number' && typeof rpmVal === 'number' && rpmVal > 1200 && oilpVal < 1.15) {
+      const prevOilp = lastAlertAtRef.current.oilp;
+      if (!prevOilp || nowMs - prevOilp.at > 45_000) {
+        lastAlertAtRef.current.oilp = { at: nowMs, severity: 'crit' };
+        newEvents.push({
+          id: `oilp-${nowMs}`,
+          at: nowMs,
+          severity: 'crit',
+          metricKey: 'oilp',
+          title: 'Низкое давление масла',
+          detail: `${oilpVal.toFixed(2)} бар при ${rpmVal} об/мин`,
+        });
+      }
+    }
+
+    if (newEvents.length > 0) {
+      setObdEvents((prev) => [...newEvents, ...prev].slice(0, 60));
+      playObdAlertBeep(newEvents.some((ev) => ev.severity === 'crit') ? 'crit' : 'warn');
+    }
+  }, []);
+
   const recordSamples = useCallback(
     (samples: Record<string, number | null>) => {
-      const { thresholds, obdAlertsEnabled } = optionsRef.current;
-
       if (typeof samples.maf === 'number' && Number.isFinite(samples.maf)) {
         tripTrackerRef.current.lastMafGs = samples.maf;
       }
@@ -244,124 +326,100 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         };
       });
 
-      if (obdAlertsEnabled && thresholds) {
-        const nowMs = Date.now();
-        const newEvents: ObdAlertEvent[] = [];
-
-        (Object.keys(ALERT_META) as ObdThresholdKey[]).forEach((tKey) => {
-          const meta = ALERT_META[tKey];
-          const val = samples[meta.pidKey];
-          const lvl = evaluateObdMetricLevel(tKey, val, thresholds, true);
-          if (lvl === 'ok' || val === null || val === undefined) return;
-          const sev: 'warn' | 'crit' = lvl === 'bad' ? 'crit' : 'warn';
-          const prevAlert = lastAlertAtRef.current[tKey];
-          if (!prevAlert || nowMs - prevAlert.at > 45_000 || (prevAlert.severity === 'warn' && sev === 'crit')) {
-            lastAlertAtRef.current[tKey] = { at: nowMs, severity: sev };
-            newEvents.push({
-              id: `${tKey}-${nowMs}`,
-              at: nowMs,
-              severity: sev,
-              metricKey: tKey,
-              title: `${meta.label}: ${sev === 'crit' ? 'критическое значение' : 'отклонение'}`,
-              detail: `Зафиксировано ${val} ${meta.unit}`,
-            });
-          }
-        });
-
-        const oilpVal = samples.oilp;
-        const rpmVal = samples.rpm;
-        if (typeof oilpVal === 'number' && typeof rpmVal === 'number' && rpmVal > 1200 && oilpVal < 1.15) {
-          const prevOilp = lastAlertAtRef.current.oilp;
-          if (!prevOilp || nowMs - prevOilp.at > 45_000) {
-            lastAlertAtRef.current.oilp = { at: nowMs, severity: 'crit' };
-            newEvents.push({
-              id: `oilp-${nowMs}`,
-              at: nowMs,
-              severity: 'crit',
-              metricKey: 'oilp',
-              title: 'Низкое давление масла',
-              detail: `${oilpVal.toFixed(2)} бар при ${rpmVal} об/мин`,
-            });
-          }
-        }
-
-        if (newEvents.length > 0) {
-          setObdEvents((prev) => [...newEvents, ...prev].slice(0, 60));
-        }
-      }
+      evaluateThresholdAlerts(samples);
     },
-    [],
+    [evaluateThresholdAlerts],
   );
 
-  const mergeTelemetry = useCallback((patch: Partial<CarTelemetry>) => {
-    setTelemetry((prev) => {
-      const next: CarTelemetry = {
-        ...prev,
-        ...patch,
-        tiresBar: patch.tiresBar
-          ? {
-              fl: { ...prev.tiresBar.fl, ...patch.tiresBar.fl },
-              fr: { ...prev.tiresBar.fr, ...patch.tiresBar.fr },
-              rl: { ...prev.tiresBar.rl, ...patch.tiresBar.rl },
-              rr: { ...prev.tiresBar.rr, ...patch.tiresBar.rr },
+  const mergeTelemetry = useCallback(
+    (patch: Partial<CarTelemetry>) => {
+      setTelemetry((prev) => {
+        const next: CarTelemetry = {
+          ...prev,
+          ...patch,
+          tiresBar: patch.tiresBar
+            ? {
+                fl: { ...prev.tiresBar.fl, ...patch.tiresBar.fl },
+                fr: { ...prev.tiresBar.fr, ...patch.tiresBar.fr },
+                rl: { ...prev.tiresBar.rl, ...patch.tiresBar.rl },
+                rr: { ...prev.tiresBar.rr, ...patch.tiresBar.rr },
+              }
+            : prev.tiresBar,
+        };
+
+        if (typeof patch.speedKmh === 'number' && patch.tripKm === undefined) {
+          const nowMs = Date.now();
+          const tracker = tripTrackerRef.current;
+          if (tracker.startMs === null && patch.speedKmh > 0) {
+            tracker.startMs = nowMs;
+          }
+          const dtSec =
+            tracker.lastTickMs !== null && nowMs > tracker.lastTickMs
+              ? Math.min(30, (nowMs - tracker.lastTickMs) / 1000)
+              : 0;
+          const dtHours = dtSec / 3600;
+          const distDelta = patch.speedKmh > 0 && dtHours > 0 ? patch.speedKmh * dtHours : 0;
+
+          if (tracker.lastTickMs !== null && patch.speedKmh > 0) {
+            next.tripKm = Number(((prev.tripKm ?? 0) + distDelta).toFixed(2));
+          } else if (prev.tripKm === null) {
+            next.tripKm = 0;
+          }
+
+          if (patch.tripFuelLiters === undefined) {
+            let fuelDeltaL = 0;
+            if (dtSec > 0) {
+              if (typeof tracker.lastMafGs === 'number' && tracker.lastMafGs > 0) {
+                fuelDeltaL = (tracker.lastMafGs / (14.7 * 745)) * dtSec;
+              } else if (typeof tracker.lastConsL100 === 'number' && tracker.lastConsL100 > 0 && distDelta > 0) {
+                fuelDeltaL = (distDelta * tracker.lastConsL100) / 100;
+              }
             }
-          : prev.tiresBar,
-      };
-
-      if (typeof patch.speedKmh === 'number' && patch.tripKm === undefined) {
-        const nowMs = Date.now();
-        const tracker = tripTrackerRef.current;
-        if (tracker.startMs === null && patch.speedKmh > 0) {
-          tracker.startMs = nowMs;
-        }
-        const dtSec =
-          tracker.lastTickMs !== null && nowMs > tracker.lastTickMs
-            ? Math.min(30, (nowMs - tracker.lastTickMs) / 1000)
-            : 0;
-        const dtHours = dtSec / 3600;
-        const distDelta = patch.speedKmh > 0 && dtHours > 0 ? patch.speedKmh * dtHours : 0;
-
-        if (tracker.lastTickMs !== null && patch.speedKmh > 0) {
-          next.tripKm = Number(((prev.tripKm ?? 0) + distDelta).toFixed(2));
-        } else if (prev.tripKm === null) {
-          next.tripKm = 0;
-        }
-
-        if (patch.tripFuelLiters === undefined) {
-          let fuelDeltaL = 0;
-          if (dtSec > 0) {
-            if (typeof tracker.lastMafGs === 'number' && tracker.lastMafGs > 0) {
-              fuelDeltaL = (tracker.lastMafGs / (14.7 * 745)) * dtSec;
-            } else if (typeof tracker.lastConsL100 === 'number' && tracker.lastConsL100 > 0 && distDelta > 0) {
-              fuelDeltaL = (distDelta * tracker.lastConsL100) / 100;
+            if (fuelDeltaL > 0) {
+              next.tripFuelLiters = Number(((prev.tripFuelLiters ?? 0) + fuelDeltaL).toFixed(4));
+            } else if (prev.tripFuelLiters === null) {
+              next.tripFuelLiters = 0;
             }
           }
-          if (fuelDeltaL > 0) {
-            next.tripFuelLiters = Number(((prev.tripFuelLiters ?? 0) + fuelDeltaL).toFixed(4));
-          } else if (prev.tripFuelLiters === null) {
-            next.tripFuelLiters = 0;
+
+          if (patch.speedKmh > 0) {
+            tracker.speedSum += patch.speedKmh;
+            tracker.samples += 1;
+            next.avgSpeedKmh = Math.round(tracker.speedSum / tracker.samples);
           }
+          if (tracker.startMs !== null) {
+            next.driveMinutes = Math.floor((nowMs - tracker.startMs) / 60_000);
+          }
+          tracker.lastTickMs = nowMs;
         }
 
-        if (patch.speedKmh > 0) {
-          tracker.speedSum += patch.speedKmh;
-          tracker.samples += 1;
-          next.avgSpeedKmh = Math.round(tracker.speedSum / tracker.samples);
-        }
-        if (tracker.startMs !== null) {
-          next.driveMinutes = Math.floor((nowMs - tracker.startMs) / 60_000);
-        }
-        tracker.lastTickMs = nowMs;
+        return next;
+      });
+
+      const bridgeSamples: Record<string, number | null> = {};
+      if (typeof patch.coolantTempC === 'number' && Number.isFinite(patch.coolantTempC)) {
+        bridgeSamples.tmp = patch.coolantTempC;
+      }
+      if (typeof patch.voltage12v === 'number' && Number.isFinite(patch.voltage12v)) {
+        bridgeSamples.volt = patch.voltage12v;
+      }
+      if (typeof patch.rpm === 'number' && Number.isFinite(patch.rpm)) {
+        bridgeSamples.rpm = patch.rpm;
+      }
+      if (typeof patch.fuelLevelPct === 'number' && Number.isFinite(patch.fuelLevelPct)) {
+        bridgeSamples.fuel = patch.fuelLevelPct;
+      }
+      if (Object.keys(bridgeSamples).length > 0) {
+        evaluateThresholdAlerts(bridgeSamples);
       }
 
-      return next;
-    });
-
-    setCanStatus((prev) => ({
-      ...prev,
-      lastFrameAt: Date.now(),
-    }));
-  }, []);
+      setCanStatus((prev) => ({
+        ...prev,
+        lastFrameAt: Date.now(),
+      }));
+    },
+    [evaluateThresholdAlerts],
+  );
 
   const execObdCommand = useCallback(
     async (cmd: string, src: ObdLogEntry['src'] = 'app'): Promise<string> => {
