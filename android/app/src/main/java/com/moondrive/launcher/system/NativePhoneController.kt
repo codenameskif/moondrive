@@ -163,7 +163,7 @@ class NativePhoneController(
                 } catch (ex: Exception) {
                     val err = BridgeResult.error(
                         operation = "dial",
-                        reason = ex.message ?: "Ошибка совершения вызова",
+                        reason = maskPhoneDigitsInText(ex.message) ?: "Ошибка совершения вызова",
                         code = "DIAL_CALL_FAILED",
                     )
                     systemEventLog.recordFromResult("phone", err)
@@ -193,7 +193,7 @@ class NativePhoneController(
             } catch (ex: Exception) {
                 val err = BridgeResult.error(
                     operation = "dial",
-                    reason = ex.message ?: "Не удалось открыть системную звонилку",
+                    reason = maskPhoneDigitsInText(ex.message) ?: "Не удалось открыть системную звонилку",
                     code = "DIAL_INTENT_ERROR",
                 )
                 systemEventLog.recordFromResult("phone", err)
@@ -410,7 +410,7 @@ class NativePhoneController(
                 code = "CONTACTS_QUERY_ERROR",
                 operation = "getContacts",
                 status = BridgeResult.STATUS_ERROR,
-                message = ex.message ?: "Ошибка чтения контактов Android",
+                message = maskPhoneDigitsInText(ex.message) ?: "Ошибка чтения контактов Android",
             )
         }
         return result
@@ -475,7 +475,7 @@ class NativePhoneController(
                 code = "CALL_LOG_QUERY_ERROR",
                 operation = "getCallLogs",
                 status = BridgeResult.STATUS_ERROR,
-                message = ex.message ?: "Ошибка чтения журнала вызовов Android",
+                message = maskPhoneDigitsInText(ex.message) ?: "Ошибка чтения журнала вызовов Android",
             )
         }
         return result
@@ -498,9 +498,10 @@ class NativePhoneController(
         val callLogs = getCallLogsArray()
         dispatchPhoneStateEvent(includeLists = true, contactsOverride = contacts, callLogsOverride = callLogs)
 
+        val summaryMsg = "Синхронизировано: ${contacts.length()} контактов, ${callLogs.length()} вызовов"
         val res = BridgeResult.success(
             operation = "syncPhone",
-            message = "Синхронизировано: ${contacts.length()} контактов, ${callLogs.length()} вызовов",
+            message = summaryMsg,
             extra = mapOf(
                 "contactsCount" to contacts.length(),
                 "callLogsCount" to callLogs.length(),
@@ -508,7 +509,15 @@ class NativePhoneController(
                 "callLogs" to callLogs,
             ),
         )
-        systemEventLog.recordFromResult("phone", res)
+        val logSummary = BridgeResult.success(
+            operation = "syncPhone",
+            message = summaryMsg,
+            extra = mapOf(
+                "contactsCount" to contacts.length(),
+                "callLogsCount" to callLogs.length(),
+            ),
+        )
+        systemEventLog.recordFromResult("phone", logSummary)
         return res
     }
 
@@ -636,11 +645,26 @@ class NativePhoneController(
         return if (digits.length >= 7) digits.takeLast(10) else raw.trim()
     }
 
+    private fun maskPhoneNumber(raw: String?): String {
+        val digits = raw?.filter { it.isDigit() }.orEmpty()
+        if (digits.length <= 3) return "***"
+        return "***${digits.takeLast(3)}"
+    }
+
+    private fun maskPhoneDigitsInText(text: String?): String? {
+        if (text.isNullOrBlank()) return text
+        return PHONE_IN_TEXT_REGEX.replace(text) { match -> maskPhoneNumber(match.value) }
+    }
+
     private fun hasPermission(permission: String): Boolean {
         return ContextCompat.checkSelfPermission(appContext, permission) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun hasResolvableIntent(intent: Intent): Boolean {
         return appContext.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) != null
+    }
+
+    companion object {
+        private val PHONE_IN_TEXT_REGEX = Regex("\\+?[0-9][0-9\\s\\-()]{2,}[0-9]")
     }
 }

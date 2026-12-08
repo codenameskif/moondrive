@@ -70,6 +70,7 @@ class ObdConnectionManager(
     private var released = false
 
     private var pollFuture: ScheduledFuture<*>? = null
+    private val pollInFlight = AtomicBoolean(false)
     private var transport: ElmTransport? = null
     private var pollCycle = 0
 
@@ -539,7 +540,22 @@ class ObdConnectionManager(
     }
 
     fun sendObdRawSync(command: String?): String {
-        return when (val outcome = sendCommandOutcome(command)) {
+        val raw = command?.trim().orEmpty()
+        if (raw.isEmpty()) return "ERROR"
+        val allowedCmd = ObdCommandPolicy.normalizeAllowed(raw)
+        if (allowedCmd == null) {
+            systemEventLog.record(
+                level = SystemEventLog.LEVEL_WARN,
+                category = "obd",
+                code = "OBD_COMMAND_NOT_ALLOWED",
+                operation = "sendObdRaw",
+                status = BridgeResult.STATUS_REJECTED,
+                message = "Отклонена недопустимая OBD-II команда",
+                details = JSONObject().put("commandPreview", raw.replace(Regex("[\\r\\n]+"), " ").take(24)),
+            )
+            return "REJECTED"
+        }
+        return when (val outcome = sendCommandOutcome(allowedCmd)) {
             is ElmCommandOutcome.Success -> outcome.raw
             is ElmCommandOutcome.Timeout -> "TIMEOUT"
             is ElmCommandOutcome.Disconnected -> "NOT_CONNECTED"
@@ -548,14 +564,26 @@ class ObdConnectionManager(
     }
 
     fun sendObdRawAsync(command: String?, requestId: String?): JSONObject {
-        val cleanCmd = command?.trim()?.uppercase().orEmpty()
-        if (cleanCmd.isEmpty()) {
+        val raw = command?.trim().orEmpty()
+        if (raw.isEmpty()) {
             return BridgeResult.rejected(
                 operation = "sendObdRaw",
                 reason = "Пустая команда OBD-II",
                 code = "EMPTY_OBD_CMD",
                 requestId = requestId,
             )
+        }
+        val cleanCmd = ObdCommandPolicy.normalizeAllowed(raw)
+        if (cleanCmd == null) {
+            val rejected = BridgeResult.rejected(
+                operation = "sendObdRaw",
+                reason = "Команда OBD-II не входит в allowlist разрешённых команд",
+                code = "OBD_COMMAND_NOT_ALLOWED",
+                extra = mapOf("commandPreview" to raw.replace(Regex("[\\r\\n]+"), " ").take(24)),
+                requestId = requestId,
+            )
+            systemEventLog.recordFromResult("obd", rejected)
+            return rejected
         }
         if (released) {
             return BridgeResult.unavailable(
@@ -868,7 +896,9 @@ class ObdConnectionManager(
 
     private fun pollOnce() {
         if (released || !connected || transport == null) return
+        if (!pollInFlight.compareAndSet(false, true)) return
         try {
+            if (released || !connected || transport == null) return
             val pids = JSONObject()
             val telemetry = JSONObject()
             val txParts = mutableListOf<String>()
@@ -985,6 +1015,8 @@ class ObdConnectionManager(
                 message = lastError!!,
             )
             disconnectInternal(emitEvent = true)
+        } finally {
+            pollInFlight.set(false)
         }
     }
 

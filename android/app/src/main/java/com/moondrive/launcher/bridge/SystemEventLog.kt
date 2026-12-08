@@ -97,6 +97,8 @@ class SystemEventLog(
         message: String,
         details: JSONObject?,
     ): JSONObject {
+        val safeMessage = if (category == "phone") redactPhoneText(message) else message
+        val safeDetails = if (category == "phone" && details != null) sanitizePhoneDetails(details) else details
         return JSONObject().apply {
             put("id", "sys-${seq.getAndIncrement()}")
             put("timestamp", System.currentTimeMillis())
@@ -105,11 +107,39 @@ class SystemEventLog(
             put("code", code)
             put("operation", operation)
             put("status", status)
-            put("message", message)
-            if (details != null && details.length() > 0) {
-                put("details", details)
+            put("message", safeMessage)
+            if (safeDetails != null && safeDetails.length() > 0) {
+                put("details", safeDetails)
             }
         }
+    }
+
+    private fun sanitizePhoneDetails(details: JSONObject): JSONObject {
+        val copy = JSONObject()
+        val keys = details.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            if (k == "contacts" || k == "callLogs") continue
+            val v = details.opt(k)
+            if ((k == "number" || k == "phone") && v is String) {
+                copy.put(k, maskPhoneValue(v))
+            } else if (v is String) {
+                copy.put(k, redactPhoneText(v))
+            } else {
+                copy.put(k, v)
+            }
+        }
+        return copy
+    }
+
+    private fun redactPhoneText(text: String): String {
+        return PHONE_PATTERN.replace(text) { match -> maskPhoneValue(match.value) }
+    }
+
+    private fun maskPhoneValue(raw: String): String {
+        val digits = raw.filter { it.isDigit() }
+        if (digits.length <= 3) return "***"
+        return "***${digits.takeLast(3)}"
     }
 
     companion object {
@@ -117,5 +147,6 @@ class SystemEventLog(
         const val LEVEL_WARN = "warn"
         const val LEVEL_ERROR = "error"
         private const val MAX_ENTRIES = 150
+        private val PHONE_PATTERN = Regex("\\+?[0-9][0-9\\s\\-()]{2,}[0-9]")
     }
 }

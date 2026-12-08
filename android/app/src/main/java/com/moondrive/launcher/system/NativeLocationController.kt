@@ -4,10 +4,13 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.moondrive.launcher.bridge.BridgeResult
@@ -35,6 +38,11 @@ class NativeLocationController(
 
     @Volatile
     private var lastLocation: Location? = null
+
+    @Volatile
+    private var lastSatelliteCount: Int? = null
+
+    private var gnssCallback: GnssStatus.Callback? = null
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
@@ -111,6 +119,23 @@ class NativeLocationController(
             if (seed != null) {
                 lastLocation = seed
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && gnssCallback == null) {
+                val cb = object : GnssStatus.Callback() {
+                    override fun onSatelliteStatusChanged(status: GnssStatus) {
+                        var used = 0
+                        for (i in 0 until status.satelliteCount) {
+                            if (status.usedInFix(i)) used++
+                        }
+                        val nextCount = if (used > 0) used else status.satelliteCount
+                        if (lastSatelliteCount != nextCount) {
+                            lastSatelliteCount = nextCount
+                            emitCurrentReading()
+                        }
+                    }
+                }
+                gnssCallback = cb
+                lm.registerGnssStatusCallback(cb, Handler(Looper.getMainLooper()))
+            }
             updatesRegistered = true
         } catch (_: SecurityException) {
             updatesRegistered = false
@@ -133,9 +158,13 @@ class NativeLocationController(
             }
         }
         val loc = lastLocation
+        val satCount = lastSatelliteCount ?: loc?.extras?.let { extras ->
+            if (extras.containsKey("satellites")) extras.getInt("satellites") else null
+        }
         if (loc == null) {
             return JSONObject().apply {
                 put("available", false)
+                if (satCount != null) put("satellites", satCount)
                 put("error", "Поиск спутников GPS...")
             }
         }
@@ -147,6 +176,7 @@ class NativeLocationController(
             if (loc.hasAltitude()) put("altitudeM", loc.altitude)
             if (loc.hasSpeed()) put("speedKmh", (loc.speed * 3.6))
             if (loc.hasAccuracy()) put("accuracyM", loc.accuracy.toDouble())
+            if (satCount != null) put("satellites", satCount)
             put("error", JSONObject.NULL)
         }
     }
@@ -161,6 +191,16 @@ class NativeLocationController(
             locationManager?.removeUpdates(locationListener)
         } catch (_: Exception) {
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            gnssCallback?.let { cb ->
+                try {
+                    locationManager?.unregisterGnssStatusCallback(cb)
+                } catch (_: Exception) {
+                }
+            }
+            gnssCallback = null
+        }
+        lastSatelliteCount = null
         updatesRegistered = false
     }
 

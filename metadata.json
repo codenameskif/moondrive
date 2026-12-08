@@ -1,5 +1,5 @@
 {
-  "name": "MonoDrive",
+  "name": "MoonDrive",
   "description": "Minimalist Android automotive head-unit launcher with hardware module control, multimedia & vehicle focus, auto day/night mode, and cloud profile sync.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

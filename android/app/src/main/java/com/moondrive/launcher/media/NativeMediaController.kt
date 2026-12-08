@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -16,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
+import android.view.KeyEvent
 import com.moondrive.launcher.bridge.BridgeResult
 import com.moondrive.launcher.bridge.NativeEventDispatcher
 import com.moondrive.launcher.bridge.SystemEventLog
@@ -53,10 +55,10 @@ internal object NativeMediaControllerRegistry {
 }
 
 /**
- * Полноценная интеграция с Android MediaSessionManager:
+ * Полноценная интеграция с Android MediaSessionManager + AudioManager Media Key fallback:
  * - отслеживает активные плееры (Яндекс Музыка, Spotify, VK, YouTube Music, Poweramp, AIMP и др.);
  * - извлекает метаданные, позицию, статус play/pause, обложку и иконку приложения;
- * - транслирует события moondrive:media в React и управляет TransportControls.
+ * - управляет через TransportControls, а при отсутствии MediaSession — через системные Media KeyEvent.
  */
 class NativeMediaController(
     context: Context,
@@ -66,6 +68,8 @@ class NativeMediaController(
 ) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val audioManager =
+        appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val mediaSessionManager =
         appContext.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
     private val listenerComponent =
@@ -73,6 +77,7 @@ class NativeMediaController(
 
     private val iconCache = ConcurrentHashMap<String, String>()
     private val lock = Any()
+    private val observedControllers = mutableListOf<MediaController>()
 
     @Volatile
     private var sessionsListenerRegistered = false
@@ -90,6 +95,20 @@ class NativeMediaController(
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
             emitCurrentSnapshot()
+        }
+
+        override fun onSessionDestroyed() {
+            refreshSessions()
+        }
+    }
+
+    private val secondaryCallback = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            refreshSessions()
+        }
+
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            refreshSessions()
         }
 
         override fun onSessionDestroyed() {
@@ -232,48 +251,142 @@ class NativeMediaController(
 
     fun mediaControl(action: String?, positionSec: Double? = null): JSONObject {
         val cleanAction = action?.trim()?.lowercase().orEmpty()
-        if (!permissionManager.isNotificationListenerEnabled()) {
-            val res = BridgeResult.unavailable(
-                operation = "mediaControl:$cleanAction",
-                reason = "Выдайте разрешение «Доступ к уведомлениям» для управления внешними плеерами",
-                code = "NOTIFICATION_LISTENER_REQUIRED",
+        if (cleanAction !in setOf("play", "pause", "toggle", "next", "prev", "previous", "seek")) {
+            return BridgeResult.rejected(
+                operation = "mediaControl",
+                reason = "Неизвестная команда плеера: $cleanAction",
+                code = "INVALID_MEDIA_ACTION",
             )
-            systemEventLog.recordFromResult("media", res)
-            return res
         }
 
-        val controller = activeController
-        if (controller == null) {
-            val res = BridgeResult.unavailable(
-                operation = "mediaControl:$cleanAction",
-                reason = "Нет активной MediaSession для управления воспроизведением",
+        // Synchronously refresh active sessions if NotificationListener is enabled so we never act on a stale player
+        var targetController: MediaController? = activeController
+        if (permissionManager.isNotificationListenerEnabled() && mediaSessionManager != null) {
+            try {
+                val freshControllers = mediaSessionManager.getActiveSessions(listenerComponent)
+                val best = pickBestController(freshControllers)
+                if (best != null) {
+                    targetController = best
+                    if (best.sessionToken != activeController?.sessionToken) {
+                        mainHandler.post { selectBestController(freshControllers) }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        if (targetController != null) {
+            return controlSpecificController(targetController, cleanAction, positionSec)
+        }
+
+        // Fallback when NotificationListener is not enabled or no MediaSession is exposed:
+        // Android AudioManager.dispatchMediaKeyEvent routes directly to active players (Yandex Music, Spotify, etc.).
+        if (cleanAction == "seek") {
+            return BridgeResult.unavailable(
+                operation = "mediaControl:seek",
+                reason = "Перемотка требует активной MediaSession (разрешение «Доступ к уведомлениям»)",
                 code = "NO_ACTIVE_MEDIA_SESSION",
             )
-            systemEventLog.recordFromResult("media", res)
-            return res
         }
 
+        val keyCode = when (cleanAction) {
+            "play" -> KeyEvent.KEYCODE_MEDIA_PLAY
+            "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
+            "toggle" -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            "prev", "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+        }
+
+        return if (dispatchSystemMediaKey(keyCode)) {
+            BridgeResult.success(
+                operation = "mediaControl:$cleanAction",
+                message = "Медиакоманда $cleanAction отправлена через системный AudioManager",
+                extra = mapOf("action" to cleanAction, "fallback" to "media_key"),
+            )
+        } else {
+            val res = BridgeResult.unavailable(
+                operation = "mediaControl:$cleanAction",
+                reason = "Не удалось отправить медиакоманду $cleanAction в активный плеер",
+                code = "MEDIA_KEY_DISPATCH_FAILED",
+            )
+            systemEventLog.recordFromResult("media", res)
+            res
+        }
+    }
+
+    private fun controlSpecificController(
+        controller: MediaController,
+        cleanAction: String,
+        positionSec: Double?,
+    ): JSONObject {
         val controls = controller.transportControls
+        val actions = controller.playbackState?.actions ?: 0L
         return try {
             when (cleanAction) {
-                "play" -> controls.play()
-                "pause" -> controls.pause()
+                "play" -> {
+                    if (actions != 0L && (actions and PlaybackState.ACTION_PLAY) == 0L &&
+                        (actions and PlaybackState.ACTION_PLAY_PAUSE) != 0L
+                    ) {
+                        if (!dispatchControllerMediaKey(controller, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) {
+                            controls.play()
+                        }
+                    } else {
+                        controls.play()
+                    }
+                }
+                "pause" -> {
+                    if (actions != 0L && (actions and PlaybackState.ACTION_PAUSE) == 0L &&
+                        (actions and PlaybackState.ACTION_PLAY_PAUSE) != 0L
+                    ) {
+                        if (!dispatchControllerMediaKey(controller, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) {
+                            controls.pause()
+                        }
+                    } else {
+                        controls.pause()
+                    }
+                }
                 "toggle" -> {
                     val isPlaying = isPlaybackPlaying(controller.playbackState)
-                    if (isPlaying) controls.pause() else controls.play()
+                    if (isPlaying) {
+                        if (actions != 0L && (actions and PlaybackState.ACTION_PAUSE) == 0L &&
+                            (actions and PlaybackState.ACTION_PLAY_PAUSE) != 0L
+                        ) {
+                            if (!dispatchControllerMediaKey(controller, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) {
+                                controls.pause()
+                            }
+                        } else {
+                            controls.pause()
+                        }
+                    } else {
+                        if (actions != 0L && (actions and PlaybackState.ACTION_PLAY) == 0L &&
+                            (actions and PlaybackState.ACTION_PLAY_PAUSE) != 0L
+                        ) {
+                            if (!dispatchControllerMediaKey(controller, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) {
+                                controls.play()
+                            }
+                        } else {
+                            controls.play()
+                        }
+                    }
                 }
-                "next" -> controls.skipToNext()
-                "prev", "previous" -> controls.skipToPrevious()
+                "next" -> {
+                    if (actions == 0L || (actions and PlaybackState.ACTION_SKIP_TO_NEXT) != 0L) {
+                        controls.skipToNext()
+                    } else if (!dispatchControllerMediaKey(controller, KeyEvent.KEYCODE_MEDIA_NEXT)) {
+                        dispatchSystemMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+                    }
+                }
+                "prev", "previous" -> {
+                    if (actions == 0L || (actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0L) {
+                        controls.skipToPrevious()
+                    } else if (!dispatchControllerMediaKey(controller, KeyEvent.KEYCODE_MEDIA_PREVIOUS)) {
+                        dispatchSystemMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                    }
+                }
                 "seek" -> {
                     val posMs = ((positionSec ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
                     controls.seekTo(posMs)
-                }
-                else -> {
-                    return BridgeResult.rejected(
-                        operation = "mediaControl",
-                        reason = "Неизвестная команда плеера: $cleanAction",
-                        code = "INVALID_MEDIA_ACTION",
-                    )
                 }
             }
             mainHandler.postDelayed({ emitCurrentSnapshot() }, 120L)
@@ -293,22 +406,66 @@ class NativeMediaController(
         }
     }
 
-    private fun selectBestController(controllers: List<MediaController>?) {
+    private fun dispatchControllerMediaKey(controller: MediaController, keyCode: Int): Boolean {
+        return try {
+            val eventTime = SystemClock.uptimeMillis()
+            val down = controller.dispatchMediaButtonEvent(
+                KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0),
+            )
+            val up = controller.dispatchMediaButtonEvent(
+                KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, keyCode, 0),
+            )
+            down || up
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun dispatchSystemMediaKey(keyCode: Int): Boolean {
+        val am = audioManager ?: return false
+        return try {
+            val eventTime = SystemClock.uptimeMillis()
+            am.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0))
+            am.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, keyCode, 0))
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun pickBestController(controllers: List<MediaController>?): MediaController? {
         val candidates = controllers
             ?.filter { it.packageName != appContext.packageName }
             .orEmpty()
 
-        val chosen = candidates.firstOrNull { isPlaybackPlaying(it.playbackState) }
+        return candidates.firstOrNull { isPlaybackPlaying(it.playbackState) && it.metadata != null }
+            ?: candidates.firstOrNull { isPlaybackPlaying(it.playbackState) }
+            ?: candidates.firstOrNull {
+                it.playbackState?.state == PlaybackState.STATE_PAUSED && it.metadata != null
+            }
             ?: candidates.firstOrNull { it.metadata != null }
             ?: candidates.firstOrNull()
+    }
+
+    private fun selectBestController(controllers: List<MediaController>?) {
+        val candidates = controllers
+            ?.filter { it.packageName != appContext.packageName }
+            .orEmpty()
+        val chosen = pickBestController(candidates)
 
         synchronized(lock) {
-            val currentToken = activeController?.sessionToken
-            val chosenToken = chosen?.sessionToken
-            if (currentToken != chosenToken) {
-                unregisterActiveControllerLocked()
-                activeController = chosen
-                chosen?.registerCallback(controllerCallback, mainHandler)
+            unregisterAllObservedLocked()
+            activeController = chosen
+            for (ctrl in candidates) {
+                try {
+                    if (chosen != null && ctrl.sessionToken == chosen.sessionToken) {
+                        ctrl.registerCallback(controllerCallback, mainHandler)
+                    } else {
+                        ctrl.registerCallback(secondaryCallback, mainHandler)
+                    }
+                    observedControllers.add(ctrl)
+                } catch (_: Exception) {
+                }
             }
         }
         emitCurrentSnapshot()
@@ -316,11 +473,22 @@ class NativeMediaController(
 
     private fun unregisterActiveController() {
         synchronized(lock) {
-            unregisterActiveControllerLocked()
+            unregisterAllObservedLocked()
         }
     }
 
-    private fun unregisterActiveControllerLocked() {
+    private fun unregisterAllObservedLocked() {
+        for (ctrl in observedControllers) {
+            try {
+                ctrl.unregisterCallback(controllerCallback)
+            } catch (_: Exception) {
+            }
+            try {
+                ctrl.unregisterCallback(secondaryCallback)
+            } catch (_: Exception) {
+            }
+        }
+        observedControllers.clear()
         activeController?.let { ctrl ->
             try {
                 ctrl.unregisterCallback(controllerCallback)

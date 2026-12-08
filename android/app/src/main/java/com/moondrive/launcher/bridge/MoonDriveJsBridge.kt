@@ -478,10 +478,68 @@ class MoonDriveJsBridge(
     // Volume (AudioManager) & Global Brightness (Settings.System)
     // =========================================================================
 
+    @Volatile
+    private var pausedMediaByMute = false
+
     @JavascriptInterface
     fun getVolume(): Int {
         if (!isCallerTrusted()) return -1
         return audioController.getVolumePercent()
+    }
+
+    @JavascriptInterface
+    fun isMuted(): Boolean {
+        if (!isCallerTrusted()) return false
+        return audioController.isMuted()
+    }
+
+    @JavascriptInterface
+    fun setMuted(muted: Boolean): String {
+        if (!isCallerTrusted()) return untrustedResult("setMuted")
+        val result = audioController.setMuted(muted)
+        val status = result.optString("status")
+        if (status == BridgeResult.STATUS_SUCCESS) {
+            if (!muted && pausedMediaByMute) {
+                pausedMediaByMute = false
+                mediaController.mediaControl("play", null)
+            }
+            eventDispatcher.dispatch(
+                "moondrive:hardware",
+                JSONObject().apply {
+                    put("volume", if (muted) 0 else result.optInt("volume"))
+                    put("isMuted", result.optBoolean("muted", muted))
+                },
+            )
+            return result.toString()
+        }
+
+        // Fixed-volume MCU head units cannot silence STREAM_MUSIC via AudioManager:
+        // pause active external playback so the Driving Mode mute button actually silences music.
+        if (muted) {
+            val mediaRes = mediaController.mediaControl("pause", null)
+            if (mediaRes.optString("status") == BridgeResult.STATUS_SUCCESS) {
+                pausedMediaByMute = true
+                val fallback = BridgeResult.success(
+                    operation = "setMuted",
+                    message = "Громкость фиксирована на ГУ — воспроизведение поставлено на паузу",
+                    extra = mapOf("muted" to true, "pausedPlayback" to true),
+                )
+                eventDispatcher.dispatch(
+                    "moondrive:hardware",
+                    JSONObject().apply {
+                        put("volume", 0)
+                        put("isMuted", true)
+                    },
+                )
+                return fallback.toString()
+            }
+        } else if (pausedMediaByMute) {
+            pausedMediaByMute = false
+            mediaController.mediaControl("play", null)
+        }
+
+        systemEventLog.recordFromResult("audio", result)
+        return result.toString()
     }
 
     @JavascriptInterface
