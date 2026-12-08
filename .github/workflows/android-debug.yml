@@ -28,8 +28,17 @@ jobs:
         with:
           node-version: 22
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
       - name: Install dependencies
-        run: npm install --no-audit --no-fund --legacy-peer-deps esbuild@^0.27.0
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck and lint
+        run: npm run lint
+
+      - name: Run web unit tests
+        run: npm test
 
       - name: Build web application
         run: npm run build:android
@@ -47,6 +56,12 @@ jobs:
 
       - name: Install Android SDK
         run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Run Android unit tests
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest
 
       - name: Build Debug APK
         working-directory: android
