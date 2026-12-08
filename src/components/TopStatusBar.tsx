@@ -15,6 +15,7 @@ import {
   Moon,
   Plane,
   Radio,
+  Satellite,
   Signal,
   Sun,
   Thermometer,
@@ -556,25 +557,64 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             />
           </button>
         );
-      case 'gps':
+      case 'gps': {
+        const gpsActive = Boolean(gps?.available && hardware.gpsEnabled && !hardware.airplaneMode);
+        const hasSatellites = typeof gps?.satellites === 'number' && Number.isFinite(gps.satellites);
+        const hasAccuracy = typeof gps?.accuracyM === 'number' && Number.isFinite(gps.accuracyM);
+        const satsCount = hasSatellites ? Math.max(0, Math.round(gps!.satellites!)) : null;
+        const accMeters = hasAccuracy ? Math.round(gps!.accuracyM!) : null;
+        const satsLabel = satsCount !== null ? `${satsCount}` : '—';
+        const accLabel = accMeters !== null ? `±${accMeters}м` : '—м';
+        const weakSignal = gpsActive && accMeters !== null && accMeters > 15;
+        const gpsTitle = hardware.airplaneMode
+          ? 'GPS: Режим полёта'
+          : !hardware.gpsEnabled
+            ? 'GPS отключён'
+            : gpsActive
+              ? `GPS активен · Спутники: ${satsCount ?? 'н/д'} · Точность: ${accMeters !== null ? `±${accMeters} м` : 'н/д'}`
+              : gps?.error || 'GPS ожидание сигнала';
+
         return (
           <button
             key={id}
             type="button"
             onClick={() => onOpenConnections('vehicle')}
-            title={gps?.available ? 'GPS активен' : 'GPS ожидание'}
-            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-0.5 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+            title={gpsTitle}
+            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             <MapPin
-              className={`w-3.5 h-3.5 ${
-                gps?.available && hardware.gpsEnabled && !hardware.airplaneMode
-                  ? 'text-emerald-600 dark:text-emerald-400'
+              className={`w-3.5 h-3.5 shrink-0 ${
+                gpsActive
+                  ? weakSignal
+                    ? 'text-amber-500'
+                    : 'text-emerald-600 dark:text-emerald-400'
                   : 'text-zinc-500 dark:text-zinc-400'
               }`}
             />
             <span className="hidden lg:inline text-zinc-600 dark:text-zinc-400">GPS</span>
+            {hardware.gpsEnabled && !hardware.airplaneMode && (
+              <span
+                className={`hidden sm:inline-flex items-center gap-1 ${
+                  gpsActive
+                    ? weakSignal
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-zinc-700 dark:text-zinc-300'
+                    : 'text-zinc-500 dark:text-zinc-400'
+                }`}
+              >
+                <span className="inline-flex items-center gap-0.5">
+                  <Satellite className="w-3 h-3 opacity-80 shrink-0" />
+                  <span>{satsLabel}</span>
+                </span>
+                <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-600">
+                  ·
+                </span>
+                <span>{accLabel}</span>
+              </span>
+            )}
           </button>
         );
+      }
       case 'hotspot':
         return (
           <button

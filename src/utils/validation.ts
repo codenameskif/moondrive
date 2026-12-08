@@ -71,6 +71,7 @@ const VALID_ANDROID_TARGETS: AndroidTarget[] = ['android-6', 'android-7+'];
 const VALID_DOCK_APPS: BuiltinDockItemId[] = [
   'navi',
   'media',
+  'checklist',
   'obd',
   'phone',
   'apps',
@@ -114,6 +115,8 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'volume',
   'smartphone',
   'layers',
+  'list-checks',
+  'road',
 ];
 const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip'];
 const VALID_WIDGET_SIZES: WidgetSize[] = ['compact', 'column', 'full'];
@@ -427,6 +430,9 @@ export function sanitizeLauncherSettings(
         return nextSizes;
       })(),
       showMapTile: Boolean(input.launcherLayout?.showMapTile ?? defaults.launcherLayout.showMapTile),
+      showHomeCompass: Boolean(
+        input.launcherLayout?.showHomeCompass ?? defaults.launcherLayout.showHomeCompass,
+      ),
       resolutionPreset:
         input.launcherLayout?.resolutionPreset && VALID_RESOLUTIONS.includes(input.launcherLayout.resolutionPreset)
           ? input.launcherLayout.resolutionPreset

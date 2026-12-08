@@ -1,0 +1,694 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  BatteryCharging,
+  Bluetooth,
+  Check,
+  CheckCircle2,
+  Cloud,
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
+  CloudSun,
+  Droplets,
+  Fuel,
+  Moon,
+  RefreshCw,
+  RotateCcw,
+  Snowflake,
+  Sun,
+  Thermometer,
+  Wind,
+} from 'lucide-react';
+import { DEFAULT_OBD_THRESHOLDS } from '../../data/defaults';
+import { describeWmoCode, type HourlyRoadWeatherItem, type WeatherData } from '../../hooks/useWeather';
+import type {
+  CanBusStatus,
+  CarTelemetry,
+  MaintenanceSettings,
+  ObdDiagnosticsState,
+  SafetySettings,
+  TempUnit,
+} from '../../types/launcher';
+import { buildRoadSituationSlide } from '../../utils/driverBriefing';
+import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from '../../utils/obdDiagnostics';
+
+interface RoadChecklistViewProps {
+  now: Date;
+  weather: WeatherData | null;
+  weatherLoading: boolean;
+  weatherError: string | null;
+  tempUnit: TempUnit;
+  onRefreshWeather: () => void;
+  telemetry: CarTelemetry;
+  canStatus: CanBusStatus;
+  obdState?: ObdDiagnosticsState;
+  maintenanceSettings: MaintenanceSettings;
+  safetySettings: SafetySettings;
+  onOpenTelemetry: () => void;
+}
+
+interface ChecklistItemDef {
+  id: string;
+  label: string;
+}
+
+const CHECKLIST_STORAGE_KEY = 'moondrive_road_checklist_v1';
+
+const DEFAULT_CHECKLIST_ITEMS: ChecklistItemDef[] = [
+  { id: 'fuel', label: 'Топлива хватит до следующей АЗС с запасом' },
+  { id: 'fluids', label: 'Масло и ОЖ по меткам, омывайка' },
+  { id: 'tires', label: 'Давление в шинах, запаска и домкрат' },
+  { id: 'docs', label: 'Документы: права, СТС, ОСАГО' },
+  { id: 'safety', label: 'Аптечка, огнетушитель, знак аварийной остановки' },
+  { id: 'supplies', label: 'Вода, телефон заряжен, карта скачана офлайн' },
+];
+
+const VALID_ITEM_IDS = new Set(DEFAULT_CHECKLIST_ITEMS.map((item) => item.id));
+
+function loadCheckedIds(): string[] {
+  try {
+    const raw = localStorage.getItem(CHECKLIST_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(
+      new Set(parsed.filter((id): id is string => typeof id === 'string' && VALID_ITEM_IDS.has(id))),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function renderWeatherIcon(code: number | undefined, isDay: boolean, className: string) {
+  if (code === undefined) {
+    return <Cloud className={className} />;
+  }
+  if (code === 0) {
+    return isDay ? <Sun className={className} /> : <Moon className={className} />;
+  }
+  if (code === 1 || code === 2) {
+    return <CloudSun className={className} />;
+  }
+  if (code === 45 || code === 48) {
+    return <CloudFog className={className} />;
+  }
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+    return <CloudRain className={className} />;
+  }
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+    return <CloudSnow className={className} />;
+  }
+  if (code >= 95 && code <= 99) {
+    return <CloudLightning className={className} />;
+  }
+  return <Cloud className={className} />;
+}
+
+function formatTempShort(tempC: number, unit: TempUnit): string {
+  const val = Math.round(convTemp(tempC, unit));
+  if (val > 0) return `+${val}°`;
+  if (val < 0) return `−${Math.abs(val)}°`;
+  return '0°';
+}
+
+function formatRelativeMinutes(nowMs: number, updatedAt: number): string {
+  const mins = Math.max(0, Math.floor((nowMs - updatedAt) / 60_000));
+  if (mins < 1) return 'только что';
+  return `${mins} мин назад`;
+}
+
+function describeSlotPrecip(slot: HourlyRoadWeatherItem): { kind: 'snow' | 'rain' | 'dry'; label: string } {
+  const isSnowCode =
+    (slot.weatherCode >= 71 && slot.weatherCode <= 77) ||
+    slot.weatherCode === 85 ||
+    slot.weatherCode === 86;
+  const isRainCode =
+    (slot.weatherCode >= 51 && slot.weatherCode <= 67) ||
+    (slot.weatherCode >= 80 && slot.weatherCode <= 82) ||
+    slot.weatherCode >= 95;
+
+  if (slot.snowfallCm >= 0.1 || (isSnowCode && slot.temperatureC <= 1)) {
+    return { kind: 'snow', label: 'снег' };
+  }
+  if (slot.precipitationMm >= 0.1 || isRainCode) {
+    return { kind: 'rain', label: 'дождь' };
+  }
+  return { kind: 'dry', label: 'сухо' };
+}
+
+type CardSeverity = 'ok' | 'warn' | 'crit' | 'none';
+
+interface DiagnosticMiniCard {
+  id: string;
+  severity: CardSeverity;
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+}
+
+export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
+  now,
+  weather,
+  weatherLoading,
+  weatherError,
+  tempUnit,
+  onRefreshWeather,
+  telemetry,
+  canStatus,
+  obdState,
+  maintenanceSettings,
+  safetySettings,
+  onOpenTelemetry,
+}) => {
+  const [checkedIds, setCheckedIds] = useState<string[]>(() => loadCheckedIds());
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(checkedIds));
+    } catch {
+      // Ignore storage quota errors on head units
+    }
+  }, [checkedIds]);
+
+  const checkedSet = useMemo(() => new Set(checkedIds), [checkedIds]);
+  const totalCount = DEFAULT_CHECKLIST_ITEMS.length;
+  const checkedCount = checkedIds.length;
+  const allChecked = checkedCount >= totalCount;
+
+  const toggleItem = (id: string) => {
+    setCheckedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  };
+
+  const handleReset = () => {
+    setCheckedIds([]);
+  };
+
+  // Road weather analysis
+  const roadSlide = useMemo(
+    () => buildRoadSituationSlide(weather, weatherLoading, weatherError),
+    [weather, weatherError, weatherLoading],
+  );
+
+  const weatherRangeText = useMemo(() => {
+    if (!weather) return null;
+    const temps = weather.hourly12h.length
+      ? weather.hourly12h.map((h) => h.temperatureC)
+      : weather.daily5d.length
+        ? [weather.daily5d[0].tempMinC, weather.daily5d[0].tempMaxC]
+        : [weather.temperatureC];
+    const minT = formatTempShort(Math.min(...temps), tempUnit);
+    const maxT = formatTempShort(Math.max(...temps), tempUnit);
+    return `от ${minT} до ${maxT}`;
+  }, [tempUnit, weather]);
+
+  const hourlySlots = useMemo(
+    () => (weather?.hourly12h.length ? weather.hourly12h.slice(0, 6) : []),
+    [weather],
+  );
+
+  // 4 live diagnostic mini-cards
+  const diagnosticCards = useMemo<DiagnosticMiniCard[]>(() => {
+    const obdConnected = canStatus.connected || Boolean(obdState?.demo);
+    const alertsEnabled = safetySettings?.obdAlertsEnabled ?? true;
+    const thresholds = safetySettings?.obdThresholds ?? DEFAULT_OBD_THRESHOLDS;
+
+    // 1. OBD Adapter
+    const obdCard: DiagnosticMiniCard = obdConnected
+      ? {
+          id: 'obd',
+          severity: 'ok',
+          title: 'OBD подключён',
+          subtitle: obdState?.demo
+            ? 'Демо-режим ELM327'
+            : canStatus.adapterName || canStatus.protocol || 'Связь активна',
+          icon: <Bluetooth className="w-4 h-4" />,
+        }
+      : {
+          id: 'obd',
+          severity: 'none',
+          title: 'Адаптер OBD не подключён',
+          subtitle: 'Нажмите, чтобы подключить',
+          icon: <Bluetooth className="w-4 h-4" />,
+        };
+
+    // 2. 12V Voltage
+    const volt = telemetry.voltage12v ?? obdState?.values.volt ?? null;
+    const voltLvl = evaluateObdMetricLevel('voltage', volt, thresholds, alertsEnabled);
+    const voltCard: DiagnosticMiniCard =
+      volt !== null && Number.isFinite(volt)
+        ? {
+            id: 'voltage',
+            severity: voltLvl === 'bad' ? 'crit' : voltLvl === 'warn' ? 'warn' : 'ok',
+            title: `Бортсеть: ${volt.toFixed(1)} В`,
+            subtitle:
+              voltLvl === 'ok'
+                ? 'Заряд в норме'
+                : volt >= thresholds.voltage.warn
+                  ? 'Повышенное напряжение'
+                  : 'Низкий заряд АКБ',
+            icon: <BatteryCharging className="w-4 h-4" />,
+          }
+        : {
+            id: 'voltage',
+            severity: 'none',
+            title: 'Бортсеть: нет данных',
+            subtitle: 'Нужен адаптер OBD',
+            icon: <BatteryCharging className="w-4 h-4" />,
+          };
+
+    // 3. Fuel level
+    const fuel = telemetry.fuelLevelPct ?? obdState?.values.fuel ?? null;
+    const fuelLvl = evaluateObdMetricLevel('fuel', fuel, thresholds, alertsEnabled);
+    const tankLiters = maintenanceSettings?.tankLiters || 55;
+    const fuelCard: DiagnosticMiniCard =
+      fuel !== null && Number.isFinite(fuel)
+        ? {
+            id: 'fuel',
+            severity: fuelLvl === 'bad' ? 'crit' : fuelLvl === 'warn' ? 'warn' : 'ok',
+            title: `Топливо: ${Math.round(fuel)}%`,
+            subtitle:
+              fuelLvl === 'ok'
+                ? `~${Math.round((fuel / 100) * tankLiters)} л в баке`
+                : `Мало топлива (~${Math.round((fuel / 100) * tankLiters)} л)`,
+            icon: <Fuel className="w-4 h-4" />,
+          }
+        : {
+            id: 'fuel',
+            severity: 'none',
+            title: 'Топливо: нет данных',
+            subtitle: 'Проверьте по приборной панели',
+            icon: <Fuel className="w-4 h-4" />,
+          };
+
+    // 4. Engine coolant & MIL/DTC
+    const coolant = telemetry.coolantTempC ?? obdState?.values.tmp ?? null;
+    const dtcCount = canStatus.dtcCount ?? obdState?.mil?.n ?? null;
+    const milOn = Boolean(obdState?.mil?.on) || (dtcCount !== null && dtcCount > 0);
+    const coolLvl = evaluateObdMetricLevel('coolant', coolant, thresholds, alertsEnabled);
+
+    let engineCard: DiagnosticMiniCard;
+    if (milOn) {
+      engineCard = {
+        id: 'engine',
+        severity: 'crit',
+        title: dtcCount && dtcCount > 0 ? `Двигатель: ${dtcCount} ош.` : 'Двигатель: Check Engine',
+        subtitle: canStatus.dtcCodes.length
+          ? `Коды: ${canStatus.dtcCodes.slice(0, 2).join(', ')}`
+          : 'Требуется диагностика ЭБУ',
+        icon: <Thermometer className="w-4 h-4" />,
+      };
+    } else if (coolant !== null && Number.isFinite(coolant)) {
+      const dispTemp = Math.round(convTemp(coolant, tempUnit));
+      engineCard = {
+        id: 'engine',
+        severity: coolLvl === 'bad' ? 'crit' : coolLvl === 'warn' ? 'warn' : 'ok',
+        title: `Двигатель: ${dispTemp} ${tempUnitLabel(tempUnit)}`,
+        subtitle:
+          coolLvl !== 'ok'
+            ? 'Повышенная температура ОЖ'
+            : coolant < 60
+              ? 'Прогрев · ошибок нет'
+              : 'Ошибок нет · в норме',
+        icon: <Thermometer className="w-4 h-4" />,
+      };
+    } else if (obdConnected) {
+      engineCard = {
+        id: 'engine',
+        severity: 'ok',
+        title: 'Двигатель: ошибок нет',
+        subtitle: 'Ожидание датчика ОЖ',
+        icon: <Thermometer className="w-4 h-4" />,
+      };
+    } else {
+      engineCard = {
+        id: 'engine',
+        severity: 'none',
+        title: 'Двигатель: нет данных',
+        subtitle: 'Нужен адаптер OBD',
+        icon: <Thermometer className="w-4 h-4" />,
+      };
+    }
+
+    return [obdCard, voltCard, fuelCard, engineCard];
+  }, [canStatus, maintenanceSettings?.tankLiters, obdState, safetySettings, telemetry, tempUnit]);
+
+  const okCount = diagnosticCards.filter((c) => c.severity === 'ok').length;
+  const warnCount = diagnosticCards.filter((c) => c.severity === 'warn').length;
+  const critCount = diagnosticCards.filter((c) => c.severity === 'crit').length;
+  const attentionCount = warnCount + critCount;
+  const noDataCount = diagnosticCards.filter((c) => c.severity === 'none').length;
+
+  // Progress ring math
+  const radius = 50;
+  const circumference = 2 * Math.PI * radius;
+  const progressRatio = totalCount > 0 ? checkedCount / totalCount : 0;
+  const strokeDashoffset = circumference * (1 - progressRatio);
+
+  const summaryAccentColor =
+    critCount > 0 ? '#ef4444' : allChecked ? '#10b981' : 'var(--accent-color)';
+
+  const summaryTitle =
+    critCount > 0
+      ? 'Есть замечания'
+      : allChecked
+        ? 'Готов в путь!'
+        : 'Почти готово';
+
+  const summarySubtitle =
+    critCount > 0
+      ? 'Проверьте предупреждения автомобиля перед выездом.'
+      : allChecked
+        ? 'Все пункты отмечены. Счастливого пути!'
+        : 'Закройте оставшиеся пункты перед дальней дорогой.';
+
+  const badgeIconClass = (sev: CardSeverity) => {
+    switch (sev) {
+      case 'ok':
+        return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
+      case 'warn':
+        return 'bg-amber-500/15 text-amber-600 dark:text-amber-400';
+      case 'crit':
+        return 'bg-red-500/15 text-red-600 dark:text-red-400';
+      default:
+        return 'bg-zinc-100 dark:bg-[#333742] text-zinc-500 dark:text-zinc-400';
+    }
+  };
+
+  return (
+    <div className="h-full p-2 sm:p-2.5 overflow-y-auto car-scroll">
+      <div className="flex flex-col gap-2 pb-1">
+        {/* Top Row: Left Summary (~30%) + Right Weather & Diagnostics (~70%) */}
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(230px,30%)_minmax(0,1fr)] gap-2 shrink-0">
+          {/* Top-Left Summary Card */}
+          <section className="relative rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-2.5 sm:p-3.5 flex flex-col items-center justify-center text-center overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-32"
+            style={{
+              background: `radial-gradient(ellipse 90% 70% at 50% 0%, color-mix(in srgb, ${summaryAccentColor} 18%, transparent), transparent 72%)`,
+            }}
+          />
+
+          {/* Circular Progress Ring */}
+          <div className="relative w-22 h-22 sm:w-24 sm:h-24 flex items-center justify-center shrink-0">
+            <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
+              <circle
+                cx="60"
+                cy="60"
+                r={radius}
+                fill="none"
+                strokeWidth="8"
+                className="stroke-zinc-200 dark:stroke-zinc-700/80"
+              />
+              <circle
+                cx="60"
+                cy="60"
+                r={radius}
+                fill="none"
+                strokeWidth="8"
+                strokeLinecap="round"
+                strokeDasharray={circumference}
+                strokeDashoffset={strokeDashoffset}
+                style={{
+                  stroke: summaryAccentColor,
+                  transition: 'stroke-dashoffset 280ms ease, stroke 240ms ease',
+                }}
+              />
+            </svg>
+
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
+              <svg
+                viewBox="0 0 24 24"
+                className="w-4 h-4 sm:w-5 sm:h-5"
+                style={{ color: summaryAccentColor }}
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M7.5 3h9l3.2 18h-15.4L7.5 3zm3.75 2.5v3h1.5v-3h-1.5zm0 5v3h1.5v-3h-1.5zm0 5v3h1.5v-3h-1.5z" />
+              </svg>
+              <span className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                {checkedCount} из {totalCount}
+              </span>
+            </div>
+          </div>
+
+          <h2 className="mt-2.5 font-display text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight">
+            {summaryTitle}
+          </h2>
+          <p className="mt-1 text-[11px] sm:text-xs leading-snug text-zinc-500 dark:text-zinc-400 max-w-[230px]">
+            {summarySubtitle}
+          </p>
+
+          {/* Live vehicle status badges */}
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+            <span className="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 font-mono-tabular">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+              В норме {okCount}
+            </span>
+
+            {attentionCount > 0 && (
+              <span className="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 font-mono-tabular">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    critCount > 0 ? 'bg-red-500' : 'bg-amber-500'
+                  }`}
+                />
+                Внимание {attentionCount}
+              </span>
+            )}
+
+            {noDataCount > 0 && (
+              <span className="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 font-mono-tabular">
+                <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 dark:bg-zinc-500 shrink-0" />
+                Нет данных {noDataCount}
+              </span>
+            )}
+          </div>
+        </section>
+
+        {/* Top-Right Stack: Weather + 2x2 Diagnostics */}
+        <div className="flex flex-col gap-1.5 min-w-0">
+          {/* 1. Weather & Road Situation Card */}
+          <section className="rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-2 sm:p-2.5 flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Current weather summary */}
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="shrink-0 text-blue-500 dark:text-blue-400">
+                  {renderWeatherIcon(weather?.weatherCode, weather?.isDay ?? true, 'w-7 h-7')}
+                </span>
+                <div className="font-mono-tabular text-2xl sm:text-[26px] font-bold leading-none tracking-tight text-zinc-900 dark:text-white shrink-0">
+                  {weather ? formatTempShort(weather.temperatureC, tempUnit) : '—°'}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
+                    {weather
+                      ? describeWmoCode(weather.weatherCode)
+                      : weatherLoading
+                        ? 'Загрузка погоды...'
+                        : 'Погода недоступна'}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono-tabular truncate">
+                    {weather
+                      ? `${weather.locationLabel}${weatherRangeText ? ` · ${weatherRangeText}` : ''} · ${formatRelativeMinutes(now.getTime(), weather.updatedAt)}`
+                      : weatherError || 'Нет данных о маршруте'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Road safety badge */}
+              <button
+                type="button"
+                onClick={onRefreshWeather}
+                title="Обновить прогноз погоды"
+                className={`min-h-[28px] px-2.5 py-1 rounded-xl border text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 car-transition cursor-pointer shrink-0 ${
+                  roadSlide.level === 'ok'
+                    ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20'
+                    : roadSlide.level === 'warn'
+                      ? 'bg-amber-500/15 border-amber-500/35 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25'
+                      : roadSlide.level === 'crit'
+                        ? 'bg-red-500/15 border-red-500/35 text-red-700 dark:text-red-300 hover:bg-red-500/25'
+                        : 'bg-zinc-100 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
+                }`}
+              >
+                {roadSlide.level === 'ok' ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                ) : roadSlide.level === 'warn' ? (
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                ) : roadSlide.level === 'crit' ? (
+                  <AlertOctagon className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${weatherLoading ? 'animate-spin' : ''}`} />
+                )}
+                <span>{roadSlide.title}</span>
+              </button>
+            </div>
+
+            {/* 6-hour forecast tiles */}
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+              {hourlySlots.length > 0
+                ? hourlySlots.map((slot, idx) => {
+                    const timeLabel = idx === 0 ? 'сейчас' : slot.timeIso.slice(11, 16);
+                    const hr = Number(slot.timeIso.slice(11, 13));
+                    const slotIsDay = idx === 0
+                      ? weather?.isDay ?? true
+                      : Number.isFinite(hr)
+                        ? hr >= 7 && hr < 19
+                        : true;
+                    const precip = describeSlotPrecip(slot);
+                    const windMs = Math.max(0, Math.round(slot.windGustsMs));
+                    return (
+                      <div
+                        key={slot.timeIso}
+                        className="rounded-xl bg-zinc-50 dark:bg-[#333742]/75 border border-zinc-200/70 dark:border-zinc-700/70 py-1 px-1.5 flex flex-col items-center justify-center text-center gap-0.5"
+                      >
+                        <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400 font-mono-tabular leading-tight">
+                          {timeLabel}
+                        </span>
+                        <span className="text-zinc-700 dark:text-zinc-200 my-0.5">
+                          {renderWeatherIcon(slot.weatherCode, slotIsDay, 'w-4 h-4')}
+                        </span>
+                        <span className="font-mono-tabular text-xs sm:text-[13px] font-bold text-zinc-900 dark:text-zinc-100 leading-tight">
+                          {formatTempShort(slot.temperatureC, tempUnit)}
+                        </span>
+                        <span className="text-[10px] text-zinc-500 dark:text-zinc-400 inline-flex items-center gap-0.5 leading-tight">
+                          {precip.kind === 'snow' ? (
+                            <Snowflake className="w-2.5 h-2.5 text-sky-500 dark:text-sky-400" />
+                          ) : precip.kind === 'rain' ? (
+                            <Droplets className="w-2.5 h-2.5 text-blue-500 dark:text-blue-400" />
+                          ) : (
+                            <Droplets className="w-2.5 h-2.5 opacity-50" />
+                          )}
+                          {precip.label}
+                        </span>
+                        <span className="text-[10px] font-mono-tabular text-zinc-500 dark:text-zinc-400 inline-flex items-center gap-0.5 leading-tight">
+                          <Wind className="w-2.5 h-2.5 opacity-75" />
+                          {windMs} м/с
+                        </span>
+                      </div>
+                    );
+                  })
+                : Array.from({ length: 6 }, (_, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl bg-zinc-50 dark:bg-[#333742]/75 border border-zinc-200/70 dark:border-zinc-700/70 py-1.5 px-1.5 flex flex-col items-center justify-center text-center gap-0.5"
+                    >
+                      <span className="text-[10px] font-medium text-zinc-400 dark:text-zinc-500 font-mono-tabular">
+                        {idx === 0 ? 'сейчас' : '—:—'}
+                      </span>
+                      <Cloud className="w-4 h-4 text-zinc-400 dark:text-zinc-500 my-0.5" />
+                      <span className="font-mono-tabular text-xs font-bold text-zinc-500 dark:text-zinc-400">
+                        —°
+                      </span>
+                      <span className="text-[10px] text-zinc-400 dark:text-zinc-500">—</span>
+                      <span className="text-[10px] font-mono-tabular text-zinc-400 dark:text-zinc-500">
+                        — м/с
+                      </span>
+                    </div>
+                  ))}
+            </div>
+          </section>
+
+          {/* 2. Four Live Diagnostic Cells (2x2 cross-divided, no card bg/border) */}
+          <section className="grid grid-cols-1 sm:grid-cols-2 gap-0">
+            {diagnosticCards.map((card, idx) => {
+              const isTopRow = idx < 2;
+              const isLeftCol = idx % 2 === 0;
+              const isLastMobile = idx === diagnosticCards.length - 1;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={onOpenTelemetry}
+                  className={`px-2.5 py-1.5 flex items-center gap-2.5 text-left min-w-0 car-transition cursor-pointer hover:bg-zinc-200/40 dark:hover:bg-white/[0.03] ${
+                    !isLastMobile ? 'border-b border-zinc-200/80 dark:border-zinc-700/80' : ''
+                  } ${!isTopRow ? 'sm:border-b-0' : ''} ${
+                    isLeftCol ? 'sm:border-r sm:border-zinc-200/80 dark:sm:border-zinc-700/80' : ''
+                  }`}
+                >
+                  <span
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${badgeIconClass(
+                      card.severity,
+                    )}`}
+                  >
+                    {card.icon}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-bold text-zinc-900 dark:text-zinc-100 leading-tight truncate">
+                      {card.title}
+                    </span>
+                    <span className="block text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5 leading-tight">
+                      {card.subtitle}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </section>
+        </div>
+      </div>
+
+      {/* Bottom Row: Full-Width Interactive Road Checklist */}
+      <section className="flex flex-col gap-1.5 shrink-0">
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
+            ВЗЯТЬ С СОБОЙ И ПРОВЕРИТЬ
+          </span>
+          <button
+            type="button"
+            onClick={handleReset}
+            disabled={checkedCount === 0}
+            className="min-h-[26px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-[#333742] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1 car-transition cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            Сбросить
+          </button>
+        </div>
+
+        <div className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2">
+          {DEFAULT_CHECKLIST_ITEMS.map((item, idx) => {
+            const checked = checkedSet.has(item.id);
+            const isLastMobile = idx === DEFAULT_CHECKLIST_ITEMS.length - 1;
+            const lastDesktopRow = Math.floor((DEFAULT_CHECKLIST_ITEMS.length - 1) / 2);
+            const isLastDesktopRow = Math.floor(idx / 2) === lastDesktopRow;
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="checkbox"
+                aria-checked={checked}
+                onClick={() => toggleItem(item.id)}
+                className={`min-h-[38px] px-3.5 py-2 flex items-center gap-2.5 text-left hover:bg-zinc-50 dark:hover:bg-[#333742]/50 car-transition cursor-pointer ${
+                  !isLastMobile ? 'border-b border-zinc-200/70 dark:border-zinc-700/70' : ''
+                } ${isLastDesktopRow ? 'sm:border-b-0' : ''}`}
+              >
+                <span
+                  className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 car-transition ${
+                    checked
+                      ? 'bg-emerald-500 border-emerald-500 text-white'
+                      : 'border-zinc-300 dark:border-zinc-500'
+                  }`}
+                >
+                  {checked && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                </span>
+                <span
+                  className={`text-xs sm:text-[13px] leading-snug ${
+                    checked
+                      ? 'text-zinc-400 dark:text-zinc-500 line-through'
+                      : 'font-medium text-zinc-900 dark:text-zinc-100'
+                  }`}
+                >
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      </div>
+    </div>
+  );
+};

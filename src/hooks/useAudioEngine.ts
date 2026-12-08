@@ -75,6 +75,14 @@ export function useAudioEngine(
     activeSource !== 'fm' &&
     (!localTrack || activeSource === 'bluetooth');
 
+  const hasNativeMediaBridge = typeof getNativeBridge()?.mediaControl === 'function';
+  const canControlExternalMedia =
+    usingExternalMedia ||
+    (interceptExternalMedia &&
+      hasNativeMediaBridge &&
+      activeSource !== 'fm' &&
+      (!localTrack || activeSource === 'bluetooth'));
+
   const currentTrack: MediaTrack | null = usingExternalMedia && externalMedia
     ? {
         id: `ext-${externalMedia.packageName || 'session'}`,
@@ -406,9 +414,12 @@ export function useAudioEngine(
   );
 
   const togglePlay = useCallback(() => {
-    if (usingExternalMedia) {
-      const action: NativeMediaControlAction = externalMedia?.isPlaying ? 'pause' : 'play';
-      // State changes only on native moondrive:media event confirmation from MediaSession
+    if (canControlExternalMedia) {
+      const action: NativeMediaControlAction = usingExternalMedia
+        ? externalMedia?.isPlaying
+          ? 'pause'
+          : 'play'
+        : 'toggle';
       invokeMediaControl(action, 0);
       return;
     }
@@ -426,10 +437,18 @@ export function useAudioEngine(
         .then(() => setIsPlaying(true))
         .catch(() => setIsPlaying(false));
     }
-  }, [usingExternalMedia, externalMedia?.isPlaying, invokeMediaControl, localTrack, ensureAudioGraph, isPlaying]);
+  }, [
+    canControlExternalMedia,
+    usingExternalMedia,
+    externalMedia?.isPlaying,
+    invokeMediaControl,
+    localTrack,
+    ensureAudioGraph,
+    isPlaying,
+  ]);
 
   const nextTrack = useCallback(() => {
-    if (usingExternalMedia) {
+    if (canControlExternalMedia) {
       invokeMediaControl('next', 0);
       return;
     }
@@ -438,17 +457,17 @@ export function useAudioEngine(
       shuffle ? Math.floor(Math.random() * tracks.length) : (prev + 1) % tracks.length,
     );
     setElapsedSec(0);
-  }, [usingExternalMedia, invokeMediaControl, shuffle, tracks.length]);
+  }, [canControlExternalMedia, invokeMediaControl, shuffle, tracks.length]);
 
   const prevTrack = useCallback(() => {
-    if (usingExternalMedia) {
+    if (canControlExternalMedia) {
       invokeMediaControl('prev', 0);
       return;
     }
     if (tracks.length === 0) return;
     setTrackIndex((prev) => (prev - 1 + tracks.length) % tracks.length);
     setElapsedSec(0);
-  }, [usingExternalMedia, invokeMediaControl, tracks.length]);
+  }, [canControlExternalMedia, invokeMediaControl, tracks.length]);
 
   const selectTrack = useCallback(
     (index: number) => {

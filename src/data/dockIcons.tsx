@@ -12,6 +12,7 @@ import {
   Home,
   Layers,
   LayoutGrid,
+  ListChecks,
   MapPin,
   MapPinned,
   Music2,
@@ -38,6 +39,7 @@ import { DOCK_CATALOG } from './defaults';
 export const ALL_DOCK_APP_IDS: Exclude<BuiltinDockItemId, 'home'>[] = [
   'navi',
   'media',
+  'checklist',
   'obd',
   'phone',
   'apps',
@@ -60,6 +62,7 @@ export const DEFAULT_DOCK_ICONS: Record<BuiltinDockItemId, DockIconKey> = {
   compass: 'compass',
   obd: 'activity',
   widgets: 'sliders',
+  checklist: 'road',
 };
 
 export const DOCK_ICON_CHOICES: Array<{ key: DockIconKey; label: string }> = [
@@ -87,6 +90,8 @@ export const DOCK_ICON_CHOICES: Array<{ key: DockIconKey; label: string }> = [
   { key: 'sliders', label: 'Ползунки' },
   { key: 'settings', label: 'Шестерня' },
   { key: 'shield', label: 'Защита' },
+  { key: 'road', label: 'Дорога' },
+  { key: 'list-checks', label: 'Чек-лист' },
   { key: 'home', label: 'Дом' },
 ];
 
@@ -200,6 +205,27 @@ export function renderDockIconByKey(
       return <Smartphone className={className} />;
     case 'layers':
       return <Layers className={className} />;
+    case 'list-checks':
+      return <ListChecks className={className} />;
+    case 'road':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+          aria-hidden="true"
+        >
+          <path d="M5 20L8.5 4" />
+          <path d="M19 20L15.5 4" />
+          <path d="M12 5v2.5" />
+          <path d="M12 11v3" />
+          <path d="M12 17.5V20" />
+        </svg>
+      );
   }
 }
 

@@ -105,6 +105,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     altitudeM: null,
     speedKmh: null,
     accuracyM: null,
+    satellites: null,
     error: null,
   });
   const [savedBtDevices, setSavedBtDevices] = useState<BluetoothDevice[]>(() =>
@@ -354,6 +355,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
         altitudeM: null,
         speedKmh: null,
         accuracyM: null,
+        satellites: null,
         error: airplaneMode ? 'Режим полета' : 'GPS отключен',
       });
       return;
@@ -380,6 +382,10 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
             ? Math.round(patch.speedKmh)
             : prev.speedKmh,
         accuracyM: typeof patch.accuracyM === 'number' ? Math.round(patch.accuracyM) : prev.accuracyM,
+        satellites:
+          typeof patch.satellites === 'number' && Number.isFinite(patch.satellites)
+            ? Math.max(0, Math.round(patch.satellites))
+            : prev.satellites ?? null,
         error: patch.error !== undefined ? patch.error : null,
       }));
       return true;
@@ -419,6 +425,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
                 ? Math.round(pos.coords.speed * 3.6)
                 : null,
             accuracyM: Math.round(pos.coords.accuracy),
+            satellites: null,
             error: null,
           });
         },

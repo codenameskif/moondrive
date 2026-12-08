@@ -1,5 +1,4 @@
 import React from 'react';
-import { Gauge } from 'lucide-react';
 import { DEFAULT_OBD_THRESHOLDS } from '../../data/defaults';
 import { CURRENCY_OPTIONS } from '../../data/settingsCatalog';
 import type {
@@ -212,39 +211,61 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
             <WidgetSizeButton size={size} onCycle={onCycleSize} />
           </div>
 
-          <div className="flex-1 min-h-0 flex flex-col justify-center gap-1.5">
-            <div className="bg-zinc-50 dark:bg-[#333742] rounded-xl p-2.5 flex items-center justify-between text-xs">
-              <span className="text-zinc-600 dark:text-zinc-400">Обороты</span>
-              <span className={`font-mono-tabular font-bold ${textTone(rpmLevel)}`}>
-                {rpmValue !== null ? `${rpmValue} rpm` : '—'}
-              </span>
-            </div>
+          <div className="flex-1 min-h-0 flex items-center">
+            <div className="w-full grid grid-cols-2 gap-0">
+              <div className="px-3 py-3 sm:px-3.5 sm:py-3.5 border-b border-r border-zinc-200/80 dark:border-zinc-700/80 min-w-0">
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
+                  Обороты
+                </div>
+                <div className={`font-mono-tabular text-lg sm:text-xl font-bold mt-0.5 truncate ${textTone(rpmLevel)}`}>
+                  {rpmValue !== null ? rpmValue : '—'}
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">rpm</div>
+              </div>
 
-            <div className="bg-zinc-50 dark:bg-[#333742] rounded-xl p-2.5 flex items-center justify-between text-xs">
-              <span className="text-zinc-600 dark:text-zinc-400">Расход / Заряд</span>
-              <span className="font-mono-tabular font-bold text-zinc-900 dark:text-zinc-100">
-                {consL100 !== null
-                  ? `${consL100.toFixed(1)} л/100`
-                  : telemetry.batterySoc !== null
-                    ? `${telemetry.batterySoc}% SOC`
-                    : '—'}
-              </span>
-            </div>
+              <div className="px-3 py-3 sm:px-3.5 sm:py-3.5 border-b border-zinc-200/80 dark:border-zinc-700/80 min-w-0">
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
+                  Расход / Заряд
+                </div>
+                <div className="font-mono-tabular text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-0.5 truncate">
+                  {consL100 !== null
+                    ? consL100.toFixed(1)
+                    : telemetry.batterySoc !== null
+                      ? `${telemetry.batterySoc}%`
+                      : '—'}
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  {consL100 !== null
+                    ? 'л/100 км'
+                    : telemetry.batterySoc !== null
+                      ? 'заряд (SOC)'
+                      : 'л/100 · SOC'}
+                </div>
+              </div>
 
-            <div className="bg-zinc-50 dark:bg-[#333742] rounded-xl p-2.5 flex items-center justify-between text-xs">
-              <span className="text-zinc-600 dark:text-zinc-400">Одометр OBD/CAN</span>
-              <span className="font-mono-tabular font-bold text-zinc-900 dark:text-zinc-100">
-                {telemetry.odometerKm !== null
-                  ? formatDistanceValue(telemetry.odometerKm, distanceUnit, speedUnit, language)
-                  : '—'}
-              </span>
-            </div>
+              <div className="px-3 py-3 sm:px-3.5 sm:py-3.5 border-r border-zinc-200/80 dark:border-zinc-700/80 min-w-0">
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
+                  Одометр OBD/CAN
+                </div>
+                <div className="font-mono-tabular text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-0.5 truncate">
+                  {odoConverted !== null ? Math.round(odoConverted).toLocaleString('ru-RU') : '—'}
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  Пробег, {distLabel}
+                </div>
+              </div>
 
-            <div className="bg-zinc-50 dark:bg-[#333742] rounded-xl p-2.5 flex items-center justify-between text-xs">
-              <span className="text-zinc-600 dark:text-zinc-400">Бортсеть 12V</span>
-              <span className={`font-mono-tabular font-bold ${textTone(voltLevel)}`}>
-                {voltVal !== null ? `${voltVal.toFixed(1)} В` : '—'}
-              </span>
+              <div className="px-3 py-3 sm:px-3.5 sm:py-3.5 min-w-0">
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
+                  Бортсеть 12V
+                </div>
+                <div className={`font-mono-tabular text-lg sm:text-xl font-bold mt-0.5 truncate ${textTone(voltLevel)}`}>
+                  {voltVal !== null ? `${voltVal.toFixed(1)} В` : '—'}
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  Напряжение
+                </div>
+              </div>
             </div>
           </div>
 
@@ -274,17 +295,8 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
       {/* FULL (6/6): Maximum trip & OBD/CAN telemetry */}
       {size === 'full' && (
         <>
-          <div className="flex items-center justify-between gap-1.5 shrink-0">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <Gauge className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
-              <h3 className="font-display font-bold text-zinc-900 dark:text-zinc-100 truncate text-xl">
-                Бортовой компьютер и поездка
-              </h3>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <WidgetSizeButton size={size} onCycle={onCycleSize} />
-            </div>
+          <div className="flex items-center justify-end gap-1.5 shrink-0">
+            <WidgetSizeButton size={size} onCycle={onCycleSize} />
           </div>
 
           <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[0.85fr_1.35fr] gap-6 items-center">

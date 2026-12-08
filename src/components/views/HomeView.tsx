@@ -22,6 +22,7 @@ import type { ExternalMediaSessionState } from '../../types/nativeBridge';
 import { computeHomeGridPlan } from '../../utils/gridLayout';
 import { ClockWeatherWidget } from '../widgets/ClockWeatherWidget';
 import { DriverBriefingBanner } from '../widgets/DriverBriefingBanner';
+import { HomeCompassWidget } from '../widgets/HomeCompassWidget';
 import { MediaWidget } from '../widgets/MediaWidget';
 import { NearestMaintenanceWidget } from '../widgets/NearestMaintenanceWidget';
 import { SpeedTripWidget } from '../widgets/SpeedTripWidget';
@@ -44,6 +45,9 @@ interface HomeViewProps {
   safetySettings?: SafetySettings;
   language?: LanguageCode;
   reduceMotion: boolean;
+  startupBriefingDone?: boolean;
+  onStartupBriefingDone?: () => void;
+  warmupWidget?: React.ReactNode;
   tracks: MediaTrack[];
   currentTrack: MediaTrack | null;
   isPlaying: boolean;
@@ -114,6 +118,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   safetySettings,
   language = 'auto',
   reduceMotion,
+  startupBriefingDone = false,
+  onStartupBriefingDone,
+  warmupWidget = null,
   tracks,
   currentTrack,
   isPlaying,
@@ -369,18 +376,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
       >
         {isBottomCompactBarOnly && (
           <div className="md:col-start-1 md:col-span-3 md:row-start-1 flex flex-col justify-between gap-2 px-1.5 sm:px-2 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2.5 min-w-0">
-            <div className="flex justify-end min-w-0">
-              <NearestMaintenanceWidget
-                now={now}
-                telemetry={telemetry}
-                maintenanceSettings={maintenanceSettings}
-                distanceUnit={vehicleSettings.distanceUnit}
-                speedUnit={vehicleSettings.speedUnit}
-                language={language}
-                weather={weather}
-                onOpenMaintenance={onOpenMaintenance}
-                onOpenTarget={onOpenMaintenanceTarget}
-              />
+            <div className="flex items-start justify-between gap-3 min-w-0">
+              <div className="min-w-0">
+                {layout.showHomeCompass && (
+                  <HomeCompassWidget gps={gps} reduceMotion={reduceMotion} />
+                )}
+              </div>
+              <div className="flex justify-end min-w-0 shrink-0">
+                <NearestMaintenanceWidget
+                  now={now}
+                  telemetry={telemetry}
+                  maintenanceSettings={maintenanceSettings}
+                  distanceUnit={vehicleSettings.distanceUnit}
+                  speedUnit={vehicleSettings.speedUnit}
+                  language={language}
+                  weather={weather}
+                  onOpenMaintenance={onOpenMaintenance}
+                  onOpenTarget={onOpenMaintenanceTarget}
+                />
+              </div>
             </div>
             <div className="flex items-end min-w-0">
               <DriverBriefingBanner
@@ -396,6 +410,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 weatherLoading={weatherLoading}
                 weatherError={weatherError}
                 reduceMotion={reduceMotion}
+                startupDone={startupBriefingDone}
+                onStartupDone={onStartupBriefingDone}
+                warmupWidget={warmupWidget}
                 onRefreshWeather={onRefreshWeather}
               />
             </div>

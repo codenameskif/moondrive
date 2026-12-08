@@ -240,6 +240,21 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
     }
   }, [open, initialTab, isNativeAndroid, onRefreshBluetooth, onRefreshWifi]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPendingPowerAction(null);
+        if (btScanState?.scanning) {
+          onStopBluetoothScan();
+        }
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, btScanState?.scanning, onStopBluetoothScan, onClose]);
+
   const sortedPaired = useMemo(() => {
     return [...androidPairedDevices].sort((a, b) => Number(b.connected) - Number(a.connected));
   }, [androidPairedDevices]);
@@ -326,45 +341,11 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Центр подключений"
-        className="w-full max-w-3xl max-h-[88vh] bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-3xl shadow-lg flex flex-col overflow-hidden"
+        className="w-full max-w-2xl max-h-[88vh] bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-3xl shadow-lg flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-3 border-b border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 truncate">
-              Подключения и беспроводные модули
-            </h2>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
-              <span>Bluetooth ({connectedBtDevices.length} подкл.)</span>
-              <span aria-hidden="true"> · </span>
-              <span>Wi-Fi {wifiConnected ? (wifiSsid || 'в сети') : 'не подключён'}</span>
-              <span aria-hidden="true"> · </span>
-              <span>{network.online ? (network.effectiveType?.toUpperCase() || 'Онлайн') : 'Офлайн'}</span>
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleClose}
-              className="min-h-[40px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer whitespace-nowrap"
-            >
-              Готово
-            </button>
-            <button
-              type="button"
-              onClick={handleClose}
-              aria-label="Закрыть окно подключений"
-              className="w-10 h-10 rounded-xl flex items-center justify-center bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
         {/* Quick Hardware Switch Strip + Tab Selector */}
-        <div className="px-4 sm:px-6 pt-3 pb-2 space-y-3 shrink-0 bg-zinc-50/70 dark:bg-[#333742]/40 border-b border-zinc-200/80 dark:border-zinc-700/80">
+        <div className="px-4 sm:px-5 pt-4 sm:pt-5 pb-3 space-y-3 shrink-0 bg-zinc-50/70 dark:bg-[#333742]/40 border-b border-zinc-200/80 dark:border-zinc-700/80">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button
               type="button"
@@ -498,7 +479,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
         </div>
 
         {/* Main Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto car-scroll p-4 sm:p-6 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto car-scroll p-4 sm:p-5 space-y-4">
           {displayBanner && (
             <div className="px-3.5 py-2.5 rounded-2xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-700 dark:text-zinc-300 flex items-center justify-between gap-2">
               <span className="min-w-0">{displayBanner}</span>

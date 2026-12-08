@@ -399,6 +399,8 @@ export interface MoonDriveNativeBridge {
   scanWifiNetworks?: () => NativeOperationResult | string | null;
   getVolume?: () => number | null;
   getBrightness?: () => number | null;
+  isMuted?: () => boolean;
+  setMuted?: (muted: boolean) => boolean | NativeOperationResult | string | void;
   setVolume?: (volumePercent: number) => boolean | NativeOperationResult | string | void;
   setBrightness?: (brightnessPercent: number) => boolean | NativeOperationResult | string | void;
   canWriteSettings?: () => boolean;

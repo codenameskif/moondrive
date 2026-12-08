@@ -95,3 +95,12 @@ export function formatDistanceValue(
       : Math.round(converted).toLocaleString('ru-RU');
   return `${formatted} ${label}`;
 }
+
+export const CARDINAL_DIRECTIONS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+export type CardinalDirection = (typeof CARDINAL_DIRECTIONS)[number];
+
+export function formatCardinalDirection(headingDeg: number): CardinalDirection {
+  const normalized = ((headingDeg % 360) + 360) % 360;
+  const index = Math.round(normalized / 45) % 8;
+  return CARDINAL_DIRECTIONS[index];
+}

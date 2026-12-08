@@ -112,38 +112,32 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
             : 'p-3 overflow-hidden'
       }`}
     >
-      {/* Top Row: Clock (compact/column) or Title (full) + Size Button */}
-      <div className="flex items-start justify-between gap-2 shrink-0">
-        <div className="min-w-0">
-          {size !== 'full' ? (
-            <>
-              <div className="flex items-baseline gap-1.5">
-                <span
-                  className={`font-mono-tabular font-bold leading-none tracking-tight text-zinc-900 dark:text-zinc-100 ${
-                    size === 'column' ? 'text-4xl' : 'text-2xl sm:text-[26px]'
-                  }`}
-                >
-                  {timeStr}
-                </span>
-                <span
-                  className={`font-mono-tabular font-semibold leading-none ${
-                    size === 'column' ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'
-                  }`}
-                  style={{ color: 'var(--accent-color)' }}
-                >
-                  :{secStr}
-                </span>
-              </div>
-              <p className="text-xs text-zinc-600 dark:text-zinc-400 capitalize truncate mt-0.5 leading-tight">
-                {dateStr}
-              </p>
-            </>
-          ) : (
-            <h3 className="font-display text-lg font-bold text-zinc-900 dark:text-zinc-100">
-              Время и погода
-            </h3>
-          )}
-        </div>
+      {/* Top Row: Clock (compact/column) + Size Button */}
+      <div className={`flex items-start gap-2 shrink-0 ${size === 'full' ? 'justify-end' : 'justify-between'}`}>
+        {size !== 'full' && (
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-1.5">
+              <span
+                className={`font-mono-tabular font-bold leading-none tracking-tight text-zinc-900 dark:text-zinc-100 ${
+                  size === 'column' ? 'text-4xl' : 'text-2xl sm:text-[26px]'
+                }`}
+              >
+                {timeStr}
+              </span>
+              <span
+                className={`font-mono-tabular font-semibold leading-none ${
+                  size === 'column' ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'
+                }`}
+                style={{ color: 'var(--accent-color)' }}
+              >
+                :{secStr}
+              </span>
+            </div>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 capitalize truncate mt-0.5 leading-tight">
+              {dateStr}
+            </p>
+          </div>
+        )}
 
         <div className="flex items-center gap-1.5 shrink-0">
           <WidgetSizeButton size={size} onCycle={onCycleSize} />

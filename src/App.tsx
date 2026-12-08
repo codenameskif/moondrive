@@ -12,7 +12,11 @@ import { TopStatusBar } from './components/TopStatusBar';
 import { AppsView } from './components/views/AppsView';
 import { HomeView } from './components/views/HomeView';
 import { PhoneView } from './components/views/PhoneView';
+import { RoadChecklistView } from './components/views/RoadChecklistView';
 import { SettingsView, type SettingsCategory } from './components/views/SettingsView';
+import {
+  EngineWarmupWidget,
+} from './components/widgets/EngineWarmupWidget';
 import { MediaWidget } from './components/widgets/MediaWidget';
 import { getAndroidPackageFromDockId, MAX_DOCK_APPS } from './data/dockIcons';
 import { useAudioEngine } from './hooks/useAudioEngine';
@@ -21,7 +25,12 @@ import { useHeadUnitHardware } from './hooks/useHeadUnitHardware';
 import { useLocalSettings } from './hooks/useLocalSettings';
 import { useVehicleBridge } from './hooks/useVehicleBridge';
 import { useWeather } from './hooks/useWeather';
-import { collectDetectedProblems } from './utils/driverBriefing';
+import {
+  ENGINE_WARMUP_TARGET_C,
+  collectDetectedProblems,
+  computeWarmupBaseTempC,
+  computeWarmupPercent,
+} from './utils/driverBriefing';
 import { launchExternalNavigator } from './utils/navigation';
 import { applyGpsSpeedCorrection } from './utils/units';
 import {
@@ -65,6 +74,9 @@ export default function App() {
   const [rebooting, setRebooting] = useState<boolean>(false);
   const [drivingScreenMode, setDrivingScreenMode] = useState<'closed' | 'test' | 'auto'>('closed');
   const [drivingBypassed, setDrivingBypassed] = useState<boolean>(false);
+  const [startupBriefingDone, setStartupBriefingDone] = useState<boolean>(false);
+  const [warmupPhase, setWarmupPhase] = useState<'idle' | 'heating' | 'ready' | 'done'>('idle');
+  const warmupBaseTempRef = useRef<number | null>(null);
   const [hardwareFeedback, setHardwareFeedback] = useState<HardwareActionFeedback | null>(null);
   const [androidApps, setAndroidApps] = useState<InstalledAndroidApp[]>(() => {
     const bridge = getNativeBridge();
@@ -342,12 +354,14 @@ export default function App() {
     );
     const nativeVol = bridge?.getVolume?.();
     const nativeBri = bridge?.getBrightness?.();
-    const resolvedInitVol =
+    const nativeMuted = bridge?.isMuted?.() === true || initialHw?.isMuted === true;
+    const rawInitVol =
       typeof initialHw?.volume === 'number'
         ? initialHw.volume
         : typeof nativeVol === 'number' && nativeVol >= 0
           ? nativeVol
           : null;
+    const resolvedInitVol = nativeMuted ? 0 : rawInitVol;
     const resolvedInitBri =
       typeof initialHw?.brightness === 'number'
         ? initialHw.brightness
@@ -389,14 +403,19 @@ export default function App() {
       if (!detail || typeof detail !== 'object') return;
       const nowMs = Date.now();
       const allowVolumeSync =
-        typeof detail.volume === 'number' && nowMs - lastVolumeUiEditAtRef.current >= 1800;
+        (typeof detail.volume === 'number' || typeof detail.isMuted === 'boolean') &&
+        nowMs - lastVolumeUiEditAtRef.current >= 1800;
       const allowBrightnessSync =
         !autoBrightnessActiveRef.current &&
         typeof detail.brightness === 'number' &&
         nowMs - lastBrightnessUiEditAtRef.current >= 1800;
 
       const rawHardwareVol = allowVolumeSync
-        ? Math.min(100, Math.max(0, detail.volume!))
+        ? detail.isMuted === true
+          ? 0
+          : typeof detail.volume === 'number'
+            ? Math.min(100, Math.max(0, detail.volume))
+            : null
         : null;
       const syncedVolume =
         rawHardwareVol !== null
@@ -716,18 +735,35 @@ export default function App() {
   );
 
   const handleToggleMute = useCallback(() => {
-    updateProfile((p) => {
-      const current = p.audioSettings.volume;
-      const nextVolume = current > 0 ? 0 : Math.max(10, lastNonZeroVolumeRef.current || 40);
-      return {
-        ...p,
-        audioSettings: {
-          ...p.audioSettings,
-          volume: nextVolume,
-        },
-      };
-    });
-  }, [updateProfile]);
+    const current = profile.audioSettings.volume;
+    const nextMuted = current > 0;
+    const nextVolume = nextMuted ? 0 : Math.max(10, lastNonZeroVolumeRef.current || 40);
+
+    const bridge = getNativeBridge();
+    if (typeof bridge?.setMuted === 'function') {
+      lastVolumeUiEditAtRef.current = Date.now();
+      if (nextMuted) {
+        lastNativeVolumeRef.current = 0;
+      }
+      const raw = bridge.setMuted(nextMuted);
+      const res = parseBridgeOperationResult(raw);
+      if (res.status !== 'success') {
+        setHardwareFeedback({
+          outcome: res.status,
+          module: 'volume',
+          message: res.reason || 'Не удалось отключить звук устройства',
+        });
+      }
+    }
+
+    updateProfile((p) => ({
+      ...p,
+      audioSettings: {
+        ...p.audioSettings,
+        volume: nextVolume,
+      },
+    }));
+  }, [profile.audioSettings.volume, updateProfile]);
 
   const handleQuickToggleNight = useCallback(() => {
     updateProfile((p) => ({
@@ -831,6 +867,9 @@ export default function App() {
         case 'widgets':
           setActiveScreen('home');
           break;
+        case 'checklist':
+          setActiveScreen('checklist');
+          break;
       }
     },
     [audio, gps.latitude, gps.longitude, openConnectionsModal, profile.mapWeatherSettings.quickMapApp],
@@ -906,6 +945,85 @@ export default function App() {
     ],
   );
 
+  const obdConnected = canStatus.connected || Boolean(obdState?.demo);
+  const liveCoolantTempC = telemetry.coolantTempC ?? obdState?.values.tmp ?? null;
+  const liveOutsideTempC =
+    telemetry.outsideTempC ?? obdState?.values.out ?? weatherState.weather?.temperatureC ?? null;
+
+  useEffect(() => {
+    if (!obdConnected) {
+      warmupBaseTempRef.current = null;
+      if (warmupPhase !== 'idle') {
+        setWarmupPhase('idle');
+      }
+      return;
+    }
+
+    if (!startupBriefingDone || liveCoolantTempC === null || !Number.isFinite(liveCoolantTempC)) {
+      return;
+    }
+
+    if (warmupPhase === 'idle') {
+      if (liveCoolantTempC < ENGINE_WARMUP_TARGET_C) {
+        warmupBaseTempRef.current = computeWarmupBaseTempC(liveCoolantTempC, liveOutsideTempC);
+        setWarmupPhase('heating');
+      } else {
+        setWarmupPhase('done');
+      }
+      return;
+    }
+
+    if (warmupPhase === 'heating' && liveCoolantTempC >= ENGINE_WARMUP_TARGET_C) {
+      setWarmupPhase('ready');
+    }
+  }, [obdConnected, startupBriefingDone, warmupPhase, liveCoolantTempC, liveOutsideTempC]);
+
+  useEffect(() => {
+    if (warmupPhase !== 'ready') return;
+    const timer = window.setTimeout(() => {
+      setWarmupPhase('done');
+    }, 3800);
+    return () => window.clearTimeout(timer);
+  }, [warmupPhase]);
+
+  const warmupProgressPct = useMemo(() => {
+    if (warmupPhase === 'ready') return 100;
+    if (
+      warmupPhase !== 'heating' ||
+      liveCoolantTempC === null ||
+      !Number.isFinite(liveCoolantTempC)
+    ) {
+      return 0;
+    }
+    const base =
+      warmupBaseTempRef.current ?? computeWarmupBaseTempC(liveCoolantTempC, liveOutsideTempC);
+    return computeWarmupPercent(liveCoolantTempC, base, ENGINE_WARMUP_TARGET_C);
+  }, [warmupPhase, liveCoolantTempC, liveOutsideTempC]);
+
+  const handleStartupBriefingDone = useCallback(() => {
+    setStartupBriefingDone(true);
+  }, []);
+
+  const handleDismissWarmup = useCallback(() => {
+    setWarmupPhase('done');
+  }, []);
+
+  const warmupWidgetNode =
+    startupBriefingDone &&
+    (warmupPhase === 'heating' || warmupPhase === 'ready') &&
+    liveCoolantTempC !== null &&
+    Number.isFinite(liveCoolantTempC) ? (
+      <EngineWarmupWidget
+        phase={warmupPhase}
+        coolantTempC={liveCoolantTempC}
+        progressPct={warmupProgressPct}
+        targetTempC={ENGINE_WARMUP_TARGET_C}
+        tempUnit={profile.mapWeatherSettings.tempUnit}
+        reduceMotion={profile.themeSettings.reduceMotion}
+        onDismiss={handleDismissWarmup}
+      />
+    ) : null;
+
   return (
     <div className="h-screen w-screen bg-zinc-200 dark:bg-[#1B1D23] flex items-center justify-center overflow-hidden">
       <div
@@ -968,6 +1086,9 @@ export default function App() {
               safetySettings={profile.safetySettings}
               language={profile.systemSettings.language}
               reduceMotion={profile.themeSettings.reduceMotion}
+              startupBriefingDone={startupBriefingDone}
+              onStartupBriefingDone={handleStartupBriefingDone}
+              warmupWidget={warmupWidgetNode}
               tracks={audio.tracks}
               currentTrack={audio.currentTrack}
               isPlaying={audio.isPlaying}
@@ -1075,9 +1196,25 @@ export default function App() {
             />
           )}
 
+          {activeScreen === 'checklist' && (
+            <RoadChecklistView
+              now={now}
+              weather={weatherState.weather}
+              weatherLoading={weatherState.loading}
+              weatherError={weatherState.error}
+              tempUnit={profile.mapWeatherSettings.tempUnit}
+              onRefreshWeather={weatherState.refreshWeather}
+              telemetry={telemetry}
+              canStatus={canStatus}
+              obdState={obdState}
+              maintenanceSettings={profile.maintenanceSettings}
+              safetySettings={profile.safetySettings}
+              onOpenTelemetry={() => setTelemetryModalOpen(true)}
+            />
+          )}
+
           {activeScreen === 'apps' && (
             <AppsView
-              androidTarget={profile.launcherLayout.androidTarget}
               resolutionPreset={profile.launcherLayout.resolutionPreset}
               canStatus={canStatus}
               obdState={obdState}
@@ -1224,19 +1361,26 @@ export default function App() {
           now={now}
           timeFormat={profile.statusBarSettings.timeFormat}
           showSeconds={profile.statusBarSettings.showSeconds}
+          weather={weatherState.weather}
+          tempUnit={profile.mapWeatherSettings.tempUnit}
           speedKmh={liveSpeedKmh}
           speedUnit={profile.vehicleSettings.speedUnit}
           language={profile.systemSettings.language}
           speedLimitAlert={profile.safetySettings.speedLimitAlert}
           speedLimitKmh={profile.safetySettings.speedLimitKmh}
+          obdConnected={obdConnected}
+          rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
+          rpmWarn={profile.safetySettings.obdThresholds.rpm.warn}
+          rpmCrit={profile.safetySettings.obdThresholds.rpm.crit}
           reduceMotion={profile.themeSettings.reduceMotion}
           volume={profile.audioSettings.volume}
           isPlaying={audio.isPlaying}
           currentTrack={audio.currentTrack}
+          activeSource={audio.activeSource}
+          fmFrequency={audio.fmFrequency}
+          externalMedia={audio.externalMedia}
+          usingExternalMedia={audio.usingExternalMedia}
           onToggleMute={handleToggleMute}
-          onTogglePlay={audio.togglePlay}
-          onPrevTrack={audio.prevTrack}
-          onNextTrack={audio.nextTrack}
           onExitTest={() => setDrivingScreenMode('closed')}
           onUnlock={() => {
             if (drivingScreenMode === 'auto') {

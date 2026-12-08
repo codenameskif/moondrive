@@ -334,6 +334,47 @@ export function buildDiagnosticFilename(ext: 'txt' | 'json' = 'txt'): string {
   return `moondrive-diagnostic-${stamp}.${ext}`;
 }
 
+function maskPhoneInLog(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '***';
+  const chars = trimmed.split('');
+  const digitIndices: number[] = [];
+  chars.forEach((ch, idx) => {
+    if (ch >= '0' && ch <= '9') digitIndices.push(idx);
+  });
+  if (digitIndices.length <= 4) {
+    digitIndices.forEach((idx) => {
+      chars[idx] = '*';
+    });
+    return chars.join('').trim() || '***';
+  }
+  const keepStart = trimmed.startsWith('+') ? 1 : 2;
+  const keepEnd = 2;
+  for (let i = keepStart; i < digitIndices.length - keepEnd; i += 1) {
+    chars[digitIndices[i]] = '*';
+  }
+  return chars.join('');
+}
+
+function redactPhoneTextForLog(text: string): string {
+  return text.replace(/\+?[0-9][0-9\s\-()]{4,}[0-9]/g, (match) => maskPhoneInLog(match));
+}
+
+function sanitizePhoneEventDetails(details: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(details)) {
+    if (k === 'contacts' || k === 'callLogs') continue;
+    if ((k === 'number' || k === 'phone') && typeof v === 'string') {
+      out[k] = maskPhoneInLog(v);
+    } else if (typeof v === 'string') {
+      out[k] = redactPhoneTextForLog(v);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): string {
   const appLogs = input.appLogs ?? getAppErrorLog();
   const systemEvents = input.systemEvents ?? [];
@@ -393,12 +434,15 @@ export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): st
   } else {
     for (const ev of systemEvents) {
       const ts = new Date(ev.timestamp).toISOString();
+      const msg = ev.category === 'phone' ? redactPhoneTextForLog(ev.message) : ev.message;
       lines.push(
-        `[${ts}] [${ev.level.toUpperCase()}] [${ev.status}] ${ev.category}/${ev.operation} (${ev.code}): ${ev.message}`,
+        `[${ts}] [${ev.level.toUpperCase()}] [${ev.status}] ${ev.category}/${ev.operation} (${ev.code}): ${msg}`,
       );
       if (ev.details) {
         try {
-          lines.push(`  details: ${JSON.stringify(ev.details)}`);
+          const safeDetails =
+            ev.category === 'phone' ? sanitizePhoneEventDetails(ev.details) : ev.details;
+          lines.push(`  details: ${JSON.stringify(safeDetails)}`);
         } catch {
           // ignore
         }

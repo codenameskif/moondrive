@@ -118,7 +118,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     gpsSpeedOffsetKmh: 0,
   },
   launcherLayout: {
-    dockApps: ['navi', 'media', 'obd', 'phone', 'apps', 'settings'],
+    dockApps: ['navi', 'media', 'checklist', 'obd', 'phone', 'apps', 'settings'],
     dockIconOverrides: {},
     pinnedAndroidApps: {},
     homePreset: 'bottom-row',
@@ -130,6 +130,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
       speed_trip: 'compact',
     },
     showMapTile: false,
+    showHomeCompass: true,
     resolutionPreset: 'auto',
     androidTarget: 'android-7+',
   },
@@ -272,4 +273,5 @@ export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: strin
   compass: { label: 'Компас / GPS', sub: 'Координаты, курс, высота и скорость' },
   obd: { label: 'OBD-II CAN', sub: 'Бортсеть, обороты, ошибки DTC и связь' },
   widgets: { label: 'Виджеты', sub: 'Конструктор сетки главного экрана' },
+  checklist: { label: 'В дорогу', sub: 'Чек-лист дальней поездки' },
 };

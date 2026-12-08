@@ -10,6 +10,7 @@ const LEGACY_LOCAL_STORAGE_KEY = 'monodrive_launcher_profile_v1';
 const NAVI_DOCK_MIGRATED_KEY = 'moondrive_dock_navi_v1';
 const LEGACY_NAVI_DOCK_MIGRATED_KEY = 'monodrive_dock_navi_v1';
 const HOME_PRESET_MIGRATED_KEY = 'moondrive_home_preset_v1';
+const CHECKLIST_DOCK_MIGRATED_KEY = 'moondrive_dock_checklist_v1';
 
 function loadLocalSettings(): LauncherSettings {
   try {
@@ -19,6 +20,7 @@ function loadLocalSettings(): LauncherSettings {
     if (!raw) {
       localStorage.setItem(NAVI_DOCK_MIGRATED_KEY, '1');
       localStorage.setItem(HOME_PRESET_MIGRATED_KEY, '1');
+      localStorage.setItem(CHECKLIST_DOCK_MIGRATED_KEY, '1');
       return DEFAULT_SETTINGS;
     }
     const parsed = JSON.parse(raw) as Partial<LauncherSettings>;
@@ -52,6 +54,23 @@ function loadLocalSettings(): LauncherSettings {
           widgetSizes: { ...DEFAULT_SETTINGS.launcherLayout.widgetSizes },
         },
       };
+    }
+
+    if (!localStorage.getItem(CHECKLIST_DOCK_MIGRATED_KEY)) {
+      localStorage.setItem(CHECKLIST_DOCK_MIGRATED_KEY, '1');
+      const apps = sanitized.launcherLayout.dockApps;
+      if (!apps.includes('checklist') && apps.length < MAX_DOCK_APPS) {
+        const mediaIdx = apps.indexOf('media');
+        const nextApps = [...apps];
+        nextApps.splice(mediaIdx >= 0 ? mediaIdx + 1 : 0, 0, 'checklist');
+        sanitized = {
+          ...sanitized,
+          launcherLayout: {
+            ...sanitized.launcherLayout,
+            dockApps: nextApps,
+          },
+        };
+      }
     }
 
     return sanitized;

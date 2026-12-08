@@ -288,7 +288,7 @@ export function evalPidFormula(expr: string, bytes: number[]): number | null {
     if (ch === '(') {
       consume();
       const val = parseExpr();
-      if (peek() === ')') consume();
+      if (consume() !== ')') return Number.NaN;
       return val;
     }
     if (ch in vars) {
@@ -297,11 +297,12 @@ export function evalPidFormula(expr: string, bytes: number[]): number | null {
     }
     let numStr = '';
     while (/[0-9.]/.test(peek())) numStr += consume();
-    if (!numStr) return Number.NaN;
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(numStr)) return Number.NaN;
     return Number.parseFloat(numStr);
   }
   try {
     const res = parseExpr();
+    if (pos !== clean.length) return null;
     return Number.isFinite(res) ? res : null;
   } catch {
     return null;
@@ -338,7 +339,7 @@ export function obMsgs(raw: string): string[] {
   let cur: string | null = null;
   for (let i = 0; i < lines.length; i++) {
     const pf = /^[0-9A-F]:/i.test(lines[i]);
-    const h = lines[i].replace(/^[0-9A-F]:\s*/i, '').replace(/\s+/g, '').toUpperCase();
+    const h = lines[i].replace(/^[0-9A-F]:\s*/i, '').replace(/[>\s]+/g, '').toUpperCase();
     if (!/^[0-9A-F]+$/.test(h)) continue;
     if (/^[0-9A-F]{3}$/.test(h) && /^[0-9A-F]:/i.test(lines[i + 1] || '')) continue;
     if (pf) {
@@ -427,6 +428,97 @@ export function parseMilAndReadiness(raw: string): {
     }
   });
   return { mil, readiness: { diesel, items } };
+}
+
+export function parseObdHexBytes(raw: string, pidPrefix: string): number[] | null {
+  const clean = String(raw).replace(/[\r\n> ]+/g, '').toUpperCase();
+  if (clean.includes('NODATA') || clean.includes('ERROR') || clean.includes('UNABLE') || clean === 'TIMEOUT') {
+    return null;
+  }
+  const idx = clean.indexOf(pidPrefix.toUpperCase());
+  if (idx === -1) return null;
+  const dataHex = clean.slice(idx + pidPrefix.length);
+  const bytes: number[] = [];
+  for (let i = 0; i + 1 < dataHex.length; i += 2) {
+    const byte = Number.parseInt(dataHex.slice(i, i + 2), 16);
+    if (Number.isNaN(byte)) break;
+    bytes.push(byte);
+  }
+  return bytes;
+}
+
+export function parseVinFromRaw(raw: string): string {
+  const msgs = obMsgs(raw);
+  for (const m of msgs) {
+    if (m.startsWith('4902')) {
+      const hex = m.slice(6);
+      const bytes = obBytes(hex);
+      const chars = bytes
+        .filter((b) => b >= 32 && b <= 126)
+        .map((b) => String.fromCharCode(b))
+        .join('')
+        .trim();
+      if (chars.length >= 10) return chars.slice(0, 17);
+    }
+  }
+  return '';
+}
+
+export function extractCustomPidBytes(raw: string, cleanCmd: string): number[] | null {
+  const msgs = obMsgs(raw);
+  const modeNum = Number.parseInt(cleanCmd.slice(0, 2), 16);
+  const respPrefix = Number.isNaN(modeNum)
+    ? ''
+    : `0${(modeNum + 0x40).toString(16)}`.slice(-2).toUpperCase() + cleanCmd.slice(2);
+  for (const m of msgs) {
+    if (respPrefix && m.startsWith(respPrefix)) {
+      return obBytes(m.slice(respPrefix.length));
+    }
+  }
+  const clean = String(raw).replace(/[\r\n> ]+/g, '').toUpperCase();
+  if (respPrefix) {
+    const idx = clean.indexOf(respPrefix);
+    if (idx !== -1) return obBytes(clean.slice(idx + respPrefix.length));
+  }
+  return null;
+}
+
+const ALLOWED_OBD_AT_REGEX = /^AT[A-Z0-9@]{1,14}$/;
+
+const ALLOWED_OBD_RAW_PATTERNS = [
+  /^01[0-9A-F]{2}$/,
+  /^02[0-9A-F]{2,4}$/,
+  /^03$/,
+  /^04$/,
+  /^07$/,
+  /^09[0-9A-F]{2}$/,
+  /^0A$/,
+  /^19[0-9A-F]{2,6}$/,
+  /^21[0-9A-F]{2,6}$/,
+  /^22[0-9A-F]{4,6}$/,
+];
+
+export function normalizeObdRawCommand(raw: string): string | null {
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code < 0x20 || code > 0x7e) return null;
+    if (!/[A-Za-z0-9 @]/.test(trimmed[i])) return null;
+  }
+  const normalized = trimmed.replace(/ /g, '').toUpperCase();
+  if (normalized.length < 2 || normalized.length > 16) return null;
+  return normalized;
+}
+
+export function isAllowedObdRawCommand(raw: string): boolean {
+  const normalized = normalizeObdRawCommand(raw);
+  if (!normalized) return false;
+  if (normalized.startsWith('AT')) {
+    if (normalized.startsWith('ATPP') || normalized.startsWith('ATBR')) return false;
+    return ALLOWED_OBD_AT_REGEX.test(normalized);
+  }
+  return ALLOWED_OBD_RAW_PATTERNS.some((pattern) => pattern.test(normalized));
 }
 
 export function evaluateObdMetricLevel(

@@ -1,15 +1,32 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Pause,
-  Play,
-  ShieldCheck,
-  SkipBack,
-  SkipForward,
+  Cloud,
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
+  CloudSun,
+  Disc3,
+  LockKeyholeOpen,
+  Moon,
+  Radio,
+  Sun,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
-import type { LanguageCode, MediaTrack, SpeedUnitMode, TimeFormatMode } from '../types/launcher';
+import type { WeatherData } from '../hooks/useWeather';
+import { describeWmoCode } from '../hooks/useWeather';
+import type {
+  LanguageCode,
+  MediaSource,
+  MediaTrack,
+  SpeedUnitMode,
+  TempUnit,
+  TimeFormatMode,
+} from '../types/launcher';
+import type { ExternalMediaSessionState } from '../types/nativeBridge';
+import { convTemp, tempUnitLabel } from '../utils/obdDiagnostics';
 import { convertSpeedValue, speedUnitLabel } from '../utils/units';
 
 interface DrivingSpeedScreenProps {
@@ -18,24 +35,42 @@ interface DrivingSpeedScreenProps {
   now: Date;
   timeFormat: TimeFormatMode;
   showSeconds: boolean;
+  weather: WeatherData | null;
+  tempUnit?: TempUnit;
   speedKmh: number | null;
   speedUnit?: SpeedUnitMode;
   language?: LanguageCode;
   speedLimitAlert: boolean;
   speedLimitKmh: number;
+  obdConnected?: boolean;
+  rpm?: number | null;
+  rpmWarn?: number;
+  rpmCrit?: number;
   reduceMotion: boolean;
   volume: number;
   isPlaying: boolean;
   currentTrack: MediaTrack | null;
+  activeSource?: MediaSource;
+  fmFrequency?: string;
+  externalMedia?: ExternalMediaSessionState | null;
+  usingExternalMedia?: boolean;
   onToggleMute: () => void;
-  onTogglePlay: () => void;
-  onPrevTrack: () => void;
-  onNextTrack: () => void;
   onExitTest: () => void;
   onUnlock: () => void;
 }
 
 const UNLOCK_HOLD_MS = 1500;
+
+function renderWeatherIcon(code: number | undefined, isDay: boolean, className: string) {
+  if (code === undefined) return <Cloud className={className} />;
+  if (code === 0) return isDay ? <Sun className={className} /> : <Moon className={className} />;
+  if (code === 1 || code === 2) return <CloudSun className={className} />;
+  if (code === 45 || code === 48) return <CloudFog className={className} />;
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return <CloudRain className={className} />;
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return <CloudSnow className={className} />;
+  if (code >= 95 && code <= 99) return <CloudLightning className={className} />;
+  return <Cloud className={className} />;
+}
 
 function playOverspeedBeep() {
   try {
@@ -68,24 +103,32 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   now,
   timeFormat,
   showSeconds,
+  weather,
+  tempUnit = 'c',
   speedKmh,
   speedUnit = 'auto',
   language = 'auto',
   speedLimitAlert,
   speedLimitKmh,
+  obdConnected = false,
+  rpm = null,
+  rpmWarn = 5200,
+  rpmCrit = 6000,
   reduceMotion,
   volume,
   isPlaying,
   currentTrack,
+  activeSource = 'local',
+  fmFrequency = '101.2',
+  externalMedia = null,
+  usingExternalMedia = false,
   onToggleMute,
-  onTogglePlay,
-  onPrevTrack,
-  onNextTrack,
   onExitTest,
   onUnlock,
 }) => {
   const [holdProgress, setHoldProgress] = useState<number>(0);
   const [isHolding, setIsHolding] = useState<boolean>(false);
+  const [artworkError, setArtworkError] = useState<boolean>(false);
   const holdStartRef = useRef<number | null>(null);
   const holdRafRef = useRef<number | null>(null);
   const unlockedFiredRef = useRef<boolean>(false);
@@ -98,12 +141,48 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   const isOverspeed = open && speedLimitAlert && rawSpeedKmh !== null && rawSpeedKmh > speedLimitKmh;
   const isMuted = volume <= 0;
 
+  const hasLiveRpm = obdConnected && rpm !== null && Number.isFinite(rpm);
+  const safeRpm = hasLiveRpm ? Math.max(0, Math.round(rpm)) : 0;
+  const safeWarnRpm = Math.max(2500, rpmWarn);
+  const safeCritRpm = Math.max(safeWarnRpm + 400, rpmCrit);
+  const maxGaugeRpm = Math.max(7000, Math.ceil((safeCritRpm + 800) / 500) * 500);
+  const rpmRatio = Math.max(0, Math.min(1, safeRpm / maxGaugeRpm));
+  const rpmZone: 'normal' | 'warn' | 'crit' =
+    safeRpm >= safeCritRpm
+      ? 'crit'
+      : safeRpm >= Math.round(safeWarnRpm * 0.82)
+        ? 'warn'
+        : 'normal';
+  const rpmStrokeColor =
+    rpmZone === 'crit' ? '#EF4444' : rpmZone === 'warn' ? '#F59E0B' : '#38BDF8';
+
+  const gaugeRadius = 184;
+  const gaugeCirc = 2 * Math.PI * gaugeRadius;
+  const gaugeArcSpan = (240 / 360) * gaugeCirc;
+  const activeArcLength = rpmRatio * gaugeArcSpan;
+  const redStartRatio = Math.max(0, Math.min(1, safeCritRpm / maxGaugeRpm));
+  const redArcLength = (1 - redStartRatio) * gaugeArcSpan;
+  const thousandsSteps = Math.floor(maxGaugeRpm / 1000);
+
+  const isFm = activeSource === 'fm' && !usingExternalMedia;
+  const artworkUrl = usingExternalMedia ? externalMedia?.artworkDataUrl : undefined;
+
+  useEffect(() => {
+    setArtworkError(false);
+  }, [artworkUrl]);
+
   const timeStr = now.toLocaleTimeString('ru-RU', {
     hour: '2-digit',
     minute: '2-digit',
     ...(showSeconds ? { second: '2-digit' } : {}),
     ...(timeFormat === '12' ? { hour12: true } : timeFormat === '24' ? { hour12: false } : {}),
   });
+
+  const displayTemp = weather ? Math.round(convTemp(weather.temperatureC, tempUnit)) : null;
+  const tempText =
+    displayTemp !== null
+      ? `${displayTemp > 0 ? `+${displayTemp}` : displayTemp}${tempUnitLabel(tempUnit)}`
+      : null;
 
   // Overspeed periodic audio alert when exceeding configured speedLimitKmh
   useEffect(() => {
@@ -172,6 +251,13 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
 
   if (!open) return null;
 
+  const trackTitle = isFm
+    ? `FM ${fmFrequency} МГц`
+    : currentTrack?.title || (activeSource === 'bluetooth' ? 'Bluetooth Audio' : 'Нет активного трека');
+  const trackSubtitle = isFm
+    ? 'FM Радио ГУ'
+    : currentTrack?.artist || externalMedia?.appName || 'Воспроизведение не активно';
+
   return (
     <div
       role="dialog"
@@ -216,23 +302,41 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
         />
       </svg>
 
-      {/* Subtle radial glow when overspeeding */}
-      {isOverspeed && (
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 bg-red-600/12 ${
-            reduceMotion ? '' : 'animate-pulse'
-          }`}
-        />
-      )}
-
-      {/* Top Row: Time on left, Exit test + Hold-to-unlock on right */}
-      <header className="relative z-10 flex items-center justify-between gap-4 px-5 sm:px-7 pt-5 sm:pt-6">
-        <div className="font-mono-tabular text-xl sm:text-2xl font-bold tracking-tight text-white">
-          {timeStr}
+      {/* Top Row: Time + Weather on left, Exit test + Hold-to-unlock on right */}
+      <header className="relative z-10 flex items-start justify-between gap-4 px-5 sm:px-7 pt-5 sm:pt-6">
+        <div className="inline-flex flex-col items-start min-w-0 max-w-[260px] sm:max-w-[360px]">
+          <div className="font-mono-tabular text-xl sm:text-2xl font-bold tracking-tight text-white leading-none">
+            {timeStr}
+          </div>
+          <div aria-hidden="true" className="w-full h-px bg-white/15 my-1.5" />
+          <div className="flex items-center gap-1.5 text-xs sm:text-sm text-zinc-300 min-w-0 w-full">
+            {weather && tempText ? (
+              <>
+                {renderWeatherIcon(
+                  weather.weatherCode,
+                  weather.isDay,
+                  'w-4 h-4 shrink-0 text-[var(--accent-color)]',
+                )}
+                <span className="font-mono-tabular font-semibold text-white shrink-0">
+                  {tempText}
+                </span>
+                <span aria-hidden="true" className="text-zinc-500 shrink-0">
+                  ·
+                </span>
+                <span className="truncate text-zinc-300">
+                  {describeWmoCode(weather.weatherCode)}
+                </span>
+              </>
+            ) : (
+              <>
+                <Cloud className="w-4 h-4 shrink-0 text-zinc-400" />
+                <span className="text-zinc-400 truncate">Нет данных о погоде</span>
+              </>
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
           {isTestMode && (
             <button
               type="button"
@@ -263,42 +367,156 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
             }}
             title="Удерживайте 1.5 секунды для снятия блокировки"
             aria-label="Снять блок, удерживайте полторы секунды"
-            className="relative overflow-hidden min-h-[48px] px-4 sm:px-5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.1] text-sm font-semibold text-white inline-flex items-center gap-2.5 car-transition cursor-pointer whitespace-nowrap shrink-0 touch-none"
+            className={`relative w-[54px] h-[54px] rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 touch-none ${
+              isHolding
+                ? 'bg-white/[0.14] text-white'
+                : 'bg-white/[0.08] hover:bg-white/[0.14] text-zinc-200'
+            }`}
           >
-            {/* Hold fill progress */}
-            <span
-              aria-hidden="true"
-              className="absolute inset-0 origin-left transition-none"
-              style={{
-                backgroundColor: 'var(--accent-color)',
-                opacity: isHolding ? 0.85 : 0,
-                transform: `scaleX(${holdProgress})`,
-              }}
-            />
-            <ShieldCheck className="relative z-10 w-4 h-4 text-zinc-200 shrink-0" />
-            <span className="relative z-10">
-              {isHolding ? `Снять блок (${Math.ceil((1 - holdProgress) * 1.5)} с)` : 'Снять блок'}
-            </span>
+            {isHolding && (
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 54 54"
+                className="pointer-events-none absolute inset-0 w-full h-full"
+              >
+                <circle
+                  cx="27"
+                  cy="27"
+                  r="25"
+                  fill="none"
+                  stroke="var(--accent-color)"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeDasharray={157.08}
+                  strokeDashoffset={157.08 * (1 - holdProgress)}
+                  transform="rotate(-90 27 27)"
+                />
+              </svg>
+            )}
+            <LockKeyholeOpen className="relative z-10 w-5 h-5" />
           </button>
         </div>
       </header>
 
-      {/* Center: Speedometer Readout */}
-      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 text-center">
+      {/* Center: Speedometer Readout + Optional OBD-II RPM Arc */}
+      <div className="relative z-10 flex-1 flex items-center justify-center px-4 text-center">
         <div
-          className={`font-mono-tabular text-[7.5rem] sm:text-[9.5rem] lg:text-[10.5rem] font-bold leading-none tracking-tight car-transition ${
-            isOverspeed ? 'text-red-400' : 'text-white'
+          className={`relative flex flex-col items-center justify-center ${
+            hasLiveRpm
+              ? 'w-[min(430px,68vh,90vw)] h-[min(430px,68vh,90vw)]'
+              : ''
           }`}
         >
-          {displaySpeed}
-        </div>
-        <div className="mt-3 text-sm sm:text-base font-normal tracking-wide text-zinc-300">
-          {speedUnitText}
+          {hasLiveRpm && (
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 400 400"
+              className="pointer-events-none absolute inset-0 w-full h-full"
+            >
+              {/* Base tachometer arc track */}
+              <circle
+                cx="200"
+                cy="200"
+                r={gaugeRadius}
+                fill="none"
+                stroke="rgba(255, 255, 255, 0.1)"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                strokeDasharray={`${gaugeArcSpan} ${gaugeCirc}`}
+                transform="rotate(150 200 200)"
+              />
+
+              {/* Redline warning zone marker */}
+              <circle
+                cx="200"
+                cy="200"
+                r={gaugeRadius}
+                fill="none"
+                stroke="#EF4444"
+                strokeOpacity="0.34"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                strokeDasharray={`${redArcLength} ${gaugeCirc}`}
+                transform={`rotate(${150 + redStartRatio * 240} 200 200)`}
+              />
+
+              {/* Minimal 1000 RPM radial ticks */}
+              {Array.from({ length: thousandsSteps + 1 }, (_, k) => {
+                const tickRpm = k * 1000;
+                const angleRad = ((150 + (tickRpm / maxGaugeRpm) * 240) * Math.PI) / 180;
+                const x1 = 200 + Math.cos(angleRad) * 170;
+                const y1 = 200 + Math.sin(angleRad) * 170;
+                const x2 = 200 + Math.cos(angleRad) * 176;
+                const y2 = 200 + Math.sin(angleRad) * 176;
+                const isRedTick = tickRpm >= safeCritRpm;
+                return (
+                  <line
+                    key={k}
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke={isRedTick ? 'rgba(239, 68, 68, 0.65)' : 'rgba(255, 255, 255, 0.24)'}
+                    strokeWidth={k === 0 || isRedTick ? '1.75' : '1.25'}
+                    strokeLinecap="round"
+                  />
+                );
+              })}
+
+              {/* Active live RPM arc */}
+              {safeRpm > 0 && (
+                <circle
+                  cx="200"
+                  cy="200"
+                  r={gaugeRadius}
+                  fill="none"
+                  stroke={rpmStrokeColor}
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  strokeDasharray={`${activeArcLength} ${gaugeCirc}`}
+                  transform="rotate(150 200 200)"
+                  style={{
+                    transition: reduceMotion
+                      ? undefined
+                      : 'stroke-dasharray 220ms ease-out, stroke 240ms ease',
+                  }}
+                />
+              )}
+            </svg>
+          )}
+
+          <div className="relative z-10 flex flex-col items-center justify-center translate-y-2">
+            <div
+              className={`font-mono-tabular font-bold leading-none tracking-tight car-transition ${
+                hasLiveRpm
+                  ? 'text-[5rem] sm:text-[6.25rem] lg:text-[7rem]'
+                  : 'text-[7.5rem] sm:text-[9.5rem] lg:text-[10.5rem]'
+              } ${isOverspeed ? 'text-red-400' : 'text-white'}`}
+            >
+              {displaySpeed}
+            </div>
+            <div className="mt-2.5 text-sm sm:text-base font-normal tracking-wide text-zinc-300">
+              {speedUnitText}
+            </div>
+            {hasLiveRpm && (
+              <div
+                className={`mt-2 font-mono-tabular text-xs sm:text-sm font-semibold tracking-wide transition-colors duration-200 ${
+                  rpmZone === 'crit'
+                    ? 'text-red-400'
+                    : rpmZone === 'warn'
+                      ? 'text-amber-400'
+                      : 'text-zinc-400'
+                }`}
+              >
+                {safeRpm.toLocaleString('ru-RU')} об/мин
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Bottom Row: Mute on left, Media Transport centered, Empty right balance */}
-      <footer className="relative z-10 flex items-center justify-between gap-4 px-5 sm:px-7 pb-5 sm:pb-6">
+      {/* Bottom Row: Mute on left, Mini-player centered, Right spacer */}
+      <footer className="relative z-10 flex items-center justify-between gap-3 sm:gap-4 px-5 sm:px-7 pb-5 sm:pb-6">
         <button
           type="button"
           onClick={onToggleMute}
@@ -313,52 +531,42 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
           {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
         </button>
 
-        <div className="flex flex-col items-center gap-2">
-          {currentTrack && (
-            <div className="max-w-[260px] sm:max-w-[360px] text-xs text-zinc-400 truncate">
-              {currentTrack.title} · {currentTrack.artist}
+        {/* Mini Player (artwork + title + artist, no background/border/controls) */}
+        <div className="min-w-0 max-w-[320px] sm:max-w-[440px] flex items-center gap-3">
+          {/* Square Rounded Artwork */}
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden bg-zinc-900 shrink-0 flex items-center justify-center">
+            {artworkUrl && !artworkError ? (
+              <img
+                src={artworkUrl}
+                alt={trackTitle}
+                referrerPolicy="no-referrer"
+                onError={() => setArtworkError(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : isFm ? (
+              <Radio className="w-5 h-5 text-zinc-300" />
+            ) : (
+              <Disc3
+                className={`w-6 h-6 text-zinc-300 ${
+                  isPlaying && !reduceMotion ? 'vinyl-spinning' : ''
+                }`}
+              />
+            )}
+          </div>
+
+          {/* Track Title & Artist */}
+          <div className="min-w-0 flex-1 text-left">
+            <div className="text-sm sm:text-[15px] font-semibold text-white truncate leading-tight">
+              {trackTitle}
             </div>
-          )}
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onPrevTrack}
-              aria-label="Предыдущий трек"
-              className="w-[54px] h-[54px] rounded-2xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.09] text-white flex items-center justify-center car-transition cursor-pointer"
-            >
-              <SkipBack className="w-5 h-5 fill-current" />
-            </button>
-
-            <button
-              type="button"
-              onClick={onTogglePlay}
-              aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-              className="w-[68px] h-[54px] rounded-2xl flex items-center justify-center car-transition cursor-pointer shadow-lg"
-              style={{
-                backgroundColor: 'var(--accent-color)',
-                color: 'var(--accent-contrast)',
-              }}
-            >
-              {isPlaying ? (
-                <Pause className="w-6 h-6 fill-current" />
-              ) : (
-                <Play className="w-6 h-6 fill-current ml-0.5" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={onNextTrack}
-              aria-label="Следующий трек"
-              className="w-[54px] h-[54px] rounded-2xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.09] text-white flex items-center justify-center car-transition cursor-pointer"
-            >
-              <SkipForward className="w-5 h-5 fill-current" />
-            </button>
+            <div className="text-xs text-zinc-400 truncate mt-0.5 leading-tight">
+              {trackSubtitle}
+            </div>
           </div>
         </div>
 
-        {/* Right spacer to keep media transport centered (no Map button) */}
-        <div className="w-[54px] shrink-0" aria-hidden="true" />
+        {/* Right spacer to keep mini-player centered on wide screens */}
+        <div className="hidden sm:block w-[54px] shrink-0" aria-hidden="true" />
       </footer>
     </div>
   );

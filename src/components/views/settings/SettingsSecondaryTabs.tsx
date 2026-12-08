@@ -32,7 +32,6 @@ import {
   TIRE_COUNTRY_RULES,
 } from '../../../data/settingsCatalog';
 import type {
-  AndroidTarget,
   BluetoothDevice,
   CanBusStatus,
   CurrencyCode,
@@ -374,12 +373,20 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
     const displayOdo = Math.round(
       convertDistanceValue(maint.currentOdoKm, vSet.distanceUnit, vSet.speedUnit, lang) ?? 0,
     );
+    const displayOilLastOdo = Math.round(
+      convertDistanceValue(maint.oilLastOdoKm, vSet.distanceUnit, vSet.speedUnit, lang) ?? 0,
+    );
+    const displayServiceLastOdo = Math.round(
+      convertDistanceValue(maint.serviceLastOdoKm, vSet.distanceUnit, vSet.speedUnit, lang) ?? 0,
+    );
     const displayOilInterval = Math.round(
       convertDistanceValue(maint.oilIntervalKm, vSet.distanceUnit, vSet.speedUnit, lang) ?? 0,
     );
     const displayServiceInterval = Math.round(
       convertDistanceValue(maint.serviceIntervalKm, vSet.distanceUnit, vSet.speedUnit, lang) ?? 0,
     );
+    const oilLeftKm = maint.oilLastOdoKm + maint.oilIntervalKm - maint.currentOdoKm;
+    const serviceLeftKm = maint.serviceLastOdoKm + maint.serviceIntervalKm - maint.currentOdoKm;
     const minIntervalDisplay = Math.max(
       500,
       Math.round(convertDistanceValue(1000, vSet.distanceUnit, vSet.speedUnit, lang) ?? 1000),
@@ -449,6 +456,42 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           </label>
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
+            <span className="flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <span>Последняя замена масла ({distLabel})</span>
+              <span
+                className={`font-mono-tabular text-[11px] font-medium ${
+                  oilLeftKm <= 0
+                    ? 'text-red-500'
+                    : oilLeftKm <= 500
+                      ? 'text-amber-500'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {oilLeftKm <= 0
+                  ? `просрочено ${formatDistanceValue(Math.abs(oilLeftKm), vSet.distanceUnit, vSet.speedUnit, lang)}`
+                  : `осталось ${formatDistanceValue(oilLeftKm, vSet.distanceUnit, vSet.speedUnit, lang)}`}
+              </span>
+            </span>
+            <NumericInput
+              min={0}
+              max={maxOdoDisplay}
+              fallback={0}
+              integer
+              value={displayOilLastOdo}
+              onChange={(nextVal) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  maintenanceSettings: {
+                    ...p.maintenanceSettings,
+                    oilLastOdoKm: toCanonicalKm(nextVal, vSet.distanceUnit, vSet.speedUnit, lang),
+                  },
+                }))
+              }
+              className="w-full mt-1 bg-transparent font-mono-tabular text-sm font-semibold focus:outline-none"
+            />
+          </label>
+
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               Интервал масла ({distLabel})
             </span>
@@ -467,6 +510,42 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                       1000,
                       toCanonicalKm(nextVal, vSet.distanceUnit, vSet.speedUnit, lang),
                     ),
+                  },
+                }))
+              }
+              className="w-full mt-1 bg-transparent font-mono-tabular text-sm font-semibold focus:outline-none"
+            />
+          </label>
+
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
+            <span className="flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <span>Последнее ТО ({distLabel})</span>
+              <span
+                className={`font-mono-tabular text-[11px] font-medium ${
+                  serviceLeftKm <= 0
+                    ? 'text-red-500'
+                    : serviceLeftKm <= 700
+                      ? 'text-amber-500'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {serviceLeftKm <= 0
+                  ? `просрочено ${formatDistanceValue(Math.abs(serviceLeftKm), vSet.distanceUnit, vSet.speedUnit, lang)}`
+                  : `осталось ${formatDistanceValue(serviceLeftKm, vSet.distanceUnit, vSet.speedUnit, lang)}`}
+              </span>
+            </span>
+            <NumericInput
+              min={0}
+              max={maxOdoDisplay}
+              fallback={0}
+              integer
+              value={displayServiceLastOdo}
+              onChange={(nextVal) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  maintenanceSettings: {
+                    ...p.maintenanceSettings,
+                    serviceLastOdoKm: toCanonicalKm(nextVal, vSet.distanceUnit, vSet.speedUnit, lang),
                   },
                 }))
               }
@@ -1001,36 +1080,197 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           />
           {maint.customItems.length > 0 && (
             <div className="space-y-2">
-              {maint.customItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-2 text-xs"
-                >
-                  <div>
-                    <div className="font-semibold">{item.title}</div>
-                    <div className="text-zinc-500 dark:text-zinc-400">
-                      {item.intervalKm > 0
-                        ? `Каждые ${formatDistanceValue(item.intervalKm, vSet.distanceUnit, vSet.speedUnit, lang)}`
-                        : `${item.intervalDays} дн.`}
+              {maint.customItems.map((item) => {
+                const useKm = item.mode !== 'time' && item.intervalKm > 0;
+                const useDays = item.mode !== 'mileage' && item.intervalDays > 0;
+                const kmLeft = useKm ? item.lastOdoKm + item.intervalKm - maint.currentOdoKm : null;
+                const lastMs = Date.parse(item.lastDateIso || '');
+                const elapsedDays = Number.isFinite(lastMs)
+                  ? Math.max(0, (Date.now() - lastMs) / 86_400_000)
+                  : 0;
+                const daysLeft = useDays ? Math.round(item.intervalDays - elapsedDays) : null;
+                const displayItemLastOdo = Math.round(
+                  convertDistanceValue(item.lastOdoKm, vSet.distanceUnit, vSet.speedUnit, lang) ?? 0,
+                );
+                const displayItemInterval = Math.round(
+                  convertDistanceValue(item.intervalKm, vSet.distanceUnit, vSet.speedUnit, lang) ?? 0,
+                );
+                const dateVal =
+                  typeof item.lastDateIso === 'string' && /^\d{4}-\d{2}-\d{2}/.test(item.lastDateIso)
+                    ? item.lastDateIso.slice(0, 10)
+                    : new Date().toISOString().slice(0, 10);
+
+                const statusText =
+                  kmLeft !== null
+                    ? kmLeft <= 0
+                      ? `просрочено ${formatDistanceValue(Math.abs(kmLeft), vSet.distanceUnit, vSet.speedUnit, lang)}`
+                      : `осталось ${formatDistanceValue(kmLeft, vSet.distanceUnit, vSet.speedUnit, lang)}`
+                    : daysLeft !== null
+                      ? daysLeft <= 0
+                        ? `просрочено ${Math.abs(daysLeft)} дн.`
+                        : `осталось ${daysLeft} дн.`
+                      : null;
+
+                const isCrit =
+                  (kmLeft !== null && kmLeft <= 0) || (daysLeft !== null && daysLeft <= 0);
+                const isWarn =
+                  !isCrit &&
+                  ((kmLeft !== null && kmLeft <= 500) || (daysLeft !== null && daysLeft <= 14));
+
+                const updateCustomItem = (patch: Partial<typeof item>) => {
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    maintenanceSettings: {
+                      ...p.maintenanceSettings,
+                      customItems: p.maintenanceSettings.customItems.map((x) =>
+                        x.id === item.id ? { ...x, ...patch } : x,
+                      ),
+                    },
+                  }));
+                };
+
+                return (
+                  <div
+                    key={item.id}
+                    className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate">
+                          {item.title}
+                        </span>
+                        {statusText && (
+                          <span
+                            className={`font-mono-tabular text-[11px] font-medium ${
+                              isCrit
+                                ? 'text-red-500'
+                                : isWarn
+                                  ? 'text-amber-500'
+                                  : 'text-emerald-600 dark:text-emerald-400'
+                            }`}
+                          >
+                            · {statusText}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateSettings((p) => ({
+                            ...p,
+                            maintenanceSettings: {
+                              ...p.maintenanceSettings,
+                              customItems: p.maintenanceSettings.customItems.filter(
+                                (x) => x.id !== item.id,
+                              ),
+                            },
+                          }))
+                        }
+                        aria-label={`Удалить ${item.title}`}
+                        className="w-8 h-8 rounded-lg grid place-items-center text-zinc-400 hover:text-[var(--accent-color)] cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div
+                      className={`grid gap-2 ${
+                        useKm && useDays
+                          ? 'grid-cols-2 sm:grid-cols-3'
+                          : 'grid-cols-2'
+                      }`}
+                    >
+                      {useKm && (
+                        <>
+                          <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 block">
+                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
+                              Меняли на ({distLabel})
+                            </span>
+                            <NumericInput
+                              min={0}
+                              max={maxOdoDisplay}
+                              fallback={0}
+                              integer
+                              value={displayItemLastOdo}
+                              onChange={(nextVal) =>
+                                updateCustomItem({
+                                  lastOdoKm: toCanonicalKm(
+                                    nextVal,
+                                    vSet.distanceUnit,
+                                    vSet.speedUnit,
+                                    lang,
+                                  ),
+                                })
+                              }
+                              className="w-full mt-0.5 bg-transparent font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none"
+                            />
+                          </label>
+
+                          <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 block">
+                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
+                              Интервал ({distLabel})
+                            </span>
+                            <NumericInput
+                              min={Math.max(100, Math.round(minIntervalDisplay / 2))}
+                              max={maxServiceDisplay}
+                              fallback={10000}
+                              integer
+                              value={displayItemInterval}
+                              onChange={(nextVal) =>
+                                updateCustomItem({
+                                  intervalKm: Math.max(
+                                    100,
+                                    toCanonicalKm(nextVal, vSet.distanceUnit, vSet.speedUnit, lang),
+                                  ),
+                                })
+                              }
+                              className="w-full mt-0.5 bg-transparent font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none"
+                            />
+                          </label>
+                        </>
+                      )}
+
+                      {useDays && !useKm && (
+                        <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 block">
+                          <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
+                            Интервал (дн.)
+                          </span>
+                          <NumericInput
+                            min={1}
+                            max={3650}
+                            fallback={365}
+                            integer
+                            value={item.intervalDays}
+                            onChange={(nextVal) =>
+                              updateCustomItem({ intervalDays: Math.max(1, nextVal) })
+                            }
+                            className="w-full mt-0.5 bg-transparent font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none"
+                          />
+                        </label>
+                      )}
+
+                      {useDays && (
+                        <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 block">
+                          <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
+                            Дата замены
+                          </span>
+                          <input
+                            type="date"
+                            value={dateVal}
+                            onChange={(e) => {
+                              if (!e.target.value) return;
+                              updateCustomItem({
+                                lastDateIso: new Date(`${e.target.value}T12:00:00`).toISOString(),
+                              });
+                            }}
+                            className="w-full mt-0.5 bg-transparent font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100 focus:outline-none"
+                          />
+                        </label>
+                      )}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings((p) => ({
-                        ...p,
-                        maintenanceSettings: {
-                          ...p.maintenanceSettings,
-                          customItems: p.maintenanceSettings.customItems.filter((x) => x.id !== item.id),
-                        },
-                      }))
-                    }
-                    className="w-8 h-8 rounded-lg grid place-items-center text-zinc-400 hover:text-[var(--accent-color)] cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -1995,27 +2235,6 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               size="sm"
               className="font-mono-tabular"
               ariaLabel="Профиль разрешения"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-              Целевая версия Android
-            </div>
-            <SegmentedSwitch<AndroidTarget>
-              value={settings.launcherLayout.androidTarget}
-              options={[
-                { value: 'android-6', label: 'Android 6.0 (2 ГБ ОЗУ)' },
-                { value: 'android-7+', label: 'Android 7.1+ (2–4 ГБ ОЗУ)' },
-              ]}
-              onChange={(androidTarget) =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  launcherLayout: { ...p.launcherLayout, androidTarget },
-                }))
-              }
-              size="sm"
-              ariaLabel="Целевой Android"
             />
           </div>
         </div>

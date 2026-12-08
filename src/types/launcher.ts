@@ -31,7 +31,8 @@ export type BuiltinDockItemId =
   | 'dvr'
   | 'compass'
   | 'obd'
-  | 'widgets';
+  | 'widgets'
+  | 'checklist';
 
 export type DockItemId = BuiltinDockItemId | `android:${string}`;
 
@@ -67,9 +68,11 @@ export type DockIconKey =
   | 'flame'
   | 'volume'
   | 'smartphone'
-  | 'layers';
+  | 'layers'
+  | 'list-checks'
+  | 'road';
 
-export type ActiveScreen = 'home' | 'media' | 'phone' | 'apps' | 'settings';
+export type ActiveScreen = 'home' | 'media' | 'phone' | 'apps' | 'settings' | 'checklist';
 
 export type MediaSource = 'local' | 'bluetooth' | 'fm' | 'usb';
 
@@ -301,6 +304,7 @@ export interface LauncherLayout {
   homeWidgets: WidgetId[];
   widgetSizes: Record<WidgetId, WidgetSize>;
   showMapTile: boolean;
+  showHomeCompass: boolean;
   resolutionPreset: ResolutionPreset;
   androidTarget: AndroidTarget;
 }
@@ -404,6 +408,7 @@ export interface GpsReading {
   altitudeM: number | null;
   speedKmh: number | null;
   accuracyM: number | null;
+  satellites?: number | null;
   error: string | null;
 }
 

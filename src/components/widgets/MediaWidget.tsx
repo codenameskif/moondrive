@@ -230,7 +230,12 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
   const rightView: 'list' | 'visual' | 'dsp' =
     manualRightView ?? (hasListContent ? 'list' : 'visual');
 
-  const canSkipTracks = tracks.length > 0 || usingExternalMedia;
+  const canControlNative =
+    typeof getNativeBridge()?.mediaControl === 'function' &&
+    activeSource !== 'fm' &&
+    (tracks.length === 0 || activeSource === 'bluetooth');
+  const canSkipTracks = tracks.length > 0 || usingExternalMedia || canControlNative;
+  const canTogglePlayback = Boolean(track) || activeSource === 'fm' || usingExternalMedia || canControlNative;
   const externalArtwork = usingExternalMedia ? externalMedia?.artworkDataUrl : undefined;
   const bgSpectrumPlaying = isPlaying && !isVisualizerFullscreen;
 
@@ -263,14 +268,14 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
 
     return (
       <div className="flex-1 min-h-0 flex flex-col justify-between gap-1">
-        {/* Top Row: Square Rounded Artwork + Track Title / Artist + Resize */}
+        {/* Top Row: Circular Artwork + Track Title / Artist + Resize */}
         <div className="flex items-start justify-between gap-2.5 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={onOpenFullMedia}
               aria-label="Открыть полноэкранный плеер"
-              className="relative w-10 h-10 rounded-xl shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-600 overflow-hidden cursor-pointer bg-zinc-900"
+              className="relative w-10 h-10 rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-600 overflow-hidden cursor-pointer bg-zinc-900"
             >
               {externalArtwork ? (
                 <img
@@ -384,7 +389,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
 
             <button
               type="button"
-              disabled={!track && !isFm}
+              disabled={!canTogglePlayback}
               onClick={onTogglePlay}
               aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
               className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
@@ -493,7 +498,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
 
         <button
           type="button"
-          disabled={!track && activeSource !== 'fm'}
+          disabled={!canTogglePlayback}
           onClick={onTogglePlay}
           aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
           className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shrink-0"
@@ -869,32 +874,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
       {size === 'full' ? (
         /* FULL (6/6): Left column = Player + Transport + Source Bar | Divider | Right column = Playlist / Visualizer / DSP */
         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-0">
-          {/* Left: Title + Player + Controls + Source Switcher */}
+          {/* Left: Player + Controls + Source Switcher */}
           <div className="flex flex-col justify-between gap-2 min-h-0 h-full md:pr-6">
-            {isStandaloneFullScreen ? (
-              <div className="min-w-0 flex items-baseline gap-2 shrink-0">
-                <h2 className="font-display text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                  Мультимедиа
-                </h2>
-                <span className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                  · {SOURCE_LABELS[activeSource]}
-                </span>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenFullMedia}
-                className="min-w-0 flex items-baseline gap-2 text-left cursor-pointer group shrink-0 self-start"
-              >
-                <h2 className="font-display text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 truncate group-hover:underline">
-                  Мультимедиа
-                </h2>
-                <span className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                  · {SOURCE_LABELS[activeSource]}
-                </span>
-              </button>
-            )}
-
             {renderPlayerStage(true)}
 
             <div className="flex flex-col gap-1.5 shrink-0">

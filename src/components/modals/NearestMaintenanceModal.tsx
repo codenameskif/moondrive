@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
   Droplets,
   Snowflake,
@@ -21,7 +20,13 @@ import {
   type MaintenanceUrgencyLevel,
   evaluateTireStatus,
 } from '../../utils/maintenance';
-import { formatDistanceValue } from '../../utils/units';
+import {
+  convertDistanceValue,
+  distanceUnitLabel,
+  formatDistanceValue,
+  toCanonicalKm,
+} from '../../utils/units';
+import { NumericInput } from '../NumericInput';
 
 export type MaintenanceModalTarget =
   | { kind: 'tires' }
@@ -112,6 +117,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
   onUpdateSettings,
 }) => {
   const fmtDist = (km: number) => formatDistanceValue(km, distanceUnit, speedUnit, language);
+  const distLabel = distanceUnitLabel(distanceUnit, speedUnit, language);
 
   useEffect(() => {
     if (!open) return;
@@ -225,11 +231,11 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
                 <Snowflake className="w-4 h-4" />
               </span>
               <span className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                Поставил(а) зимнюю
+                Зимняя
               </span>
             </div>
             {tireEval.tireType === 'winter' && (
-              <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-color)' }} />
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
             )}
           </button>
 
@@ -243,11 +249,11 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
                 <Sun className="w-4 h-4" />
               </span>
               <span className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                Поставил(а) летнюю
+                Летняя
               </span>
             </div>
             {tireEval.tireType === 'summer' && (
-              <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-color)' }} />
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
             )}
           </button>
         </div>
@@ -318,7 +324,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
             с текущего пробега и добавится запись в журнал.
           </p>
 
-          <div className="mt-3.5">
+          <div className="mt-3.5 space-y-2.5">
             <button
               type="button"
               onClick={handleMarkDone}
@@ -333,9 +339,35 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
                 </span>
               </div>
               {alreadyDoneHere && (
-                <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-color)' }} />
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
               )}
             </button>
+
+            <label className="px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#333742]/75 border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-between gap-3">
+              <span className="text-xs text-zinc-600 dark:text-zinc-300">
+                {isOil ? `Меняли на пробеге (${distLabel})` : `Последнее ТО на (${distLabel})`}
+              </span>
+              <NumericInput
+                min={0}
+                max={2_000_000}
+                fallback={0}
+                integer
+                value={Math.round(
+                  convertDistanceValue(lastOdo, distanceUnit, speedUnit, language) ?? 0,
+                )}
+                onChange={(nextVal) => {
+                  const canonical = toCanonicalKm(nextVal, distanceUnit, speedUnit, language);
+                  onUpdateSettings((prev) => ({
+                    ...prev,
+                    maintenanceSettings: {
+                      ...prev.maintenanceSettings,
+                      ...(isOil ? { oilLastOdoKm: canonical } : { serviceLastOdoKm: canonical }),
+                    },
+                  }));
+                }}
+                className="w-28 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs font-semibold text-right focus:outline-none"
+              />
+            </label>
           </div>
         </>
       );
@@ -417,7 +449,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
           </div>
         </div>
 
-        <div className="mt-3.5">
+        <div className="mt-3.5 space-y-2.5">
           <button
             type="button"
             onClick={handleMarkCustomDone}
@@ -432,6 +464,73 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
               </span>
             </div>
           </button>
+
+          <div
+            className={`grid gap-2 ${
+              customItem.mode !== 'time' && customItem.intervalKm > 0 && customItem.mode !== 'mileage' && customItem.intervalDays > 0
+                ? 'grid-cols-2'
+                : 'grid-cols-1'
+            }`}
+          >
+            {customItem.mode !== 'time' && customItem.intervalKm > 0 && (
+              <label className="px-3 py-2 rounded-2xl bg-zinc-50 dark:bg-[#333742]/75 border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Меняли на ({distLabel})
+                </span>
+                <NumericInput
+                  min={0}
+                  max={2_000_000}
+                  fallback={0}
+                  integer
+                  value={Math.round(
+                    convertDistanceValue(customItem.lastOdoKm, distanceUnit, speedUnit, language) ?? 0,
+                  )}
+                  onChange={(nextVal) => {
+                    const canonical = toCanonicalKm(nextVal, distanceUnit, speedUnit, language);
+                    onUpdateSettings((prev) => ({
+                      ...prev,
+                      maintenanceSettings: {
+                        ...prev.maintenanceSettings,
+                        customItems: prev.maintenanceSettings.customItems.map((c) =>
+                          c.id === customItem.id ? { ...c, lastOdoKm: canonical } : c,
+                        ),
+                      },
+                    }));
+                  }}
+                  className="w-24 px-2 py-1 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs font-semibold text-right focus:outline-none"
+                />
+              </label>
+            )}
+
+            {customItem.mode !== 'mileage' && customItem.intervalDays > 0 && (
+              <label className="px-3 py-2 rounded-2xl bg-zinc-50 dark:bg-[#333742]/75 border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">Дата замены</span>
+                <input
+                  type="date"
+                  value={
+                    typeof customItem.lastDateIso === 'string' &&
+                    /^\d{4}-\d{2}-\d{2}/.test(customItem.lastDateIso)
+                      ? customItem.lastDateIso.slice(0, 10)
+                      : now.toISOString().slice(0, 10)
+                  }
+                  onChange={(e) => {
+                    if (!e.target.value) return;
+                    const iso = new Date(`${e.target.value}T12:00:00`).toISOString();
+                    onUpdateSettings((prev) => ({
+                      ...prev,
+                      maintenanceSettings: {
+                        ...prev.maintenanceSettings,
+                        customItems: prev.maintenanceSettings.customItems.map((c) =>
+                          c.id === customItem.id ? { ...c, lastDateIso: iso } : c,
+                        ),
+                      },
+                    }));
+                  }}
+                  className="px-2 py-1 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs font-semibold focus:outline-none"
+                />
+              </label>
+            )}
+          </div>
         </div>
       </>
     );
@@ -450,18 +549,6 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
         onClick={(e) => e.stopPropagation()}
       >
         {target.kind === 'tires' ? renderTiresContent() : renderOilOrServiceOrCustom()}
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-4 w-full h-11 rounded-full text-sm font-semibold cursor-pointer car-transition hover:opacity-95"
-          style={{
-            backgroundColor: 'var(--accent-color)',
-            color: 'var(--accent-contrast)',
-          }}
-        >
-          Закрыть
-        </button>
       </div>
     </div>
   );

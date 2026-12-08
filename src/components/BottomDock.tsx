@@ -276,6 +276,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         return activeScreen === 'apps' && activeUtility === 'compass';
       case 'obd':
         return activeScreen === 'apps' && activeUtility === 'obd';
+      case 'checklist':
+        return activeScreen === 'checklist';
       case 'settings':
         return activeScreen === 'settings';
       default:

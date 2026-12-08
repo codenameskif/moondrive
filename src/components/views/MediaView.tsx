@@ -99,7 +99,13 @@ export const MediaView: React.FC<MediaViewProps> = ({
   const [rightTab, setRightTab] = useState<'queue' | 'dsp'>('queue');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isLiked = currentTrack ? likedIds.includes(currentTrack.id) : false;
-  const canSkipTracks = tracks.length > 0 || usingExternalMedia;
+  const canControlNative =
+    typeof getNativeBridge()?.mediaControl === 'function' &&
+    activeSource !== 'fm' &&
+    (tracks.length === 0 || activeSource === 'bluetooth');
+  const canSkipTracks = tracks.length > 0 || usingExternalMedia || canControlNative;
+  const canTogglePlayback =
+    Boolean(currentTrack) || activeSource === 'fm' || usingExternalMedia || canControlNative;
   const externalArtwork = usingExternalMedia ? externalMedia?.artworkDataUrl : undefined;
 
   const stepFm = (delta: number) => {
@@ -361,7 +367,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
 
             <button
               type="button"
-              disabled={!canSkipTracks}
+              disabled={!canSkipTracks || activeSource === 'fm'}
               onClick={onPrev}
               aria-label="Назад"
               className="min-w-[52px] min-h-[52px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 cursor-pointer"
@@ -371,7 +377,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
 
             <button
               type="button"
-              disabled={!currentTrack}
+              disabled={!canTogglePlayback}
               onClick={onTogglePlay}
               aria-label={isPlaying ? 'Пауза' : 'Пуск'}
               className="w-14 h-14 rounded-full flex items-center justify-center disabled:opacity-35 cursor-pointer shrink-0"
@@ -382,7 +388,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
 
             <button
               type="button"
-              disabled={!canSkipTracks}
+              disabled={!canSkipTracks || activeSource === 'fm'}
               onClick={onNext}
               aria-label="Далее"
               className="min-w-[52px] min-h-[52px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 cursor-pointer"

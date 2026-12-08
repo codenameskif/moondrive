@@ -470,6 +470,18 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               );
             })}
           </div>
+
+          <ToggleCard
+            label="Компас на главном экране"
+            hint="Всегда показывает стороны света и курс в левом верхнем углу"
+            checked={settings.launcherLayout.showHomeCompass}
+            onChange={(showHomeCompass) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                launcherLayout: { ...p.launcherLayout, showHomeCompass },
+              }))
+            }
+          />
         </div>
 
         {/* Яркость экрана */}

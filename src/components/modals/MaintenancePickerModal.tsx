@@ -9,6 +9,7 @@ import type {
   SpeedUnitMode,
 } from '../../types/launcher';
 import {
+  convertDistanceValue,
   distanceUnitLabel,
   formatDistanceValue,
   toCanonicalKm,
@@ -37,9 +38,18 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
   onUpdateSettings,
 }) => {
   const distLabel = distanceUnitLabel(distanceUnit, speedUnit, language);
+  const displayCurrentOdo = Math.round(
+    convertDistanceValue(currentOdoKm, distanceUnit, speedUnit, language) ?? 0,
+  );
   const [customTitle, setCustomTitle] = useState<string>('');
-  const [customMode, setCustomMode] = useState<'mileage' | 'time'>('mileage');
   const [customValue, setCustomValue] = useState<number>(10000);
+  const [customLastOdo, setCustomLastOdo] = useState<number>(displayCurrentOdo);
+
+  useEffect(() => {
+    if (open) {
+      setCustomLastOdo(displayCurrentOdo);
+    }
+  }, [displayCurrentOdo, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -101,6 +111,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
     e.preventDefault();
     const trimmed = customTitle.trim();
     if (!trimmed) return;
+    const lastOdoCanonical = toCanonicalKm(customLastOdo, distanceUnit, speedUnit, language);
     onUpdateSettings((p) => ({
       ...p,
       maintenanceSettings: {
@@ -110,13 +121,13 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
           {
             id: `maint-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             title: trimmed,
-            mode: customMode,
-            intervalKm:
-              customMode === 'mileage'
-                ? Math.max(500, toCanonicalKm(customValue, distanceUnit, speedUnit, language))
-                : 0,
-            lastOdoKm: p.maintenanceSettings.currentOdoKm,
-            intervalDays: customMode === 'time' ? Math.max(7, customValue) : 365,
+            mode: 'mileage',
+            intervalKm: Math.max(
+              500,
+              toCanonicalKm(customValue, distanceUnit, speedUnit, language),
+            ),
+            lastOdoKm: lastOdoCanonical,
+            intervalDays: 365,
             lastDateIso: new Date().toISOString(),
           },
         ],
@@ -134,7 +145,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
       aria-label="Добавить обслуживание"
     >
       <div
-        className="w-full max-w-xl rounded-3xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700/80 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 flex flex-col max-h-[90vh]"
+        className="w-full max-w-2xl rounded-3xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700/80 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -143,7 +154,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
               Добавить обслуживание
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-mono-tabular">
-              Отсчёт от пробега {formatDistanceValue(currentOdoKm, distanceUnit, speedUnit, language)} и текущей даты
+              Пробег {formatDistanceValue(currentOdoKm, distanceUnit, speedUnit, language)} · прошлую замену можно уточнить в списке
             </p>
           </div>
           <button
@@ -205,7 +216,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
         {/* Свой пункт */}
         <form
           onSubmit={handleAddCustom}
-          className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-700/80 flex flex-wrap items-center gap-2"
+          className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-700/80 flex flex-wrap sm:flex-nowrap items-center gap-2"
         >
           <input
             type="text"
@@ -213,33 +224,40 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
             value={customTitle}
             onChange={(e) => setCustomTitle(e.target.value)}
             placeholder="Свой пункт (напр. Ролики)"
-            className="flex-1 min-w-[140px] min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs focus:outline-none"
+            className="flex-1 min-w-[150px] min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs focus:outline-none"
           />
-          <NumericInput
-            min={1}
-            max={200_000}
-            fallback={customMode === 'mileage' ? 10000 : 365}
-            integer
-            value={customValue}
-            onChange={setCustomValue}
-            className="w-24 min-h-[38px] px-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs text-center focus:outline-none"
-          />
-          <select
-            value={customMode}
-            onChange={(e) => {
-              const nextMode = e.target.value === 'time' ? 'time' : 'mileage';
-              setCustomMode(nextMode);
-              setCustomValue(nextMode === 'mileage' ? 10000 : 365);
-            }}
-            className="min-h-[38px] px-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium focus:outline-none"
-          >
-            <option value="mileage">{distLabel}</option>
-            <option value="time">дн.</option>
-          </select>
+          <label className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs shrink-0">
+            <NumericInput
+              min={500}
+              max={200_000}
+              fallback={10000}
+              integer
+              value={customValue}
+              onChange={setCustomValue}
+              className="w-16 bg-transparent font-mono-tabular text-xs font-semibold text-center focus:outline-none"
+            />
+            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
+              {distLabel}
+            </span>
+          </label>
+          <label className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs shrink-0">
+            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
+              Было на:
+            </span>
+            <NumericInput
+              min={0}
+              max={2_000_000}
+              fallback={displayCurrentOdo}
+              integer
+              value={customLastOdo}
+              onChange={setCustomLastOdo}
+              className="w-16 bg-transparent font-mono-tabular text-xs font-semibold focus:outline-none"
+            />
+          </label>
           <button
             type="submit"
             disabled={!customTitle.trim()}
-            className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+            className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 shrink-0 whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             Добавить

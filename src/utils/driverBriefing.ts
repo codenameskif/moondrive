@@ -8,11 +8,14 @@ import type {
   ObdDiagnosticsState,
   ObdThresholdKey,
   SafetySettings,
+  TempUnit,
 } from '../types/launcher';
-import { evaluateObdMetricLevel } from './obdDiagnostics';
+import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from './obdDiagnostics';
 
-export type BriefingCategory = 'greeting' | 'systems' | 'params' | 'road';
+export type BriefingCategory = 'greeting' | 'systems' | 'params' | 'warmup' | 'road';
 export type BriefingLevel = 'ok' | 'info' | 'warn' | 'crit';
+
+export const ENGINE_WARMUP_TARGET_C = 70;
 
 export interface BriefingSlide {
   id: BriefingCategory;
@@ -35,6 +38,67 @@ export interface BriefingSlide {
     | 'cloud-off';
   title: string;
   subtitle: string;
+  progressPct?: number;
+  slideKey?: string;
+}
+
+export function computeWarmupBaseTempC(
+  initialCoolantC: number,
+  outsideTempC?: number | null,
+): number {
+  const fallbackBase = Math.min(20, initialCoolantC);
+  const rawBase =
+    outsideTempC !== null && outsideTempC !== undefined && Number.isFinite(outsideTempC)
+      ? Math.min(initialCoolantC, Math.max(-25, Math.min(20, outsideTempC)))
+      : fallbackBase;
+  return Math.min(rawBase, ENGINE_WARMUP_TARGET_C - 10);
+}
+
+export function computeWarmupPercent(
+  coolantC: number,
+  baseTempC: number,
+  targetTempC = ENGINE_WARMUP_TARGET_C,
+): number {
+  const span = Math.max(10, targetTempC - baseTempC);
+  const pct = ((coolantC - baseTempC) / span) * 100;
+  return Math.max(0, Math.min(100, Math.round(pct)));
+}
+
+export function buildEngineWarmupSlide(
+  coolantC: number,
+  baseTempC: number,
+  tempUnit: TempUnit = 'c',
+): BriefingSlide {
+  const pct = computeWarmupPercent(coolantC, baseTempC, ENGINE_WARMUP_TARGET_C);
+  const displayTemp = Math.round(convTemp(coolantC, tempUnit));
+  const unit = tempUnitLabel(tempUnit);
+  return {
+    id: 'warmup',
+    categoryLabel: 'Прогрев двигателя',
+    level: 'info',
+    icon: 'thermometer',
+    title: `Прогрев двигателя · ${displayTemp}${unit}`,
+    subtitle: `${pct}%`,
+    progressPct: pct,
+    slideKey: 'warmup:heating',
+  };
+}
+
+export function buildEngineReadySlide(
+  coolantC: number,
+  tempUnit: TempUnit = 'c',
+): BriefingSlide {
+  const displayTemp = Math.round(convTemp(coolantC, tempUnit));
+  const unit = tempUnitLabel(tempUnit);
+  return {
+    id: 'warmup',
+    categoryLabel: 'Прогрев двигателя',
+    level: 'ok',
+    icon: 'check',
+    title: 'Можно ехать',
+    subtitle: `Двигатель прогрет · ${displayTemp}${unit}`,
+    slideKey: 'warmup:ready',
+  };
 }
 
 interface RoadHazard {
@@ -426,7 +490,11 @@ export function buildSystemsCheckSlide(input: {
 
   const okParts: string[] = ['Ошибок ЭБУ нет'];
   if (coolant !== null && Number.isFinite(coolant)) {
-    okParts.push(coolant < 60 ? `Прогрев ${Math.round(coolant)}°C` : `ОЖ ${Math.round(coolant)}°C`);
+    okParts.push(
+      coolant < ENGINE_WARMUP_TARGET_C
+        ? `Прогрев ${Math.round(coolant)}°C`
+        : `ОЖ ${Math.round(coolant)}°C`,
+    );
   }
   if (volt !== null && Number.isFinite(volt)) {
     okParts.push(`Бортсеть ${volt.toFixed(1)} В`);

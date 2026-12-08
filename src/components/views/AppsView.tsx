@@ -11,10 +11,9 @@ import {
   RefreshCw,
   Settings,
 } from 'lucide-react';
-import { MAX_DOCK_APPS, toAndroidDockId } from '../../data/dockIcons';
+import { MAX_DOCK_APPS, renderDockIconByKey, toAndroidDockId } from '../../data/dockIcons';
 import type {
   ActiveScreen,
-  AndroidTarget,
   CanBusStatus,
   CustomPidDef,
   DockItemId,
@@ -32,7 +31,6 @@ import { ObdTelemetryConsole } from '../ObdTelemetryConsole';
 type UtilityPanel = 'none' | 'obd' | 'dvr' | 'compass';
 
 interface AppsViewProps {
-  androidTarget: AndroidTarget;
   resolutionPreset: ResolutionPreset;
   canStatus: CanBusStatus;
   obdState: ObdDiagnosticsState;
@@ -65,7 +63,6 @@ interface AppsViewProps {
 }
 
 export const AppsView: React.FC<AppsViewProps> = ({
-  androidTarget,
   resolutionPreset,
   canStatus,
   obdState,
@@ -178,6 +175,14 @@ export const AppsView: React.FC<AppsViewProps> = ({
       action: () => setUtility((prev) => (prev === 'obd' ? 'none' : 'obd')),
     },
     {
+      id: 'checklist',
+      dockId: 'checklist',
+      label: 'В дорогу',
+      sub: 'Чек-лист дальней поездки',
+      icon: renderDockIconByKey('road', 'w-5 h-5'),
+      action: () => onNavigate('checklist'),
+    },
+    {
       id: 'settings',
       dockId: 'settings',
       label: 'Настройки',
@@ -234,8 +239,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
               Приложения и модули системы
             </div>
             <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono-tabular">
-              {androidTarget === 'android-6' ? 'Android 6.0 (API 23)' : 'Android 7.1+ (API 25+)'} · Экран:{' '}
-              {resolutionPreset === 'auto' ? 'Адаптивный' : resolutionPreset} · ОЗУ:{' '}
+              Экран: {resolutionPreset === 'auto' ? 'Адаптивный' : resolutionPreset} · ОЗУ:{' '}
               {ramTotalGb !== null ? `${ramTotalGb} ГБ` : 'Н/Д'}
               {heapInfo ? ` (JS: ${heapInfo.usedMb}/${heapInfo.limitMb} МБ)` : ''}
             </div>

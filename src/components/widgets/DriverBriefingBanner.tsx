@@ -47,14 +47,15 @@ interface DriverBriefingBannerProps {
   weatherLoading: boolean;
   weatherError: string | null;
   reduceMotion: boolean;
+  startupDone?: boolean;
+  onStartupDone?: () => void;
+  warmupWidget?: React.ReactNode;
   onRefreshWeather?: () => void;
 }
 
 const STEP_DURATIONS_MS = [4000, 3600, 3800] as const;
 const ONE_SHOT_ALERT_MS = 6000;
 
-// Module-level flags ensure startup greeting/checks and each alert run at most once per app launch.
-let startupSequenceFinished = false;
 const shownOneShotAlertIds = new Set<string>();
 
 function renderSlideIcon(icon: BriefingSlide['icon'], level: BriefingLevel) {
@@ -127,11 +128,20 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
   weatherLoading,
   weatherError,
   reduceMotion,
+  startupDone = false,
+  onStartupDone,
+  warmupWidget = null,
   onRefreshWeather,
 }) => {
-  // 0 = Приветствие, 1 = Проверка систем, 2 = Предупреждения, 3 = Дорожная ситуация
-  const [stepIndex, setStepIndex] = useState<number>(() => (startupSequenceFinished ? 3 : 0));
+  // 0 = Приветствие, 1 = Проверка систем, 2 = Предупреждения, 3 = Прогрев / Дорожная ситуация
+  const [stepIndex, setStepIndex] = useState<number>(() => (startupDone ? 3 : 0));
   const [oneShotAlert, setOneShotAlert] = useState<BriefingSlide | null>(null);
+
+  useEffect(() => {
+    if (startupDone && stepIndex < 3) {
+      setStepIndex(3);
+    }
+  }, [startupDone, stepIndex]);
 
   const slides = useMemo<BriefingSlide[]>(() => {
     const systems = buildSystemsCheckSlide({
@@ -173,10 +183,10 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
     weatherError,
   ]);
 
-  // One-shot startup flow: Приветствие -> Проверка систем -> Предупреждения -> Дорожная ситуация
+  // One-shot startup flow: Приветствие -> Проверка систем -> Предупреждения -> (EngineWarmupWidget ->) Дорожная ситуация
   useEffect(() => {
-    if (startupSequenceFinished || stepIndex >= 3) {
-      startupSequenceFinished = true;
+    if (startupDone || stepIndex >= 3) {
+      onStartupDone?.();
       return;
     }
 
@@ -185,19 +195,18 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
       setStepIndex((prev) => {
         const next = Math.min(prev + 1, 3);
         if (next >= 3) {
-          startupSequenceFinished = true;
+          onStartupDone?.();
         }
         return next;
       });
     }, delay);
 
     return () => window.clearTimeout(timer);
-  }, [stepIndex]);
+  }, [startupDone, stepIndex, onStartupDone]);
 
-  // After startup settles on Дорожная ситуация, announce any newly arrived OBD alert exactly once
+  // After startup settles past step 2, announce any newly arrived OBD alert once
   useEffect(() => {
     if (stepIndex < 3) {
-      // Mark alerts already present during startup as seen once startup completes step 2
       if (stepIndex >= 2) {
         obdEvents.forEach((ev) => shownOneShotAlertIds.add(ev.id));
       }
@@ -226,6 +235,10 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
     return () => window.clearTimeout(timer);
   }, [oneShotAlert]);
 
+  if (!oneShotAlert && stepIndex >= 3 && warmupWidget) {
+    return <>{warmupWidget}</>;
+  }
+
   const current = oneShotAlert ?? slides[Math.min(stepIndex, slides.length - 1)];
 
   const handleBannerClick = () => {
@@ -237,7 +250,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
       const next = stepIndex + 1;
       setStepIndex(next);
       if (next >= 3) {
-        startupSequenceFinished = true;
+        onStartupDone?.();
       }
       return;
     }
@@ -260,7 +273,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
     >
       {/* Left accent/status bar */}
       <span
-        className={`w-[3px] self-stretch min-h-[48px] rounded-full shrink-0 transition-colors duration-300 ${barColorClass(current.level)}`}
+        className={`w-[3px] self-stretch min-h-[42px] rounded-full shrink-0 transition-colors duration-300 ${barColorClass(current.level)}`}
         style={current.level === 'info' ? { backgroundColor: 'var(--accent-color)' } : undefined}
       />
 
@@ -269,14 +282,11 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
         {renderSlideIcon(current.icon, current.level)}
       </div>
 
-      {/* Category + 2 text lines */}
+      {/* 2 text lines */}
       <div
-        key={`${current.categoryLabel}:${current.title}`}
+        key={current.slideKey ?? `${current.categoryLabel}:${current.title}`}
         className={`min-w-0 flex-1 ${reduceMotion ? '' : 'briefing-slide-in'}`}
       >
-        <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-0.5">
-          {current.categoryLabel}
-        </div>
         <div className="text-base sm:text-[18px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50 truncate">
           {current.title}
         </div>

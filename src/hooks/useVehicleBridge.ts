@@ -18,7 +18,10 @@ import {
   Elm327DemoEmulator,
   evalPidFormula,
   evaluateObdMetricLevel,
+  extractCustomPidBytes,
   FREEZE_FRAME_PIDS,
+  isAllowedObdRawCommand,
+  normalizeObdRawCommand,
   OBD_PID_BY_KEY,
   OBD_PIDS,
   obBytes,
@@ -26,6 +29,8 @@ import {
   obMsgs,
   parseDtcService,
   parseMilAndReadiness,
+  parseObdHexBytes,
+  parseVinFromRaw,
   tempUnitLabel,
 } from '../utils/obdDiagnostics';
 
@@ -85,56 +90,6 @@ export interface UseVehicleBridgeOptions {
   tempUnit?: TempUnit;
   thresholds?: SafetySettings['obdThresholds'];
   obdAlertsEnabled?: boolean;
-}
-
-function parseObdHexBytes(raw: string, pidPrefix: string): number[] | null {
-  const clean = raw.replace(/[\r\n> ]+/g, '').toUpperCase();
-  const idx = clean.indexOf(pidPrefix.toUpperCase());
-  if (idx === -1) return null;
-  const dataHex = clean.slice(idx + pidPrefix.length);
-  const bytes: number[] = [];
-  for (let i = 0; i + 1 < dataHex.length; i += 2) {
-    const byte = Number.parseInt(dataHex.slice(i, i + 2), 16);
-    if (Number.isNaN(byte)) break;
-    bytes.push(byte);
-  }
-  return bytes;
-}
-
-function parseVinFromRaw(raw: string): string {
-  const msgs = obMsgs(raw);
-  for (const m of msgs) {
-    if (m.startsWith('4902')) {
-      const hex = m.slice(6);
-      const bytes = obBytes(hex);
-      const chars = bytes
-        .filter((b) => b >= 32 && b <= 126)
-        .map((b) => String.fromCharCode(b))
-        .join('')
-        .trim();
-      if (chars.length >= 10) return chars.slice(0, 17);
-    }
-  }
-  return '';
-}
-
-function extractCustomPidBytes(raw: string, cleanCmd: string): number[] | null {
-  const msgs = obMsgs(raw);
-  const modeNum = Number.parseInt(cleanCmd.slice(0, 2), 16);
-  const respPrefix = Number.isNaN(modeNum)
-    ? ''
-    : `0${(modeNum + 0x40).toString(16)}`.slice(-2).toUpperCase() + cleanCmd.slice(2);
-  for (const m of msgs) {
-    if (respPrefix && m.startsWith(respPrefix)) {
-      return obBytes(m.slice(respPrefix.length));
-    }
-  }
-  const clean = raw.replace(/[\r\n> ]+/g, '').toUpperCase();
-  if (respPrefix) {
-    const idx = clean.indexOf(respPrefix);
-    if (idx !== -1) return obBytes(clean.slice(idx + respPrefix.length));
-  }
-  return null;
 }
 
 const ALERT_META: Record<ObdThresholdKey, { pidKey: string; label: string; unit: string }> = {
@@ -444,9 +399,11 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
               ? opRes.response
               : opRes.code === 'OBD_TIMEOUT'
                 ? 'TIMEOUT'
-                : opRes.status === 'unavailable'
-                  ? 'NOT_CONNECTED'
-                  : 'ERROR';
+                : opRes.status === 'rejected'
+                  ? 'REJECTED'
+                  : opRes.status === 'unavailable'
+                    ? 'NOT_CONNECTED'
+                    : 'ERROR';
         } else if (nativeBridge?.sendObdRaw) {
           const nativeRes = await nativeBridge.sendObdRaw(cleanCmd);
           raw = typeof nativeRes === 'string' ? nativeRes : '';
@@ -456,7 +413,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         }
 
         const formatted = raw.replace(/>/g, '').trim() || 'OK';
-        if (/TIMEOUT|ERROR/i.test(formatted)) {
+        if (/TIMEOUT|ERROR|REJECTED/i.test(formatted)) {
           appendLog('err', formatted, src);
         } else {
           appendLog('rx', formatted, src);
@@ -669,8 +626,18 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
 
   const sendRawObdCommand = useCallback(
     async (cmd: string): Promise<string> => {
-      const clean = cmd.trim().toUpperCase();
-      if (!clean) return '';
+      const trimmed = cmd.trim();
+      if (!trimmed) return '';
+      const clean = normalizeObdRawCommand(trimmed);
+      if (!clean || !isAllowedObdRawCommand(clean)) {
+        appendLog('tx', trimmed.replace(/[\r\n]+/g, ' ').toUpperCase(), 'app');
+        appendLog(
+          'err',
+          'Команда отклонена allowlist (разрешены безопасные AT и режимы 01–04, 07, 09, 0A, 21, 22)',
+          'app',
+        );
+        return 'REJECTED';
+      }
       const res = await execObdCommand(clean, 'app');
       if (clean === '04') {
         setObdState((prev) => ({
@@ -693,7 +660,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       }
       return res;
     },
-    [execObdCommand],
+    [appendLog, execObdCommand],
   );
 
   // Start interactive ELM327 Demo Emulator
