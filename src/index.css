@@ -30,7 +30,8 @@
     --accent-contrast: #FFFFFF;
   }
 
-  .dark [data-accent="pure-mono"] {
+  .dark [data-accent="pure-mono"],
+  [data-accent="pure-mono"] .dark {
     --accent-color: #F1F2F4;
     --accent-contrast: #141518;
   }

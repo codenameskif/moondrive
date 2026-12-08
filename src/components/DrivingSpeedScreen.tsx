@@ -27,6 +27,7 @@ import type {
 } from '../types/launcher';
 import type { ExternalMediaSessionState } from '../types/nativeBridge';
 import { convTemp, tempUnitLabel } from '../utils/obdDiagnostics';
+import { playSpeedLimitBeep, primeAlertAudio } from '../utils/soundAlert';
 import { convertSpeedValue, speedUnitLabel } from '../utils/units';
 
 interface DrivingSpeedScreenProps {
@@ -72,31 +73,6 @@ function renderWeatherIcon(code: number | undefined, isDay: boolean, className: 
   return <Cloud className={className} />;
 }
 
-function playOverspeedBeep() {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = 880;
-    gain.gain.setValueAtTime(0.14, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.24);
-    osc.onended = () => {
-      void ctx.close();
-    };
-  } catch {
-    // AudioContext blocked or unsupported
-  }
-}
-
 export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   open,
   isTestMode,
@@ -133,6 +109,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   const holdRafRef = useRef<number | null>(null);
   const unlockedFiredRef = useRef<boolean>(false);
   const lastBeepAtRef = useRef<number>(0);
+  const wasOverLimitRef = useRef<boolean>(false);
 
   const rawSpeedKmh = speedKmh !== null && Number.isFinite(speedKmh) ? Math.max(0, Math.round(speedKmh)) : null;
   const displaySpeed =
@@ -184,20 +161,36 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       ? `${displayTemp > 0 ? `+${displayTemp}` : displayTemp}${tempUnitLabel(tempUnit)}`
       : null;
 
-  // Overspeed periodic audio alert when exceeding configured speedLimitKmh
+  // Audible speed warning beep while in Driving Mode when speed exceeds configured limit
   useEffect(() => {
-    if (!isOverspeed) return;
-    const nowMs = Date.now();
-    if (nowMs - lastBeepAtRef.current >= 4000) {
-      lastBeepAtRef.current = nowMs;
-      playOverspeedBeep();
+    if (!open || !speedLimitAlert || rawSpeedKmh === null) {
+      wasOverLimitRef.current = false;
+      return;
+    }
+    if (!isOverspeed) {
+      if (rawSpeedKmh <= speedLimitKmh - 2) {
+        wasOverLimitRef.current = false;
+      }
+      return;
+    }
+    const nowTs = Date.now();
+    const minCooldownMs = 4500;
+    if (!wasOverLimitRef.current && nowTs - lastBeepAtRef.current >= minCooldownMs) {
+      wasOverLimitRef.current = true;
+      lastBeepAtRef.current = nowTs;
+      playSpeedLimitBeep();
+    } else {
+      wasOverLimitRef.current = true;
     }
     const id = window.setInterval(() => {
-      lastBeepAtRef.current = Date.now();
-      playOverspeedBeep();
-    }, 4000);
+      const ts = Date.now();
+      if (ts - lastBeepAtRef.current >= minCooldownMs) {
+        lastBeepAtRef.current = ts;
+        playSpeedLimitBeep();
+      }
+    }, 5000);
     return () => window.clearInterval(id);
-  }, [isOverspeed]);
+  }, [open, speedLimitAlert, isOverspeed, rawSpeedKmh, speedLimitKmh]);
 
   const cancelHold = useCallback(() => {
     if (holdRafRef.current !== null) {
@@ -213,6 +206,9 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   useEffect(() => {
     if (!open) {
       cancelHold();
+      wasOverLimitRef.current = false;
+    } else {
+      primeAlertAudio();
     }
   }, [open, cancelHold]);
 
@@ -263,7 +259,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Экран режима вождения"
-      className="absolute inset-0 z-30 flex flex-col justify-between bg-[#21232A] text-white select-none overflow-hidden"
+      className="dark absolute inset-0 z-[65] flex flex-col justify-between bg-[#21232A] text-white select-none overflow-hidden"
     >
       {/* Subtle Automotive Ambient Curved Lines */}
       <svg
@@ -519,13 +515,29 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       <footer className="relative z-10 flex items-center justify-between gap-3 sm:gap-4 px-5 sm:px-7 pb-5 sm:pb-6">
         <button
           type="button"
-          onClick={onToggleMute}
-          aria-label={isMuted ? 'Включить звук' : 'Выключить звук'}
-          title={isMuted ? 'Включить звук' : 'Выключить звук'}
-          className={`w-[54px] h-[54px] rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 ${
-            isMuted
-              ? 'bg-red-500/25 text-red-300'
-              : 'bg-white/[0.08] hover:bg-white/[0.14] text-zinc-200'
+          onClick={() => {
+            if (isPlaying) onToggleMute();
+          }}
+          disabled={!isPlaying}
+          aria-pressed={isMuted}
+          aria-label={
+            !isPlaying
+              ? 'Звук недоступен, музыка не играет'
+              : isMuted
+                ? 'Включить звук'
+                : 'Выключить звук'
+          }
+          title={
+            !isPlaying
+              ? 'Кнопка неактивна, пока не играет музыка'
+              : isMuted
+                ? 'Включить звук'
+                : 'Выключить звук'
+          }
+          className={`w-[54px] h-[54px] rounded-full flex items-center justify-center car-transition shrink-0 disabled:opacity-35 disabled:cursor-not-allowed disabled:pointer-events-none ${
+            isMuted && isPlaying
+              ? 'bg-red-500/25 text-red-300 cursor-pointer'
+              : 'bg-white/[0.08] hover:bg-white/[0.14] text-zinc-200 cursor-pointer'
           }`}
         >
           {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}

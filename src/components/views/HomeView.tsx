@@ -14,15 +14,19 @@ import type {
   ObdAlertEvent,
   ObdDiagnosticsState,
   SafetySettings,
+  TempUnit,
+  TpmsBridgeStatus,
   VehicleSettings,
   WidgetId,
   WidgetSize,
 } from '../../types/launcher';
 import type { ExternalMediaSessionState } from '../../types/nativeBridge';
 import { computeHomeGridPlan } from '../../utils/gridLayout';
+import { hasTpmsReadings } from '../../utils/tpms';
 import { ClockWeatherWidget } from '../widgets/ClockWeatherWidget';
 import { DriverBriefingBanner } from '../widgets/DriverBriefingBanner';
 import { HomeCompassWidget } from '../widgets/HomeCompassWidget';
+import { HomeTpmsWidget } from '../widgets/HomeTpmsWidget';
 import { MediaWidget } from '../widgets/MediaWidget';
 import { NearestMaintenanceWidget } from '../widgets/NearestMaintenanceWidget';
 import { SpeedTripWidget } from '../widgets/SpeedTripWidget';
@@ -36,6 +40,7 @@ interface HomeViewProps {
   vehicleName: string;
   telemetry: CarTelemetry;
   canStatus: CanBusStatus;
+  tpmsStatus?: TpmsBridgeStatus;
   obdState?: ObdDiagnosticsState;
   obdEvents: ObdAlertEvent[];
   gps: GpsReading;
@@ -44,6 +49,7 @@ interface HomeViewProps {
   maintenanceSettings?: MaintenanceSettings;
   safetySettings?: SafetySettings;
   language?: LanguageCode;
+  tempUnit?: TempUnit;
   reduceMotion: boolean;
   startupBriefingDone?: boolean;
   onStartupBriefingDone?: () => void;
@@ -75,6 +81,7 @@ interface HomeViewProps {
   readWaveform: (target: Uint8Array<ArrayBuffer>) => boolean;
   onOpenFullMedia: () => void;
   onOpenVehicleView: () => void;
+  onOpenTpmsView?: () => void;
   onOpenMaintenance?: () => void;
   onOpenMaintenanceTarget?: (target: MaintenanceModalTarget) => void;
   expandedWidget: WidgetId | null;
@@ -109,6 +116,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   vehicleName,
   telemetry,
   canStatus,
+  tpmsStatus,
   obdState,
   obdEvents,
   gps,
@@ -117,6 +125,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   maintenanceSettings,
   safetySettings,
   language = 'auto',
+  tempUnit = 'c',
   reduceMotion,
   startupBriefingDone = false,
   onStartupBriefingDone,
@@ -148,6 +157,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   readWaveform,
   onOpenFullMedia,
   onOpenVehicleView,
+  onOpenTpmsView,
   onOpenMaintenance,
   onOpenMaintenanceTarget,
   expandedWidget,
@@ -211,6 +221,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             telemetry={telemetry}
             canStatus={canStatus}
             tpmsUnit={vehicleSettings.tpmsUnit}
+            tempUnit={tempUnit}
             vehicleName={vehicleName}
             onOpenVehicleView={onOpenVehicleView}
             onCycleSize={onCycleSize}
@@ -377,9 +388,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {isBottomCompactBarOnly && (
           <div className="md:col-start-1 md:col-span-3 md:row-start-1 flex flex-col justify-between gap-2 px-1.5 sm:px-2 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2.5 min-w-0">
             <div className="flex items-start justify-between gap-3 min-w-0">
-              <div className="min-w-0">
+              <div className="min-w-0 flex flex-col items-start gap-1">
                 {layout.showHomeCompass && (
                   <HomeCompassWidget gps={gps} reduceMotion={reduceMotion} />
+                )}
+                {layout.showHomeTpms && hasTpmsReadings(telemetry) && (
+                  <HomeTpmsWidget
+                    telemetry={telemetry}
+                    tpmsUnit={vehicleSettings.tpmsUnit}
+                    tpmsStatus={tpmsStatus}
+                    onOpenDetails={onOpenTpmsView ?? onOpenVehicleView}
+                  />
                 )}
               </div>
               <div className="flex justify-end min-w-0 shrink-0">

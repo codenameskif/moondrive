@@ -52,6 +52,7 @@ import type {
 } from '../../../types/launcher';
 import type { NativePermissionsSnapshot } from '../../../types/nativeBridge';
 import { applyHomeLayoutPreset } from '../../../utils/gridLayout';
+import { useTimedConfirm } from '../../../hooks/useTimedConfirm';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
 import { ToggleTrack } from '../../ToggleSwitch';
 
@@ -64,6 +65,7 @@ export interface PrimaryTabsProps {
   weatherData: WeatherData | null;
   weatherLoading: boolean;
   gpsActive: boolean;
+  hasTpmsData?: boolean;
   permissionsState?: NativePermissionsSnapshot | null;
   onRecheckPermissions?: () => NativePermissionsSnapshot | null;
   onSearchCities: (query: string) => Promise<CitySearchResult[]>;
@@ -71,6 +73,7 @@ export interface PrimaryTabsProps {
   onUseAutoLocation: () => void;
   onRefreshWeather: () => void;
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
+  onScrollTop?: () => void;
 }
 
 const STATUS_ICONS: Record<StatusBarIconId, React.ReactNode> = {
@@ -127,6 +130,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
   weatherData,
   weatherLoading,
   gpsActive,
+  hasTpmsData = false,
   permissionsState,
   onRecheckPermissions,
   onSearchCities,
@@ -134,6 +138,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
   onUseAutoLocation,
   onRefreshWeather,
   onUpdateSettings,
+  onScrollTop,
 }) => {
   const [barSubTab, setBarSubTab] = useState<'general' | 'icons'>('general');
   const [iconEditMode, setIconEditMode] = useState<boolean>(false);
@@ -144,6 +149,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
   const [citySearching, setCitySearching] = useState<boolean>(false);
   const [citySearchEmpty, setCitySearchEmpty] = useState<boolean>(false);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
+  const [confirmResetIcons, setConfirmResetIcons] = useTimedConfirm<boolean>();
 
   const iconTileRefs = useRef<Map<StatusBarIconId, HTMLDivElement>>(new Map());
   const latestIconOrderRef = useRef<StatusBarIconId[]>(settings.statusBarSettings.iconOrder);
@@ -482,6 +488,21 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               }))
             }
           />
+          <ToggleCard
+            label="Давление в шинах (TPMS)"
+            hint={
+              hasTpmsData
+                ? 'Данные TPMS поступают — виджет отображается на главном экране'
+                : 'Отображается автоматически на главном экране, когда поступают данные из OBD-II или Bluetooth'
+            }
+            checked={settings.launcherLayout.showHomeTpms}
+            onChange={(showHomeTpms) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                launcherLayout: { ...p.launcherLayout, showHomeTpms },
+              }))
+            }
+          />
         </div>
 
         {/* Яркость экрана */}
@@ -732,7 +753,11 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                         },
                       }))
                     }
-                    className="min-h-[38px] px-3 rounded-xl bg-[var(--accent-color)] text-white text-xs font-semibold cursor-pointer"
+                    className="min-h-[38px] px-3 rounded-xl text-xs font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--accent-color)',
+                      color: 'var(--accent-contrast)',
+                    }}
                   >
                     Отключить эффекты
                   </button>
@@ -798,6 +823,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             onChange={(next) => {
               setBarSubTab(next);
               if (next !== 'icons') setIconEditMode(false);
+              onScrollTop?.();
             }}
             size="sm"
             className="shrink-0"
@@ -913,23 +939,47 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                 >
                   {iconEditMode ? 'Готово' : 'Порядок'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings((p) => ({
-                      ...p,
-                      statusBarSettings: {
-                        ...p.statusBarSettings,
-                        iconOrder: [...DEFAULT_STATUS_BAR_ICON_ORDER],
-                        hiddenIcons: [...DEFAULT_STATUS_BAR_HIDDEN_ICONS],
-                      },
-                    }))
-                  }
-                  className="min-h-[38px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Сбросить
-                </button>
+                {confirmResetIcons ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmResetIcons(null);
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          statusBarSettings: {
+                            ...p.statusBarSettings,
+                            iconOrder: [...DEFAULT_STATUS_BAR_ICON_ORDER],
+                            hiddenIcons: [...DEFAULT_STATUS_BAR_HIDDEN_ICONS],
+                          },
+                        }));
+                      }}
+                      className="min-h-[38px] px-3 rounded-xl text-xs font-semibold cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--accent-color)',
+                        color: 'var(--accent-contrast)',
+                      }}
+                    >
+                      Подтвердить
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetIcons(null)}
+                      className="min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                    >
+                      Отмена
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetIcons(true)}
+                    className="min-h-[38px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Сбросить
+                  </button>
+                )}
               </div>
             </div>
 

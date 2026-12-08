@@ -58,8 +58,6 @@ export const DEFAULT_DOCK_ICONS: Record<BuiltinDockItemId, DockIconKey> = {
   connectivity: 'wifi',
   navi: 'map-pinned',
   radio: 'radio',
-  dvr: 'camera',
-  compass: 'compass',
   obd: 'activity',
   widgets: 'sliders',
   checklist: 'road',

@@ -33,7 +33,7 @@ import type { InstalledAndroidApp } from '../types/nativeBridge';
 
 interface BottomDockProps {
   activeScreen: ActiveScreen;
-  activeUtility?: 'none' | 'obd' | 'dvr' | 'compass';
+  activeUtility?: 'none' | 'obd';
   dockApps: DockItemId[];
   dockIconOverrides?: Partial<Record<DockItemId, DockIconKey>>;
   pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>;
@@ -270,10 +270,6 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         return activeScreen === 'phone';
       case 'apps':
         return activeScreen === 'apps' && activeUtility === 'none';
-      case 'dvr':
-        return activeScreen === 'apps' && activeUtility === 'dvr';
-      case 'compass':
-        return activeScreen === 'apps' && activeUtility === 'compass';
       case 'obd':
         return activeScreen === 'apps' && activeUtility === 'obd';
       case 'checklist':

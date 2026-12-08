@@ -18,6 +18,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { DetectedProblem, ProblemActionTarget } from '../../utils/driverBriefing';
+import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 
 interface WarningsModalProps {
   open: boolean;
@@ -74,8 +75,13 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
   onAction,
   onClearObdEvents,
 }) => {
+  const [confirmClear, setConfirmClear] = useTimedConfirm<boolean>();
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setConfirmClear(null);
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -83,7 +89,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, setConfirmClear]);
 
   if (!open) return null;
 
@@ -164,26 +170,53 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
           </div>
         )}
 
-        <div className="flex items-center gap-2">
-          {hasObdEvents && (
+        {hasObdEvents && confirmClear ? (
+          <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+              Очистить журнал событий OBD-II?
+            </span>
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={() => setConfirmClear(null)}
+                className="h-11 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-600 bg-white dark:bg-[#333742] text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmClear(null);
+                  onClearObdEvents();
+                }}
+                className="h-11 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                Очистить
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            {hasObdEvents && (
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                title="Очистить журнал событий OBD-II"
+                className="h-11 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-600 bg-zinc-100/70 dark:bg-[#333742]/70 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 car-transition cursor-pointer shrink-0"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Очистить</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={onClearObdEvents}
-              title="Очистить журнал событий OBD-II"
-              className="h-11 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-600 bg-zinc-100/70 dark:bg-[#333742]/70 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 car-transition cursor-pointer shrink-0"
+              onClick={onClose}
+              className="flex-1 h-11 rounded-xl border border-zinc-200 dark:border-zinc-600 bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-sm font-medium text-zinc-900 dark:text-zinc-100 car-transition cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Очистить</span>
+              Закрыть
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 h-11 rounded-xl border border-zinc-200 dark:border-zinc-600 bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-sm font-medium text-zinc-900 dark:text-zinc-100 car-transition cursor-pointer"
-          >
-            Отмена
-          </button>
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

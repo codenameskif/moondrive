@@ -28,7 +28,7 @@ import { getNavigatorLabel } from '../../utils/navigation';
 import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../../utils/nativeBridge';
 import { ObdTelemetryConsole } from '../ObdTelemetryConsole';
 
-type UtilityPanel = 'none' | 'obd' | 'dvr' | 'compass';
+type UtilityPanel = 'none' | 'obd';
 
 interface AppsViewProps {
   resolutionPreset: ResolutionPreset;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Car,
@@ -18,6 +18,7 @@ import type {
   NetworkLiveStatus,
   ObdAlertEvent,
   ObdDiagnosticsState,
+  TpmsBridgeStatus,
 } from '../../types/launcher';
 import type {
   DeviceFeaturesSnapshot,
@@ -66,6 +67,8 @@ interface SettingsViewProps {
   weatherData: WeatherData | null;
   weatherLoading: boolean;
   gpsActive: boolean;
+  hasTpmsData?: boolean;
+  tpmsStatus?: TpmsBridgeStatus;
   activeCategory?: SettingsCategory;
   onCategoryChange?: (cat: SettingsCategory) => void;
   onSearchCities: (query: string) => Promise<CitySearchResult[]>;
@@ -81,6 +84,8 @@ interface SettingsViewProps {
   ) => void;
   onConnectSerialObd: () => void;
   onConnectBleObd: () => void;
+  onConnectBleTpms?: () => void;
+  onDisconnectBleTpms?: () => void;
   onToggleDemoObd: () => void;
   onOpenTelemetryModal: () => void;
   onConnectWsCan: (url: string) => void;
@@ -132,6 +137,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   weatherData,
   weatherLoading,
   gpsActive,
+  hasTpmsData,
+  tpmsStatus,
   activeCategory,
   onCategoryChange,
   onSearchCities,
@@ -145,6 +152,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToggleHardware,
   onConnectSerialObd,
   onConnectBleObd,
+  onConnectBleTpms,
+  onDisconnectBleTpms,
   onToggleDemoObd,
   onOpenTelemetryModal,
   onConnectWsCan,
@@ -160,6 +169,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (onCategoryChange) onCategoryChange(cat);
     else setInternalTab(cat);
   };
+  const detailScrollRef = useRef<HTMLElement | null>(null);
+
+  const scrollDetailToTop = () => {
+    if (detailScrollRef.current) {
+      detailScrollRef.current.scrollTop = 0;
+    }
+  };
+
+  useEffect(() => {
+    scrollDetailToTop();
+  }, [activeTab]);
 
   const isPrimaryTab =
     activeTab === 'view' || activeTab === 'bar' || activeTab === 'wx' || activeTab === 'media';
@@ -190,7 +210,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </aside>
 
         {/* Right Detail Panel */}
-        <section className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-5 sm:p-6 overflow-y-auto car-scroll">
+        <section
+          ref={detailScrollRef}
+          className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-5 sm:p-6 overflow-y-auto car-scroll"
+        >
           {isPrimaryTab ? (
             <SettingsPrimaryTabs
               activeTab={activeTab}
@@ -201,6 +224,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               weatherData={weatherData}
               weatherLoading={weatherLoading}
               gpsActive={gpsActive}
+              hasTpmsData={hasTpmsData}
               permissionsState={permissionsState}
               onRecheckPermissions={onRecheckPermissions}
               onSearchCities={onSearchCities}
@@ -208,6 +232,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onUseAutoLocation={onUseAutoLocation}
               onRefreshWeather={onRefreshWeather}
               onUpdateSettings={onUpdateSettings}
+              onScrollTop={scrollDetailToTop}
             />
           ) : (
             <SettingsSecondaryTabs
@@ -243,6 +268,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onToggleHardware={onToggleHardware}
               onConnectSerialObd={onConnectSerialObd}
               onConnectBleObd={onConnectBleObd}
+              tpmsStatus={tpmsStatus}
+              onConnectBleTpms={onConnectBleTpms}
+              onDisconnectBleTpms={onDisconnectBleTpms}
               onToggleDemoObd={onToggleDemoObd}
               onOpenTelemetryModal={onOpenTelemetryModal}
               onConnectWsCan={onConnectWsCan}

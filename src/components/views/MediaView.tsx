@@ -22,6 +22,7 @@ import type { FmPreset } from '../../hooks/useAudioEngine';
 import type { AudioSettings, EqPreset, MediaSource, MediaTrack } from '../../types/launcher';
 import type { ExternalMediaSessionState, NativeModuleStates } from '../../types/nativeBridge';
 import { getNativeBridge, parseBridgePayload } from '../../utils/nativeBridge';
+import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 import { SegmentedSwitch } from '../SegmentedSwitch';
 import { ThinProgressBar } from '../ThinProgressBar';
 
@@ -97,6 +98,7 @@ export const MediaView: React.FC<MediaViewProps> = ({
   onAudioChange,
 }) => {
   const [rightTab, setRightTab] = useState<'queue' | 'dsp'>('queue');
+  const [confirmRemoveFmFreq, setConfirmRemoveFmFreq] = useTimedConfirm<string>();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isLiked = currentTrack ? likedIds.includes(currentTrack.id) : false;
   const canControlNative =
@@ -239,14 +241,36 @@ export const MediaView: React.FC<MediaViewProps> = ({
                         <div className="font-mono-tabular text-sm font-semibold">{preset.freq}</div>
                         <div className="text-[11px] opacity-75 truncate">{preset.name}</div>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveFmPreset(preset.freq)}
-                        aria-label="Удалить станцию"
-                        className="p-1 opacity-60 hover:opacity-100 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {confirmRemoveFmFreq === preset.freq ? (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmRemoveFmFreq(null);
+                              onRemoveFmPreset(preset.freq);
+                            }}
+                            className="min-h-[28px] px-2 rounded-md bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold cursor-pointer"
+                          >
+                            Удалить
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRemoveFmFreq(null)}
+                            className="min-h-[28px] px-2 rounded-md bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-[11px] font-medium cursor-pointer"
+                          >
+                            Нет
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRemoveFmFreq(preset.freq)}
+                          aria-label="Удалить станцию"
+                          className="p-1.5 opacity-60 hover:opacity-100 hover:text-red-500 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>

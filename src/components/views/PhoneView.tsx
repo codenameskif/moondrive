@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bluetooth,
   Delete,
@@ -23,6 +23,7 @@ import {
   parseBridgePayload,
   subscribeNativeEvent,
 } from '../../utils/nativeBridge';
+import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 
 interface PhoneViewProps {
   hardware: HardwareModules;
@@ -93,6 +94,17 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
   const [contacts, setContacts] = useState<PhoneContact[]>(() => loadContacts());
   const [activeCall, setActiveCall] = useState<NativePhoneCallState | null>(null);
   const [needsPhonePerm, setNeedsPhonePerm] = useState<boolean>(false);
+  const [confirmClearLogs, setConfirmClearLogs] = useTimedConfirm<boolean>();
+  const [confirmDeleteContactId, setConfirmDeleteContactId] = useTimedConfirm<string>();
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setConfirmClearLogs(null);
+    setConfirmDeleteContactId(null);
+    if (listScrollRef.current) {
+      listScrollRef.current.scrollTop = 0;
+    }
+  }, [activeTab, setConfirmClearLogs, setConfirmDeleteContactId]);
 
   useEffect(() => {
     localStorage.setItem(CALL_LOGS_KEY, JSON.stringify(callLogs));
@@ -374,7 +386,8 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                 setActiveCall(null);
               }}
               aria-label="Завершить вызов"
-              className="min-w-[44px] min-h-[44px] px-3 rounded-xl bg-[var(--accent-color)] text-white inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+              className="min-w-[44px] min-h-[44px] px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+              style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
             >
               <PhoneOff className="w-4 h-4" />
               Сброс
@@ -587,10 +600,15 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                 callLogs.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setCallLogs([])}
+                    onClick={() => setConfirmClearLogs((prev) => (prev ? null : true))}
                     title="Очистить недавние"
                     aria-label="Очистить недавние"
-                    className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+                    aria-expanded={Boolean(confirmClearLogs)}
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
+                      confirmClearLogs
+                        ? 'bg-red-500/15 text-red-600 dark:text-red-400'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-700'
+                    }`}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -612,6 +630,34 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
               )}
             </div>
           </div>
+
+          {/* Inline Confirm: Clear Recent Call Logs */}
+          {activeTab === 'recent' && confirmClearLogs && callLogs.length > 0 && (
+            <div className="shrink-0 p-2.5 sm:px-3.5 rounded-2xl bg-red-500/10 border border-red-500/25 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                Очистить историю вызовов ({callLogs.length})?
+              </span>
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearLogs(null)}
+                  className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCallLogs([]);
+                    setConfirmClearLogs(null);
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Очистить
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Optional Search Input */}
           {searchOpen && (
@@ -683,7 +729,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
           )}
 
           {/* Rows */}
-          <div className="flex-1 min-h-0 overflow-y-auto car-scroll space-y-2 pr-0.5">
+          <div ref={listScrollRef} className="flex-1 min-h-0 overflow-y-auto car-scroll space-y-2 pr-0.5">
             {activeTab === 'recent' ? (
               filteredLogs.length === 0 ? (
                 <div className="h-full min-h-[120px] sm:min-h-[160px] flex flex-col items-start justify-center text-left gap-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400 px-3 max-w-sm mx-auto">
@@ -780,7 +826,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                     type="button"
                     onClick={() => toggleFavoriteContact(contact.id)}
                     aria-label={contact.favorite ? 'Убрать из избранного' : 'В избранное'}
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer shrink-0 ${
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer shrink-0 ${
                       contact.favorite
                         ? 'text-[var(--accent-color)]'
                         : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'
@@ -789,24 +835,48 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                     <Star className={`w-4 h-4 ${contact.favorite ? 'fill-current' : ''}`} />
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => removeContact(contact.id)}
-                    aria-label="Удалить контакт"
-                    className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {confirmDeleteContactId === contact.id ? (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          removeContact(contact.id);
+                          setConfirmDeleteContactId(null);
+                        }}
+                        className="min-h-[40px] px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Удалить
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteContactId(null)}
+                        className="min-h-[40px] px-2.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                      >
+                        Отмена
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteContactId(contact.id)}
+                        aria-label={`Удалить контакт ${contact.name}`}
+                        className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-400 hover:text-red-500 cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
 
-                  <button
-                    type="button"
-                    disabled={!canDial}
-                    onClick={() => startCall(contact.name, contact.number)}
-                    aria-label={`Позвонить ${contact.name}`}
-                    className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-40 cursor-pointer shrink-0"
-                  >
-                    <Phone className="w-4 h-4" />
-                  </button>
+                      <button
+                        type="button"
+                        disabled={!canDial}
+                        onClick={() => startCall(contact.name, contact.number)}
+                        aria-label={`Позвонить ${contact.name}`}
+                        className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-40 cursor-pointer shrink-0"
+                      >
+                        <Phone className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
                 </div>
               ))
             )}

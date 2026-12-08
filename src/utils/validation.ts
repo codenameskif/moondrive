@@ -433,6 +433,9 @@ export function sanitizeLauncherSettings(
       showHomeCompass: Boolean(
         input.launcherLayout?.showHomeCompass ?? defaults.launcherLayout.showHomeCompass,
       ),
+      showHomeTpms: Boolean(
+        input.launcherLayout?.showHomeTpms ?? defaults.launcherLayout.showHomeTpms,
+      ),
       resolutionPreset:
         input.launcherLayout?.resolutionPreset && VALID_RESOLUTIONS.includes(input.launcherLayout.resolutionPreset)
           ? input.launcherLayout.resolutionPreset

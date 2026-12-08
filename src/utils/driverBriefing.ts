@@ -714,7 +714,7 @@ export function buildGreetingSlide(input: {
   };
 }
 
-export type ProblemActionTarget = 'telemetry' | 'maintenance' | 'weather';
+export type ProblemActionTarget = 'telemetry' | 'tpms' | 'maintenance' | 'weather';
 
 export interface DetectedProblem {
   id: string;
@@ -923,8 +923,8 @@ export function collectDetectedProblems(input: {
       icon: 'alert',
       title: `Низкое давление в шинах: ${minBar.toFixed(1)} бар`,
       detail: `Проверьте колёса: ${lowTires.map(([lbl, bar]) => `${lbl} ${bar.toFixed(1)} бар`).join(', ')}`,
-      actionTarget: 'telemetry',
-      actionLabel: 'Показатели',
+      actionTarget: 'tpms',
+      actionLabel: 'Давление в шинах',
     });
   }
 

@@ -6,6 +6,7 @@ import type {
   LauncherSettings,
   ObdThresholdKey,
   StatusBarIconId,
+  TpmsBridgeStatus,
   WidgetId,
 } from '../types/launcher';
 
@@ -131,6 +132,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     },
     showMapTile: false,
     showHomeCompass: true,
+    showHomeTpms: true,
     resolutionPreset: 'auto',
     androidTarget: 'android-7+',
   },
@@ -243,6 +245,14 @@ export const INITIAL_CAN_STATUS: CanBusStatus = {
   error: null,
 };
 
+export const INITIAL_TPMS_STATUS: TpmsBridgeStatus = {
+  connected: false,
+  source: 'none',
+  deviceName: null,
+  lastFrameAt: null,
+  error: null,
+};
+
 export const EQ_PRESET_BANDS: Record<Exclude<EqPreset, 'custom'>, [number, number, number, number, number]> = {
   flat: [0, 0, 0, 0, 0],
   bass: [6, 4, 0, 1, 2],
@@ -269,8 +279,6 @@ export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: strin
   connectivity: { label: 'Связь', sub: 'Центр управления: Wi-Fi, BT, GPS, 4G' },
   navi: { label: 'Карты', sub: 'Быстрый запуск выбранного навигатора' },
   radio: { label: 'FM Радио', sub: 'Тюнер RDS и сохранённые станции' },
-  dvr: { label: 'Регистратор', sub: 'USB UVC / камера видеорегистратора' },
-  compass: { label: 'Компас / GPS', sub: 'Координаты, курс, высота и скорость' },
   obd: { label: 'OBD-II CAN', sub: 'Бортсеть, обороты, ошибки DTC и связь' },
   widgets: { label: 'Виджеты', sub: 'Конструктор сетки главного экрана' },
   checklist: { label: 'В дорогу', sub: 'Чек-лист дальней поездки' },

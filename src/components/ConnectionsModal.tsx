@@ -6,6 +6,7 @@ import {
   Compass,
   Cpu,
   ExternalLink,
+  Gauge,
   Headphones,
   Lock,
   MonitorOff,
@@ -182,6 +183,7 @@ const QuickSliderRow: React.FC<QuickSliderRowProps> = ({
 function renderBtIcon(type: string | undefined) {
   if (type === 'phone') return <Smartphone className="w-4 h-4 shrink-0" />;
   if (type === 'obd') return <Cpu className="w-4 h-4 shrink-0" />;
+  if (type === 'tpms') return <Gauge className="w-4 h-4 shrink-0" />;
   return <Headphones className="w-4 h-4 shrink-0" />;
 }
 
@@ -228,6 +230,14 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
   const [activeTab, setActiveTab] = useState<ConnectionsModalTab>(initialTab);
   const [localNotice, setLocalNotice] = useState<string | null>(null);
   const [pendingPowerAction, setPendingPowerAction] = useState<'reboot' | 'shutdown' | null>(null);
+  const bodyScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    if (bodyScrollRef.current) {
+      bodyScrollRef.current.scrollTop = 0;
+    }
+  }, [activeTab, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -479,7 +489,10 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
         </div>
 
         {/* Main Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto car-scroll p-4 sm:p-5 space-y-4">
+        <div
+          ref={bodyScrollRef}
+          className="flex-1 min-h-0 overflow-y-auto car-scroll p-4 sm:p-5 space-y-4"
+        >
           {displayBanner && (
             <div className="px-3.5 py-2.5 rounded-2xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-700 dark:text-zinc-300 flex items-center justify-between gap-2">
               <span className="min-w-0">{displayBanner}</span>

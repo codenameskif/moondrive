@@ -28,11 +28,14 @@ export const ToggleTrack: React.FC<ToggleTrackProps> = ({
       style={checked ? { backgroundColor: 'var(--accent-color)' } : undefined}
     >
       <span
-        className={`pointer-events-none inline-block rounded-full bg-white shadow-sm transition-transform duration-200 motion-reduce:transition-none ${
+        className={`pointer-events-none inline-block rounded-full shadow-sm transition-transform duration-200 motion-reduce:transition-none ${
+          checked ? '' : 'bg-white'
+        } ${
           isSmall
             ? `w-4 h-4 ${checked ? 'translate-x-5' : 'translate-x-1'}`
             : `w-5 h-5 ${checked ? 'translate-x-6' : 'translate-x-1'}`
         }`}
+        style={checked ? { backgroundColor: 'var(--accent-contrast)' } : undefined}
       />
     </span>
   );

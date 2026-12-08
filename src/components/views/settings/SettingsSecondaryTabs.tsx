@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   FileText,
+  Gauge,
   Maximize2,
   Minus,
   Play,
@@ -45,6 +46,7 @@ import type {
   ResolutionPreset,
   SpeedUnitMode,
   TireCountryCode,
+  TpmsBridgeStatus,
 } from '../../../types/launcher';
 import type {
   DeviceFeaturesSnapshot,
@@ -78,6 +80,8 @@ import { MaintenancePickerModal } from '../../modals/MaintenancePickerModal';
 import { NumericInput } from '../../NumericInput';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
 import { ToggleSwitch, ToggleTrack } from '../../ToggleSwitch';
+import { useTimedConfirm } from '../../../hooks/useTimedConfirm';
+import { playSpeedLimitBeep } from '../../../utils/soundAlert';
 
 export interface SecondaryTabsProps {
   activeTab: 'maint' | 'safe' | 'system' | 'apk';
@@ -114,6 +118,9 @@ export interface SecondaryTabsProps {
   ) => void;
   onConnectSerialObd: () => void;
   onConnectBleObd: () => void;
+  tpmsStatus?: TpmsBridgeStatus;
+  onConnectBleTpms?: () => void;
+  onDisconnectBleTpms?: () => void;
   onToggleDemoObd: () => void;
   onOpenTelemetryModal: () => void;
   onConnectWsCan: (url: string) => void;
@@ -144,29 +151,6 @@ const ToggleCard: React.FC<{
     <ToggleTrack checked={checked} />
   </button>
 );
-
-function playAlertBeep() {
-  try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = 880;
-    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.24);
-    osc.onended = () => {
-      void ctx.close();
-    };
-  } catch {
-    // AudioContext blocked or unsupported
-  }
-}
 
 export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   activeTab,
@@ -201,6 +185,9 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   onToggleHardware,
   onConnectSerialObd,
   onConnectBleObd,
+  tpmsStatus,
+  onConnectBleTpms,
+  onDisconnectBleTpms,
   onToggleDemoObd,
   onOpenTelemetryModal,
   onConnectWsCan,
@@ -222,6 +209,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   const [sysLogFilter, setSysLogFilter] = useState<'all' | 'issues' | 'app' | 'android'>('all');
   const [maintPickerOpen, setMaintPickerOpen] = useState<boolean>(false);
   const [editingSpeedOffset, setEditingSpeedOffset] = useState<boolean>(false);
+  const [confirmAction, setConfirmAction] = useTimedConfirm<string>();
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const appLogs = useAppErrorLog();
 
@@ -1153,24 +1141,44 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                           </span>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onUpdateSettings((p) => ({
-                            ...p,
-                            maintenanceSettings: {
-                              ...p.maintenanceSettings,
-                              customItems: p.maintenanceSettings.customItems.filter(
-                                (x) => x.id !== item.id,
-                              ),
-                            },
-                          }))
-                        }
-                        aria-label={`Удалить ${item.title}`}
-                        className="w-8 h-8 rounded-lg grid place-items-center text-zinc-400 hover:text-[var(--accent-color)] cursor-pointer shrink-0"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {confirmAction === `del-custom:${item.id}` ? (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmAction(null);
+                              onUpdateSettings((p) => ({
+                                ...p,
+                                maintenanceSettings: {
+                                  ...p.maintenanceSettings,
+                                  customItems: p.maintenanceSettings.customItems.filter(
+                                    (x) => x.id !== item.id,
+                                  ),
+                                },
+                              }));
+                            }}
+                            className="min-h-[34px] px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            Удалить
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmAction(null)}
+                            className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                          >
+                            Отмена
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmAction(`del-custom:${item.id}`)}
+                          aria-label={`Удалить ${item.title}`}
+                          className="w-9 h-9 rounded-lg grid place-items-center text-zinc-400 hover:text-red-500 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
 
                     <div
@@ -1354,22 +1362,42 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                       {entry.note ? ` · ${entry.note}` : ''}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    aria-label="Удалить запись"
-                    onClick={() =>
-                      onUpdateSettings((p) => ({
-                        ...p,
-                        maintenanceSettings: {
-                          ...p.maintenanceSettings,
-                          log: p.maintenanceSettings.log.filter((x) => x.id !== entry.id),
-                        },
-                      }))
-                    }
-                    className="w-8 h-8 rounded-lg grid place-items-center text-zinc-400 hover:text-[var(--accent-color)] cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {confirmAction === `del-maint-log:${entry.id}` ? (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmAction(null);
+                          onUpdateSettings((p) => ({
+                            ...p,
+                            maintenanceSettings: {
+                              ...p.maintenanceSettings,
+                              log: p.maintenanceSettings.log.filter((x) => x.id !== entry.id),
+                            },
+                          }));
+                        }}
+                        className="min-h-[34px] px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Удалить
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAction(null)}
+                        className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                      >
+                        Отмена
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label="Удалить запись"
+                      onClick={() => setConfirmAction(`del-maint-log:${entry.id}`)}
+                      className="w-9 h-9 rounded-lg grid place-items-center text-zinc-400 hover:text-red-500 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -1548,7 +1576,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             </span>
             <button
               type="button"
-              onClick={playAlertBeep}
+              onClick={playSpeedLimitBeep}
               className="min-h-[36px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Volume2 className="w-3.5 h-3.5" />
@@ -1593,23 +1621,48 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
                 Когда каждый показатель подаёт сигнал
               </span>
-              <button
-                type="button"
-                disabled={!safety.obdAlertsEnabled}
-                onClick={() =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    safetySettings: {
-                      ...p.safetySettings,
-                      obdThresholds: DEFAULT_OBD_THRESHOLDS,
-                    },
-                  }))
-                }
-                className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" />
-                Сбросить все
-              </button>
+              {confirmAction === 'reset-thresholds' ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!safety.obdAlertsEnabled}
+                    onClick={() => {
+                      setConfirmAction(null);
+                      onUpdateSettings((p) => ({
+                        ...p,
+                        safetySettings: {
+                          ...p.safetySettings,
+                          obdThresholds: DEFAULT_OBD_THRESHOLDS,
+                        },
+                      }));
+                    }}
+                    className="min-h-[34px] px-3 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-40"
+                    style={{
+                      backgroundColor: 'var(--accent-color)',
+                      color: 'var(--accent-contrast)',
+                    }}
+                  >
+                    Подтвердить
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction(null)}
+                    className="min-h-[34px] px-2.5 rounded-lg bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                  >
+                    Отмена
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!safety.obdAlertsEnabled}
+                  onClick={() => setConfirmAction('reset-thresholds')}
+                  className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Сбросить все
+                </button>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -1773,14 +1826,36 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold">Журнал событий ({obdEvents.length})</span>
-            <button
-              type="button"
-              onClick={onClearObdEvents}
-              disabled={obdEvents.length === 0}
-              className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 disabled:opacity-40 cursor-pointer"
-            >
-              Очистить
-            </button>
+            {confirmAction === 'clear-obd-events' && obdEvents.length > 0 ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmAction(null);
+                    onClearObdEvents();
+                  }}
+                  className="min-h-[34px] px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Очистить
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction(null)}
+                  className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                >
+                  Отмена
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmAction('clear-obd-events')}
+                disabled={obdEvents.length === 0}
+                className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 disabled:opacity-40 cursor-pointer"
+              >
+                Очистить
+              </button>
+            )}
           </div>
           {obdEvents.length === 0 ? (
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -2098,14 +2173,36 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         Сохранённый профиль · не подключён
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveSavedBtDevice(dev.id)}
-                      aria-label={`Удалить профиль ${dev.name}`}
-                      className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-700 flex items-center justify-center text-zinc-500 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {confirmAction === `del-bt:${dev.id}` ? (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmAction(null);
+                            onRemoveSavedBtDevice(dev.id);
+                          }}
+                          className="min-h-[34px] px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Удалить
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmAction(null)}
+                          className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                        >
+                          Отмена
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAction(`del-bt:${dev.id}`)}
+                        aria-label={`Удалить профиль ${dev.name}`}
+                        className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-700 flex items-center justify-center text-zinc-500 hover:text-red-500 cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -2129,6 +2226,11 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   : 'Шина не подключена'}
               </span>
             </div>
+            {!canStatus.connected && canStatus.error && (
+              <div className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                {canStatus.error}
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -2206,6 +2308,54 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 CAN WebSocket
               </button>
             </div>
+            {(onConnectBleTpms || tpmsStatus) && (
+              <div className="pt-2 border-t border-zinc-100 dark:border-zinc-700/70 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
+                    <Gauge className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
+                    <span>Bluetooth TPMS (датчики шин)</span>
+                  </div>
+                  <div
+                    className={`text-[11px] ${
+                      tpmsStatus?.error
+                        ? 'text-rose-600 dark:text-rose-400 font-medium'
+                        : 'text-zinc-500 dark:text-zinc-400'
+                    }`}
+                  >
+                    {tpmsStatus?.error
+                      ? tpmsStatus.error
+                      : tpmsStatus?.connected
+                        ? tpmsStatus.source === 'ble-tpms' || tpmsStatus.source === 'android-bt-tpms'
+                          ? `Подключено: ${tpmsStatus.deviceName || 'Bluetooth TPMS'}`
+                          : 'Данные TPMS поступают через OBD-II / CAN'
+                        : 'Прямое подключение BLE TPMS-приёмника или датчиков шин'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {onConnectBleTpms && (
+                    <button
+                      type="button"
+                      onClick={onConnectBleTpms}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Bluetooth className="w-3.5 h-3.5" />
+                      BLE TPMS (шины)
+                    </button>
+                  )}
+                  {tpmsStatus?.connected &&
+                    (tpmsStatus.source === 'ble-tpms' || tpmsStatus.source === 'android-bt-tpms') &&
+                    onDisconnectBleTpms && (
+                      <button
+                        type="button"
+                        onClick={onDisconnectBleTpms}
+                        className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-[var(--accent-color)] cursor-pointer whitespace-nowrap"
+                      >
+                        Отключить TPMS
+                      </button>
+                    )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -2394,14 +2544,41 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={onResetDefaults}
-            className="min-h-[42px] px-4 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-2 cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            Сбросить локальные настройки
-          </button>
+          {confirmAction === 'reset-defaults' ? (
+            <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                Сбросить все локальные настройки лаунчера, ТО и интерфейса к заводским?
+              </div>
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction(null)}
+                  className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmAction(null);
+                    onResetDefaults();
+                  }}
+                  className="min-h-[42px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Сбросить всё
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmAction('reset-defaults')}
+              className="min-h-[42px] px-4 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-2 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Сбросить локальные настройки
+            </button>
+          )}
         </div>
       </div>
     );
@@ -2734,14 +2911,37 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 <Copy className="w-3.5 h-3.5" />
                 Копировать
               </button>
-              <button
-                type="button"
-                onClick={handleClearAllLogs}
-                disabled={appLogs.length === 0 && systemEvents.length === 0}
-                className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-rose-600 dark:text-rose-400 disabled:opacity-40 cursor-pointer"
-              >
-                Очистить
-              </button>
+              {confirmAction === 'clear-all-logs' &&
+              (appLogs.length > 0 || systemEvents.length > 0) ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmAction(null);
+                      handleClearAllLogs();
+                    }}
+                    className="min-h-[34px] px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Подтвердить
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction(null)}
+                    className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium cursor-pointer"
+                  >
+                    Отмена
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction('clear-all-logs')}
+                  disabled={appLogs.length === 0 && systemEvents.length === 0}
+                  className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-rose-600 dark:text-rose-400 disabled:opacity-40 cursor-pointer"
+                >
+                  Очистить
+                </button>
+              )}
             </div>
           </div>
 

@@ -18,6 +18,7 @@ import type {
 } from '../../types/launcher';
 import { CarSchematicSvg } from '../CarSchematicSvg';
 import { SegmentedSwitch } from '../SegmentedSwitch';
+import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 
 interface VehicleViewProps {
   vehicleName: string;
@@ -55,6 +56,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
   onCalibrateTpms,
 }) => {
   const [wsInput, setWsInput] = useState(canWsUrl);
+  const [confirmTpmsReset, setConfirmTpmsReset] = useTimedConfirm<boolean>();
 
   return (
     <div className="h-full p-3 sm:p-5 overflow-y-auto car-scroll">
@@ -100,7 +102,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
               disabled={!canStatus.connected}
               className={`min-h-[46px] px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer disabled:opacity-45 ${
                 telemetry.doorsLocked === false
-                  ? 'text-white'
+                  ? ''
                   : 'bg-zinc-100 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200'
               }`}
               style={
@@ -119,7 +121,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
               disabled={!canStatus.connected}
               className={`min-h-[46px] px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer disabled:opacity-45 ${
                 telemetry.trunkOpen
-                  ? 'text-white'
+                  ? ''
                   : 'bg-zinc-100 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200'
               }`}
               style={
@@ -146,15 +148,42 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
               Фары
             </button>
 
-            <button
-              type="button"
-              onClick={onCalibrateTpms}
-              disabled={!canStatus.connected}
-              className="min-h-[46px] px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-medium bg-zinc-100 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-45 cursor-pointer"
-            >
-              <RefreshCw className="w-4 h-4" />
-              Сброс TPMS
-            </button>
+            {confirmTpmsReset ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmTpmsReset(null);
+                    onCalibrateTpms();
+                  }}
+                  disabled={!canStatus.connected}
+                  className="flex-1 min-h-[46px] px-2 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-45"
+                  style={{
+                    backgroundColor: 'var(--accent-color)',
+                    color: 'var(--accent-contrast)',
+                  }}
+                >
+                  Подтвердить
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmTpmsReset(null)}
+                  className="min-h-[46px] px-2.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                >
+                  Отмена
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmTpmsReset(true)}
+                disabled={!canStatus.connected}
+                className="min-h-[46px] px-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-medium bg-zinc-100 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-45 cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" />
+                Сброс TPMS
+              </button>
+            )}
           </div>
         </section>
 

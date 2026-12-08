@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EMPTY_TELEMETRY, INITIAL_CAN_STATUS } from '../data/defaults';
+import { EMPTY_TELEMETRY, INITIAL_CAN_STATUS, INITIAL_TPMS_STATUS } from '../data/defaults';
 import type {
   CanBusStatus,
   CarTelemetry,
@@ -10,6 +10,7 @@ import type {
   ObdThresholdKey,
   SafetySettings,
   TempUnit,
+  TpmsBridgeStatus,
 } from '../types/launcher';
 import {
   convTemp,
@@ -49,6 +50,7 @@ import {
   sendBridgeCommand,
   subscribeNativeEvent,
 } from '../utils/nativeBridge';
+import { extractTpmsFromObdPids, parseBleTpmsPayload } from '../utils/tpms';
 
 export type { ActiveMediaAppInfo, MonoDriveNativeBridge, MoonDriveNativeBridge };
 
@@ -138,9 +140,58 @@ function playObdAlertBeep(severity: 'warn' | 'crit') {
   }
 }
 
+function isBluetoothBlockedByPolicy(): boolean {
+  if (typeof document === 'undefined') return false;
+  const doc = document as Document & {
+    permissionsPolicy?: { allowsFeature?: (name: string) => boolean };
+    featurePolicy?: { allowsFeature?: (name: string) => boolean };
+  };
+  if (typeof doc.permissionsPolicy?.allowsFeature === 'function') {
+    return doc.permissionsPolicy.allowsFeature('bluetooth') === false;
+  }
+  if (typeof doc.featurePolicy?.allowsFeature === 'function') {
+    return doc.featurePolicy.allowsFeature('bluetooth') === false;
+  }
+  return false;
+}
+
+function formatBleErrorMessage(err: unknown, fallback: string): string {
+  const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  const name = err instanceof Error ? err.name : '';
+  if (/permissions policy|feature\s+"bluetooth"|disallowed by permissions policy/i.test(msg)) {
+    return 'Доступ к Bluetooth заблокирован политикой встроенного окна (iframe). Откройте приложение в отдельной вкладке браузера (HTTPS) или используйте Android APK.';
+  }
+  if (
+    name === 'NotFoundError' ||
+    /User cancelled|cancelled the requestDevice|No device selected/i.test(msg)
+  ) {
+    return 'Выбор Bluetooth-устройства отменён.';
+  }
+  if (
+    name === 'SecurityError' ||
+    /Must be handling a user gesture|Only secure origins/i.test(msg)
+  ) {
+    return 'Браузер ограничил доступ к Bluetooth в текущем окне. Откройте приложение напрямую по HTTPS или в Android APK.';
+  }
+  if (/Bluetooth adapter not available|Bluetooth Low Energy not supported|adapter.*unavailable/i.test(msg)) {
+    return 'Bluetooth-адаптер на устройстве недоступен или выключен.';
+  }
+  if (
+    name === 'NetworkError' ||
+    /GATT Server is disconnected|Connection failed|disconnected/i.test(msg)
+  ) {
+    return 'Соединение по Bluetooth прервано.';
+  }
+  if (msg && /[А-Яа-яЁё]/.test(msg)) {
+    return msg;
+  }
+  return fallback;
+}
+
 export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   const [telemetry, setTelemetry] = useState<CarTelemetry>(EMPTY_TELEMETRY);
   const [canStatus, setCanStatus] = useState<CanBusStatus>(INITIAL_CAN_STATUS);
+  const [tpmsStatus, setTpmsStatus] = useState<TpmsBridgeStatus>(INITIAL_TPMS_STATUS);
   const [obdState, setObdState] = useState<ObdDiagnosticsState>(() => createInitialObdState());
   const [obdEvents, setObdEvents] = useState<ObdAlertEvent[]>([]);
 
@@ -148,12 +199,15 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   optionsRef.current = options;
   const canStatusRef = useRef<CanBusStatus>(INITIAL_CAN_STATUS);
   canStatusRef.current = canStatus;
+  const tpmsStatusRef = useRef<TpmsBridgeStatus>(INITIAL_TPMS_STATUS);
+  tpmsStatusRef.current = tpmsStatus;
 
   const wsRef = useRef<WebSocket | null>(null);
   const pollTimerRef = useRef<number | null>(null);
   const pollEpochRef = useRef<number>(0);
   const pollInFlightRef = useRef<boolean>(false);
   const transportRef = useRef<ObdTransport | null>(null);
+  const bleTpmsCloseRef = useRef<(() => void) | null>(null);
   const demoActiveRef = useRef<boolean>(false);
   const demoEmuRef = useRef<Elm327DemoEmulator>(new Elm327DemoEmulator());
   const lastAlertAtRef = useRef<Record<string, { at: number; severity: 'warn' | 'crit' }>>({});
@@ -372,6 +426,25 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         ...prev,
         lastFrameAt: Date.now(),
       }));
+
+      if (patch.tiresBar) {
+        const hasValidTire = (['fl', 'fr', 'rl', 'rr'] as const).some((k) => {
+          const val = patch.tiresBar?.[k]?.bar;
+          return typeof val === 'number' && Number.isFinite(val) && val > 0;
+        });
+        if (hasValidTire) {
+          setTpmsStatus((prev) => ({
+            ...prev,
+            connected: true,
+            source:
+              prev.source === 'ble-tpms' || prev.source === 'android-bt-tpms'
+                ? prev.source
+                : 'obd-can',
+            lastFrameAt: Date.now(),
+            error: null,
+          }));
+        }
+      }
     },
     [evaluateThresholdAlerts],
   );
@@ -465,7 +538,18 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       lastConsL100: null,
     };
     setCanStatus(INITIAL_CAN_STATUS);
-    setTelemetry(EMPTY_TELEMETRY);
+    const keepBtTpms =
+      tpmsStatusRef.current.connected &&
+      (tpmsStatusRef.current.source === 'ble-tpms' ||
+        tpmsStatusRef.current.source === 'android-bt-tpms');
+    setTelemetry((prev) =>
+      keepBtTpms
+        ? { ...EMPTY_TELEMETRY, tiresBar: prev.tiresBar }
+        : EMPTY_TELEMETRY,
+    );
+    if (!keepBtTpms) {
+      setTpmsStatus(INITIAL_TPMS_STATUS);
+    }
     setObdState((prev) => ({
       ...createInitialObdState(),
       showPoll: prev.showPoll,
@@ -926,6 +1010,13 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         if (typeof detail.pids.out === 'number') telemetryPatch.outsideTempC = Math.round(detail.pids.out);
         if (typeof detail.pids.odo === 'number') telemetryPatch.odometerKm = Math.round(detail.pids.odo);
         if (typeof detail.pids.fuel === 'number') telemetryPatch.fuelLevelPct = Math.round(detail.pids.fuel);
+        const extractedTires = extractTpmsFromObdPids(detail.pids);
+        if (extractedTires) {
+          telemetryPatch.tiresBar = {
+            ...(telemetryPatch.tiresBar ?? {}),
+            ...extractedTires,
+          } as CarTelemetry['tiresBar'];
+        }
       }
       if (Object.keys(telemetryPatch).length > 0) {
         mergeTelemetry(telemetryPatch);
@@ -960,13 +1051,37 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       });
     };
 
+    const handleNativeTpmsEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{
+        connected?: boolean;
+        source?: TpmsBridgeStatus['source'];
+        deviceName?: string | null;
+        tiresBar?: Partial<CarTelemetry['tiresBar']>;
+        error?: string | null;
+      }>).detail;
+      if (!detail || typeof detail !== 'object') return;
+      const isConnected = detail.connected !== false;
+      if (detail.tiresBar) {
+        mergeTelemetry({ tiresBar: detail.tiresBar as CarTelemetry['tiresBar'] });
+      }
+      setTpmsStatus((prev) => ({
+        connected: isConnected,
+        source: isConnected ? (detail.source ?? 'android-bt-tpms') : 'none',
+        deviceName: detail.deviceName !== undefined ? detail.deviceName : prev.deviceName,
+        lastFrameAt: isConnected ? Date.now() : prev.lastFrameAt,
+        error: detail.error !== undefined ? detail.error : null,
+      }));
+    };
+
     const unsubTelemetry = subscribeNativeEvent('telemetry', handleNativeEvent);
     const unsubCan = subscribeNativeEvent('can', handleNativeEvent);
     const unsubObd = subscribeNativeEvent('obd', handleNativeObdEvent);
+    const unsubTpms = subscribeNativeEvent('tpms', handleNativeTpmsEvent);
     return () => {
       unsubTelemetry();
       unsubCan();
       unsubObd();
+      unsubTpms();
     };
   }, [appendLog, mergeTelemetry, recordSamples]);
 
@@ -1306,6 +1421,14 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
             const bytes = extractCustomPidBytes(raw, cleanCmd);
             if (bytes && bytes.length > 0) {
               samples[`custom:${cp.id}`] = evalPidFormula(cp.formula, bytes);
+              if (cleanCmd === '2110' && bytes.length >= 4) {
+                patch.tiresBar = {
+                  fl: { bar: Number(((bytes[0] * 1.373) / 100).toFixed(2)), tempC: null },
+                  fr: { bar: Number(((bytes[1] * 1.373) / 100).toFixed(2)), tempC: null },
+                  rl: { bar: Number(((bytes[2] * 1.373) / 100).toFixed(2)), tempC: null },
+                  rr: { bar: Number(((bytes[3] * 1.373) / 100).toFixed(2)), tempC: null },
+                };
+              }
             }
             if (cp.header) await execObdCommand('ATSH7DF', 'poll');
           }
@@ -1367,6 +1490,15 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       setCanStatus((prev) => ({
         ...prev,
         error: 'Web Bluetooth недоступен в браузере. Используйте Android APK для BT/BLE ELM327.',
+      }));
+      return;
+    }
+
+    if (isBluetoothBlockedByPolicy()) {
+      setCanStatus((prev) => ({
+        ...prev,
+        error:
+          'Доступ к Bluetooth заблокирован политикой встроенного окна (iframe). Откройте приложение в отдельной вкладке браузера (HTTPS) или используйте Android APK.',
       }));
       return;
     }
@@ -1569,10 +1701,182 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       stopPollTimer();
       setCanStatus({
         ...INITIAL_CAN_STATUS,
-        error: err instanceof Error ? err.message : 'Не удалось подключить BLE OBD-II адаптер',
+        error: formatBleErrorMessage(err, 'Не удалось подключить BLE OBD-II адаптер'),
       });
     }
   }, [disconnectCan, execObdCommand, mergeTelemetry, recordSamples, stopPollTimer]);
+
+  const disconnectBleTpms = useCallback(() => {
+    if (bleTpmsCloseRef.current) {
+      try {
+        bleTpmsCloseRef.current();
+      } catch {
+        // Ignore BLE TPMS close errors
+      }
+      bleTpmsCloseRef.current = null;
+    }
+    setTpmsStatus(INITIAL_TPMS_STATUS);
+    setTelemetry((prev) => ({
+      ...prev,
+      tiresBar: EMPTY_TELEMETRY.tiresBar,
+    }));
+  }, []);
+
+  // Connect standalone Bluetooth LE TPMS receiver/sensors via Web Bluetooth GATT or advertisements
+  const connectBleTpms = useCallback(async () => {
+    const nav = navigator as Navigator & {
+      bluetooth?: {
+        requestDevice: (opts: {
+          acceptAllDevices?: boolean;
+          optionalServices?: string[];
+        }) => Promise<{
+          name?: string;
+          gatt?: { connect: () => Promise<BluetoothGattServerLike> };
+          watchAdvertisements?: () => Promise<void>;
+          addEventListener?: (type: string, listener: (ev: Event) => void) => void;
+          removeEventListener?: (type: string, listener: (ev: Event) => void) => void;
+        }>;
+      };
+    };
+
+    if (!nav.bluetooth) {
+      setTpmsStatus((prev) => ({
+        ...prev,
+        connected: false,
+        error: 'Web Bluetooth недоступен в браузере. Подключите Bluetooth TPMS через Android APK или OBD-II.',
+      }));
+      return;
+    }
+
+    if (isBluetoothBlockedByPolicy()) {
+      setTpmsStatus((prev) => ({
+        ...prev,
+        connected: false,
+        error:
+          'Доступ к Bluetooth заблокирован политикой встроенного окна (iframe). Откройте приложение в отдельной вкладке браузера (HTTPS) или используйте Android APK.',
+      }));
+      return;
+    }
+
+    if (bleTpmsCloseRef.current) {
+      bleTpmsCloseRef.current();
+      bleTpmsCloseRef.current = null;
+    }
+
+    const tpmsServiceUuids = [
+      '0000fbb0-0000-1000-8000-00805f9b34fb',
+      '0000ffe0-0000-1000-8000-00805f9b34fb',
+      '0000fff0-0000-1000-8000-00805f9b34fb',
+      '0000181a-0000-1000-8000-00805f9b34fb',
+      'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+    ];
+
+    try {
+      const device = await nav.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: tpmsServiceUuids,
+      });
+
+      const decoder = new TextDecoder();
+      const cleanupCallbacks: Array<() => void> = [];
+      let wiredChannel = false;
+
+      const handleRawPayload = (bytes: Uint8Array, text?: string) => {
+        const parsed = parseBleTpmsPayload(bytes, text);
+        if (!parsed) return;
+        mergeTelemetry({ tiresBar: parsed as CarTelemetry['tiresBar'] });
+        setTpmsStatus({
+          connected: true,
+          source: 'ble-tpms',
+          deviceName: device.name || 'Bluetooth TPMS',
+          lastFrameAt: Date.now(),
+          error: null,
+        });
+      };
+
+      if (device.gatt) {
+        try {
+          const server = await device.gatt.connect();
+          cleanupCallbacks.push(() => {
+            if (server.connected) server.disconnect();
+          });
+
+          for (const uuid of tpmsServiceUuids) {
+            try {
+              const svc = await server.getPrimaryService(uuid);
+              const chars = await svc.getCharacteristics();
+              for (const ch of chars) {
+                if (!ch.properties?.notify) continue;
+                await ch.startNotifications();
+                const onNotify = (ev: Event) => {
+                  const target = ev.target as unknown as BluetoothGattCharacteristicLike;
+                  if (!target.value) return;
+                  const view = target.value;
+                  const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+                  handleRawPayload(bytes, decoder.decode(bytes));
+                };
+                ch.addEventListener('characteristicvaluechanged', onNotify);
+                cleanupCallbacks.push(() => ch.removeEventListener('characteristicvaluechanged', onNotify));
+                wiredChannel = true;
+              }
+            } catch {
+              // Service UUID not exposed on this TPMS adapter
+            }
+          }
+        } catch {
+          // Device may broadcast TPMS data via BLE advertisements only
+        }
+      }
+
+      if (device.watchAdvertisements && device.addEventListener) {
+        const onAdv = (ev: Event) => {
+          const advEv = ev as Event & {
+            manufacturerData?: Map<number, DataView>;
+            serviceData?: Map<string, DataView>;
+          };
+          advEv.manufacturerData?.forEach((view) => {
+            const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+            handleRawPayload(bytes);
+          });
+          advEv.serviceData?.forEach((view) => {
+            const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+            handleRawPayload(bytes, decoder.decode(bytes));
+          });
+        };
+        device.addEventListener('advertisementreceived', onAdv);
+        cleanupCallbacks.push(() => device.removeEventListener?.('advertisementreceived', onAdv));
+        try {
+          await device.watchAdvertisements();
+          wiredChannel = true;
+        } catch {
+          // Advertisements permission/feature unavailable
+        }
+      }
+
+      if (!wiredChannel) {
+        cleanupCallbacks.forEach((fn) => fn());
+        throw new Error('На выбранном BLE-устройстве не найден канал уведомлений TPMS');
+      }
+
+      bleTpmsCloseRef.current = () => {
+        cleanupCallbacks.forEach((fn) => fn());
+      };
+
+      setTpmsStatus({
+        connected: true,
+        source: 'ble-tpms',
+        deviceName: device.name || 'Bluetooth TPMS',
+        lastFrameAt: Date.now(),
+        error: null,
+      });
+      appendLog('mark', `Подключён Bluetooth TPMS: ${device.name || 'BLE TPMS'}`, 'app');
+    } catch (err) {
+      setTpmsStatus({
+        ...INITIAL_TPMS_STATUS,
+        error: formatBleErrorMessage(err, 'Не удалось подключить Bluetooth TPMS'),
+      });
+    }
+  }, [appendLog, mergeTelemetry]);
 
   const sendCanCommand = useCallback(
     (command: string, payload?: unknown): boolean => {
@@ -1658,17 +1962,21 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       stopPollTimer();
       if (wsRef.current) wsRef.current.close();
       if (transportRef.current) void transportRef.current.close();
+      if (bleTpmsCloseRef.current) bleTpmsCloseRef.current();
     };
   }, [stopPollTimer]);
 
   return {
     telemetry,
     canStatus,
+    tpmsStatus,
     obdState,
     obdEvents,
     connectWsCan,
     connectSerialObd,
     connectBleObd,
+    connectBleTpms,
+    disconnectBleTpms,
     startDemoObd,
     toggleDemoObd,
     disconnectCan,

@@ -28,8 +28,6 @@ export type BuiltinDockItemId =
   | 'connectivity'
   | 'navi'
   | 'radio'
-  | 'dvr'
-  | 'compass'
   | 'obd'
   | 'widgets'
   | 'checklist';
@@ -92,6 +90,14 @@ export interface CanBusStatus {
   baudRate: number | null;
   dtcCount: number | null;
   dtcCodes: string[];
+  lastFrameAt: number | null;
+  error: string | null;
+}
+
+export interface TpmsBridgeStatus {
+  connected: boolean;
+  source: 'none' | 'obd-can' | 'ble-tpms' | 'android-bt-tpms';
+  deviceName: string | null;
   lastFrameAt: number | null;
   error: string | null;
 }
@@ -305,6 +311,7 @@ export interface LauncherLayout {
   widgetSizes: Record<WidgetId, WidgetSize>;
   showMapTile: boolean;
   showHomeCompass: boolean;
+  showHomeTpms: boolean;
   resolutionPreset: ResolutionPreset;
   androidTarget: AndroidTarget;
 }
@@ -342,7 +349,7 @@ export interface BluetoothDevice {
   id: string;
   name: string;
   address?: string;
-  type: 'phone' | 'audio' | 'obd';
+  type: 'phone' | 'audio' | 'obd' | 'tpms';
   paired?: boolean;
   connected: boolean;
   origin?: 'android' | 'saved';

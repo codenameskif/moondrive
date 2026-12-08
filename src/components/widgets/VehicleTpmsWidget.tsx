@@ -1,6 +1,7 @@
 import React from 'react';
 import { Activity, BatteryCharging, ChevronRight, Gauge } from 'lucide-react';
-import type { CanBusStatus, CarTelemetry, TpmsUnit, WidgetSize } from '../../types/launcher';
+import type { CanBusStatus, CarTelemetry, TempUnit, TpmsUnit, WidgetSize } from '../../types/launcher';
+import { convTemp, tempUnitLabel } from '../../utils/obdDiagnostics';
 import { CarSchematicSvg } from '../CarSchematicSvg';
 import { WidgetSizeButton } from './WidgetSizeButton';
 
@@ -9,6 +10,7 @@ interface VehicleTpmsWidgetProps {
   telemetry: CarTelemetry;
   canStatus: CanBusStatus;
   tpmsUnit: TpmsUnit;
+  tempUnit?: TempUnit;
   vehicleName: string;
   onOpenVehicleView: () => void;
   onCycleSize: () => void;
@@ -19,6 +21,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
   telemetry,
   canStatus,
   tpmsUnit,
+  tempUnit = 'c',
   vehicleName,
   onOpenVehicleView,
   onCycleSize,
@@ -70,7 +73,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
       {/* COMPACT (1/6): Mini Schematic + Tire pressures only */}
       {size === 'compact' && (
         <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
-          <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} mini />
+          <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} tempUnit={tempUnit} mini />
         </div>
       )}
 
@@ -78,7 +81,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
       {size === 'column' && (
         <div className="flex-1 min-h-0 flex flex-col items-center justify-between gap-2 overflow-hidden">
           <div className="flex-1 min-h-0 flex items-center justify-center w-full">
-            <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} compact={false} />
+            <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} tempUnit={tempUnit} compact={false} />
           </div>
 
           <div className="grid grid-cols-2 gap-1.5 w-full shrink-0">
@@ -157,7 +160,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
           </div>
 
           <div className="flex items-center justify-center">
-            <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} compact={false} />
+            <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} tempUnit={tempUnit} compact={false} />
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-1 gap-2.5">
@@ -171,9 +174,9 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
                 {telemetry.rpm !== null ? `${telemetry.rpm} rpm` : '— rpm'}
               </div>
               <div className="text-xs text-zinc-600 dark:text-zinc-400">
-                ОЖ: {telemetry.coolantTempC !== null ? `${telemetry.coolantTempC}°C` : '—'} · Улица:{' '}
-                {telemetry.outsideTempC !== null ? `${telemetry.outsideTempC}°C` : '—'} · Салон:{' '}
-                {telemetry.cabinTempC !== null ? `${telemetry.cabinTempC}°C` : '—'}
+                ОЖ: {telemetry.coolantTempC !== null ? `${Math.round(convTemp(telemetry.coolantTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'} · Улица:{' '}
+                {telemetry.outsideTempC !== null ? `${Math.round(convTemp(telemetry.outsideTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'} · Салон:{' '}
+                {telemetry.cabinTempC !== null ? `${Math.round(convTemp(telemetry.cabinTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'}
               </div>
             </div>
 

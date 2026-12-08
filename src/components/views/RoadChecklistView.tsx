@@ -34,6 +34,7 @@ import type {
 } from '../../types/launcher';
 import { buildRoadSituationSlide } from '../../utils/driverBriefing';
 import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from '../../utils/obdDiagnostics';
+import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 
 interface RoadChecklistViewProps {
   now: Date;
@@ -164,6 +165,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
   onOpenTelemetry,
 }) => {
   const [checkedIds, setCheckedIds] = useState<string[]>(() => loadCheckedIds());
+  const [confirmResetChecklist, setConfirmResetChecklist] = useTimedConfirm<boolean>();
 
   useEffect(() => {
     try {
@@ -636,15 +638,41 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
           <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
             ВЗЯТЬ С СОБОЙ И ПРОВЕРИТЬ
           </span>
-          <button
-            type="button"
-            onClick={handleReset}
-            disabled={checkedCount === 0}
-            className="min-h-[26px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-[#333742] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1 car-transition cursor-pointer"
-          >
-            <RotateCcw className="w-3 h-3" />
-            Сбросить
-          </button>
+          {confirmResetChecklist && checkedCount > 0 ? (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  handleReset();
+                  setConfirmResetChecklist(null);
+                }}
+                className="min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--accent-color)',
+                  color: 'var(--accent-contrast)',
+                }}
+              >
+                Подтвердить
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmResetChecklist(null)}
+                className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+              >
+                Отмена
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmResetChecklist(true)}
+              disabled={checkedCount === 0}
+              className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-[#333742] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1 car-transition cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Сбросить
+            </button>
+          )}
         </div>
 
         <div className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2">

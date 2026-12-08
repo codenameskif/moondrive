@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -43,6 +43,7 @@ import {
   URGENCY_LABELS,
 } from '../utils/obdDiagnostics';
 import { copyDiagnosticText, exportDiagnosticReportFile } from '../utils/errorLog';
+import { useTimedConfirm } from '../hooks/useTimedConfirm';
 import { NumericInput } from './NumericInput';
 
 export type ObdConsoleTab = 'live' | 'dtc' | 'custom' | 'log';
@@ -180,9 +181,18 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
   onClose,
 }) => {
   const [tab, setTab] = useState<ObdConsoleTab>('live');
-  const [confirmClearDtc, setConfirmClearDtc] = useState(false);
+  const [confirmClearDtc, setConfirmClearDtc] = useTimedConfirm<boolean>();
+  const [confirmClearLog, setConfirmClearLog] = useTimedConfirm<boolean>();
+  const [confirmDeletePidId, setConfirmDeletePidId] = useTimedConfirm<string>();
   const [rawInput, setRawInput] = useState('');
   const [copiedReport, setCopiedReport] = useState(false);
+  const tabBodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (tabBodyRef.current) {
+      tabBodyRef.current.scrollTop = 0;
+    }
+  }, [tab]);
 
   // Custom PID creation form state
   const [pidName, setPidName] = useState('');
@@ -527,7 +537,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
       )}
 
       {/* Tab Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto car-scroll space-y-4 pr-0.5">
+      <div ref={tabBodyRef} className="flex-1 min-h-0 overflow-y-auto car-scroll space-y-4 pr-0.5">
         {tab === 'live' && (
           <div className="space-y-4">
             {!isConnected && (
@@ -816,7 +826,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          setConfirmClearDtc(false);
+                          setConfirmClearDtc(null);
                           onClearDtc();
                         }}
                         className="min-h-[44px] px-3.5 rounded-xl bg-red-600 text-white text-xs font-semibold cursor-pointer"
@@ -825,7 +835,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setConfirmClearDtc(false)}
+                        onClick={() => setConfirmClearDtc(null)}
                         className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium cursor-pointer"
                       >
                         Отмена
@@ -1071,16 +1081,36 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                             ? `${liveVal.toFixed(cp.decimals)} ${cp.unit}`
                             : '—'}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onUpdateCustomPids((prev) => prev.filter((item) => item.id !== cp.id))
-                          }
-                          aria-label={`Удалить ${cp.name}`}
-                          className="min-w-[38px] min-h-[38px] rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-zinc-500 hover:text-red-500 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {confirmDeletePidId === cp.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeletePidId(null);
+                                onUpdateCustomPids((prev) => prev.filter((item) => item.id !== cp.id));
+                              }}
+                              className="min-h-[38px] px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              Удалить
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeletePidId(null)}
+                              className="min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                            >
+                              Отмена
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeletePidId(cp.id)}
+                            aria-label={`Удалить ${cp.name}`}
+                            className="min-w-[38px] min-h-[38px] rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-zinc-500 hover:text-red-500 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -1127,13 +1157,36 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                   <Download className="w-3.5 h-3.5" />
                   Скачать .txt
                 </button>
-                <button
-                  type="button"
-                  onClick={onClearLog}
-                  className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-red-600 dark:text-red-400 cursor-pointer"
-                >
-                  Очистить
-                </button>
+                {confirmClearLog ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmClearLog(null);
+                        onClearLog();
+                      }}
+                      className="min-h-[38px] px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Подтвердить
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearLog(null)}
+                      className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                    >
+                      Отмена
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearLog(true)}
+                    disabled={visibleLog.length === 0}
+                    className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-red-600 dark:text-red-400 disabled:opacity-40 cursor-pointer"
+                  >
+                    Очистить
+                  </button>
+                )}
               </div>
             </div>
 

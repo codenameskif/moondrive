@@ -7,6 +7,7 @@ import {
   type MaintenanceModalTarget,
   NearestMaintenanceModal,
 } from './components/modals/NearestMaintenanceModal';
+import { VehicleTpmsModal } from './components/modals/VehicleTpmsModal';
 import { WarningsModal } from './components/modals/WarningsModal';
 import { TopStatusBar } from './components/TopStatusBar';
 import { AppsView } from './components/views/AppsView';
@@ -32,6 +33,7 @@ import {
   computeWarmupPercent,
 } from './utils/driverBriefing';
 import { launchExternalNavigator } from './utils/navigation';
+import { hasTpmsReadings } from './utils/tpms';
 import { applyGpsSpeedCorrection } from './utils/units';
 import {
   getNativeBridge,
@@ -62,11 +64,12 @@ export default function App() {
   const [now, setNow] = useState<Date>(() => new Date());
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
   const [expandedWidget, setExpandedWidget] = useState<WidgetId | null>(null);
-  const [appsUtility, setAppsUtility] = useState<'none' | 'obd' | 'dvr' | 'compass'>('none');
+  const [appsUtility, setAppsUtility] = useState<'none' | 'obd'>('none');
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('view');
   const [connectionsModalOpen, setConnectionsModalOpen] = useState<boolean>(false);
   const [connectionsModalTab, setConnectionsModalTab] = useState<ConnectionsModalTab>('bluetooth');
   const [telemetryModalOpen, setTelemetryModalOpen] = useState<boolean>(false);
+  const [tpmsModalOpen, setTpmsModalOpen] = useState<boolean>(false);
   const [warningsModalOpen, setWarningsModalOpen] = useState<boolean>(false);
   const [maintModalTarget, setMaintModalTarget] = useState<MaintenanceModalTarget | null>(null);
   const [displayOff, setDisplayOff] = useState<boolean>(false);
@@ -114,11 +117,14 @@ export default function App() {
   const {
     telemetry,
     canStatus,
+    tpmsStatus,
     obdState,
     obdEvents,
     connectWsCan,
     connectSerialObd,
     connectBleObd,
+    connectBleTpms,
+    disconnectBleTpms,
     startDemoObd,
     toggleDemoObd,
     disconnectCan,
@@ -461,6 +467,7 @@ export default function App() {
       if (detail?.action === 'home_pressed') {
         setConnectionsModalOpen(false);
         setTelemetryModalOpen(false);
+        setTpmsModalOpen(false);
         setExpandedWidget(null);
         setActiveScreen('home');
       }
@@ -851,11 +858,6 @@ export default function App() {
           setAppsUtility('none');
           setActiveScreen('apps');
           break;
-        case 'dvr':
-        case 'compass':
-          setAppsUtility('none');
-          setActiveScreen('apps');
-          break;
         case 'obd':
           setAppsUtility('obd');
           setActiveScreen('apps');
@@ -1077,6 +1079,7 @@ export default function App() {
               vehicleName={profile.vehicleName}
               telemetry={telemetry}
               canStatus={canStatus}
+              tpmsStatus={tpmsStatus}
               obdState={obdState}
               obdEvents={obdEvents}
               gps={correctedGps}
@@ -1085,6 +1088,7 @@ export default function App() {
               maintenanceSettings={profile.maintenanceSettings}
               safetySettings={profile.safetySettings}
               language={profile.systemSettings.language}
+              tempUnit={profile.mapWeatherSettings.tempUnit}
               reduceMotion={profile.themeSettings.reduceMotion}
               startupBriefingDone={startupBriefingDone}
               onStartupBriefingDone={handleStartupBriefingDone}
@@ -1123,6 +1127,7 @@ export default function App() {
               readWaveform={audio.readWaveform}
               onOpenFullMedia={() => setActiveScreen('media')}
               onOpenVehicleView={() => setTelemetryModalOpen(true)}
+              onOpenTpmsView={() => setTpmsModalOpen(true)}
               onOpenMaintenance={() => {
                 setSettingsCategory('maint');
                 setActiveScreen('settings');
@@ -1292,6 +1297,8 @@ export default function App() {
               weatherData={weatherState.weather}
               weatherLoading={weatherState.loading}
               gpsActive={gps.available}
+              hasTpmsData={hasTpmsReadings(telemetry)}
+              tpmsStatus={tpmsStatus}
               activeCategory={settingsCategory}
               onCategoryChange={setSettingsCategory}
               onSearchCities={weatherState.searchCities}
@@ -1305,6 +1312,8 @@ export default function App() {
               onToggleHardware={handleToggleHardware}
               onConnectSerialObd={connectSerialObd}
               onConnectBleObd={connectBleObd}
+              onConnectBleTpms={connectBleTpms}
+              onDisconnectBleTpms={disconnectBleTpms}
               onToggleDemoObd={toggleDemoObd}
               onOpenTelemetryModal={() => setTelemetryModalOpen(true)}
               onConnectWsCan={connectWsCan}
@@ -1484,6 +1493,31 @@ export default function App() {
           }
         />
 
+        {/* Extended Vehicle TPMS View */}
+        <VehicleTpmsModal
+          open={tpmsModalOpen}
+          onClose={() => setTpmsModalOpen(false)}
+          vehicleName={profile.vehicleName}
+          telemetry={telemetry}
+          canStatus={canStatus}
+          tpmsStatus={tpmsStatus}
+          tpmsUnit={profile.vehicleSettings.tpmsUnit}
+          tempUnit={profile.mapWeatherSettings.tempUnit}
+          onChangeTpmsUnit={(tpmsUnit) =>
+            updateProfile((p) => ({
+              ...p,
+              vehicleSettings: { ...p.vehicleSettings, tpmsUnit },
+            }))
+          }
+          onConnectBleTpms={connectBleTpms}
+          onDisconnectBleTpms={disconnectBleTpms}
+          onCalibrateTpms={() => sendCanCommand('calibrate_tpms')}
+          onOpenTelemetry={() => {
+            setTpmsModalOpen(false);
+            setTelemetryModalOpen(true);
+          }}
+        />
+
         {/* Detected Problems / Warnings Modal */}
         <WarningsModal
           open={warningsModalOpen}
@@ -1495,6 +1529,8 @@ export default function App() {
             setWarningsModalOpen(false);
             if (target === 'telemetry') {
               setTelemetryModalOpen(true);
+            } else if (target === 'tpms') {
+              setTpmsModalOpen(true);
             } else if (target === 'maintenance') {
               setSettingsCategory('maint');
               setActiveScreen('settings');
@@ -1524,7 +1560,7 @@ export default function App() {
         {!capabilities.canSetBrightness && brightnessOverlayOpacity > 0 && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-black z-[70]"
+            className="pointer-events-none absolute inset-0 bg-black z-[90]"
             style={{ opacity: brightnessOverlayOpacity }}
           />
         )}
@@ -1534,7 +1570,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setDisplayOff(false)}
-            className="absolute inset-0 z-[80] bg-black text-zinc-200 flex flex-col items-center justify-center gap-2 cursor-pointer"
+            className="absolute inset-0 z-[100] bg-black text-zinc-200 flex flex-col items-center justify-center gap-2 cursor-pointer"
           >
             <span className="font-mono-tabular text-6xl font-bold tracking-tight">
               {now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
@@ -1547,7 +1583,7 @@ export default function App() {
 
         {/* Rebooting Overlay */}
         {rebooting && (
-          <div className="absolute inset-0 z-[80] bg-black text-white flex flex-col items-center justify-center gap-3">
+          <div className="absolute inset-0 z-[100] bg-black text-white flex flex-col items-center justify-center gap-3">
             <div className="w-9 h-9 rounded-full border-2 border-zinc-700 border-t-[var(--accent-color)] animate-spin" />
             <span className="font-display text-sm tracking-wide text-zinc-300">
               Перезагрузка системы...
@@ -1560,7 +1596,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setPowerOff(false)}
-            className="absolute inset-0 z-[80] bg-black text-zinc-500 flex flex-col items-center justify-center gap-2 cursor-pointer"
+            className="absolute inset-0 z-[100] bg-black text-zinc-500 flex flex-col items-center justify-center gap-2 cursor-pointer"
           >
             <span className="text-sm font-medium text-zinc-400">Устройство выключено</span>
             <span className="text-xs text-zinc-600">Коснитесь экрана для включения</span>

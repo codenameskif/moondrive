@@ -36,6 +36,7 @@ import type {
 } from '../../types/nativeBridge';
 import type { AudioSettings, EqPreset, MediaSource, MediaTrack, WidgetSize } from '../../types/launcher';
 import { getNativeBridge, parseBridgePayload } from '../../utils/nativeBridge';
+import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 import { SegmentedSwitch } from '../SegmentedSwitch';
 import { ThinProgressBar } from '../ThinProgressBar';
 import { ToggleSwitch } from '../ToggleSwitch';
@@ -179,6 +180,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
   const [manualRightView, setManualRightView] = useState<'list' | 'visual' | 'dsp' | null>(null);
   const [isVisualizerFullscreen, setIsVisualizerFullscreen] = useState<boolean>(false);
   const [visualizerMode, setVisualizerMode] = useState<VisualizerMode>(() => loadVisualizerMode());
+  const [confirmRemoveFmFreq, setConfirmRemoveFmFreq] = useTimedConfirm<string>();
   const prevTracksLenRef = useRef<number>(tracks.length);
 
   const handleVisualizerModeChange = (nextMode: VisualizerMode) => {
@@ -1048,16 +1050,37 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                         <span className="text-sm font-semibold truncate">{p.name}</span>
                         <span className="font-mono-tabular text-xs shrink-0">{p.freq} МГц</span>
                       </button>
-                      {onRemoveFmPreset && (
-                        <button
-                          type="button"
-                          onClick={() => onRemoveFmPreset(p.freq)}
-                          aria-label={`Удалить ${p.name}`}
-                          className="w-7 h-7 rounded-lg flex items-center justify-center opacity-70 hover:opacity-100 cursor-pointer shrink-0"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      {onRemoveFmPreset &&
+                        (confirmRemoveFmFreq === p.freq ? (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmRemoveFmFreq(null);
+                                onRemoveFmPreset(p.freq);
+                              }}
+                              className="min-h-[30px] px-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold cursor-pointer"
+                            >
+                              Удалить
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveFmFreq(null)}
+                              className="min-h-[30px] px-2 rounded-lg bg-zinc-200/70 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 text-[11px] font-medium cursor-pointer"
+                            >
+                              Нет
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRemoveFmFreq(p.freq)}
+                            aria-label={`Удалить ${p.name}`}
+                            className="w-8 h-8 rounded-lg flex items-center justify-center opacity-70 hover:opacity-100 hover:text-red-500 cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        ))}
                     </div>
                   ))}
                 </div>
@@ -1149,7 +1172,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Полноэкранный визуализатор спектра звука"
-            className="fixed inset-0 z-[75] flex flex-col justify-between gap-3 sm:gap-4 bg-[#F4F5F7] dark:bg-[#21232A] text-[#1E2024] dark:text-[#F1F2F4] p-4 sm:p-6 select-none"
+            className="fixed inset-0 z-[45] flex flex-col justify-between gap-3 sm:gap-4 bg-[#F4F5F7] dark:bg-[#21232A] text-[#1E2024] dark:text-[#F1F2F4] p-4 sm:p-6 select-none"
           >
             {/* Top Bar: Track Identity + Mode Switcher + Exit Fullscreen */}
             <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
