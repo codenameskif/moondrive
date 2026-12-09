@@ -89,6 +89,7 @@ export const CURRENCY_OPTIONS: { code: CurrencyCode; symbol: string; name: strin
 export const TIRE_COUNTRY_RULES: {
   code: TireCountryCode;
   name: string;
+  defaultCurrency: CurrencyCode;
   lawNote: string;
   winterStartMonth: number;
   winterStartDay: number;
@@ -98,6 +99,7 @@ export const TIRE_COUNTRY_RULES: {
   {
     code: 'ru',
     name: 'Россия',
+    defaultCurrency: 'RUB',
     lawNote: 'ТР ТС 018/2011: зимние шины обязательны 1 дек – 1 мар',
     winterStartMonth: 12,
     winterStartDay: 1,
@@ -107,6 +109,7 @@ export const TIRE_COUNTRY_RULES: {
   {
     code: 'kz',
     name: 'Казахстан',
+    defaultCurrency: 'KZT',
     lawNote: 'ТР ТС 018/2011: зимние шины обязательны 1 дек – 1 мар',
     winterStartMonth: 12,
     winterStartDay: 1,
@@ -116,6 +119,7 @@ export const TIRE_COUNTRY_RULES: {
   {
     code: 'by',
     name: 'Беларусь',
+    defaultCurrency: 'BYN',
     lawNote: 'ПДД РБ: зимние шины обязательны 1 дек – 1 мар',
     winterStartMonth: 12,
     winterStartDay: 1,
@@ -125,6 +129,7 @@ export const TIRE_COUNTRY_RULES: {
   {
     code: 'ua',
     name: 'Украина',
+    defaultCurrency: 'UAH',
     lawNote: 'Рекомендуемый зимний период: 1 ноя – 1 апр',
     winterStartMonth: 11,
     winterStartDay: 1,
@@ -134,6 +139,7 @@ export const TIRE_COUNTRY_RULES: {
   {
     code: 'eu',
     name: 'ЕС / Германия («O bis O»)',
+    defaultCurrency: 'EUR',
     lawNote: 'От октября до Пасхи (рекомендуемо): 1 окт – 1 апр',
     winterStartMonth: 10,
     winterStartDay: 1,
@@ -143,6 +149,7 @@ export const TIRE_COUNTRY_RULES: {
   {
     code: 'fi',
     name: 'Скандинавия (FI / SE)',
+    defaultCurrency: 'EUR',
     lawNote: 'Обязательный зимний период: 1 ноя – 1 апр',
     winterStartMonth: 11,
     winterStartDay: 1,
@@ -152,6 +159,7 @@ export const TIRE_COUNTRY_RULES: {
   {
     code: 'ca',
     name: 'Канада (Квебек)',
+    defaultCurrency: 'USD',
     lawNote: 'Обязательные зимние шины: 1 дек – 15 мар',
     winterStartMonth: 12,
     winterStartDay: 1,

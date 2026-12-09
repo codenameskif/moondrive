@@ -237,6 +237,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             weather={weather}
             weatherLoading={weatherLoading}
             weatherError={weatherError}
+            tempUnit={tempUnit}
             onRefreshWeather={onRefreshWeather}
             onCycleSize={onCycleSize}
           />

@@ -61,6 +61,8 @@ interface ConnectionsModalProps {
   capabilities: SystemCapabilities;
   hardwareFeedback?: HardwareActionFeedback | null;
   btFeedback?: string | null;
+  onClearBtFeedback?: () => void;
+  onClearHardwareFeedback?: () => void;
   androidPairedDevices: BluetoothDevice[];
   connectedBtDevices: BluetoothDevice[];
   wifiState: NativeWifiStateSnapshot | null;
@@ -199,6 +201,8 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
   capabilities,
   hardwareFeedback,
   btFeedback,
+  onClearBtFeedback,
+  onClearHardwareFeedback,
   androidPairedDevices,
   connectedBtDevices,
   wifiState,
@@ -229,6 +233,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<ConnectionsModalTab>(initialTab);
   const [localNotice, setLocalNotice] = useState<string | null>(null);
+  const [dismissedBannerMsg, setDismissedBannerMsg] = useState<string | null>(null);
   const [pendingPowerAction, setPendingPowerAction] = useState<'reboot' | 'shutdown' | null>(null);
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -243,6 +248,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
     if (!open) return;
     setActiveTab(initialTab);
     setLocalNotice(null);
+    setDismissedBannerMsg(null);
     setPendingPowerAction(null);
     if (isNativeAndroid) {
       onRefreshBluetooth();
@@ -272,6 +278,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
   if (!open) return null;
 
   const openNativePanelOrSettings = (section: NativeSystemSettingsSection) => {
+    setDismissedBannerMsg(null);
     const bridge = getNativeBridge();
     if (!bridge?.openSystemSettings) {
       setLocalNotice('Системная панель Android доступна только внутри APK');
@@ -301,6 +308,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
     themeMode === 'auto-time' ? 'Авто тема' : themeMode === 'light' ? 'День' : 'Ночь';
 
   const handleToggleBt = () => {
+    setDismissedBannerMsg(null);
     if (isNativeAndroid && !hardware.bluetoothEnabled && !capabilities.canToggleBluetooth) {
       openNativePanelOrSettings('bt_enable');
       return;
@@ -309,6 +317,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
   };
 
   const handleToggleWifi = () => {
+    setDismissedBannerMsg(null);
     if (isNativeAndroid && !capabilities.canToggleWifi) {
       openNativePanelOrSettings('wifi');
       return;
@@ -317,6 +326,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
   };
 
   const handleScanBtClick = () => {
+    setDismissedBannerMsg(null);
     if (btScanState?.scanning) {
       const res = onStopBluetoothScan();
       setLocalNotice(res.message || res.reason || 'Поиск остановлен');
@@ -327,6 +337,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
   };
 
   const handleScanWifiClick = () => {
+    setDismissedBannerMsg(null);
     const res = onScanWifi();
     setLocalNotice(res.message || res.reason || null);
   };
@@ -340,22 +351,40 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
         : '2.4 ГГц'
       : null;
 
-  const displayBanner = localNotice || btFeedback || (hardwareFeedback && hardwareFeedback.outcome !== 'success' ? hardwareFeedback.message : null);
+  const rawBanner =
+    localNotice ||
+    btFeedback ||
+    (hardwareFeedback && hardwareFeedback.outcome !== 'success' ? hardwareFeedback.message : null);
+  const displayBanner = rawBanner && rawBanner !== dismissedBannerMsg ? rawBanner : null;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      className="absolute inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4"
       onClick={handleClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Центр подключений"
-        className="w-full max-w-2xl max-h-[88vh] bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-3xl shadow-lg flex flex-col overflow-hidden"
+        className="w-full max-w-2xl max-h-full bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-3xl shadow-lg flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Quick Hardware Switch Strip + Tab Selector */}
-        <div className="px-4 sm:px-5 pt-4 sm:pt-5 pb-3 space-y-3 shrink-0 bg-zinc-50/70 dark:bg-[#333742]/40 border-b border-zinc-200/80 dark:border-zinc-700/80">
+        {/* Header + Quick Hardware Switch Strip + Tab Selector */}
+        <div className="px-4 sm:px-5 pt-3.5 sm:pt-4 pb-3 space-y-3 shrink-0 bg-zinc-50/70 dark:bg-[#333742]/40 border-b border-zinc-200/80 dark:border-zinc-700/80">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-display text-base sm:text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
+              Центр подключений
+            </h2>
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label="Закрыть"
+              title="Закрыть"
+              className="min-w-[44px] min-h-[44px] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#333742] hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0 car-transition cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button
               type="button"
@@ -494,15 +523,20 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
           className="flex-1 min-h-0 overflow-y-auto car-scroll p-4 sm:p-5 space-y-4"
         >
           {displayBanner && (
-            <div className="px-3.5 py-2.5 rounded-2xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-700 dark:text-zinc-300 flex items-center justify-between gap-2">
+            <div className="px-3.5 py-2 rounded-2xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-700 dark:text-zinc-300 flex items-center justify-between gap-2">
               <span className="min-w-0">{displayBanner}</span>
               <button
                 type="button"
-                onClick={() => setLocalNotice(null)}
-                className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 shrink-0 cursor-pointer"
+                onClick={() => {
+                  setLocalNotice(null);
+                  setDismissedBannerMsg(displayBanner);
+                  onClearBtFeedback?.();
+                  onClearHardwareFeedback?.();
+                }}
+                className="min-w-[44px] min-h-[44px] -my-1.5 -mr-2 rounded-xl flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 shrink-0 cursor-pointer"
                 aria-label="Скрыть уведомление"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
           )}

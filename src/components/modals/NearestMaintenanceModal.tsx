@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -6,6 +6,7 @@ import {
   Snowflake,
   Sun,
   Wrench,
+  X,
 } from 'lucide-react';
 import type { WeatherData } from '../../hooks/useWeather';
 import type {
@@ -103,6 +104,8 @@ function statusTextColor(level: MaintenanceUrgencyLevel): string {
   }
 }
 
+const ACTION_DEBOUNCE_MS = 2500;
+
 export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = ({
   open,
   target,
@@ -119,6 +122,34 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
   const fmtDist = (km: number) => formatDistanceValue(km, distanceUnit, speedUnit, language);
   const distLabel = distanceUnitLabel(distanceUnit, speedUnit, language);
 
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [cooldownKey, setCooldownKey] = useState<string | null>(null);
+  const lastActionRef = useRef<{ key: string; at: number } | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+  const cooldownTimerRef = useRef<number | null>(null);
+
+  const clearActionTimers = () => {
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+    if (cooldownTimerRef.current !== null) {
+      window.clearTimeout(cooldownTimerRef.current);
+      cooldownTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearActionTimers();
+  }, []);
+
+  useEffect(() => {
+    clearActionTimers();
+    setSavedNotice(null);
+    setCooldownKey(null);
+    lastActionRef.current = null;
+  }, [open, target]);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -129,6 +160,27 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
+
+  const tryBeginLogAction = (actionKey: string, noticeText = 'Сохранено'): boolean => {
+    const nowMs = Date.now();
+    const prev = lastActionRef.current;
+    if (prev && prev.key === actionKey && nowMs - prev.at < ACTION_DEBOUNCE_MS) {
+      return false;
+    }
+    lastActionRef.current = { key: actionKey, at: nowMs };
+    setCooldownKey(actionKey);
+    setSavedNotice(noticeText);
+    clearActionTimers();
+    cooldownTimerRef.current = window.setTimeout(() => {
+      setCooldownKey((cur) => (cur === actionKey ? null : cur));
+      cooldownTimerRef.current = null;
+    }, ACTION_DEBOUNCE_MS);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setSavedNotice(null);
+      noticeTimerRef.current = null;
+    }, ACTION_DEBOUNCE_MS);
+    return true;
+  };
 
   if (!open || !target) return null;
 
@@ -156,6 +208,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
           };
 
     const handleSetTireType = (nextType: 'winter' | 'summer') => {
+      if (!tryBeginLogAction(`tires:${nextType}`, 'Сохранено')) return;
       onUpdateSettings((prev) => ({
         ...prev,
         maintenanceSettings: {
@@ -223,8 +276,9 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
         <div className="mt-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <button
             type="button"
+            disabled={cooldownKey === 'tires:winter'}
             onClick={() => handleSetTireType('winter')}
-            className="w-full p-3 rounded-2xl bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700/80 border border-zinc-200/70 dark:border-zinc-700 flex items-center justify-between gap-2.5 cursor-pointer car-transition"
+            className="w-full min-h-[44px] p-3 rounded-2xl bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700/80 border border-zinc-200/70 dark:border-zinc-700 flex items-center justify-between gap-2.5 cursor-pointer car-transition disabled:cursor-default disabled:opacity-90"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="w-8 h-8 rounded-full bg-sky-500 text-white grid place-items-center shrink-0">
@@ -241,8 +295,9 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
 
           <button
             type="button"
+            disabled={cooldownKey === 'tires:summer'}
             onClick={() => handleSetTireType('summer')}
-            className="w-full p-3 rounded-2xl bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700/80 border border-zinc-200/70 dark:border-zinc-700 flex items-center justify-between gap-2.5 cursor-pointer car-transition"
+            className="w-full min-h-[44px] p-3 rounded-2xl bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700/80 border border-zinc-200/70 dark:border-zinc-700 flex items-center justify-between gap-2.5 cursor-pointer car-transition disabled:cursor-default disabled:opacity-90"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="w-8 h-8 rounded-full bg-amber-400 text-zinc-950 grid place-items-center shrink-0">
@@ -276,7 +331,9 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
         leftKm <= 0 ? 'crit' : leftKm <= (isOil ? 500 : 700) ? 'warn' : 'ok';
       const alreadyDoneHere = lastOdo === odo && leftKm === interval;
 
+      const actionKey = target.kind;
       const handleMarkDone = () => {
+        if (!tryBeginLogAction(actionKey, 'Сохранено')) return;
         onUpdateSettings((prev) => ({
           ...prev,
           maintenanceSettings: {
@@ -327,8 +384,9 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
           <div className="mt-3.5 space-y-2.5">
             <button
               type="button"
+              disabled={cooldownKey === actionKey}
               onClick={handleMarkDone}
-              className="w-full p-3 rounded-2xl bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700/80 border border-zinc-200/70 dark:border-zinc-700 flex items-center justify-between gap-3 cursor-pointer car-transition"
+              className="w-full min-h-[44px] p-3 rounded-2xl bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700/80 border border-zinc-200/70 dark:border-zinc-700 flex items-center justify-between gap-3 cursor-pointer car-transition disabled:cursor-default disabled:opacity-90"
             >
               <div className="flex items-center gap-3">
                 <span className="w-8 h-8 rounded-full bg-emerald-500 text-white grid place-items-center shrink-0">
@@ -395,7 +453,9 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
           ? 'warn'
           : 'ok';
 
+    const customActionKey = `custom:${customItem.id}`;
     const handleMarkCustomDone = () => {
+      if (!tryBeginLogAction(customActionKey, 'Сохранено')) return;
       const iso = new Date().toISOString();
       onUpdateSettings((prev) => ({
         ...prev,
@@ -452,8 +512,9 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
         <div className="mt-3.5 space-y-2.5">
           <button
             type="button"
+            disabled={cooldownKey === customActionKey}
             onClick={handleMarkCustomDone}
-            className="w-full p-3 rounded-2xl bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700/80 border border-zinc-200/70 dark:border-zinc-700 flex items-center justify-between gap-3 cursor-pointer car-transition"
+            className="w-full min-h-[44px] p-3 rounded-2xl bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700/80 border border-zinc-200/70 dark:border-zinc-700 flex items-center justify-between gap-3 cursor-pointer car-transition disabled:cursor-default disabled:opacity-90"
           >
             <div className="flex items-center gap-3">
               <span className="w-8 h-8 rounded-full bg-emerald-500 text-white grid place-items-center shrink-0">
@@ -463,6 +524,9 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
                 Обслуживание выполнено
               </span>
             </div>
+            {cooldownKey === customActionKey && (
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+            )}
           </button>
 
           <div
@@ -536,18 +600,51 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
     );
   };
 
+  const modalTitle =
+    target.kind === 'tires'
+      ? 'Сезонная резина'
+      : target.kind === 'oil'
+        ? 'Замена масла'
+        : target.kind === 'service'
+          ? 'Плановое ТО'
+          : 'Обслуживание';
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Обслуживание"
+      aria-label={modalTitle}
     >
       <div
-        className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700/80 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 max-h-[90vh] overflow-y-auto car-scroll"
+        className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700/80 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 max-h-full overflow-y-auto car-scroll"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <h3 className="font-display text-base sm:text-lg font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+            {modalTitle}
+          </h3>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div aria-live="polite" className="flex items-center">
+              {savedNotice && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  {savedNotice}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Закрыть"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 flex items-center justify-center shrink-0 car-transition cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
         {target.kind === 'tires' ? renderTiresContent() : renderOilOrServiceOrCustom()}
       </div>
     </div>

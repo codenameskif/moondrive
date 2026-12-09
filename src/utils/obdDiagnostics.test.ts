@@ -19,13 +19,14 @@ import {
   parseVinFromRaw,
 } from './obdDiagnostics';
 import {
+  BoundedLruSet,
   ENGINE_WARMUP_TARGET_C,
   buildEngineReadySlide,
   buildEngineWarmupSlide,
   computeWarmupBaseTempC,
   computeWarmupPercent,
 } from './driverBriefing';
-import { formatCardinalDirection } from './units';
+import { formatCardinalDirection, formatCodeCountRu, pluralRu } from './units';
 
 describe('OBD-II hex and PID parsers', () => {
   it('parses byte arrays and Mode 01 PID payloads from ELM327 responses', () => {
@@ -276,5 +277,53 @@ describe('Cardinal direction formatter', () => {
     expect(formatCardinalDirection(359)).toBe('N');
     expect(formatCardinalDirection(360)).toBe('N');
     expect(formatCardinalDirection(-45)).toBe('NW');
+  });
+});
+
+describe('Russian pluralization helper', () => {
+  it('formats code counts with proper Russian declensions', () => {
+    expect(formatCodeCountRu(0)).toBe('0 кодов');
+    expect(formatCodeCountRu(1)).toBe('1 код');
+    expect(formatCodeCountRu(2)).toBe('2 кода');
+    expect(formatCodeCountRu(3)).toBe('3 кода');
+    expect(formatCodeCountRu(4)).toBe('4 кода');
+    expect(formatCodeCountRu(5)).toBe('5 кодов');
+    expect(formatCodeCountRu(10)).toBe('10 кодов');
+    expect(formatCodeCountRu(11)).toBe('11 кодов');
+    expect(formatCodeCountRu(12)).toBe('12 кодов');
+    expect(formatCodeCountRu(14)).toBe('14 кодов');
+    expect(formatCodeCountRu(21)).toBe('21 код');
+    expect(formatCodeCountRu(22)).toBe('22 кода');
+    expect(formatCodeCountRu(25)).toBe('25 кодов');
+    expect(formatCodeCountRu(101)).toBe('101 код');
+    expect(formatCodeCountRu(111)).toBe('111 кодов');
+    expect(pluralRu(2, 'ошибка', 'ошибки', 'ошибок')).toBe('ошибки');
+  });
+});
+
+describe('BoundedLruSet', () => {
+  it('caps size at maxSize and evicts least recently used entries', () => {
+    const cache = new BoundedLruSet<string>(3);
+    cache.add('a').add('b').add('c');
+    expect(cache.size).toBe(3);
+
+    // Access 'a' to promote it as most recently used; 'b' becomes oldest
+    expect(cache.has('a')).toBe(true);
+    cache.add('d');
+    expect(cache.size).toBe(3);
+    expect(cache.has('b')).toBe(false);
+    expect(cache.has('a')).toBe(true);
+    expect(cache.has('c')).toBe(true);
+    expect(cache.has('d')).toBe(true);
+
+    const large = new BoundedLruSet<string>(100);
+    for (let i = 0; i < 250; i++) {
+      large.add(`ev-${i}`);
+    }
+    expect(large.size).toBe(100);
+    expect(large.has('ev-0')).toBe(false);
+    expect(large.has('ev-149')).toBe(false);
+    expect(large.has('ev-150')).toBe(true);
+    expect(large.has('ev-249')).toBe(true);
   });
 });

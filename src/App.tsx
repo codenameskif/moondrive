@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomDock } from './components/BottomDock';
 import { ConnectionsModal, type ConnectionsModalTab } from './components/ConnectionsModal';
 import { DrivingSpeedScreen } from './components/DrivingSpeedScreen';
+import { LauncherOverlayContext } from './components/LauncherOverlayContext';
 import { TelemetryModal } from './components/TelemetryModal';
 import {
   type MaintenanceModalTarget,
@@ -81,6 +82,9 @@ export default function App() {
   const [warmupPhase, setWarmupPhase] = useState<'idle' | 'heating' | 'ready' | 'done'>('idle');
   const warmupBaseTempRef = useRef<number | null>(null);
   const [hardwareFeedback, setHardwareFeedback] = useState<HardwareActionFeedback | null>(null);
+  const [frameEl, setFrameEl] = useState<HTMLDivElement | null>(null);
+  const [modalHostEl, setModalHostEl] = useState<HTMLDivElement | null>(null);
+  const [dropdownHostEl, setDropdownHostEl] = useState<HTMLDivElement | null>(null);
   const [androidApps, setAndroidApps] = useState<InstalledAndroidApp[]>(() => {
     const bridge = getNativeBridge();
     const list = parseBridgePayload<InstalledAndroidApp[]>(bridge?.getInstalledApps?.());
@@ -172,6 +176,7 @@ export default function App() {
     permissionsState,
     permissionFeedback,
     btFeedback,
+    clearBtFeedback,
     recheckPermissions,
     requestPermission,
     requestAllRuntimePermissions,
@@ -468,6 +473,8 @@ export default function App() {
         setConnectionsModalOpen(false);
         setTelemetryModalOpen(false);
         setTpmsModalOpen(false);
+        setWarningsModalOpen(false);
+        setMaintModalTarget(null);
         setExpandedWidget(null);
         setActiveScreen('home');
       }
@@ -1026,12 +1033,19 @@ export default function App() {
       />
     ) : null;
 
+  const overlayContextValue = useMemo(
+    () => ({ frameEl, modalHostEl, dropdownHostEl }),
+    [frameEl, modalHostEl, dropdownHostEl],
+  );
+
   return (
-    <div className="h-screen w-screen bg-zinc-200 dark:bg-[#1B1D23] flex items-center justify-center overflow-hidden">
-      <div
-        style={resolutionStyle}
-        className="relative w-full h-full flex flex-col bg-[#F4F5F7] dark:bg-[#21232A] text-[#1E2024] dark:text-[#F1F2F4] overflow-hidden"
-      >
+    <LauncherOverlayContext.Provider value={overlayContextValue}>
+      <div className="h-screen w-screen bg-zinc-200 dark:bg-[#1B1D23] flex items-center justify-center overflow-hidden">
+        <div
+          ref={setFrameEl}
+          style={resolutionStyle}
+          className="relative w-full h-full flex flex-col bg-[#F4F5F7] dark:bg-[#21232A] text-[#1E2024] dark:text-[#F1F2F4] overflow-hidden"
+        >
         <TopStatusBar
           now={now}
           telemetry={telemetry}
@@ -1412,6 +1426,8 @@ export default function App() {
           capabilities={capabilities}
           hardwareFeedback={hardwareFeedback}
           btFeedback={btFeedback}
+          onClearBtFeedback={clearBtFeedback}
+          onClearHardwareFeedback={() => setHardwareFeedback(null)}
           androidPairedDevices={androidPairedDevices}
           connectedBtDevices={connectedBtDevices}
           wifiState={wifiState}
@@ -1556,6 +1572,18 @@ export default function App() {
           onUpdateSettings={updateProfile}
         />
 
+        {/* Portaled Modals & Dock/Visualizer Overlays (clamped to launcher frame, below DrivingScreen z-[65] and dimmer z-[90]) */}
+        <div
+          ref={setModalHostEl}
+          className="pointer-events-none absolute inset-0 z-50"
+        />
+
+        {/* Portaled Dropdown Menus (above modals z-50 & DrivingScreen z-[65], strictly below dimmer z-[90]) */}
+        <div
+          ref={setDropdownHostEl}
+          className="pointer-events-none absolute inset-0 z-[80]"
+        />
+
         {/* Software Brightness Dimmer Overlay (active whenever global Settings.System brightness is unavailable) */}
         {!capabilities.canSetBrightness && brightnessOverlayOpacity > 0 && (
           <div
@@ -1602,7 +1630,8 @@ export default function App() {
             <span className="text-xs text-zinc-600">Коснитесь экрана для включения</span>
           </button>
         )}
+        </div>
       </div>
-    </div>
+    </LauncherOverlayContext.Provider>
   );
 }

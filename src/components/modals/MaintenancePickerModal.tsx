@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Plus, X } from 'lucide-react';
 import { MAINT_PRESETS } from '../../data/settingsCatalog';
 import type {
@@ -14,6 +15,7 @@ import {
   formatDistanceValue,
   toCanonicalKm,
 } from '../../utils/units';
+import { useLauncherOverlay } from '../LauncherOverlayContext';
 import { NumericInput } from '../NumericInput';
 
 interface MaintenancePickerModalProps {
@@ -37,6 +39,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
   onClose,
   onUpdateSettings,
 }) => {
+  const { modalHostEl } = useLauncherOverlay();
   const distLabel = distanceUnitLabel(distanceUnit, speedUnit, language);
   const displayCurrentOdo = Math.round(
     convertDistanceValue(currentOdoKm, distanceUnit, speedUnit, language) ?? 0,
@@ -136,16 +139,18 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
     setCustomTitle('');
   };
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      className={`${
+        modalHostEl ? 'pointer-events-auto absolute' : 'fixed'
+      } inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4`}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Добавить обслуживание"
     >
       <div
-        className="w-full max-w-2xl rounded-3xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700/80 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 flex flex-col max-h-[90vh]"
+        className="w-full max-w-2xl rounded-3xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700/80 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 flex flex-col max-h-full"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -161,9 +166,10 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Закрыть"
-            className="w-8 h-8 rounded-lg grid place-items-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer car-transition"
+            title="Закрыть"
+            className="min-w-[44px] min-h-[44px] rounded-xl grid place-items-center text-zinc-500 hover:text-zinc-900 dark:hover:text-white bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 cursor-pointer car-transition shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
@@ -278,4 +284,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return modalContent;
+  return createPortal(modalContent, modalHostEl ?? document.body);
 };

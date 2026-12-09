@@ -5,6 +5,7 @@ import type {
   SafetySettings,
   TempUnit,
 } from '../types/launcher';
+import { formatCodeCountRu } from './units';
 
 export function convTemp(tempC: number, unit: TempUnit): number {
   return unit === 'f' ? (tempC * 9) / 5 + 32 : tempC;
@@ -791,7 +792,7 @@ export function exportObdReport(
   lines.push(`VIN: ${obd.vin || 'Не получен'}`);
   lines.push(
     `Check Engine (MIL): ${
-      obd.mil ? (obd.mil.on ? `ГОРИТ (${obd.mil.n} кодов)` : 'Не горит') : 'Нет данных'
+      obd.mil ? (obd.mil.on ? `ГОРИТ (${formatCodeCountRu(obd.mil.n)})` : 'Не горит') : 'Нет данных'
     }`,
   );
   lines.push('');

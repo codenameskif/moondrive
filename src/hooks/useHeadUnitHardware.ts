@@ -783,6 +783,10 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     return parsed;
   }, []);
 
+  const clearBtFeedback = useCallback(() => {
+    setBtFeedback(null);
+  }, []);
+
   return {
     network,
     gps,
@@ -813,6 +817,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     permissionsState,
     permissionFeedback,
     btFeedback,
+    clearBtFeedback,
     launcherFeedback,
     recheckPermissions,
     requestPermission,

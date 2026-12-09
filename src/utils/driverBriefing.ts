@@ -1107,4 +1107,41 @@ export function buildWarningsBannerSlide(problems: DetectedProblem[]): BriefingS
   };
 }
 
+export class BoundedLruSet<T> {
+  private readonly set = new Set<T>();
+  private readonly maxSize: number;
+
+  constructor(maxSize = 100) {
+    this.maxSize = Math.max(1, Math.floor(maxSize));
+  }
+
+  get size(): number {
+    return this.set.size;
+  }
+
+  has(value: T): boolean {
+    if (!this.set.has(value)) return false;
+    this.set.delete(value);
+    this.set.add(value);
+    return true;
+  }
+
+  add(value: T): this {
+    if (this.set.has(value)) {
+      this.set.delete(value);
+    }
+    this.set.add(value);
+    while (this.set.size > this.maxSize) {
+      const oldest = this.set.values().next();
+      if (oldest.done) break;
+      this.set.delete(oldest.value);
+    }
+    return this;
+  }
+
+  clear(): void {
+    this.set.clear();
+  }
+}
+
 

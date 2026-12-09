@@ -3,7 +3,6 @@ import {
   Bluetooth,
   Cable,
   Check,
-  ChevronDown,
   ChevronRight,
   Copy,
   Download,
@@ -77,6 +76,7 @@ import {
   toCanonicalKm,
 } from '../../../utils/units';
 import { MaintenancePickerModal } from '../../modals/MaintenancePickerModal';
+import { CustomSelect } from '../../CustomSelect';
 import { NumericInput } from '../../NumericInput';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
 import { ToggleSwitch, ToggleTrack } from '../../ToggleSwitch';
@@ -611,6 +611,40 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           </label>
         </div>
 
+        {/* Страна */}
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+          <label
+            htmlFor="maint-country-select"
+            className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
+          >
+            Страна
+          </label>
+          <div className="min-w-[210px] sm:min-w-[240px]">
+            <CustomSelect<TireCountryCode>
+              id="maint-country-select"
+              value={maint.tireCountry}
+              ariaLabel="Страна"
+              minMenuWidth={270}
+              options={TIRE_COUNTRY_RULES.map((rule) => ({
+                value: rule.code,
+                label: rule.name,
+                meta: rule.defaultCurrency,
+              }))}
+              onChange={(tireCountry) => {
+                const matchedRule = TIRE_COUNTRY_RULES.find((r) => r.code === tireCountry);
+                onUpdateSettings((p) => ({
+                  ...p,
+                  maintenanceSettings: {
+                    ...p.maintenanceSettings,
+                    tireCountry,
+                    ...(matchedRule ? { currency: matchedRule.defaultCurrency } : {}),
+                  },
+                }));
+              }}
+            />
+          </div>
+        </div>
+
         {/* Валюта расчётов */}
         <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
           <label
@@ -619,165 +653,29 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           >
             Валюта расчётов
           </label>
-          <div className="relative min-w-[200px] sm:min-w-[230px]">
-            <select
+          <div className="min-w-[210px] sm:min-w-[240px]">
+            <CustomSelect<CurrencyCode>
               id="maint-currency-select"
               value={maint.currency}
-              onChange={(e) =>
+              ariaLabel="Валюта расчётов"
+              minMenuWidth={250}
+              options={CURRENCY_OPTIONS.map((c) => ({
+                value: c.code,
+                prefix: c.symbol,
+                label: c.name,
+                meta: c.code,
+              }))}
+              onChange={(currency) =>
                 onUpdateSettings((p) => ({
                   ...p,
                   maintenanceSettings: {
                     ...p.maintenanceSettings,
-                    currency: e.target.value as CurrencyCode,
+                    currency,
                   },
                 }))
               }
-              className="w-full min-h-[40px] pl-3.5 pr-9 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-900 dark:text-zinc-100 appearance-none cursor-pointer focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500"
-            >
-              {CURRENCY_OPTIONS.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.symbol} — {c.name} ({c.code})
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-zinc-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
-          </div>
-        </div>
-
-        {/* Настройка дат смены резины */}
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-              Настройка дат смены резины
-            </div>
-            <SegmentedSwitch<'country' | 'custom'>
-              value={maint.tireRuleMode}
-              options={[
-                { value: 'country', label: 'По закону страны' },
-                { value: 'custom', label: 'Своя дата' },
-              ]}
-              onChange={(tireRuleMode) =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  maintenanceSettings: { ...p.maintenanceSettings, tireRuleMode },
-                }))
-              }
-              size="sm"
-              ariaLabel="Настройка дат смены резины"
             />
           </div>
-
-          {maint.tireRuleMode === 'country' ? (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-              {TIRE_COUNTRY_RULES.map((rule) => (
-                <button
-                  key={rule.code}
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings((p) => ({
-                      ...p,
-                      maintenanceSettings: {
-                        ...p.maintenanceSettings,
-                        tireCountry: rule.code as TireCountryCode,
-                      },
-                    }))
-                  }
-                  className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-medium cursor-pointer ${
-                    maint.tireCountry === rule.code
-                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                      : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
-                  }`}
-                >
-                  {rule.name}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2">
-                <div className="font-semibold">Переход на зимнюю</div>
-                <div className="flex items-center gap-2">
-                  <NumericInput
-                    min={1}
-                    max={31}
-                    fallback={1}
-                    integer
-                    value={maint.winterStartDay}
-                    onChange={(nextVal) =>
-                      onUpdateSettings((p) => ({
-                        ...p,
-                        maintenanceSettings: {
-                          ...p.maintenanceSettings,
-                          winterStartDay: nextVal,
-                        },
-                      }))
-                    }
-                    className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
-                  />
-                  <select
-                    value={maint.winterStartMonth}
-                    onChange={(e) =>
-                      onUpdateSettings((p) => ({
-                        ...p,
-                        maintenanceSettings: {
-                          ...p.maintenanceSettings,
-                          winterStartMonth: Number(e.target.value),
-                        },
-                      }))
-                    }
-                    className="flex-1 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700"
-                  >
-                    {MONTHS_SHORT_RU.map((m, idx) => (
-                      <option key={m} value={idx + 1}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2">
-                <div className="font-semibold">Переход на летнюю</div>
-                <div className="flex items-center gap-2">
-                  <NumericInput
-                    min={1}
-                    max={31}
-                    fallback={1}
-                    integer
-                    value={maint.summerStartDay}
-                    onChange={(nextVal) =>
-                      onUpdateSettings((p) => ({
-                        ...p,
-                        maintenanceSettings: {
-                          ...p.maintenanceSettings,
-                          summerStartDay: nextVal,
-                        },
-                      }))
-                    }
-                    className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
-                  />
-                  <select
-                    value={maint.summerStartMonth}
-                    onChange={(e) =>
-                      onUpdateSettings((p) => ({
-                        ...p,
-                        maintenanceSettings: {
-                          ...p.maintenanceSettings,
-                          summerStartMonth: Number(e.target.value),
-                        },
-                      }))
-                    }
-                    className="flex-1 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700"
-                  >
-                    {MONTHS_SHORT_RU.map((m, idx) => (
-                      <option key={m} value={idx + 1}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Единицы измерения */}
@@ -1015,6 +913,124 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               size="sm"
               ariaLabel="Установленная резина"
             />
+          </div>
+
+          {/* Настройка дат смены резины */}
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-sm font-medium">Настройка дат смены резины</div>
+                {maint.tireRuleMode === 'country' && (
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    По закону страны: {activeRule.name}
+                  </div>
+                )}
+              </div>
+              <SegmentedSwitch<'country' | 'custom'>
+                value={maint.tireRuleMode}
+                options={[
+                  { value: 'country', label: 'По закону страны' },
+                  { value: 'custom', label: 'Своя дата' },
+                ]}
+                onChange={(tireRuleMode) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    maintenanceSettings: { ...p.maintenanceSettings, tireRuleMode },
+                  }))
+                }
+                size="sm"
+                ariaLabel="Настройка дат смены резины"
+              />
+            </div>
+
+            {maint.tireRuleMode === 'custom' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
+                <div className="p-3 rounded-xl bg-white/70 dark:bg-[#22252D]/60 border border-zinc-200/80 dark:border-zinc-700/80 space-y-2">
+                  <div className="font-semibold">Переход на зимнюю</div>
+                  <div className="flex items-center gap-2">
+                    <NumericInput
+                      min={1}
+                      max={31}
+                      fallback={1}
+                      integer
+                      value={maint.winterStartDay}
+                      onChange={(nextVal) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          maintenanceSettings: {
+                            ...p.maintenanceSettings,
+                            winterStartDay: nextVal,
+                          },
+                        }))
+                      }
+                      className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <CustomSelect<number>
+                        size="sm"
+                        value={maint.winterStartMonth}
+                        ariaLabel="Месяц перехода на зимнюю резину"
+                        options={MONTHS_SHORT_RU.map((m, idx) => ({
+                          value: idx + 1,
+                          label: m,
+                        }))}
+                        onChange={(winterStartMonth) =>
+                          onUpdateSettings((p) => ({
+                            ...p,
+                            maintenanceSettings: {
+                              ...p.maintenanceSettings,
+                              winterStartMonth,
+                            },
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-white/70 dark:bg-[#22252D]/60 border border-zinc-200/80 dark:border-zinc-700/80 space-y-2">
+                  <div className="font-semibold">Переход на летнюю</div>
+                  <div className="flex items-center gap-2">
+                    <NumericInput
+                      min={1}
+                      max={31}
+                      fallback={1}
+                      integer
+                      value={maint.summerStartDay}
+                      onChange={(nextVal) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          maintenanceSettings: {
+                            ...p.maintenanceSettings,
+                            summerStartDay: nextVal,
+                          },
+                        }))
+                      }
+                      className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <CustomSelect<number>
+                        size="sm"
+                        value={maint.summerStartMonth}
+                        ariaLabel="Месяц перехода на летнюю резину"
+                        options={MONTHS_SHORT_RU.map((m, idx) => ({
+                          value: idx + 1,
+                          label: m,
+                        }))}
+                        onChange={(summerStartMonth) =>
+                          onUpdateSettings((p) => ({
+                            ...p,
+                            maintenanceSettings: {
+                              ...p.maintenanceSettings,
+                              summerStartMonth,
+                            },
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <ToggleCard

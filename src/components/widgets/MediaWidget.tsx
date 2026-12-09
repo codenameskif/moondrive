@@ -37,6 +37,7 @@ import type {
 import type { AudioSettings, EqPreset, MediaSource, MediaTrack, WidgetSize } from '../../types/launcher';
 import { getNativeBridge, parseBridgePayload } from '../../utils/nativeBridge';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
+import { useLauncherOverlay } from '../LauncherOverlayContext';
 import { SegmentedSwitch } from '../SegmentedSwitch';
 import { ThinProgressBar } from '../ThinProgressBar';
 import { ToggleSwitch } from '../ToggleSwitch';
@@ -176,6 +177,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
   onOpenFullMedia,
   onCycleSize,
 }) => {
+  const { modalHostEl } = useLauncherOverlay();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [manualRightView, setManualRightView] = useState<'list' | 'visual' | 'dsp' | null>(null);
   const [isVisualizerFullscreen, setIsVisualizerFullscreen] = useState<boolean>(false);
@@ -376,17 +378,17 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
 
         {/* Bottom Row: [empty left] | Prev · Play/Pause · Next | [Source App Icon] */}
         <div className="flex items-center justify-between gap-2 shrink-0">
-          <div className="w-8 h-8 shrink-0" aria-hidden="true" />
+          <div className="w-9 h-9 shrink-0" aria-hidden="true" />
 
-          <div className="flex items-center gap-4 sm:gap-5">
+          <div className="flex items-center gap-3 sm:gap-4">
             <button
               type="button"
               disabled={!canSkipTracks || isFm}
               onClick={onPrev}
               aria-label="Предыдущий трек"
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
             >
-              <SkipBack className="w-4 h-4 fill-current" />
+              <SkipBack className="w-5 h-5 fill-current" />
             </button>
 
             <button
@@ -394,12 +396,13 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               disabled={!canTogglePlayback}
               onClick={onTogglePlay}
               aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
+              className="w-11 h-11 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shrink-0"
+              style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
             >
               {isPlaying ? (
-                <Pause className="w-4.5 h-4.5 fill-current" />
+                <Pause className="w-5 h-5 fill-current" />
               ) : (
-                <Play className="w-4.5 h-4.5 fill-current ml-0.5" />
+                <Play className="w-5 h-5 fill-current ml-0.5" />
               )}
             </button>
 
@@ -408,9 +411,9 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               disabled={!canSkipTracks || isFm}
               onClick={onNext}
               aria-label="Следующий трек"
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
             >
-              <SkipForward className="w-4 h-4 fill-current" />
+              <SkipForward className="w-5 h-5 fill-current" />
             </button>
           </div>
 
@@ -419,16 +422,16 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             onClick={handleOpenSourceApp}
             title={audioAppTitle}
             aria-label={audioAppTitle}
-            className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0 overflow-hidden"
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0 overflow-hidden"
           >
             {nativeMediaApp?.iconDataUrl ? (
               <img
                 src={nativeMediaApp.iconDataUrl}
                 alt={nativeMediaApp.name || 'Аудиоприложение'}
-                className="w-5 h-5 rounded-md object-contain"
+                className="w-5.5 h-5.5 rounded-md object-contain"
               />
             ) : (
-              <SourceAppIcon className="w-4 h-4" />
+              <SourceAppIcon className="w-5 h-5" />
             )}
           </button>
         </div>
@@ -436,131 +439,125 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
     );
   };
 
-  const renderTransportControls = (compactWidth = false) => (
-    <div
-      className={`flex items-center gap-1.5 shrink-0 ${
-        compactWidth
-          ? 'justify-between w-full max-w-sm mx-auto pt-1'
-          : 'justify-between w-full pt-1'
+  const renderTopLeftCornerActions = () => (
+    <div className="flex items-center gap-2 shrink-0">
+      <button
+        type="button"
+        onClick={handleOpenSourceApp}
+        title={audioAppTitle}
+        aria-label={audioAppTitle}
+        className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0 overflow-hidden"
+      >
+        {nativeMediaApp?.iconDataUrl ? (
+          <img
+            src={nativeMediaApp.iconDataUrl}
+            alt={nativeMediaApp.name || 'Аудиоприложение'}
+            className="w-6 h-6 rounded-md object-contain"
+          />
+        ) : (
+          <SourceAppIcon className="w-5.5 h-5.5" />
+        )}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => fileInputRef.current?.click()}
+        title="Выбрать аудиофайлы"
+        aria-label="Выбрать аудиофайлы"
+        className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0"
+      >
+        <FolderOpen className="w-5.5 h-5.5" />
+      </button>
+    </div>
+  );
+
+  const renderFavoriteButton = () => (
+    <button
+      type="button"
+      disabled={!track || activeSource === 'fm'}
+      onClick={onToggleLike}
+      aria-label="В избранное"
+      title="В избранное"
+      className={`w-11 h-11 rounded-xl border flex items-center justify-center car-transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shrink-0 ${
+        isLiked && track && activeSource !== 'fm'
+          ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742] border-zinc-200/80 dark:border-zinc-700'
+          : 'text-zinc-600 dark:text-zinc-300 bg-zinc-100/80 dark:bg-[#333742]/80 border-zinc-200/70 dark:border-zinc-700/80 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
       }`}
     >
-      {size !== 'compact' && (
+      <Heart className={`w-6 h-6 ${isLiked && track && activeSource !== 'fm' ? 'fill-current' : ''}`} />
+    </button>
+  );
+
+  const renderTransportControls = (compactWidth = false) => (
+    <div
+      className={`flex items-center justify-center gap-2 sm:gap-3 shrink-0 pt-1 ${
+        compactWidth ? 'w-full max-w-sm mx-auto' : 'w-full'
+      }`}
+    >
+      {size === 'full' && onToggleShuffle && (
         <button
           type="button"
-          onClick={() => {
-            const bridge = getNativeBridge();
-            if (nativeMediaApp?.packageName && bridge?.openMediaApp) {
-              bridge.openMediaApp(nativeMediaApp.packageName);
-            } else {
-              onOpenFullMedia();
-            }
-          }}
-          title={audioAppTitle}
-          aria-label={audioAppTitle}
-          className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0 overflow-hidden"
+          onClick={onToggleShuffle}
+          aria-label="Перемешать"
+          title="Перемешать"
+          className={`w-11 h-11 rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 ${
+            shuffle
+              ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742]'
+              : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700'
+          }`}
         >
-          {nativeMediaApp?.iconDataUrl ? (
-            <img
-              src={nativeMediaApp.iconDataUrl}
-              alt={nativeMediaApp.name || 'Аудиоприложение'}
-              className="w-5 h-5 rounded-md object-contain"
-            />
-          ) : (
-            <SourceAppIcon className="w-4 h-4" />
-          )}
+          <Shuffle className="w-5 h-5" />
         </button>
       )}
 
-      <div className="flex items-center gap-1.5">
-        {size === 'full' && onToggleShuffle && (
-          <button
-            type="button"
-            onClick={onToggleShuffle}
-            aria-label="Перемешать"
-            title="Перемешать"
-            className={`w-9 h-9 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
-              shuffle
-                ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742]'
-                : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700'
-            }`}
-          >
-            <Shuffle className="w-4 h-4" />
-          </button>
+      <button
+        type="button"
+        disabled={!canSkipTracks || activeSource === 'fm'}
+        onClick={onPrev}
+        aria-label="Предыдущий трек"
+        className="w-12 h-12 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer shrink-0"
+      >
+        <SkipBack className="w-6 h-6 fill-current" />
+      </button>
+
+      <button
+        type="button"
+        disabled={!canTogglePlayback}
+        onClick={onTogglePlay}
+        aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
+        className="w-14 h-14 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shrink-0"
+        style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
+      >
+        {isPlaying ? (
+          <Pause className="w-6 h-6 fill-current" />
+        ) : (
+          <Play className="w-6 h-6 fill-current ml-0.5" />
         )}
+      </button>
 
+      <button
+        type="button"
+        disabled={!canSkipTracks || activeSource === 'fm'}
+        onClick={onNext}
+        aria-label="Следующий трек"
+        className="w-12 h-12 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer shrink-0"
+      >
+        <SkipForward className="w-6 h-6 fill-current" />
+      </button>
+
+      {size === 'full' && onToggleRepeat && (
         <button
           type="button"
-          disabled={!canSkipTracks || activeSource === 'fm'}
-          onClick={onPrev}
-          aria-label="Предыдущий трек"
-          className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
+          onClick={onToggleRepeat}
+          aria-label="Повтор"
+          title="Повтор"
+          className={`w-11 h-11 rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 ${
+            repeat
+              ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742]'
+              : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700'
+          }`}
         >
-          <SkipBack className="w-4 h-4" />
-        </button>
-
-        <button
-          type="button"
-          disabled={!canTogglePlayback}
-          onClick={onTogglePlay}
-          aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-          className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shrink-0"
-          style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
-        >
-          {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-        </button>
-
-        <button
-          type="button"
-          disabled={!canSkipTracks || activeSource === 'fm'}
-          onClick={onNext}
-          aria-label="Следующий трек"
-          className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
-        >
-          <SkipForward className="w-4 h-4" />
-        </button>
-
-        {size === 'full' && onToggleRepeat && (
-          <button
-            type="button"
-            onClick={onToggleRepeat}
-            aria-label="Повтор"
-            title="Повтор"
-            className={`w-9 h-9 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
-              repeat
-                ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742]'
-                : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700'
-            }`}
-          >
-            <Repeat className="w-4 h-4" />
-          </button>
-        )}
-
-        {size === 'full' && track && activeSource !== 'fm' && (
-          <button
-            type="button"
-            onClick={onToggleLike}
-            aria-label="В избранное"
-            title="В избранное"
-            className={`w-9 h-9 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
-              isLiked
-                ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742]'
-                : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700'
-            }`}
-          >
-            <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
-          </button>
-        )}
-      </div>
-
-      {size !== 'compact' && (
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          title="Выбрать аудиофайлы"
-          aria-label="Выбрать аудиофайлы"
-          className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0"
-        >
-          <FolderOpen className="w-4 h-4" />
+          <Repeat className="w-5 h-5" />
         </button>
       )}
     </div>
@@ -760,7 +757,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
           aria-label="Открыть визуализатор спектра на весь экран"
           title="Нажмите для полноэкранного визуализатора"
           className={`relative ${
-            isFullLeft ? 'w-32 h-32 xl:w-40 xl:h-40' : 'w-28 h-28 xl:w-32 xl:h-32'
+            isFullLeft ? 'w-28 h-28 lg:w-36 lg:h-36 xl:w-40 xl:h-40' : 'w-28 h-28 xl:w-32 xl:h-32'
           } shrink-0 flex items-center justify-center rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-color)]`}
         >
           <MediaSpectrumCanvas
@@ -776,7 +773,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
           />
           <div
             className={`relative ${
-              isFullLeft ? 'w-20 h-20 xl:w-24 xl:h-24' : 'w-18 h-18 xl:w-20 xl:h-20'
+              isFullLeft ? 'w-18 h-18 lg:w-22 lg:h-22 xl:w-24 xl:h-24' : 'w-18 h-18 xl:w-20 xl:h-20'
             } rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-600 overflow-hidden bg-zinc-900`}
           >
             {externalArtwork ? (
@@ -790,7 +787,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                 <div className="absolute inset-0 dot-matrix-bg text-white/20" />
                 <div
                   className={`relative ${
-                    isFullLeft ? 'w-10 h-10 xl:w-12 xl:h-12' : 'w-9 h-9 xl:w-10 xl:h-10'
+                    isFullLeft ? 'w-9 h-9 lg:w-11 lg:h-11 xl:w-12 xl:h-12' : 'w-9 h-9 xl:w-10 xl:h-10'
                   } rounded-full bg-zinc-950/85 border border-white/20 flex items-center justify-center text-white ${
                     isPlaying && !reduceMotion ? 'vinyl-spinning' : ''
                   }`}
@@ -804,8 +801,11 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
 
         <div className="w-full max-w-md space-y-0.5 min-w-0 shrink-0">
           <h3
+            onClick={!isFullLeft ? onOpenFullMedia : undefined}
             className={`font-display font-bold ${
-              isFullLeft ? 'text-lg sm:text-xl' : 'text-base sm:text-lg'
+              isFullLeft
+                ? 'text-lg sm:text-xl'
+                : 'text-base sm:text-lg cursor-pointer hover:underline'
             } text-zinc-900 dark:text-zinc-100 truncate`}
           >
             {track.title}
@@ -851,33 +851,28 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
         }}
       />
 
-      {/* Header row (column only; compact integrates WidgetSizeButton into top row, full renders inside split columns) */}
+      {/* Header row (column: top-left source/files, top-right favorite + resize; full renders inside left player column) */}
       {size === 'column' ? (
         <div className="flex items-center justify-between gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenFullMedia}
-            className="min-w-0 text-left cursor-pointer group"
-          >
-            <h2 className="font-display text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 truncate group-hover:underline">
-              Мультимедиа
-            </h2>
-            <p className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-              {SOURCE_LABELS[activeSource]}
-            </p>
-          </button>
+          {renderTopLeftCornerActions()}
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {renderFavoriteButton()}
             <WidgetSizeButton size={size} onCycle={onCycleSize} />
           </div>
         </div>
       ) : null}
 
       {size === 'full' ? (
-        /* FULL (6/6): Left column = Player + Transport + Source Bar | Divider | Right column = Playlist / Visualizer / DSP */
+        /* FULL (6/6): Left column = Top Corner Actions + Player + Transport + Source Bar | Divider | Right column = Playlist / Visualizer / DSP */
         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-0">
-          {/* Left: Player + Controls + Source Switcher */}
+          {/* Left: Top Corners + Player + Controls + Source Switcher */}
           <div className="flex flex-col justify-between gap-2 min-h-0 h-full md:pr-6">
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              {renderTopLeftCornerActions()}
+              {renderFavoriteButton()}
+            </div>
+
             {renderPlayerStage(true)}
 
             <div className="flex flex-col gap-1.5 shrink-0">
@@ -1172,7 +1167,9 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Полноэкранный визуализатор спектра звука"
-            className="fixed inset-0 z-[45] flex flex-col justify-between gap-3 sm:gap-4 bg-[#F4F5F7] dark:bg-[#21232A] text-[#1E2024] dark:text-[#F1F2F4] p-4 sm:p-6 select-none"
+            className={`${
+              modalHostEl ? 'pointer-events-auto absolute' : 'fixed'
+            } inset-0 z-[45] flex flex-col justify-between gap-3 sm:gap-4 bg-[#F4F5F7] dark:bg-[#21232A] text-[#1E2024] dark:text-[#F1F2F4] p-4 sm:p-6 select-none`}
           >
             {/* Top Bar: Track Identity + Mode Switcher + Exit Fullscreen */}
             <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
@@ -1281,42 +1278,46 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   disabled={!canSkipTracks || activeSource === 'fm'}
                   onClick={onPrev}
                   aria-label="Предыдущий трек"
-                  className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
+                  className="w-12 h-12 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
                 >
-                  <SkipBack className="w-5 h-5" />
+                  <SkipBack className="w-6 h-6 fill-current" />
                 </button>
                 <button
                   type="button"
-                  disabled={!track && activeSource !== 'fm'}
+                  disabled={!canTogglePlayback}
                   onClick={onTogglePlay}
                   aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-                  className="w-11 h-11 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shrink-0"
+                  className="w-14 h-14 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shrink-0"
                   style={{
                     backgroundColor: 'var(--accent-color)',
                     color: 'var(--accent-contrast)',
                   }}
                 >
-                  {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
+                  {isPlaying ? (
+                    <Pause className="w-6 h-6 fill-current" />
+                  ) : (
+                    <Play className="w-6 h-6 fill-current ml-0.5" />
+                  )}
                 </button>
                 <button
                   type="button"
                   disabled={!canSkipTracks || activeSource === 'fm'}
                   onClick={onNext}
                   aria-label="Следующий трек"
-                  className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
+                  className="w-12 h-12 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
                 >
-                  <SkipForward className="w-5 h-5" />
+                  <SkipForward className="w-6 h-6 fill-current" />
                 </button>
               </div>
             </div>
           </div>,
-          document.body,
+          modalHostEl ?? document.body,
         )}
     </section>
   );

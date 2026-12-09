@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import type {
   CanBusStatus,
   CustomPidDef,
@@ -36,15 +36,29 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
   onClose,
   ...consoleProps
 }) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
     <div
-      className="absolute inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+      className="absolute inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-stretch justify-stretch p-2 sm:p-3"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Диагностика OBD-II и телеметрия"
     >
       <div
-        className="w-full max-w-5xl h-[92%] max-h-[820px] bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-4 sm:p-5 flex flex-col overflow-hidden shadow-lg"
+        className="w-full h-full bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-3 sm:p-4 lg:p-5 flex flex-col overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <ObdTelemetryConsole {...consoleProps} onClose={onClose} />

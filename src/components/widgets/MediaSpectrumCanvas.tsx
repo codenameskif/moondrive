@@ -177,6 +177,22 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
     let width = container.clientWidth;
     let height = container.clientHeight;
     let needsRedraw = true;
+    let cachedBarsGrad: CanvasGradient | null = null;
+
+    const invalidateBarsGradient = () => {
+      cachedBarsGrad = null;
+    };
+
+    const getBarsGradient = (padTop: number, usableH: number): CanvasGradient => {
+      if (!cachedBarsGrad) {
+        const { accent, isDark } = themeRef.current;
+        const grad = ctx.createLinearGradient(0, padTop, 0, padTop + usableH);
+        grad.addColorStop(0, accent);
+        grad.addColorStop(1, isDark ? 'rgba(255,255,255,0.22)' : 'rgba(24,24,27,0.18)');
+        cachedBarsGrad = grad;
+      }
+      return cachedBarsGrad;
+    };
 
     const scheduleDraw = () => {
       if (!rafId) {
@@ -186,6 +202,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
 
     const syncTheme = () => {
       themeRef.current = readThemeTokens();
+      invalidateBarsGradient();
       needsRedraw = true;
       scheduleDraw();
     };
@@ -204,6 +221,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      invalidateBarsGradient();
       needsRedraw = true;
       scheduleDraw();
     };
@@ -452,6 +470,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
           const slotW = usableW / bandCount;
           const barW = Math.max(3, Math.floor(slotW * 0.62));
           const radius = Math.min(4, barW / 2);
+          const activeGrad = getBarsGradient(padTop, usableH);
 
           for (let i = 0; i < bandCount; i++) {
             const val = levels[i] ?? 0;
@@ -461,10 +480,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
             const y = padTop + usableH - barH;
 
             if (val > 0.02) {
-              const grad = ctx.createLinearGradient(0, y, 0, padTop + usableH);
-              grad.addColorStop(0, accent);
-              grad.addColorStop(1, isDark ? 'rgba(255,255,255,0.22)' : 'rgba(24,24,27,0.18)');
-              ctx.fillStyle = grad;
+              ctx.fillStyle = activeGrad;
               ctx.globalAlpha = 0.45 + val * 0.55;
             } else {
               ctx.fillStyle = idleColor;

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronLeft,
@@ -12,6 +13,7 @@ import {
   Plus,
   RotateCcw,
   Sliders,
+  X,
 } from 'lucide-react';
 import {
   ALL_DOCK_APP_IDS,
@@ -30,6 +32,7 @@ import type {
   PinnedAndroidAppMeta,
 } from '../types/launcher';
 import type { InstalledAndroidApp } from '../types/nativeBridge';
+import { useLauncherOverlay } from './LauncherOverlayContext';
 
 interface BottomDockProps {
   activeScreen: ActiveScreen;
@@ -63,6 +66,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onBackHome,
   onVolumeDelta,
 }) => {
+  const { frameEl, modalHostEl } = useLauncherOverlay();
   const [quickMenu, setQuickMenu] = useState<{
     slot: number;
     appId: DockItemId;
@@ -89,6 +93,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   const lpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lpFired = useRef(false);
   const suppressClick = useRef(false);
+  const suppressClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragState = useRef<{
     id: DockItemId | null;
     pointerId: number | null;
@@ -112,9 +117,14 @@ export const BottomDock: React.FC<BottomDockProps> = ({
 
   const openMenuForButton = (btn: HTMLElement, slot: number, appId: DockItemId) => {
     const r = btn.getBoundingClientRect();
-    const w = 248;
-    const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
-    const bottom = window.innerHeight - r.top + 10;
+    const frameRect = frameEl?.getBoundingClientRect() ?? null;
+    const boundsWidth = frameRect ? frameRect.width : window.innerWidth;
+    const originLeft = frameRect ? frameRect.left : 0;
+    const originBottom = frameRect ? frameRect.bottom : window.innerHeight;
+    const w = Math.min(248, boundsWidth - 16);
+    const relCenter = r.left - originLeft + r.width / 2;
+    const left = Math.max(8, Math.min(boundsWidth - w - 8, relCenter - w / 2));
+    const bottom = Math.max(8, originBottom - r.top + 10);
     setQuickMenu({ slot, appId, left, bottom });
   };
 
@@ -185,9 +195,13 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       clearLongPressTimer();
       if (st.didDrag) {
         suppressClick.current = true;
-        window.setTimeout(() => {
+        if (suppressClickTimerRef.current) {
+          clearTimeout(suppressClickTimerRef.current);
+        }
+        suppressClickTimerRef.current = setTimeout(() => {
           suppressClick.current = false;
-        }, 0);
+          suppressClickTimerRef.current = null;
+        }, 160);
       }
       st.id = null;
       st.pointerId = null;
@@ -202,6 +216,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
+      if (suppressClickTimerRef.current) {
+        clearTimeout(suppressClickTimerRef.current);
+        suppressClickTimerRef.current = null;
+      }
     };
   }, [reorderByPointerX]);
 
@@ -384,6 +402,11 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 title={`${meta.label} (удерживайте или перетащите для настройки)`}
                 onPointerDown={(e) => {
                   if (e.button > 0) return;
+                  if (suppressClickTimerRef.current) {
+                    clearTimeout(suppressClickTimerRef.current);
+                    suppressClickTimerRef.current = null;
+                  }
+                  suppressClick.current = false;
                   lpFired.current = false;
                   dragState.current = {
                     id: item,
@@ -411,6 +434,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   if (lpFired.current || suppressClick.current) {
                     lpFired.current = false;
                     suppressClick.current = false;
+                    if (suppressClickTimerRef.current) {
+                      clearTimeout(suppressClickTimerRef.current);
+                      suppressClickTimerRef.current = null;
+                    }
                     return;
                   }
                   onDockAction(item);
@@ -432,43 +459,50 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       </footer>
 
       {/* TRON-style Long-Press / Context Menu */}
-      {quickMenu && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setQuickMenu(null)} />
-          <div
-            role="menu"
-            style={{ left: quickMenu.left, bottom: quickMenu.bottom }}
-            className="fixed z-50 w-62 p-1.5 rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col"
-          >
-            <div className="px-3 py-2 flex items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-700/80 mb-1">
-              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 truncate">
-                {getDockItemMeta(quickMenu.appId, androidApps, pinnedAndroidApps).label}
-              </span>
-              {visibleDockApps.length > 1 && (
-                <div className="flex items-center gap-0.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={quickMenu.slot <= 0}
-                    onClick={() => handleShiftSlot(quickMenu.slot, -1)}
-                    aria-label="Сдвинуть влево"
-                    title="Сдвинуть влево"
-                    className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={quickMenu.slot >= visibleDockApps.length - 1}
-                    onClick={() => handleShiftSlot(quickMenu.slot, 1)}
-                    aria-label="Сдвинуть вправо"
-                    title="Сдвинуть вправо"
-                    className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
-                  >
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-            </div>
+      {quickMenu &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              className={`${modalHostEl ? 'pointer-events-auto absolute' : 'fixed'} inset-0 z-40`}
+              onClick={() => setQuickMenu(null)}
+            />
+            <div
+              role="menu"
+              style={{ left: quickMenu.left, bottom: quickMenu.bottom }}
+              className={`${
+                modalHostEl ? 'pointer-events-auto absolute' : 'fixed'
+              } z-50 w-62 max-h-[calc(100%-72px)] overflow-y-auto car-scroll p-1.5 rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col`}
+            >
+              <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-700/80 mb-1">
+                <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 truncate">
+                  {getDockItemMeta(quickMenu.appId, androidApps, pinnedAndroidApps).label}
+                </span>
+                {visibleDockApps.length > 1 && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={quickMenu.slot <= 0}
+                      onClick={() => handleShiftSlot(quickMenu.slot, -1)}
+                      aria-label="Сдвинуть влево"
+                      title="Сдвинуть влево"
+                      className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={quickMenu.slot >= visibleDockApps.length - 1}
+                      onClick={() => handleShiftSlot(quickMenu.slot, 1)}
+                      aria-label="Сдвинуть вправо"
+                      title="Сдвинуть вправо"
+                      className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
 
             {onConfigureQuickLaunch &&
               (quickMenu.appId === 'media' || quickMenu.appId === 'navi') && (
@@ -537,31 +571,47 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               </button>
             )}
           </div>
-        </>
+        </>,
+        modalHostEl ?? document.body,
       )}
 
       {/* TRON-style App Picker Dialog (Add / Replace) */}
-      {pickerState !== null && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 grid place-items-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPickerState(null);
-          }}
-        >
+      {pickerState !== null &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Выбор программы"
-            className="w-full max-w-md max-h-[85vh] overflow-y-auto car-scroll p-5 rounded-3xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col gap-2"
+            className={`${
+              modalHostEl ? 'pointer-events-auto absolute' : 'fixed'
+            } inset-0 z-50 bg-black/60 grid place-items-center p-3 sm:p-4`}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setPickerState(null);
+            }}
           >
-            <div className="flex items-center justify-between mb-1">
-              <h4 className="font-display text-lg font-bold text-zinc-900 dark:text-zinc-100">
-                {pickerState.mode === 'replace' ? 'Сменить приложение' : 'Добавить программу'}
-              </h4>
-              <span className="font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400">
-                {visibleDockApps.length}/{MAX_DOCK_APPS}
-              </span>
-            </div>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Выбор программы"
+              className="w-full max-w-md max-h-full overflow-y-auto car-scroll p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col gap-2"
+            >
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h4 className="font-display text-lg font-bold text-zinc-900 dark:text-zinc-100 truncate">
+                    {pickerState.mode === 'replace' ? 'Сменить приложение' : 'Добавить программу'}
+                  </h4>
+                  <span className="font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400 shrink-0">
+                    {visibleDockApps.length}/{MAX_DOCK_APPS}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPickerState(null)}
+                  aria-label="Закрыть"
+                  title="Закрыть"
+                  className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
 
             {totalAvailableForPicker === 0 ? (
               <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400 py-4 text-left">
@@ -651,48 +701,64 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <button
               type="button"
               onClick={() => setPickerState(null)}
-              className="mt-2 py-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer"
+              className="mt-2 min-h-[44px] py-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer"
             >
               Отмена
             </button>
           </div>
-        </div>
+        </div>,
+        modalHostEl ?? document.body,
       )}
 
       {/* Icon Picker Dialog */}
-      {iconPickerFor !== null && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 grid place-items-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIconPickerFor(null);
-          }}
-        >
+      {iconPickerFor !== null &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Сменить иконку"
-            className="w-full max-w-md max-h-[85vh] overflow-y-auto car-scroll p-5 rounded-3xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col gap-3"
+            className={`${
+              modalHostEl ? 'pointer-events-auto absolute' : 'fixed'
+            } inset-0 z-50 bg-black/60 grid place-items-center p-3 sm:p-4`}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIconPickerFor(null);
+            }}
           >
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h4 className="font-display text-lg font-bold text-zinc-900 dark:text-zinc-100">
-                  Сменить иконку
-                </h4>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                  {getDockItemMeta(iconPickerFor, androidApps, pinnedAndroidApps).label}
-                </p>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Сменить иконку"
+              className="w-full max-w-md max-h-full overflow-y-auto car-scroll p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col gap-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h4 className="font-display text-lg font-bold text-zinc-900 dark:text-zinc-100 truncate">
+                    Сменить иконку
+                  </h4>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
+                    {getDockItemMeta(iconPickerFor, androidApps, pinnedAndroidApps).label}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {dockIconOverrides?.[iconPickerFor] && (
+                    <button
+                      type="button"
+                      onClick={() => handleResetIcon(iconPickerFor)}
+                      className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Сбросить
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIconPickerFor(null)}
+                    aria-label="Закрыть"
+                    title="Закрыть"
+                    className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
-              {dockIconOverrides?.[iconPickerFor] && (
-                <button
-                  type="button"
-                  onClick={() => handleResetIcon(iconPickerFor)}
-                  className="min-h-[34px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Сбросить
-                </button>
-              )}
-            </div>
 
             <div className="grid grid-cols-6 gap-2">
               {DOCK_ICON_CHOICES.map((choice) => {
@@ -724,12 +790,13 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <button
               type="button"
               onClick={() => setIconPickerFor(null)}
-              className="mt-1 py-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer"
+              className="mt-1 min-h-[44px] py-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer"
             >
               Отмена
             </button>
           </div>
-        </div>
+        </div>,
+        modalHostEl ?? document.body,
       )}
     </>
   );

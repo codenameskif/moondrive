@@ -148,6 +148,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
   const [cityResults, setCityResults] = useState<CitySearchResult[]>([]);
   const [citySearching, setCitySearching] = useState<boolean>(false);
   const [citySearchEmpty, setCitySearchEmpty] = useState<boolean>(false);
+  const [citySearchError, setCitySearchError] = useState<string | null>(null);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
   const [confirmResetIcons, setConfirmResetIcons] = useTimedConfirm<boolean>();
 
@@ -157,6 +158,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
   const onUpdateSettingsRef = useRef(onUpdateSettings);
   onUpdateSettingsRef.current = onUpdateSettings;
   const suppressIconClickRef = useRef<boolean>(false);
+  const suppressIconClickTimerRef = useRef<number | null>(null);
   const iconDragRef = useRef<{
     id: StatusBarIconId | null;
     group: 'system' | 'obd' | null;
@@ -230,9 +232,13 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
       if (st.pointerId !== null && st.pointerId !== e.pointerId) return;
       if (st.didDrag) {
         suppressIconClickRef.current = true;
-        window.setTimeout(() => {
+        if (suppressIconClickTimerRef.current !== null) {
+          window.clearTimeout(suppressIconClickTimerRef.current);
+        }
+        suppressIconClickTimerRef.current = window.setTimeout(() => {
           suppressIconClickRef.current = false;
-        }, 0);
+          suppressIconClickTimerRef.current = null;
+        }, 160);
       }
       iconDragRef.current = {
         id: null,
@@ -253,6 +259,10 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
+      if (suppressIconClickTimerRef.current !== null) {
+        window.clearTimeout(suppressIconClickTimerRef.current);
+        suppressIconClickTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -282,10 +292,21 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
     if (!cityQuery.trim()) return;
     setCitySearching(true);
     setCitySearchEmpty(false);
+    setCitySearchError(null);
     try {
       const res = await onSearchCities(cityQuery);
       setCityResults(res);
       setCitySearchEmpty(res.length === 0);
+    } catch (err) {
+      setCityResults([]);
+      setCitySearchEmpty(false);
+      setCitySearchError(
+        !navigator.onLine
+          ? 'Нет доступа к сети при поиске города'
+          : err instanceof Error && err.message.trim()
+            ? err.message
+            : 'Не удалось выполнить поиск города. Проверьте подключение к сети.',
+      );
     } finally {
       setCitySearching(false);
     }
@@ -1026,6 +1047,11 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                           onPointerDown={
                             iconEditMode
                               ? (e) => {
+                                  if (suppressIconClickTimerRef.current !== null) {
+                                    window.clearTimeout(suppressIconClickTimerRef.current);
+                                    suppressIconClickTimerRef.current = null;
+                                  }
+                                  suppressIconClickRef.current = false;
                                   iconDragRef.current = {
                                     id,
                                     group: grp.group,
@@ -1039,7 +1065,15 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                               : undefined
                           }
                           onClick={() => {
-                            if (iconEditMode || suppressIconClickRef.current) return;
+                            if (suppressIconClickRef.current) {
+                              suppressIconClickRef.current = false;
+                              if (suppressIconClickTimerRef.current !== null) {
+                                window.clearTimeout(suppressIconClickTimerRef.current);
+                                suppressIconClickTimerRef.current = null;
+                              }
+                              return;
+                            }
+                            if (iconEditMode) return;
                             toggleIcon(id);
                           }}
                           className={`flex items-center justify-between gap-2 min-w-0 flex-1 px-2.5 py-2 rounded-xl text-left ${
@@ -1176,6 +1210,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                     onUseAutoLocation();
                     setCityResults([]);
                     setCitySearchEmpty(false);
+                    setCitySearchError(null);
                     setCityQuery('');
                   }}
                   className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer whitespace-nowrap"
@@ -1202,6 +1237,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               onChange={(e) => {
                 setCityQuery(e.target.value);
                 if (citySearchEmpty) setCitySearchEmpty(false);
+                if (citySearchError) setCitySearchError(null);
               }}
               placeholder="Поиск города (например: Алматы, Москва)..."
               className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-sm focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500"
@@ -1215,6 +1251,12 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               {citySearching ? 'Поиск...' : 'Найти'}
             </button>
           </form>
+
+          {citySearchError && (
+            <div role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+              {citySearchError}
+            </div>
+          )}
 
           {citySearchEmpty && (
             <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -1232,6 +1274,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                     onSelectCity(c);
                     setCityResults([]);
                     setCitySearchEmpty(false);
+                    setCitySearchError(null);
                     setCityQuery('');
                   }}
                   className="min-h-[46px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 hover:border-[var(--accent-color)] text-left car-transition cursor-pointer"

@@ -1,56 +1,90 @@
-let alertCtx: AudioContext | null = null;
+let sharedAlertAudioCtx: AudioContext | null = null;
 
-function getAudioContext(): AudioContext | null {
+export function getSharedAlertAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   const Ctx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctx) return null;
-  if (!alertCtx || alertCtx.state === 'closed') {
-    alertCtx = new Ctx();
+  if (!sharedAlertAudioCtx || sharedAlertAudioCtx.state === 'closed') {
+    sharedAlertAudioCtx = new Ctx();
   }
-  return alertCtx;
+  return sharedAlertAudioCtx;
+}
+
+function withResumedAlertAudioContext(run: (ctx: AudioContext) => void): void {
+  const ctx = getSharedAlertAudioContext();
+  if (!ctx) return;
+
+  const invoke = () => {
+    try {
+      run(ctx);
+    } catch {
+      // Ignore Web Audio autoplay/device errors
+    }
+  };
+
+  if (ctx.state === 'suspended') {
+    ctx.resume().then(invoke).catch(() => {});
+  } else {
+    invoke();
+  }
 }
 
 export function primeAlertAudio(): void {
-  const ctx = getAudioContext();
+  const ctx = getSharedAlertAudioContext();
   if (ctx && ctx.state === 'suspended') {
     ctx.resume().catch(() => {});
   }
 }
 
 export function playSpeedLimitBeep(): void {
-  const ctx = getAudioContext();
-  if (!ctx) return;
-
-  const trigger = () => {
-    try {
-      const now = ctx.currentTime;
-      const tones = [
-        { start: 0, dur: 0.11, freq: 920 },
-        { start: 0.16, dur: 0.13, freq: 920 },
-      ];
-      for (const t of tones) {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(t.freq, now + t.start);
-        gain.gain.setValueAtTime(0.0001, now + t.start);
-        gain.gain.exponentialRampToValueAtTime(0.24, now + t.start + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + t.start + t.dur);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + t.start);
-        osc.stop(now + t.start + t.dur + 0.02);
-      }
-    } catch {
-      // ignore audio context errors
+  withResumedAlertAudioContext((ctx) => {
+    const now = ctx.currentTime;
+    const tones = [
+      { start: 0, dur: 0.11, freq: 920 },
+      { start: 0.16, dur: 0.13, freq: 920 },
+    ];
+    for (const t of tones) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(t.freq, now + t.start);
+      gain.gain.setValueAtTime(0.0001, now + t.start);
+      gain.gain.exponentialRampToValueAtTime(0.24, now + t.start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + t.start + t.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+      osc.start(now + t.start);
+      osc.stop(now + t.start + t.dur + 0.02);
     }
-  };
+  });
+}
 
-  if (ctx.state === 'suspended') {
-    ctx.resume().then(trigger).catch(() => {});
-  } else {
-    trigger();
-  }
+export function playObdAlertBeep(severity: 'warn' | 'crit'): void {
+  withResumedAlertAudioContext((ctx) => {
+    const now = ctx.currentTime;
+    const pulses = severity === 'crit' ? [0, 0.19] : [0];
+    for (const offset of pulses) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = severity === 'crit' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(severity === 'crit' ? 880 : 660, now + offset);
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.09, now + offset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.15);
+    }
+  });
 }

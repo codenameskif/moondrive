@@ -25,6 +25,7 @@ import type {
   SafetySettings,
 } from '../../types/launcher';
 import {
+  BoundedLruSet,
   type BriefingLevel,
   type BriefingSlide,
   buildGreetingSlide,
@@ -56,7 +57,8 @@ interface DriverBriefingBannerProps {
 const STEP_DURATIONS_MS = [4000, 3600, 3800] as const;
 const ONE_SHOT_ALERT_MS = 6000;
 
-const shownOneShotAlertIds = new Set<string>();
+const MAX_SHOWN_ALERT_IDS = 100;
+const shownOneShotAlertIds = new BoundedLruSet<string>(MAX_SHOWN_ALERT_IDS);
 
 function renderSlideIcon(icon: BriefingSlide['icon'], level: BriefingLevel) {
   const colorClass =

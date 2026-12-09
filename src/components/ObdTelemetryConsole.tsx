@@ -43,6 +43,7 @@ import {
   URGENCY_LABELS,
 } from '../utils/obdDiagnostics';
 import { copyDiagnosticText, exportDiagnosticReportFile } from '../utils/errorLog';
+import { formatCodeCountRu } from '../utils/units';
 import { useTimedConfirm } from '../hooks/useTimedConfirm';
 import { NumericInput } from './NumericInput';
 
@@ -383,12 +384,12 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 space-y-3">
+    <div className="flex flex-col h-full min-h-0 gap-2.5 sm:gap-3">
       {/* Header Control Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-zinc-200 dark:border-zinc-700">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="shrink-0 flex flex-wrap min-[600px]:flex-nowrap items-center justify-between gap-2 sm:gap-3 pb-2.5 border-b border-zinc-200 dark:border-zinc-700">
+        <div className="flex-1 min-w-0 flex items-center gap-2.5">
           <Activity className="w-5 h-5 text-[var(--accent-color)] shrink-0" />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="text-sm sm:text-base font-display font-semibold text-zinc-900 dark:text-zinc-100 truncate">
               Диагностика OBD-II и телеметрия
             </div>
@@ -402,11 +403,11 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="shrink-0 flex flex-wrap min-[600px]:flex-nowrap items-center gap-1.5">
           <button
             type="button"
             onClick={onToggleDemo}
-            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 car-transition cursor-pointer ${
+            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 car-transition cursor-pointer ${
               isDemo
                 ? 'text-white'
                 : 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
@@ -417,7 +418,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 : undefined
             }
           >
-            {isDemo ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            {isDemo ? <Square className="w-3.5 h-3.5 shrink-0" /> : <Play className="w-3.5 h-3.5 shrink-0" />}
             {isDemo ? 'Остановить демо' : 'Демо OBD-II'}
           </button>
 
@@ -426,17 +427,17 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
               <button
                 type="button"
                 onClick={onConnectSerialObd}
-                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Usb className="w-3.5 h-3.5" />
+                <Usb className="w-3.5 h-3.5 shrink-0" />
                 USB
               </button>
               <button
                 type="button"
                 onClick={onConnectBleObd}
-                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Bluetooth className="w-3.5 h-3.5" />
+                <Bluetooth className="w-3.5 h-3.5 shrink-0" />
                 BLE
               </button>
             </>
@@ -451,24 +452,24 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                   setTab('dtc');
                 }}
                 disabled={obdState.dtcBusy}
-                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${obdState.dtcBusy ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${obdState.dtcBusy ? 'animate-spin' : ''}`} />
                 DTC ({totalDtcCount})
               </button>
               <button
                 type="button"
                 onClick={handleDownloadReport}
-                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-3.5 h-3.5 shrink-0" />
                 Отчёт
               </button>
               {!isDemo && (
                 <button
                   type="button"
                   onClick={onDisconnectCan}
-                  className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-[var(--accent-color)] cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-[var(--accent-color)] whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Откл.
                 </button>
@@ -481,53 +482,12 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Закрыть диагностику"
-              className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-700 dark:text-zinc-300 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-700 dark:text-zinc-300 shrink-0 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           )}
         </div>
-      </div>
-
-      {/* Navigation Tabs */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 shrink-0">
-        {(
-          [
-            { id: 'live', label: 'Датчики', icon: <Activity className="w-3.5 h-3.5" /> },
-            {
-              id: 'dtc',
-              label: `Ошибки DTC${isConnected ? ` (${totalDtcCount})` : ''}`,
-              icon: <ShieldAlert className="w-3.5 h-3.5" />,
-            },
-            {
-              id: 'custom',
-              label: `Свои PID (${customPids.length})`,
-              icon: <Wrench className="w-3.5 h-3.5" />,
-            },
-            {
-              id: 'log',
-              label: 'Журнал и отчёт',
-              icon: <Terminal className="w-3.5 h-3.5" />,
-            },
-          ] as Array<{ id: ObdConsoleTab; label: string; icon: React.ReactNode }>
-        ).map((item) => {
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 car-transition cursor-pointer ${
-                active
-                  ? 'bg-white dark:bg-[#2A2D36] text-zinc-900 dark:text-zinc-100 shadow-sm'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              }`}
-            >
-              {item.icon}
-              <span className="truncate">{item.label}</span>
-            </button>
-          );
-        })}
       </div>
 
       {canStatus.error && (
@@ -536,8 +496,54 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
         </div>
       )}
 
-      {/* Tab Body */}
-      <div ref={tabBodyRef} className="flex-1 min-h-0 overflow-y-auto car-scroll space-y-4 pr-0.5">
+      {/* Split Layout: Left Navigation Column + Full-Height Content */}
+      <div className="flex-1 min-h-0 flex flex-col min-[480px]:grid min-[480px]:grid-cols-[172px_1fr] sm:grid-cols-[196px_1fr] lg:grid-cols-[216px_1fr] gap-2.5 sm:gap-3.5">
+        {/* Left Navigation Column */}
+        <aside className="flex flex-row min-[480px]:flex-col gap-1 p-1.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 overflow-x-auto min-[480px]:overflow-x-hidden min-[480px]:overflow-y-auto car-scroll shrink-0">
+          {(
+            [
+              { id: 'live', label: 'Датчики', icon: <Activity className="w-4 h-4 shrink-0" /> },
+              {
+                id: 'dtc',
+                label: `Ошибки DTC${isConnected ? ` (${totalDtcCount})` : ''}`,
+                icon: <ShieldAlert className="w-4 h-4 shrink-0" />,
+              },
+              {
+                id: 'custom',
+                label: `Свои PID (${customPids.length})`,
+                icon: <Wrench className="w-4 h-4 shrink-0" />,
+              },
+              {
+                id: 'log',
+                label: 'Журнал и отчёт',
+                icon: <Terminal className="w-4 h-4 shrink-0" />,
+              },
+            ] as Array<{ id: ObdConsoleTab; label: string; icon: React.ReactNode }>
+          ).map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-start gap-2 car-transition cursor-pointer whitespace-nowrap shrink-0 min-[480px]:w-full ${
+                  active
+                    ? 'bg-white dark:bg-[#2A2D36] text-zinc-900 dark:text-zinc-100 shadow-sm'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                }`}
+              >
+                {item.icon}
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </aside>
+
+        {/* Tab Body */}
+        <div
+          ref={tabBodyRef}
+          className="flex-1 min-w-0 min-h-0 overflow-y-auto car-scroll space-y-4 pr-0.5"
+        >
         {tab === 'live' && (
           <div className="space-y-4">
             {!isConnected && (
@@ -578,8 +584,8 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 >
                   {obdState.mil
                     ? obdState.mil.on
-                      ? `Горит · ${obdState.mil.n} кодов`
-                      : 'Норма (0 кодов)'
+                      ? `Горит · ${formatCodeCountRu(obdState.mil.n)}`
+                      : `Норма (${formatCodeCountRu(0)})`
                     : '—'}
                 </div>
               </div>
@@ -1257,6 +1263,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

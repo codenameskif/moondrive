@@ -70,13 +70,6 @@ export const HomeTpmsWidget: React.FC<HomeTpmsWidgetProps> = ({
     </span>
   );
 
-  const dialBorderClass =
-    worst === 'crit'
-      ? 'border-rose-500/45 bg-rose-500/8'
-      : worst === 'warn'
-        ? 'border-amber-500/45 bg-amber-500/8'
-        : 'border-zinc-900/15 dark:border-white/15';
-
   const statusText =
     worst === 'crit'
       ? 'Давление критическое'
@@ -91,15 +84,13 @@ export const HomeTpmsWidget: React.FC<HomeTpmsWidgetProps> = ({
       type="button"
       onClick={onOpenDetails}
       aria-label={`Давление в шинах: ПЛ ${formatTpmsValue(fl.bar, tpmsUnit)}, ПП ${formatTpmsValue(fr.bar, tpmsUnit)}, ЗЛ ${formatTpmsValue(rl.bar, tpmsUnit)}, ЗП ${formatTpmsValue(rr.bar, tpmsUnit)} ${unit}. ${statusText}`}
-      className="inline-flex items-center gap-3 max-w-full min-h-[44px] py-1 pr-2 text-left select-none rounded-xl transition-opacity hover:opacity-90 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]/60"
+      className="inline-flex items-center gap-2.5 max-w-full min-h-[44px] py-1 pr-2 text-left select-none rounded-xl transition-opacity hover:opacity-90 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]/60"
     >
-      {/* Minimal unboxed 4-wheel chassis dial matching HomeCompassWidget */}
-      <div
-        className={`relative w-9 h-9 rounded-full border flex items-center justify-center shrink-0 text-zinc-700/75 dark:text-white/70 ${dialBorderClass}`}
-      >
+      {/* Borderless enlarged 4-wheel chassis icon */}
+      <div className="w-8 h-8 flex items-center justify-center shrink-0 text-zinc-700/80 dark:text-white/75">
         <svg
           viewBox="0 0 24 24"
-          className="w-5 h-5 shrink-0"
+          className="w-7 h-7 shrink-0"
           fill="none"
           aria-hidden="true"
         >
@@ -115,11 +106,13 @@ export const HomeTpmsWidget: React.FC<HomeTpmsWidgetProps> = ({
         </svg>
       </div>
 
-      {/* Compact 2-line pressure grid */}
-      <div className="min-w-0">
-        <div className="flex items-center gap-2 text-[13px] sm:text-sm leading-snug">
+      {/* Compact 2x2 pressure grid with thin dividers */}
+      <div className="min-w-0 inline-grid grid-cols-[auto_auto] text-[13px] sm:text-sm leading-snug">
+        <div className="pr-2.5 pb-1 border-r border-b border-zinc-900/15 dark:border-white/15 flex items-center">
           {renderCorner('ПЛ', fl.bar, sevMap.fl)}
-          <span className="text-zinc-900/20 dark:text-white/20 select-none">·</span>
+        </div>
+
+        <div className="pl-2.5 pb-1 border-b border-zinc-900/15 dark:border-white/15 flex items-center gap-1.5">
           {renderCorner('ПП', fr.bar, sevMap.fr)}
           <span className="text-[11px] font-medium text-zinc-600/75 dark:text-white/50 whitespace-nowrap">
             {unit}
@@ -132,9 +125,12 @@ export const HomeTpmsWidget: React.FC<HomeTpmsWidgetProps> = ({
             />
           )}
         </div>
-        <div className="flex items-center gap-2 text-[13px] sm:text-sm leading-snug mt-0.5">
+
+        <div className="pr-2.5 pt-1 border-r border-zinc-900/15 dark:border-white/15 flex items-center">
           {renderCorner('ЗЛ', rl.bar, sevMap.rl)}
-          <span className="text-zinc-900/20 dark:text-white/20 select-none">·</span>
+        </div>
+
+        <div className="pl-2.5 pt-1 flex items-center gap-1.5">
           {renderCorner('ЗП', rr.bar, sevMap.rr)}
           {worst !== 'normal' && (
             <span

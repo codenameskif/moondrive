@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GpsReading } from '../types/launcher';
 
 export interface HourlyWeatherItem {
@@ -57,6 +57,7 @@ interface SavedWeatherLocation {
 const WEATHER_LOC_STORAGE_KEY = 'moondrive_weather_location_v1';
 const LEGACY_WEATHER_LOC_STORAGE_KEY = 'monodrive_weather_location_v1';
 const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 15 * 1000;
 
 function loadSavedLocation(): SavedWeatherLocation | null {
   try {
@@ -136,6 +137,8 @@ export function useWeather(gps: GpsReading, online: boolean) {
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const activeControllerRef = useRef<AbortController | null>(null);
+  const searchControllerRef = useRef<AbortController | null>(null);
 
   const fetchForecast = useCallback(
     async (lat: number, lon: number, label: string, signal?: AbortSignal) => {
@@ -256,83 +259,126 @@ export function useWeather(gps: GpsReading, online: boolean) {
     [],
   );
 
-  const refreshWeather = useCallback(
-    async (signal?: AbortSignal) => {
-      if (!online) {
-        setError('Нет подключения к сети');
+  const refreshWeather = useCallback(async () => {
+    activeControllerRef.current?.abort();
+
+    if (!online) {
+      activeControllerRef.current = null;
+      setLoading(false);
+      setError('Нет подключения к сети');
+      return;
+    }
+
+    const controller = new AbortController();
+    activeControllerRef.current = controller;
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, REQUEST_TIMEOUT_MS);
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const { signal } = controller;
+
+      if (savedLocation) {
+        await fetchForecast(
+          savedLocation.latitude,
+          savedLocation.longitude,
+          savedLocation.name,
+          signal,
+        );
         return;
       }
 
-      setLoading(true);
-      setError(null);
+      if (gps.available && gps.latitude !== null && gps.longitude !== null) {
+        const cityName = await resolveCityNameFromCoords(gps.latitude, gps.longitude, signal);
+        if (signal.aborted) return;
+        await fetchForecast(gps.latitude, gps.longitude, cityName ?? 'По GPS', signal);
+        return;
+      }
 
-      try {
-        if (savedLocation) {
-          await fetchForecast(
-            savedLocation.latitude,
-            savedLocation.longitude,
-            savedLocation.name,
-            signal,
-          );
-          return;
+      const ipRes = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal });
+      if (!ipRes.ok) {
+        throw new Error('Включите GPS или укажите город в настройках');
+      }
+      const ipData = (await ipRes.json()) as {
+        city?: string;
+        latitude?: string;
+        longitude?: string;
+      };
+      const lat = Number.parseFloat(ipData.latitude ?? '');
+      const lon = Number.parseFloat(ipData.longitude ?? '');
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        throw new Error('Укажите город в настройках');
+      }
+      const localizedCity = await resolveCityNameFromCoords(lat, lon, signal);
+      if (signal.aborted) return;
+      await fetchForecast(lat, lon, localizedCity || ipData.city || 'По сети', signal);
+    } catch (err) {
+      if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+        if (timedOut && activeControllerRef.current === controller) {
+          setError('Превышено время ожидания ответа');
         }
-
-        if (gps.available && gps.latitude !== null && gps.longitude !== null) {
-          const cityName = await resolveCityNameFromCoords(gps.latitude, gps.longitude, signal);
-          await fetchForecast(gps.latitude, gps.longitude, cityName ?? 'По GPS', signal);
-          return;
-        }
-
-        const ipRes = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal });
-        if (!ipRes.ok) {
-          throw new Error('Включите GPS или укажите город в настройках');
-        }
-        const ipData = (await ipRes.json()) as {
-          city?: string;
-          latitude?: string;
-          longitude?: string;
-        };
-        const lat = Number.parseFloat(ipData.latitude ?? '');
-        const lon = Number.parseFloat(ipData.longitude ?? '');
-        if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-          throw new Error('Укажите город в настройках');
-        }
-        const localizedCity = await resolveCityNameFromCoords(lat, lon, signal);
-        await fetchForecast(lat, lon, localizedCity || ipData.city || 'По сети', signal);
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
+        return;
+      }
+      if (activeControllerRef.current === controller) {
         setError(err instanceof Error ? err.message : 'Нет данных погоды');
-      } finally {
+      }
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (activeControllerRef.current === controller) {
+        activeControllerRef.current = null;
         setLoading(false);
       }
-    },
-    [fetchForecast, gps.available, gps.latitude, gps.longitude, online, savedLocation],
-  );
+    }
+  }, [fetchForecast, gps.available, gps.latitude, gps.longitude, online, savedLocation]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void refreshWeather(controller.signal);
+    void refreshWeather();
 
     const timer = window.setInterval(() => {
       void refreshWeather();
     }, REFRESH_INTERVAL_MS);
 
     return () => {
-      controller.abort();
       window.clearInterval(timer);
+      activeControllerRef.current?.abort();
+      activeControllerRef.current = null;
     };
   }, [refreshWeather]);
 
+  useEffect(() => {
+    return () => {
+      searchControllerRef.current?.abort();
+      searchControllerRef.current = null;
+    };
+  }, []);
+
   const searchCities = useCallback(async (query: string): Promise<CitySearchResult[]> => {
     const trimmed = query.trim();
+    searchControllerRef.current?.abort();
     if (!trimmed) return [];
+    const controller = new AbortController();
+    searchControllerRef.current = controller;
     const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
       trimmed,
     )}&count=6&language=ru&format=json`;
-    const res = await fetch(url);
-    if (!res.ok) return [];
-    const data = (await res.json()) as { results?: CitySearchResult[] };
-    return Array.isArray(data.results) ? data.results : [];
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) return [];
+      const data = (await res.json()) as { results?: CitySearchResult[] };
+      return Array.isArray(data.results) ? data.results : [];
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return [];
+      throw err;
+    } finally {
+      if (searchControllerRef.current === controller) {
+        searchControllerRef.current = null;
+      }
+    }
   }, []);
 
   const selectCity = useCallback((city: CitySearchResult) => {

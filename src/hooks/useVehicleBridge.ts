@@ -34,6 +34,7 @@ import {
   parseVinFromRaw,
   tempUnitLabel,
 } from '../utils/obdDiagnostics';
+import { playObdAlertBeep } from '../utils/soundAlert';
 
 import type {
   ActiveMediaAppInfo,
@@ -105,40 +106,6 @@ const ALERT_META: Record<ObdThresholdKey, { pidKey: string; label: string; unit:
   ltft: { pidKey: 'ltft', label: 'Долгосрочная коррекция', unit: '%' },
   oil: { pidKey: 'oil', label: 'Температура масла', unit: '°C' },
 };
-
-let alertAudioCtx: AudioContext | null = null;
-function playObdAlertBeep(severity: 'warn' | 'crit') {
-  try {
-    const Ctor =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return;
-    if (!alertAudioCtx) {
-      alertAudioCtx = new Ctor();
-    }
-    if (alertAudioCtx.state === 'suspended') {
-      void alertAudioCtx.resume();
-    }
-    const ctx = alertAudioCtx;
-    const now = ctx.currentTime;
-    const pulses = severity === 'crit' ? [0, 0.19] : [0];
-    pulses.forEach((offset) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = severity === 'crit' ? 'triangle' : 'sine';
-      osc.frequency.setValueAtTime(severity === 'crit' ? 880 : 660, now + offset);
-      gain.gain.setValueAtTime(0.001, now + offset);
-      gain.gain.exponentialRampToValueAtTime(0.09, now + offset + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.14);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + offset);
-      osc.stop(now + offset + 0.15);
-    });
-  } catch {
-    // Ignore Web Audio autoplay/device blocks
-  }
-}
 
 function isBluetoothBlockedByPolicy(): boolean {
   if (typeof document === 'undefined') return false;

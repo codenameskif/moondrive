@@ -16,6 +16,7 @@ import {
   Trash2,
   Wind,
   Wrench,
+  X,
 } from 'lucide-react';
 import type { DetectedProblem, ProblemActionTarget } from '../../utils/driverBriefing';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
@@ -95,25 +96,36 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-3 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="warnings-modal-title"
     >
       <div
-        className="w-full max-w-md rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-5 shadow-2xl text-zinc-900 dark:text-zinc-100"
+        className="w-full max-w-md max-h-full flex flex-col rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="warnings-modal-title" className="text-lg font-bold tracking-tight">
-            Предупреждения
-          </h2>
-          {problems.length > 0 && (
-            <span className="px-2 py-0.5 rounded-full text-xs font-mono-tabular font-semibold bg-zinc-100 dark:bg-[#333742] text-zinc-700 dark:text-zinc-200">
-              {problems.length}
-            </span>
-          )}
+        <div className="flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 id="warnings-modal-title" className="text-lg font-bold tracking-tight truncate">
+              Предупреждения
+            </h2>
+            {problems.length > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-xs font-mono-tabular font-semibold bg-zinc-100 dark:bg-[#333742] text-zinc-700 dark:text-zinc-200 shrink-0">
+                {problems.length}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Закрыть"
+            title="Закрыть"
+            className="min-w-[44px] min-h-[44px] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0 car-transition cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
         {problems.length === 0 ? (
@@ -121,7 +133,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
             Предупреждений нет
           </p>
         ) : (
-          <div className="mt-3.5 mb-4 max-h-[55vh] overflow-y-auto car-scroll space-y-2 pr-0.5">
+          <div className="mt-3 mb-4 flex-1 min-h-0 overflow-y-auto car-scroll space-y-2 pr-0.5">
             {problems.map((problem) => {
               const isCrit = problem.level === 'crit';
               return (
@@ -158,7 +170,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
                       <button
                         type="button"
                         onClick={() => onAction(problem.actionTarget!)}
-                        className="mt-2 inline-flex items-center text-xs font-medium text-[var(--accent-color)] hover:underline cursor-pointer"
+                        className="mt-2 min-h-[36px] px-3 py-1.5 rounded-lg bg-white/80 dark:bg-[#333742]/80 border border-zinc-200/80 dark:border-zinc-600/70 inline-flex items-center text-xs font-semibold text-[var(--accent-color)] hover:underline cursor-pointer"
                       >
                         Открыть: {problem.actionLabel}
                       </button>

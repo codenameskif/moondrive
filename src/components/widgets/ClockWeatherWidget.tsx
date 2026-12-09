@@ -16,7 +16,8 @@ import {
 } from 'lucide-react';
 import type { WeatherData } from '../../hooks/useWeather';
 import { describeWmoCode } from '../../hooks/useWeather';
-import type { GpsReading, WidgetSize } from '../../types/launcher';
+import type { GpsReading, TempUnit, WidgetSize } from '../../types/launcher';
+import { convTemp, tempUnitLabel } from '../../utils/obdDiagnostics';
 import { WidgetSizeButton } from './WidgetSizeButton';
 
 interface ClockWeatherWidgetProps {
@@ -27,6 +28,7 @@ interface ClockWeatherWidgetProps {
   weather: WeatherData | null;
   weatherLoading: boolean;
   weatherError: string | null;
+  tempUnit?: TempUnit;
   onRefreshWeather: () => void;
   onCycleSize: () => void;
 }
@@ -56,9 +58,10 @@ function renderWeatherIcon(code: number | undefined, isDay: boolean, className: 
   return <Cloud className={className} />;
 }
 
-function formatTemp(temp: number, withUnit = true): string {
-  const prefix = temp > 0 ? `+${temp}` : `${temp}`;
-  return withUnit ? `${prefix}°C` : `${prefix}°`;
+function formatTemp(tempC: number, tempUnit: TempUnit, withUnit = true): string {
+  const val = Math.round(convTemp(tempC, tempUnit));
+  const prefix = val > 0 ? `+${val}` : `${val}`;
+  return withUnit ? `${prefix}${tempUnitLabel(tempUnit)}` : `${prefix}°`;
 }
 
 export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
@@ -69,9 +72,11 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
   weather,
   weatherLoading,
   weatherError,
+  tempUnit = 'c',
   onRefreshWeather,
   onCycleSize,
 }) => {
+  const emptyTempWithUnit = `—${tempUnitLabel(tempUnit)}`;
   const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const secStr = String(now.getSeconds()).padStart(2, '0');
   const dateStr = now.toLocaleDateString('ru-RU', {
@@ -155,7 +160,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
               <div className="min-w-0">
                 <div className="flex items-baseline gap-2 min-w-0">
                   <span className="font-mono-tabular text-2xl sm:text-[26px] font-bold tracking-tight text-zinc-900 dark:text-zinc-100 leading-none">
-                    {weather ? formatTemp(weather.temperatureC) : '—°C'}
+                    {weather ? formatTemp(weather.temperatureC, tempUnit) : emptyTempWithUnit}
                   </span>
                   <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300 truncate">
                     {weather
@@ -207,7 +212,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                   {renderWeatherIcon(weather?.weatherCode, weather?.isDay ?? true, 'w-8 h-8')}
                 </span>
                 <span className="font-mono-tabular text-4xl sm:text-5xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 leading-none">
-                  {weather ? formatTemp(weather.temperatureC) : '—°C'}
+                  {weather ? formatTemp(weather.temperatureC, tempUnit) : emptyTempWithUnit}
                 </span>
               </div>
 
@@ -237,7 +242,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                 </span>
                 {weather && (
                   <span className="font-mono-tabular shrink-0">
-                    · Ощущ. {formatTemp(weather.apparentTempC, false)}
+                    · Ощущ. {formatTemp(weather.apparentTempC, tempUnit, false)}
                   </span>
                 )}
               </div>
@@ -258,7 +263,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                   {renderWeatherIcon(h.weatherCode, h.isDay, 'w-4 h-4')}
                 </span>
                 <span className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                  {h.temperatureC !== null ? formatTemp(h.temperatureC, false) : '—°'}
+                  {h.temperatureC !== null ? formatTemp(h.temperatureC, tempUnit, false) : '—°'}
                 </span>
               </div>
             ))}
@@ -341,7 +346,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2.5 flex-wrap">
                       <span className="font-mono-tabular text-4xl sm:text-5xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 leading-none">
-                        {weather ? formatTemp(weather.temperatureC) : '—°C'}
+                        {weather ? formatTemp(weather.temperatureC, tempUnit) : emptyTempWithUnit}
                       </span>
                       <span className="text-sm sm:text-base font-normal text-zinc-700 dark:text-zinc-300 truncate">
                         {weather
@@ -358,7 +363,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                       </span>
                       {weather && (
                         <span className="font-mono-tabular shrink-0">
-                          · Ощущ. {formatTemp(weather.apparentTempC, false)}
+                          · Ощущ. {formatTemp(weather.apparentTempC, tempUnit, false)}
                         </span>
                       )}
                     </div>
@@ -399,7 +404,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                         {h.timeLabel}
                       </div>
                       <div className="font-mono-tabular text-base font-bold text-zinc-900 dark:text-zinc-100">
-                        {h.temperatureC !== null ? formatTemp(h.temperatureC, false) : '—°'}
+                        {h.temperatureC !== null ? formatTemp(h.temperatureC, tempUnit, false) : '—°'}
                       </div>
                     </div>
                     <span className="text-[var(--accent-color)] shrink-0">
@@ -435,7 +440,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
                   </div>
                   <div className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100">
                     {d.tempMaxC !== null && d.tempMinC !== null
-                      ? `${formatTemp(d.tempMaxC, false)} / ${formatTemp(d.tempMinC, false)}`
+                      ? `${formatTemp(d.tempMaxC, tempUnit, false)} / ${formatTemp(d.tempMinC, tempUnit, false)}`
                       : '—° / —°'}
                   </div>
                 </div>
