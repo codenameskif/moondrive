@@ -30,7 +30,8 @@ export type BuiltinDockItemId =
   | 'radio'
   | 'obd'
   | 'widgets'
-  | 'checklist';
+  | 'checklist'
+  | 'kit';
 
 export type DockItemId = BuiltinDockItemId | `android:${string}`;
 
@@ -68,7 +69,8 @@ export type DockIconKey =
   | 'smartphone'
   | 'layers'
   | 'list-checks'
-  | 'road';
+  | 'road'
+  | 'heart-pulse';
 
 export type ActiveScreen = 'home' | 'media' | 'phone' | 'apps' | 'settings' | 'checklist';
 
@@ -243,6 +245,38 @@ export interface SafetySettings {
   >;
 }
 
+export interface FirstAidKitItem {
+  id: string;
+  name: string;
+  qty: number;
+  exp: string;
+  note?: string;
+}
+
+export type MandatoryGearCategory = 'extinguisher' | 'triangle' | 'vest' | 'tow' | 'other';
+
+export interface MandatoryGearItem {
+  id: string;
+  name: string;
+  category: MandatoryGearCategory;
+  present: boolean;
+  tracksExpiry: boolean;
+  exp: string;
+  note?: string;
+}
+
+export interface TourniquetTimerState {
+  running: boolean;
+  startedAt: number | null;
+  season: 'summer' | 'winter';
+}
+
+export interface FirstAidSettings {
+  kitItems: FirstAidKitItem[];
+  gearItems: MandatoryGearItem[];
+  tourniquetTimer: TourniquetTimerState;
+}
+
 export interface SystemSettings {
   language: LanguageCode;
   autoBackup: boolean;
@@ -290,7 +324,6 @@ export interface VehicleSettings {
   driveMode: DriveMode;
   regenLevel: RegenLevel;
   autoHold: boolean;
-  autoHeadlights: boolean;
   ambientLightLevel: number;
   climateTempLeft: number;
   climateTempRight: number;
@@ -330,6 +363,7 @@ export interface LauncherSettings {
   mediaSettings: MediaSettingsConfig;
   maintenanceSettings: MaintenanceSettings;
   safetySettings: SafetySettings;
+  firstAidSettings: FirstAidSettings;
   systemSettings: SystemSettings;
   customPids: CustomPidDef[];
 }

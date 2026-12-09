@@ -20,6 +20,7 @@ export const ThinProgressBar: React.FC<ThinProgressBarProps> = ({
   tone = 'accent',
 }) => {
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const draggingRef = useRef<boolean>(false);
   const safeMax = Math.max(1, max);
   const clamped = Math.min(safeMax, Math.max(0, value));
   const pct = disabled ? 0 : (clamped / safeMax) * 100;
@@ -34,6 +35,19 @@ export const ThinProgressBar: React.FC<ThinProgressBarProps> = ({
     onChange(Math.round(ratio * safeMax));
   };
 
+  const endDrag = (el?: HTMLDivElement | null, pointerId?: number) => {
+    draggingRef.current = false;
+    if (el && pointerId !== undefined) {
+      try {
+        if (el.hasPointerCapture(pointerId)) {
+          el.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore on WebViews without full pointer capture support
+      }
+    }
+  };
+
   return (
     <div
       ref={trackRef}
@@ -44,18 +58,30 @@ export const ThinProgressBar: React.FC<ThinProgressBarProps> = ({
       aria-valuemin={0}
       aria-valuemax={safeMax}
       aria-valuenow={Math.round(clamped)}
+      onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => {
         if (disabled) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
+        e.stopPropagation();
+        draggingRef.current = true;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore on WebViews without full pointer capture support
+        }
         seekFromClientX(e.clientX);
       }}
       onPointerMove={(e) => {
-        if (disabled) return;
-        if (e.buttons > 0 || e.pointerType === 'touch') {
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            seekFromClientX(e.clientX);
-          }
+        if (disabled || !draggingRef.current) return;
+        if (e.pointerType === 'mouse' && e.buttons === 0) {
+          endDrag(e.currentTarget, e.pointerId);
+          return;
         }
+        seekFromClientX(e.clientX);
+      }}
+      onPointerUp={(e) => endDrag(e.currentTarget, e.pointerId)}
+      onPointerCancel={(e) => endDrag(e.currentTarget, e.pointerId)}
+      onLostPointerCapture={() => {
+        draggingRef.current = false;
       }}
       onKeyDown={(e) => {
         if (disabled) return;
@@ -67,7 +93,7 @@ export const ThinProgressBar: React.FC<ThinProgressBarProps> = ({
           onChange(Math.max(0, Math.round(clamped - 5)));
         }
       }}
-      className={`w-full py-2 touch-none select-none group focus:outline-none ${
+      className={`w-full py-2.5 touch-none select-none group focus:outline-none ${
         disabled ? 'opacity-45 cursor-default' : 'cursor-pointer'
       }`}
     >

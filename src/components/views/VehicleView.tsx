@@ -66,7 +66,7 @@ export const VehicleView: React.FC<VehicleViewProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                {vehicleName}
+                {vehicleName.trim() || 'Автомобиль'}
               </h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 font-mono-tabular">
                 Пробег{' '}

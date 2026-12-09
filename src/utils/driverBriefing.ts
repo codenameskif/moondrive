@@ -3,6 +3,7 @@ import type { HourlyRoadWeatherItem, WeatherData } from '../hooks/useWeather';
 import type {
   CanBusStatus,
   CarTelemetry,
+  FirstAidSettings,
   MaintenanceSettings,
   ObdAlertEvent,
   ObdDiagnosticsState,
@@ -10,6 +11,12 @@ import type {
   SafetySettings,
   TempUnit,
 } from '../types/launcher';
+import {
+  evaluateExpiryStatus,
+  evaluateTourniquetTimer,
+  formatTourniquetDuration,
+  summarizeFirstAid,
+} from './firstAid';
 import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from './obdDiagnostics';
 
 export type BriefingCategory = 'greeting' | 'systems' | 'params' | 'warmup' | 'road';
@@ -35,7 +42,8 @@ export interface BriefingSlide {
     | 'rain'
     | 'lightning'
     | 'wind'
-    | 'cloud-off';
+    | 'cloud-off'
+    | 'heart-pulse';
   title: string;
   subtitle: string;
   progressPct?: number;
@@ -106,6 +114,7 @@ interface RoadHazard {
   level: 1 | 2 | 3;
   icon: 'snowflake' | 'rain' | 'lightning' | 'wind';
   title: string;
+  advice: string;
   meta: string;
   slot: HourlyRoadWeatherItem;
 }
@@ -150,6 +159,12 @@ function evaluateHourHazards(
           : iceLevel === 2
             ? 'Возможен гололёд'
             : 'Возможна наледь',
+      advice:
+        iceLevel === 3
+          ? 'Снизьте скорость, избегайте резких манёвров и торможений'
+          : iceLevel === 2
+            ? 'Держите увеличенную дистанцию и тормозите заранее'
+            : 'Будьте осторожны на мостах, эстакадах и в низинах',
       meta: p >= 0.1 ? `${p.toFixed(1)} мм/ч` : rh >= 92 ? `влажность ${Math.round(rh)}%` : '',
       slot,
     });
@@ -179,6 +194,13 @@ function evaluateHourHazards(
           : snowLevel === 2
             ? 'Снегопад'
             : 'Снег',
+      advice: blizzard
+        ? 'Снизьте скорость, включите свет и держите максимальную дистанцию'
+        : snowLevel === 3
+          ? 'Увеличьте дистанцию в 3 раза и откажитесь от обгонов'
+          : snowLevel === 2
+            ? 'Держите дистанцию в 2–3 раза больше и двигайтесь плавно'
+            : 'Держите дистанцию в 2–3 раза больше обычной',
       meta: s > 0 ? `${s.toFixed(1)} см/ч` : '',
       slot,
     });
@@ -211,6 +233,13 @@ function evaluateHourHazards(
           : rainLevel === 2
             ? 'Сильный дождь'
             : 'Дождь',
+      advice: thunder
+        ? 'Сбавьте скорость, включите фары и будьте готовы к порывам ветра'
+        : rainLevel === 3
+          ? 'Снизьте скорость и держите дистанцию — риск аквапланирования'
+          : rainLevel === 2
+            ? 'Увеличьте дистанцию в 2 раза и объезжайте глубокие лужи'
+            : 'Увеличьте дистанцию — тормозной путь на мокрой дороге длиннее',
       meta: p > 0 ? `${p.toFixed(1)} мм/ч` : '',
       slot,
     });
@@ -230,6 +259,12 @@ function evaluateHourHazards(
           : windLevel === 2
             ? 'Сильный ветер'
             : 'Порывистый ветер',
+      advice:
+        windLevel === 3
+          ? 'Крепко держите руль — возможен сильный боковой снос'
+          : windLevel === 2
+            ? 'Учитывайте боковые порывы на открытых участках и при обгоне'
+            : 'Будьте внимательны на открытых участках трассы и мостах',
       meta: `порывы до ${Math.round(g)} м/с`,
       slot,
     });
@@ -314,19 +349,29 @@ export function buildRoadSituationSlide(
     categoryLabel: 'Дорожная ситуация',
     level,
     icon: top.icon,
-    title: `${top.title} ${when}`,
+    title: `${top.title} ${when}: ${top.advice}`,
     subtitle: `${weather.locationLabel} · ${parts.join(', ')}`,
   };
 }
 
 export function buildSystemsCheckSlide(input: {
+  now?: Date;
   telemetry: CarTelemetry;
   canStatus: CanBusStatus;
   obdState?: ObdDiagnosticsState;
   maintenanceSettings?: MaintenanceSettings;
+  firstAidSettings?: FirstAidSettings;
   safetySettings?: SafetySettings;
 }): BriefingSlide {
-  const { telemetry, canStatus, obdState, maintenanceSettings, safetySettings } = input;
+  const {
+    now = new Date(),
+    telemetry,
+    canStatus,
+    obdState,
+    maintenanceSettings,
+    firstAidSettings,
+    safetySettings,
+  } = input;
   const connected = canStatus.connected || Boolean(obdState?.demo);
 
   const issues: Array<{ level: BriefingLevel; icon: BriefingSlide['icon']; title: string; detail: string }> = [];
@@ -462,6 +507,53 @@ export function buildSystemsCheckSlide(input: {
     }
   }
 
+  // 6. First-aid kit / emergency gear urgent expiry & tourniquet check
+  let kitDatedCount = 0;
+  if (firstAidSettings) {
+    const tEval = evaluateTourniquetTimer(firstAidSettings.tourniquetTimer, now.getTime());
+    if (tEval.running && tEval.overLimit) {
+      issues.push({
+        level: 'crit',
+        icon: 'heart-pulse',
+        title: `Превышен лимит жгута: ${formatTourniquetDuration(tEval.elapsedSec)}`,
+        detail: `Лимит ${tEval.limitMinutes} мин — срочно ослабьте/переложите жгут`,
+      });
+    }
+
+    const kitSummary = summarizeFirstAid(firstAidSettings, now);
+    kitDatedCount =
+      kitSummary.kitTotalCount -
+      kitSummary.kitNoDateCount +
+      firstAidSettings.gearItems.filter((g) => g.present && g.tracksExpiry && Boolean(g.exp))
+        .length;
+
+    if (kitSummary.critCount > 0) {
+      issues.push({
+        level: 'crit',
+        icon: 'heart-pulse',
+        title:
+          kitSummary.critCount === 1 && kitSummary.worstItem
+            ? `Просрочено в аптечке: ${kitSummary.worstItem.name}`
+            : `Аптечка и ЧС: просрочено ${kitSummary.critCount}`,
+        detail: kitSummary.worstItem
+          ? `${kitSummary.worstItem.name} · ${kitSummary.worstItem.eval.label}`
+          : 'Проверьте сроки годности в разделе «Аптечка и ЧС»',
+      });
+    } else if (kitSummary.warnCount > 0) {
+      issues.push({
+        level: 'warn',
+        icon: 'heart-pulse',
+        title:
+          kitSummary.warnCount === 1 && kitSummary.worstItem
+            ? `Истекает срок: ${kitSummary.worstItem.name}`
+            : `Аптечка и ЧС: истекает ${kitSummary.warnCount}`,
+        detail: kitSummary.worstItem
+          ? `${kitSummary.worstItem.name} · ${kitSummary.worstItem.eval.label}`
+          : 'В ближайшие 30 дн. — проверьте «Аптечка и ЧС»',
+      });
+    }
+  }
+
   const critIssue = issues.find((i) => i.level === 'crit');
   const warnIssue = issues.find((i) => i.level === 'warn');
   const firstIssue = critIssue ?? warnIssue ?? issues[0];
@@ -484,7 +576,10 @@ export function buildSystemsCheckSlide(input: {
       level: 'info',
       icon: 'list-todo',
       title: 'Проверка систем: ожидание OBD / CAN',
-      subtitle: 'Ошибок не зафиксировано · Подключите адаптер для живой диагностики',
+      subtitle:
+        kitDatedCount > 0
+          ? 'Ошибок не зафиксировано · Сроки аптечки в норме · Подключите адаптер'
+          : 'Ошибок не зафиксировано · Подключите адаптер для живой диагностики',
     };
   }
 
@@ -498,6 +593,9 @@ export function buildSystemsCheckSlide(input: {
   }
   if (volt !== null && Number.isFinite(volt)) {
     okParts.push(`Бортсеть ${volt.toFixed(1)} В`);
+  }
+  if (kitDatedCount > 0) {
+    okParts.push('Сроки аптечки в норме');
   }
 
   return {
@@ -714,7 +812,7 @@ export function buildGreetingSlide(input: {
   };
 }
 
-export type ProblemActionTarget = 'telemetry' | 'tpms' | 'maintenance' | 'weather';
+export type ProblemActionTarget = 'telemetry' | 'tpms' | 'maintenance' | 'kit' | 'weather';
 
 export interface DetectedProblem {
   id: string;
@@ -729,20 +827,24 @@ export interface DetectedProblem {
 }
 
 export function collectDetectedProblems(input: {
+  now?: Date;
   telemetry: CarTelemetry;
   canStatus: CanBusStatus;
   obdState?: ObdDiagnosticsState;
   obdEvents?: ObdAlertEvent[];
   maintenanceSettings?: MaintenanceSettings;
+  firstAidSettings?: FirstAidSettings;
   safetySettings?: SafetySettings;
   weather: WeatherData | null;
 }): DetectedProblem[] {
   const {
+    now = new Date(),
     telemetry,
     canStatus,
     obdState,
     obdEvents = [],
     maintenanceSettings,
+    firstAidSettings,
     safetySettings,
     weather,
   } = input;
@@ -1012,6 +1114,82 @@ export function collectDetectedProblems(input: {
     }
   }
 
+  // 6b. First-aid kit expiry & tourniquet timer
+  if (firstAidSettings) {
+    const tourniquetEval = evaluateTourniquetTimer(
+      firstAidSettings.tourniquetTimer,
+      now.getTime(),
+    );
+    if (tourniquetEval.running && tourniquetEval.overLimit) {
+      problems.push({
+        id: 'kit-tourniquet',
+        category: 'Первая помощь · Жгут',
+        level: 'crit',
+        icon: 'heart-pulse',
+        title: `Превышено время наложения жгута (${formatTourniquetDuration(tourniquetEval.elapsedSec)})`,
+        detail: `Лимит ${tourniquetEval.limitMinutes} мин — срочно ослабьте/переложите жгут или передайте СМП`,
+        actionTarget: 'kit',
+        actionLabel: 'Аптечка и ЧС',
+      });
+    }
+
+    const critDetails: Array<{ name: string; label: string }> = [];
+    const warnDetails: Array<{ name: string; label: string }> = [];
+    for (const item of firstAidSettings.kitItems) {
+      const ev = evaluateExpiryStatus(item.exp, now);
+      if (ev.level === 'crit') critDetails.push({ name: item.name, label: ev.label });
+      else if (ev.level === 'warn') warnDetails.push({ name: item.name, label: ev.label });
+    }
+    for (const gear of firstAidSettings.gearItems) {
+      if (!gear.present || !gear.tracksExpiry) continue;
+      const ev = evaluateExpiryStatus(gear.exp, now);
+      if (ev.level === 'crit') critDetails.push({ name: gear.name, label: ev.label });
+      else if (ev.level === 'warn') warnDetails.push({ name: gear.name, label: ev.label });
+    }
+
+    if (critDetails.length > 0) {
+      const shown = critDetails.slice(0, 3).map((d) => d.name).join(', ');
+      const extra = critDetails.length > 3 ? ` и ещё ${critDetails.length - 3}` : '';
+      problems.push({
+        id: 'kit-expired',
+        category: 'Аптечка и автокомплект',
+        level: 'crit',
+        icon: 'heart-pulse',
+        title:
+          critDetails.length === 1
+            ? `Просрочено: ${critDetails[0].name}`
+            : `Просрочено позиций: ${critDetails.length}`,
+        detail:
+          critDetails.length === 1
+            ? `${critDetails[0].label} — замените в разделе «Аптечка и ЧС»`
+            : `Требует замены: ${shown}${extra}`,
+        actionTarget: 'kit',
+        actionLabel: 'Аптечка и ЧС',
+      });
+    }
+
+    if (warnDetails.length > 0) {
+      const shown = warnDetails.slice(0, 3).map((d) => d.name).join(', ');
+      const extra = warnDetails.length > 3 ? ` и ещё ${warnDetails.length - 3}` : '';
+      problems.push({
+        id: 'kit-expiring',
+        category: 'Аптечка и автокомплект',
+        level: 'warn',
+        icon: 'heart-pulse',
+        title:
+          warnDetails.length === 1
+            ? `Истекает срок: ${warnDetails[0].name}`
+            : `Скоро истекает срок: ${warnDetails.length}`,
+        detail:
+          warnDetails.length === 1
+            ? `${warnDetails[0].label} — обновите в разделе «Аптечка и ЧС»`
+            : `В ближайшие 30 дн.: ${shown}${extra}`,
+        actionTarget: 'kit',
+        actionLabel: 'Аптечка и ЧС',
+      });
+    }
+  }
+
   // 7. Severe/warning road weather hazards in next 12h
   if (weather && weather.hourly12h.length >= 3) {
     const hazards: RoadHazard[] = [];
@@ -1036,7 +1214,7 @@ export function collectDetectedProblems(input: {
         level: top.level === 3 ? 'crit' : 'warn',
         icon: top.icon,
         title: `${top.title} ${when}`,
-        detail: `${weather.locationLabel} · ${details.join(', ')}`,
+        detail: `${weather.locationLabel} · ${details.join(', ')} — ${top.advice}`,
         actionTarget: 'weather',
         actionLabel: 'Погода',
       });

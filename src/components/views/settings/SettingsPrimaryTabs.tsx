@@ -65,7 +65,6 @@ export interface PrimaryTabsProps {
   weatherData: WeatherData | null;
   weatherLoading: boolean;
   gpsActive: boolean;
-  hasTpmsData?: boolean;
   permissionsState?: NativePermissionsSnapshot | null;
   onRecheckPermissions?: () => NativePermissionsSnapshot | null;
   onSearchCities: (query: string) => Promise<CitySearchResult[]>;
@@ -130,7 +129,6 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
   weatherData,
   weatherLoading,
   gpsActive,
-  hasTpmsData = false,
   permissionsState,
   onRecheckPermissions,
   onSearchCities,
@@ -497,33 +495,6 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               );
             })}
           </div>
-
-          <ToggleCard
-            label="Компас на главном экране"
-            hint="Всегда показывает стороны света и курс в левом верхнем углу"
-            checked={settings.launcherLayout.showHomeCompass}
-            onChange={(showHomeCompass) =>
-              onUpdateSettings((p) => ({
-                ...p,
-                launcherLayout: { ...p.launcherLayout, showHomeCompass },
-              }))
-            }
-          />
-          <ToggleCard
-            label="Давление в шинах (TPMS)"
-            hint={
-              hasTpmsData
-                ? 'Данные TPMS поступают — виджет отображается на главном экране'
-                : 'Отображается автоматически на главном экране, когда поступают данные из OBD-II или Bluetooth'
-            }
-            checked={settings.launcherLayout.showHomeTpms}
-            onChange={(showHomeTpms) =>
-              onUpdateSettings((p) => ({
-                ...p,
-                launcherLayout: { ...p.launcherLayout, showHomeTpms },
-              }))
-            }
-          />
         </div>
 
         {/* Яркость экрана */}

@@ -3,6 +3,7 @@ import type { WeatherData } from '../../hooks/useWeather';
 import type {
   CarTelemetry,
   DistanceUnitMode,
+  FirstAidSettings,
   LanguageCode,
   MaintenanceSettings,
   SpeedUnitMode,
@@ -18,6 +19,7 @@ interface NearestMaintenanceWidgetProps {
   now: Date;
   telemetry: CarTelemetry;
   maintenanceSettings?: MaintenanceSettings;
+  firstAidSettings?: FirstAidSettings;
   weather: WeatherData | null;
   distanceUnit?: DistanceUnitMode;
   speedUnit?: SpeedUnitMode;
@@ -32,6 +34,7 @@ function toModalTarget(item: NearestMaintenanceItem): MaintenanceModalTarget {
   }
   if (item.kind === 'oil') return { kind: 'oil' };
   if (item.kind === 'service') return { kind: 'service' };
+  if (item.kind === 'kit') return { kind: 'kit' };
   return { kind: 'custom', customItemId: item.customItemId ?? '' };
 }
 
@@ -51,6 +54,7 @@ export const NearestMaintenanceWidget: React.FC<NearestMaintenanceWidgetProps> =
   now,
   telemetry,
   maintenanceSettings,
+  firstAidSettings,
   weather,
   distanceUnit,
   speedUnit,
@@ -64,12 +68,13 @@ export const NearestMaintenanceWidget: React.FC<NearestMaintenanceWidgetProps> =
         now,
         telemetry,
         maintenanceSettings,
+        firstAidSettings,
         weather,
         distanceUnit,
         speedUnit,
         language,
       }),
-    [now, telemetry, maintenanceSettings, weather, distanceUnit, speedUnit, language],
+    [now, telemetry, maintenanceSettings, firstAidSettings, weather, distanceUnit, speedUnit, language],
   );
 
   if (!item) return null;

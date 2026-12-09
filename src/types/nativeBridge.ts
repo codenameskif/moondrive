@@ -357,6 +357,7 @@ export interface MoonDriveNativeBridge {
     action: NativeMediaControlAction,
     positionSec?: number,
   ) => boolean | NativeOperationResult | string | void;
+  mediaSeek?: (positionSec: number) => boolean | NativeOperationResult | string | void;
   setFmFrequency?: (freq: string) => boolean | void;
   openMediaListenerSettings?: () => boolean | void;
 

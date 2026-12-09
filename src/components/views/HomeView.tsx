@@ -5,6 +5,7 @@ import type {
   AudioSettings,
   CanBusStatus,
   CarTelemetry,
+  FirstAidSettings,
   GpsReading,
   LanguageCode,
   LauncherLayout,
@@ -47,6 +48,7 @@ interface HomeViewProps {
   vehicleSettings: VehicleSettings;
   audioSettings: AudioSettings;
   maintenanceSettings?: MaintenanceSettings;
+  firstAidSettings?: FirstAidSettings;
   safetySettings?: SafetySettings;
   language?: LanguageCode;
   tempUnit?: TempUnit;
@@ -84,6 +86,7 @@ interface HomeViewProps {
   onOpenTpmsView?: () => void;
   onOpenMaintenance?: () => void;
   onOpenMaintenanceTarget?: (target: MaintenanceModalTarget) => void;
+  onOpenWarnings?: () => void;
   expandedWidget: WidgetId | null;
   onToggleExpandWidget: (id: WidgetId) => void;
 }
@@ -123,6 +126,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   vehicleSettings,
   audioSettings,
   maintenanceSettings,
+  firstAidSettings,
   safetySettings,
   language = 'auto',
   tempUnit = 'c',
@@ -160,6 +164,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenTpmsView,
   onOpenMaintenance,
   onOpenMaintenanceTarget,
+  onOpenWarnings,
   expandedWidget,
   onToggleExpandWidget,
 }) => {
@@ -407,6 +412,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   now={now}
                   telemetry={telemetry}
                   maintenanceSettings={maintenanceSettings}
+                  firstAidSettings={firstAidSettings}
                   distanceUnit={vehicleSettings.distanceUnit}
                   speedUnit={vehicleSettings.speedUnit}
                   language={language}
@@ -425,6 +431,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 obdState={obdState}
                 obdEvents={obdEvents}
                 maintenanceSettings={maintenanceSettings}
+                firstAidSettings={firstAidSettings}
                 safetySettings={safetySettings}
                 weather={weather}
                 weatherLoading={weatherLoading}
@@ -434,6 +441,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 onStartupDone={onStartupBriefingDone}
                 warmupWidget={warmupWidget}
                 onRefreshWeather={onRefreshWeather}
+                onOpenWarnings={onOpenWarnings}
               />
             </div>
           </div>

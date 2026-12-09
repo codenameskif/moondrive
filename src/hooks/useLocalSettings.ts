@@ -11,6 +11,8 @@ const NAVI_DOCK_MIGRATED_KEY = 'moondrive_dock_navi_v1';
 const LEGACY_NAVI_DOCK_MIGRATED_KEY = 'monodrive_dock_navi_v1';
 const HOME_PRESET_MIGRATED_KEY = 'moondrive_home_preset_v1';
 const CHECKLIST_DOCK_MIGRATED_KEY = 'moondrive_dock_checklist_v1';
+const KZ_DEFAULT_MIGRATED_KEY = 'moondrive_kz_default_v1';
+const HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY = 'moondrive_home_compass_tpms_default_v1';
 
 function loadLocalSettings(): LauncherSettings {
   try {
@@ -21,6 +23,8 @@ function loadLocalSettings(): LauncherSettings {
       localStorage.setItem(NAVI_DOCK_MIGRATED_KEY, '1');
       localStorage.setItem(HOME_PRESET_MIGRATED_KEY, '1');
       localStorage.setItem(CHECKLIST_DOCK_MIGRATED_KEY, '1');
+      localStorage.setItem(KZ_DEFAULT_MIGRATED_KEY, '1');
+      localStorage.setItem(HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY, '1');
       return DEFAULT_SETTINGS;
     }
     const parsed = JSON.parse(raw) as Partial<LauncherSettings>;
@@ -71,6 +75,39 @@ function loadLocalSettings(): LauncherSettings {
           },
         };
       }
+    }
+
+    if (!localStorage.getItem(KZ_DEFAULT_MIGRATED_KEY)) {
+      localStorage.setItem(KZ_DEFAULT_MIGRATED_KEY, '1');
+      if (
+        sanitized.maintenanceSettings.tireCountry === 'ru' &&
+        sanitized.maintenanceSettings.currency === 'RUB'
+      ) {
+        sanitized = {
+          ...sanitized,
+          maintenanceSettings: {
+            ...sanitized.maintenanceSettings,
+            tireCountry: DEFAULT_SETTINGS.maintenanceSettings.tireCountry,
+            currency: DEFAULT_SETTINGS.maintenanceSettings.currency,
+            fuelPrice:
+              sanitized.maintenanceSettings.fuelPrice === 58
+                ? DEFAULT_SETTINGS.maintenanceSettings.fuelPrice
+                : sanitized.maintenanceSettings.fuelPrice,
+          },
+        };
+      }
+    }
+
+    if (!localStorage.getItem(HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY)) {
+      localStorage.setItem(HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY, '1');
+      sanitized = {
+        ...sanitized,
+        launcherLayout: {
+          ...sanitized.launcherLayout,
+          showHomeCompass: DEFAULT_SETTINGS.launcherLayout.showHomeCompass,
+          showHomeTpms: DEFAULT_SETTINGS.launcherLayout.showHomeTpms,
+        },
+      };
     }
 
     return sanitized;

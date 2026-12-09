@@ -124,11 +124,6 @@ function formatSourceSummary(
   return base;
 }
 
-const CARD_STYLE: Record<TireSeverity, string> = {
-  normal: 'bg-zinc-50 dark:bg-[#333742]/80 border-zinc-200 dark:border-zinc-700',
-  warn: 'bg-amber-500/8 border-amber-500/40',
-  crit: 'bg-rose-500/10 border-rose-500/45',
-};
 
 const TEXT_SEV: Record<TireSeverity, string> = {
   normal: 'text-emerald-600 dark:text-emerald-400',
@@ -232,7 +227,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
     );
   };
 
-  const renderWheelCard = (corner: TireCornerKey) => {
+  const renderWheelCard = (corner: TireCornerKey, position: 'top' | 'bottom') => {
     const tire = tiresBar[corner];
     const meta = CORNER_META[corner];
     const sev = getTireSeverity(tire.bar);
@@ -247,7 +242,9 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
     return (
       <div
         key={corner}
-        className={`h-full rounded-xl border p-3 sm:p-4 flex flex-col justify-between gap-2 ${CARD_STYLE[sev]}`}
+        className={`h-full flex flex-col justify-between gap-2 py-3 sm:px-3 md:px-1 ${
+          position === 'top' ? 'md:pt-2 md:pb-4' : 'md:pt-4 md:pb-2'
+        }`}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex items-baseline gap-1.5 truncate">
@@ -348,7 +345,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
                 Давление в шинах (TPMS)
               </h2>
               <p className="text-[11px] sm:text-xs text-zinc-600 dark:text-zinc-400 font-mono-tabular truncate">
-                {vehicleName} · {formatSourceSummary(canStatus, tpmsStatus, hasData)}
+                {vehicleName.trim() || 'Автомобиль'} · {formatSourceSummary(canStatus, tpmsStatus, hasData)}
               </p>
             </div>
           </div>
@@ -424,60 +421,62 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
           )}
 
           {/* 4-Wheel Detailed Grid + Central Schematic */}
-          <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(230px,0.88fr)_minmax(0,1fr)] items-stretch gap-2.5 sm:gap-3.5 md:flex-1 md:min-h-0">
+          <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(230px,0.88fr)_minmax(0,1fr)] items-stretch gap-3 md:gap-0 md:flex-1 md:min-h-0">
             {/* Left Side Wheels */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 md:grid-rows-2 gap-2.5 sm:gap-3.5 min-h-0 md:h-full">
-              {renderWheelCard('fl')}
-              {renderWheelCard('rl')}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 md:grid-rows-2 divide-y sm:divide-y-0 sm:divide-x md:divide-x-0 md:divide-y divide-zinc-200 dark:divide-zinc-700/80 md:border-r md:border-zinc-200 md:dark:border-zinc-700/80 md:pr-4 min-h-0 md:h-full">
+              {renderWheelCard('fl', 'top')}
+              {renderWheelCard('rl', 'bottom')}
             </div>
 
             {/* Center Car Schematic & Axle Balance */}
-            <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742]/55 px-3.5 py-2.5 sm:p-4 flex flex-col items-center justify-between gap-2 min-w-0 min-h-0 md:h-full">
-              <div className="flex-1 min-h-0 flex items-center justify-center w-full py-1">
-                <CarSchematicSvg
-                  telemetry={telemetry}
-                  tpmsUnit={tpmsUnit}
-                  tempUnit={tempUnit}
-                  responsive
-                />
-              </div>
-
-              <div className="shrink-0 w-full pt-2 border-t border-zinc-200/80 dark:border-zinc-700/80 grid grid-cols-2 gap-2 text-center">
-                <div>
-                  <div className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400">
-                    Разница перед
-                  </div>
-                  <div
-                    className={`font-mono-tabular text-xs sm:text-sm font-semibold ${
-                      frontSpread.warn
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-zinc-900 dark:text-zinc-100'
-                    }`}
-                  >
-                    Δ {frontSpread.text}
-                  </div>
+            <div className="md:px-4 min-w-0 min-h-0 md:h-full flex flex-col">
+              <div className="flex-1 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742]/55 px-3.5 py-2.5 sm:p-4 flex flex-col items-center justify-between gap-2 min-w-0 min-h-0">
+                <div className="flex-1 min-h-0 flex items-center justify-center w-full py-1">
+                  <CarSchematicSvg
+                    telemetry={telemetry}
+                    tpmsUnit={tpmsUnit}
+                    tempUnit={tempUnit}
+                    responsive
+                  />
                 </div>
-                <div>
-                  <div className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400">
-                    Разница зад
+
+                <div className="shrink-0 w-full pt-2 border-t border-zinc-200/80 dark:border-zinc-700/80 grid grid-cols-2 gap-2 text-center">
+                  <div>
+                    <div className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400">
+                      Разница перед
+                    </div>
+                    <div
+                      className={`font-mono-tabular text-xs sm:text-sm font-semibold ${
+                        frontSpread.warn
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-zinc-900 dark:text-zinc-100'
+                      }`}
+                    >
+                      Δ {frontSpread.text}
+                    </div>
                   </div>
-                  <div
-                    className={`font-mono-tabular text-xs sm:text-sm font-semibold ${
-                      rearSpread.warn
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-zinc-900 dark:text-zinc-100'
-                    }`}
-                  >
-                    Δ {rearSpread.text}
+                  <div>
+                    <div className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400">
+                      Разница зад
+                    </div>
+                    <div
+                      className={`font-mono-tabular text-xs sm:text-sm font-semibold ${
+                        rearSpread.warn
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-zinc-900 dark:text-zinc-100'
+                      }`}
+                    >
+                      Δ {rearSpread.text}
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
 
             {/* Right Side Wheels */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 md:grid-rows-2 gap-2.5 sm:gap-3.5 min-h-0 md:h-full">
-              {renderWheelCard('fr')}
-              {renderWheelCard('rr')}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 md:grid-rows-2 divide-y sm:divide-y-0 sm:divide-x md:divide-x-0 md:divide-y divide-zinc-200 dark:divide-zinc-700/80 md:border-l md:border-zinc-200 md:dark:border-zinc-700/80 md:pl-4 min-h-0 md:h-full">
+              {renderWheelCard('fr', 'top')}
+              {renderWheelCard('rr', 'bottom')}
             </div>
           </div>
         </div>

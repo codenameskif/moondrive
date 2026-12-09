@@ -8,6 +8,7 @@ import {
   CloudRain,
   Fuel,
   Gauge,
+  HeartPulse,
   ListTodo,
   Moon,
   Snowflake,
@@ -62,6 +63,8 @@ function renderProblemIcon(icon: DetectedProblem['icon'], level: 'crit' | 'warn'
       return <Moon className={cls} />;
     case 'list-todo':
       return <ListTodo className={cls} />;
+    case 'heart-pulse':
+      return <HeartPulse className={cls} />;
     case 'check':
     default:
       return <CheckCircle2 className={cls} />;
@@ -129,11 +132,19 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
         </div>
 
         {problems.length === 0 ? (
-          <p className="mt-2 mb-5 text-sm text-zinc-500 dark:text-zinc-400">
+          <p
+            className={`mt-2 text-sm text-zinc-500 dark:text-zinc-400 ${
+              hasObdEvents ? 'mb-4' : 'mb-1'
+            }`}
+          >
             Предупреждений нет
           </p>
         ) : (
-          <div className="mt-3 mb-4 flex-1 min-h-0 overflow-y-auto car-scroll space-y-2 pr-0.5">
+          <div
+            className={`mt-3 flex-1 min-h-0 overflow-y-auto car-scroll space-y-2 pr-0.5 ${
+              hasObdEvents ? 'mb-4' : ''
+            }`}
+          >
             {problems.map((problem) => {
               const isCrit = problem.level === 'crit';
               return (
@@ -182,34 +193,34 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
           </div>
         )}
 
-        {hasObdEvents && confirmClear ? (
-          <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
-              Очистить журнал событий OBD-II?
-            </span>
-            <div className="flex items-center gap-2 ml-auto">
-              <button
-                type="button"
-                onClick={() => setConfirmClear(null)}
-                className="h-11 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-600 bg-white dark:bg-[#333742] text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
-              >
-                Отмена
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmClear(null);
-                  onClearObdEvents();
-                }}
-                className="h-11 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
-              >
-                Очистить
-              </button>
+        {hasObdEvents &&
+          (confirmClear ? (
+            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                Очистить журнал событий OBD-II?
+              </span>
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(null)}
+                  className="h-11 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-600 bg-white dark:bg-[#333742] text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmClear(null);
+                    onClearObdEvents();
+                  }}
+                  className="h-11 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Очистить
+                </button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            {hasObdEvents && (
+          ) : (
+            <div className="flex items-center">
               <button
                 type="button"
                 onClick={() => setConfirmClear(true)}
@@ -219,16 +230,8 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Очистить</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 h-11 rounded-xl border border-zinc-200 dark:border-zinc-600 bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-sm font-medium text-zinc-900 dark:text-zinc-100 car-transition cursor-pointer"
-            >
-              Закрыть
-            </button>
-          </div>
-        )}
+            </div>
+          ))}
       </div>
     </div>
   );

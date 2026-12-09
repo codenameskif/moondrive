@@ -1,14 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Car,
   CloudSun,
   Cpu,
+  HeartPulse,
   Info,
   Music,
   Palette,
   Shield,
 } from 'lucide-react';
+import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
 import type { CitySearchResult, WeatherData } from '../../hooks/useWeather';
 import type {
   BluetoothDevice,
@@ -35,7 +37,16 @@ import type {
 import { SettingsPrimaryTabs } from './settings/SettingsPrimaryTabs';
 import { SettingsSecondaryTabs } from './settings/SettingsSecondaryTabs';
 
-export type SettingsCategory = 'view' | 'bar' | 'wx' | 'media' | 'maint' | 'safe' | 'system' | 'apk';
+export type SettingsCategory =
+  | 'view'
+  | 'bar'
+  | 'wx'
+  | 'media'
+  | 'maint'
+  | 'kit'
+  | 'safe'
+  | 'system'
+  | 'apk';
 
 interface SettingsViewProps {
   settings: LauncherSettings;
@@ -102,6 +113,7 @@ const SETTINGS_CATS: { id: SettingsCategory; label: string; icon: React.ReactNod
   { id: 'wx', label: 'Карта и погода', icon: <CloudSun className="w-4 h-4 shrink-0" /> },
   { id: 'media', label: 'Музыка', icon: <Music className="w-4 h-4 shrink-0" /> },
   { id: 'maint', label: 'Обслуживание', icon: <Car className="w-4 h-4 shrink-0" /> },
+  { id: 'kit', label: 'Аптечка и ЧС', icon: <HeartPulse className="w-4 h-4 shrink-0" /> },
   { id: 'safe', label: 'Безопасность', icon: <Shield className="w-4 h-4 shrink-0" /> },
   { id: 'system', label: 'Система', icon: <Cpu className="w-4 h-4 shrink-0" /> },
   { id: 'apk', label: 'О программе', icon: <Info className="w-4 h-4 shrink-0" /> },
@@ -181,6 +193,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     scrollDetailToTop();
   }, [activeTab]);
 
+  const kitSummary = useMemo(
+    () => summarizeFirstAid(settings.firstAidSettings),
+    [settings.firstAidSettings],
+  );
+
+  const kitDotColorFor = (id: SettingsCategory) => {
+    if (id !== 'kit') return null;
+    const tEval = evaluateTourniquetTimer(settings.firstAidSettings?.tourniquetTimer);
+    if (kitSummary.critCount > 0 || tEval.overLimit) return 'bg-red-500';
+    if (kitSummary.warnCount > 0 || tEval.running) return 'bg-amber-500';
+    return null;
+  };
+
   const isPrimaryTab =
     activeTab === 'view' || activeTab === 'bar' || activeTab === 'wx' || activeTab === 'media';
 
@@ -191,6 +216,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <aside className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-2.5 flex md:flex-col gap-1.5 overflow-x-auto md:overflow-y-auto car-scroll shrink-0">
           {SETTINGS_CATS.map((item) => {
             const active = activeTab === item.id;
+            const kitDotColor = kitDotColorFor(item.id);
             return (
               <button
                 key={item.id}
@@ -203,7 +229,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }`}
               >
                 {item.icon}
-                <span>{item.label}</span>
+                <span className="flex-1 truncate">{item.label}</span>
+                {kitDotColor && <span className={`w-2 h-2 rounded-full shrink-0 ${kitDotColor}`} />}
               </button>
             );
           })}
@@ -224,7 +251,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               weatherData={weatherData}
               weatherLoading={weatherLoading}
               gpsActive={gpsActive}
-              hasTpmsData={hasTpmsData}
               permissionsState={permissionsState}
               onRecheckPermissions={onRecheckPermissions}
               onSearchCities={onSearchCities}
@@ -269,6 +295,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onConnectSerialObd={onConnectSerialObd}
               onConnectBleObd={onConnectBleObd}
               tpmsStatus={tpmsStatus}
+              hasTpmsData={hasTpmsData}
               onConnectBleTpms={onConnectBleTpms}
               onDisconnectBleTpms={onDisconnectBleTpms}
               onToggleDemoObd={onToggleDemoObd}

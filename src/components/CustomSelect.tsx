@@ -8,6 +8,7 @@ export interface CustomSelectOption<T extends string | number> {
   label: string;
   prefix?: string;
   meta?: string;
+  disabled?: boolean;
 }
 
 interface CustomSelectProps<T extends string | number> {
@@ -157,10 +158,17 @@ export function CustomSelect<T extends string | number>({
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         const { options: curOpts, value: curVal, onChange: curOnChange } = latestPropsRef.current;
-        const curIdx = curOpts.findIndex((o) => o.value === curVal);
+        const enabledOpts = curOpts.filter((o) => !o.disabled);
+        if (enabledOpts.length === 0) return;
+        const curIdx = enabledOpts.findIndex((o) => o.value === curVal);
         const delta = e.key === 'ArrowDown' ? 1 : -1;
-        const nextIdx = (curIdx + delta + curOpts.length) % Math.max(1, curOpts.length);
-        const nextOpt = curOpts[nextIdx];
+        const nextIdx =
+          curIdx === -1
+            ? delta > 0
+              ? 0
+              : enabledOpts.length - 1
+            : (curIdx + delta + enabledOpts.length) % enabledOpts.length;
+        const nextOpt = enabledOpts[nextIdx];
         if (nextOpt) curOnChange(nextOpt.value);
       }
     };
@@ -245,23 +253,28 @@ export function CustomSelect<T extends string | number>({
           >
             {options.map((opt) => {
               const selected = opt.value === value;
+              const isDisabled = Boolean(opt.disabled);
               return (
                 <button
                   key={String(opt.value)}
                   type="button"
                   role="option"
+                  disabled={isDisabled}
                   aria-selected={selected}
                   onClick={() => {
+                    if (isDisabled) return;
                     onChange(opt.value);
                     setOpen(false);
                     triggerRef.current?.focus();
                   }}
-                  className={`w-full rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
+                  className={`w-full rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors ${
                     size === 'sm' ? 'min-h-[38px] px-2.5 py-1.5 text-xs' : 'min-h-[42px] px-3 py-2 text-xs'
                   } ${
-                    selected
-                      ? 'bg-zinc-100 dark:bg-[#333742] text-zinc-900 dark:text-white font-semibold'
-                      : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/70 dark:hover:bg-zinc-700/50 font-medium'
+                    isDisabled
+                      ? 'text-zinc-400 dark:text-zinc-500 opacity-60 cursor-not-allowed font-medium'
+                      : selected
+                      ? 'bg-zinc-100 dark:bg-[#333742] text-zinc-900 dark:text-white font-semibold cursor-pointer'
+                      : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/70 dark:hover:bg-zinc-700/50 font-medium cursor-pointer'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0 flex-1">

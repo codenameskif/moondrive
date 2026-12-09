@@ -3,6 +3,7 @@ import {
   Activity,
   AppWindow,
   Cpu,
+  HeartPulse,
   MapPinned,
   Music2,
   Phone,
@@ -17,6 +18,7 @@ import type {
   CanBusStatus,
   CustomPidDef,
   DockItemId,
+  FirstAidSettings,
   ObdDiagnosticsState,
   QuickMapAppTarget,
   ResolutionPreset,
@@ -24,6 +26,7 @@ import type {
   TempUnit,
 } from '../../types/launcher';
 import type { InstalledAndroidApp } from '../../types/nativeBridge';
+import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
 import { getNavigatorLabel } from '../../utils/navigation';
 import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../../utils/nativeBridge';
 import { ObdTelemetryConsole } from '../ObdTelemetryConsole';
@@ -60,6 +63,8 @@ interface AppsViewProps {
   onNavigate: (screen: ActiveScreen) => void;
   quickMapApp: QuickMapAppTarget;
   onOpenMaps: () => void;
+  firstAidSettings?: FirstAidSettings;
+  onOpenKit?: () => void;
 }
 
 export const AppsView: React.FC<AppsViewProps> = ({
@@ -92,6 +97,8 @@ export const AppsView: React.FC<AppsViewProps> = ({
   onNavigate,
   quickMapApp,
   onOpenMaps,
+  firstAidSettings,
+  onOpenKit,
 }) => {
   const [internalUtility, setInternalUtility] = useState<UtilityPanel>('none');
   const utility = activeUtility ?? internalUtility;
@@ -128,6 +135,22 @@ export const AppsView: React.FC<AppsViewProps> = ({
   }, [androidAppsProp]);
 
   const androidApps = androidAppsProp ?? internalAndroidApps;
+
+  const kitSummary = firstAidSettings ? summarizeFirstAid(firstAidSettings) : null;
+  const tourniquetEval = firstAidSettings
+    ? evaluateTourniquetTimer(firstAidSettings.tourniquetTimer)
+    : null;
+  const kitSub = kitSummary
+    ? tourniquetEval?.running
+      ? 'Жгут наложен · ЧС'
+      : kitSummary.critCount > 0
+        ? `Просрочено: ${kitSummary.critCount}`
+        : kitSummary.warnCount > 0
+          ? `До 30 дн.: ${kitSummary.warnCount}`
+          : kitSummary.kitTotalCount > 0
+            ? `${kitSummary.kitTotalCount} поз. · жгут и ЧС`
+            : 'Аптечка · жгут · 112'
+    : 'Аптечка · жгут · 112';
 
   const apps: Array<{
     id: string;
@@ -181,6 +204,14 @@ export const AppsView: React.FC<AppsViewProps> = ({
       sub: 'Чек-лист дальней поездки',
       icon: renderDockIconByKey('road', 'w-5 h-5'),
       action: () => onNavigate('checklist'),
+    },
+    {
+      id: 'kit',
+      dockId: 'kit',
+      label: 'Аптечка и ЧС',
+      sub: kitSub,
+      icon: <HeartPulse className="w-5 h-5" />,
+      action: () => (onOpenKit ? onOpenKit() : onNavigate('settings')),
     },
     {
       id: 'settings',

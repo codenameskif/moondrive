@@ -76,8 +76,8 @@ export const QUICK_MUSIC_OPTIONS: { id: QuickMusicAppTarget; label: string; pack
 ];
 
 export const CURRENCY_OPTIONS: { code: CurrencyCode; symbol: string; name: string }[] = [
-  { code: 'RUB', symbol: '₽', name: 'Рубль' },
   { code: 'KZT', symbol: '₸', name: 'Тенге' },
+  { code: 'RUB', symbol: '₽', name: 'Рубль' },
   { code: 'BYN', symbol: 'Br', name: 'Бел. рубль' },
   { code: 'UAH', symbol: '₴', name: 'Гривна' },
   { code: 'UZS', symbol: 'сум', name: 'Сум' },
@@ -97,9 +97,9 @@ export const TIRE_COUNTRY_RULES: {
   summerStartDay: number;
 }[] = [
   {
-    code: 'ru',
-    name: 'Россия',
-    defaultCurrency: 'RUB',
+    code: 'kz',
+    name: 'Казахстан',
+    defaultCurrency: 'KZT',
     lawNote: 'ТР ТС 018/2011: зимние шины обязательны 1 дек – 1 мар',
     winterStartMonth: 12,
     winterStartDay: 1,
@@ -107,9 +107,9 @@ export const TIRE_COUNTRY_RULES: {
     summerStartDay: 1,
   },
   {
-    code: 'kz',
-    name: 'Казахстан',
-    defaultCurrency: 'KZT',
+    code: 'ru',
+    name: 'Россия',
+    defaultCurrency: 'RUB',
     lawNote: 'ТР ТС 018/2011: зимние шины обязательны 1 дек – 1 мар',
     winterStartMonth: 12,
     winterStartDay: 1,

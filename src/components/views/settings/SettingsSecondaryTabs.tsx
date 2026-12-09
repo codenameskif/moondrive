@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Bluetooth,
   Cable,
-  Check,
   ChevronRight,
   Copy,
   Download,
@@ -37,6 +36,7 @@ import type {
   CurrencyCode,
   DistanceUnitMode,
   HardwareModules,
+  LanguageCode,
   LauncherSettings,
   NetworkLiveStatus,
   ObdAlertEvent,
@@ -82,9 +82,10 @@ import { SegmentedSwitch } from '../../SegmentedSwitch';
 import { ToggleSwitch, ToggleTrack } from '../../ToggleSwitch';
 import { useTimedConfirm } from '../../../hooks/useTimedConfirm';
 import { playSpeedLimitBeep } from '../../../utils/soundAlert';
+import { FirstAidKitPanel } from './FirstAidKitPanel';
 
 export interface SecondaryTabsProps {
-  activeTab: 'maint' | 'safe' | 'system' | 'apk';
+  activeTab: 'maint' | 'kit' | 'safe' | 'system' | 'apk';
   settings: LauncherSettings;
   network: NetworkLiveStatus;
   canStatus: CanBusStatus;
@@ -119,6 +120,7 @@ export interface SecondaryTabsProps {
   onConnectSerialObd: () => void;
   onConnectBleObd: () => void;
   tpmsStatus?: TpmsBridgeStatus;
+  hasTpmsData?: boolean;
   onConnectBleTpms?: () => void;
   onDisconnectBleTpms?: () => void;
   onToggleDemoObd: () => void;
@@ -186,6 +188,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   onConnectSerialObd,
   onConnectBleObd,
   tpmsStatus,
+  hasTpmsData = false,
   onConnectBleTpms,
   onDisconnectBleTpms,
   onToggleDemoObd,
@@ -232,7 +235,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   const safety = settings.safetySettings;
   const sys = settings.systemSettings;
   const currencySymbol =
-    CURRENCY_OPTIONS.find((c) => c.code === maint.currency)?.symbol ?? '₽';
+    CURRENCY_OPTIONS.find((c) => c.code === maint.currency)?.symbol ?? '₸';
 
   const buildFullReport = () =>
     buildDiagnosticReportText({
@@ -396,8 +399,49 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             Обслуживание
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Пробег, интервалы ТО, единицы измерения, топливо, сезонная резина и журнал обслуживания
+            Компас и TPMS на главном экране, пробег, интервалы ТО, единицы измерения, топливо, сезонная резина и журнал обслуживания
           </p>
+        </div>
+
+        {/* Виджеты главного экрана */}
+        <div className="space-y-3">
+          <ToggleCard
+            label="Компас на главном экране"
+            hint="Всегда показывает стороны света и курс в левом верхнем углу"
+            checked={settings.launcherLayout.showHomeCompass}
+            onChange={(showHomeCompass) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                launcherLayout: { ...p.launcherLayout, showHomeCompass },
+              }))
+            }
+          />
+          <ToggleCard
+            label="Давление в шинах (TPMS)"
+            hint={
+              hasTpmsData
+                ? 'Данные TPMS поступают — виджет отображается на главном экране'
+                : 'Отображается автоматически на главном экране, когда поступают данные из OBD-II или Bluetooth'
+            }
+            checked={settings.launcherLayout.showHomeTpms}
+            onChange={(showHomeTpms) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                launcherLayout: { ...p.launcherLayout, showHomeTpms },
+              }))
+            }
+          />
+          <ToggleCard
+            label="Обслуживание на главном экране"
+            hint="В верхнем полупрозрачном виджете показывается ближайший по срочности параметр (масло, ТО, резина, другое)."
+            checked={maint.showOnHome}
+            onChange={(v) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                maintenanceSettings: { ...p.maintenanceSettings, showOnHome: v },
+              }))
+            }
+          />
         </div>
 
         {/* Модель авто и пробег / интервалы */}
@@ -409,14 +453,25 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             <input
               type="text"
               maxLength={64}
+              placeholder="Автомобиль"
               value={settings.vehicleName}
               onChange={(e) =>
                 onUpdateSettings((p) => ({
                   ...p,
-                  vehicleName: e.target.value || 'Автомобиль',
+                  vehicleName: e.target.value,
                 }))
               }
-              className="w-full mt-1 bg-transparent text-sm font-semibold focus:outline-none"
+              onBlur={() => {
+                const trimmed = settings.vehicleName.trim();
+                const next = trimmed || 'Автомобиль';
+                if (next !== settings.vehicleName) {
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    vehicleName: next,
+                  }));
+                }
+              }}
+              className="w-full mt-1 bg-transparent text-sm font-semibold focus:outline-none placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
             />
           </label>
 
@@ -609,73 +664,6 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               className="w-full mt-1 bg-transparent font-mono-tabular text-sm font-semibold focus:outline-none"
             />
           </label>
-        </div>
-
-        {/* Страна */}
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
-          <label
-            htmlFor="maint-country-select"
-            className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
-          >
-            Страна
-          </label>
-          <div className="min-w-[210px] sm:min-w-[240px]">
-            <CustomSelect<TireCountryCode>
-              id="maint-country-select"
-              value={maint.tireCountry}
-              ariaLabel="Страна"
-              minMenuWidth={270}
-              options={TIRE_COUNTRY_RULES.map((rule) => ({
-                value: rule.code,
-                label: rule.name,
-                meta: rule.defaultCurrency,
-              }))}
-              onChange={(tireCountry) => {
-                const matchedRule = TIRE_COUNTRY_RULES.find((r) => r.code === tireCountry);
-                onUpdateSettings((p) => ({
-                  ...p,
-                  maintenanceSettings: {
-                    ...p.maintenanceSettings,
-                    tireCountry,
-                    ...(matchedRule ? { currency: matchedRule.defaultCurrency } : {}),
-                  },
-                }));
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Валюта расчётов */}
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
-          <label
-            htmlFor="maint-currency-select"
-            className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
-          >
-            Валюта расчётов
-          </label>
-          <div className="min-w-[210px] sm:min-w-[240px]">
-            <CustomSelect<CurrencyCode>
-              id="maint-currency-select"
-              value={maint.currency}
-              ariaLabel="Валюта расчётов"
-              minMenuWidth={250}
-              options={CURRENCY_OPTIONS.map((c) => ({
-                value: c.code,
-                prefix: c.symbol,
-                label: c.name,
-                meta: c.code,
-              }))}
-              onChange={(currency) =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  maintenanceSettings: {
-                    ...p.maintenanceSettings,
-                    currency,
-                  },
-                }))
-              }
-            />
-          </div>
         </div>
 
         {/* Единицы измерения */}
@@ -1299,22 +1287,6 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           )}
         </div>
 
-        {/* На главном экране */}
-        <div className="space-y-2 pt-3 border-t border-zinc-100 dark:border-zinc-700">
-          <div className="text-sm font-semibold">На главном экране</div>
-          <ToggleCard
-            label="Обслуживание на главном экране"
-            hint="В верхнем полупрозрачном виджете показывается ближайший по срочности параметр (масло, ТО, резина, другое)."
-            checked={maint.showOnHome}
-            onChange={(v) =>
-              onUpdateSettings((p) => ({
-                ...p,
-                maintenanceSettings: { ...p.maintenanceSettings, showOnHome: v },
-              }))
-            }
-          />
-        </div>
-
         {/* Журнал обслуживания + Экспорт/Импорт */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <div className="text-sm font-semibold">Журнал обслуживания</div>
@@ -1456,6 +1428,10 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         </div>
       </div>
     );
+  }
+
+  if (activeTab === 'kit') {
+    return <FirstAidKitPanel settings={settings} onUpdateSettings={onUpdateSettings} />;
   }
 
   if (activeTab === 'safe') {
@@ -1600,17 +1576,6 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             </button>
           </div>
         </div>
-
-        <ToggleCard
-          label="Автоматическое управление фарами"
-          checked={settings.vehicleSettings.autoHeadlights}
-          onChange={(v) =>
-            onUpdateSettings((p) => ({
-              ...p,
-              vehicleSettings: { ...p.vehicleSettings, autoHeadlights: v },
-            }))
-          }
-        />
 
         {/* Пороги показателей OBD */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
@@ -1922,46 +1887,107 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             Система
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Язык, беспроводные модули, шина OBD-II / CAN, сетка ГУ и резервное копирование
+            Страна, валюта, язык, беспроводные модули, шина OBD-II / CAN, сетка ГУ и резервное копирование
           </p>
         </div>
 
-        {/* Язык */}
-        <div className="space-y-2">
-          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Язык</div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {LANGUAGE_OPTIONS.map((opt) => {
-              const supported = opt.code === 'auto' || opt.code === 'ru';
-              const active = sys.language === opt.code;
-              return (
-                <button
-                  key={opt.code}
-                  type="button"
-                  disabled={!supported}
-                  onClick={() =>
-                    supported &&
-                    onUpdateSettings((p) => ({
-                      ...p,
-                      systemSettings: { ...p.systemSettings, language: opt.code },
-                    }))
-                  }
-                  className={`min-h-[44px] px-3 rounded-xl border flex items-center justify-between gap-2 text-xs text-left ${
-                    !supported
-                      ? 'bg-zinc-50/50 dark:bg-[#333742]/50 border-zinc-100 dark:border-zinc-700/50 text-zinc-400 cursor-not-allowed'
-                      : active
-                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white cursor-pointer'
-                      : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 cursor-pointer'
-                  }`}
-                >
-                  <span className="font-medium truncate">{opt.label}</span>
-                  {!supported ? (
-                    <span className="text-[10px] opacity-70 shrink-0">Скоро</span>
-                  ) : active ? (
-                    <Check className="w-3.5 h-3.5 shrink-0" />
-                  ) : null}
-                </button>
-              );
-            })}
+        {/* Страна и валюта */}
+        <div className="space-y-3">
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+            <label
+              htmlFor="sys-country-select"
+              className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
+            >
+              Страна
+            </label>
+            <div className="min-w-[210px] sm:min-w-[240px]">
+              <CustomSelect<TireCountryCode>
+                id="sys-country-select"
+                value={maint.tireCountry}
+                ariaLabel="Страна"
+                minMenuWidth={270}
+                options={TIRE_COUNTRY_RULES.map((rule) => ({
+                  value: rule.code,
+                  label: rule.name,
+                  meta: rule.defaultCurrency,
+                }))}
+                onChange={(tireCountry) => {
+                  const matchedRule = TIRE_COUNTRY_RULES.find((r) => r.code === tireCountry);
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    maintenanceSettings: {
+                      ...p.maintenanceSettings,
+                      tireCountry,
+                      ...(matchedRule ? { currency: matchedRule.defaultCurrency } : {}),
+                    },
+                  }));
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+            <label
+              htmlFor="sys-currency-select"
+              className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
+            >
+              Валюта расчётов
+            </label>
+            <div className="min-w-[210px] sm:min-w-[240px]">
+              <CustomSelect<CurrencyCode>
+                id="sys-currency-select"
+                value={maint.currency}
+                ariaLabel="Валюта расчётов"
+                minMenuWidth={250}
+                options={CURRENCY_OPTIONS.map((c) => ({
+                  value: c.code,
+                  prefix: c.symbol,
+                  label: c.name,
+                  meta: c.code,
+                }))}
+                onChange={(currency) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    maintenanceSettings: {
+                      ...p.maintenanceSettings,
+                      currency,
+                    },
+                  }))
+                }
+              />
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+            <label
+              htmlFor="sys-language-select"
+              className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
+            >
+              Язык
+            </label>
+            <div className="min-w-[210px] sm:min-w-[240px]">
+              <CustomSelect<LanguageCode>
+                id="sys-language-select"
+                value={sys.language}
+                ariaLabel="Язык"
+                minMenuWidth={250}
+                options={LANGUAGE_OPTIONS.map((opt) => {
+                  const supported = opt.code === 'auto' || opt.code === 'ru';
+                  return {
+                    value: opt.code,
+                    label: opt.label,
+                    meta: supported ? undefined : 'Скоро',
+                    disabled: !supported,
+                  };
+                })}
+                onChange={(language) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    systemSettings: { ...p.systemSettings, language },
+                  }))
+                }
+              />
+            </div>
           </div>
         </div>
 

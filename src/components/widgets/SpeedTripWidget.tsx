@@ -74,9 +74,9 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
       ? obdState.values.cons
       : null;
 
-  const fuelPrice = maintenanceSettings?.fuelPrice ?? 58;
+  const fuelPrice = maintenanceSettings?.fuelPrice ?? 205;
   const currencySymbol =
-    CURRENCY_OPTIONS.find((c) => c.code === maintenanceSettings?.currency)?.symbol ?? '₽';
+    CURRENCY_OPTIONS.find((c) => c.code === maintenanceSettings?.currency)?.symbol ?? '₸';
 
   const fuelSpentCost =
     telemetry.tripFuelLiters !== null && Number.isFinite(telemetry.tripFuelLiters)

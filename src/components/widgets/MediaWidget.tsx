@@ -820,6 +820,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             value={elapsedSec}
             max={durationSec}
             onChange={onSeek}
+            disabled={durationSec <= 0}
+            showThumb
             ariaLabel="Позиция трека"
           />
           <div className="flex items-center justify-between font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400">

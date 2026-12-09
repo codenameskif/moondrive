@@ -9,6 +9,7 @@ import {
   Flame,
   Gauge,
   Headphones,
+  HeartPulse,
   Home,
   Layers,
   LayoutGrid,
@@ -40,6 +41,7 @@ export const ALL_DOCK_APP_IDS: Exclude<BuiltinDockItemId, 'home'>[] = [
   'navi',
   'media',
   'checklist',
+  'kit',
   'obd',
   'phone',
   'apps',
@@ -61,6 +63,7 @@ export const DEFAULT_DOCK_ICONS: Record<BuiltinDockItemId, DockIconKey> = {
   obd: 'activity',
   widgets: 'sliders',
   checklist: 'road',
+  kit: 'heart-pulse',
 };
 
 export const DOCK_ICON_CHOICES: Array<{ key: DockIconKey; label: string }> = [
@@ -90,6 +93,7 @@ export const DOCK_ICON_CHOICES: Array<{ key: DockIconKey; label: string }> = [
   { key: 'shield', label: 'Защита' },
   { key: 'road', label: 'Дорога' },
   { key: 'list-checks', label: 'Чек-лист' },
+  { key: 'heart-pulse', label: 'Аптечка' },
   { key: 'home', label: 'Дом' },
 ];
 
@@ -205,6 +209,8 @@ export function renderDockIconByKey(
       return <Layers className={className} />;
     case 'list-checks':
       return <ListChecks className={className} />;
+    case 'heart-pulse':
+      return <HeartPulse className={className} />;
     case 'road':
       return (
         <svg

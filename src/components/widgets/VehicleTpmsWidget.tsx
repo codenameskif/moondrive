@@ -46,7 +46,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
               size === 'full' ? 'text-xl' : 'text-sm sm:text-base'
             }`}
           >
-            {vehicleName}
+            {vehicleName.trim() || 'Автомобиль'}
           </h3>
           {size !== 'compact' && (
             <p className="text-[11px] text-zinc-600 dark:text-zinc-400 font-mono-tabular truncate">

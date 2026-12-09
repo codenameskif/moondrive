@@ -66,6 +66,11 @@ export function useAudioEngine(
   const filtersRef = useRef<BiquadFilterNode[]>([]);
   const tracksRef = useRef<MediaTrack[]>([]);
   tracksRef.current = tracks;
+  const prevExternalMediaRef = useRef<ExternalMediaSessionState | null>(null);
+  const lastExternalSeekRef = useRef<{ targetSec: number; at: number } | null>(null);
+  const externalSeekTimerRef = useRef<number | null>(null);
+  const lastExternalSeekSentAtRef = useRef<number>(0);
+  const pendingExternalSeekSecRef = useRef<number | null>(null);
 
   const localTrack: MediaTrack | null = tracks[trackIndex] ?? null;
 
@@ -114,6 +119,12 @@ export function useAudioEngine(
   // Listen to Android MediaSession bridge events
   useEffect(() => {
     if (!interceptExternalMedia) {
+      prevExternalMediaRef.current = null;
+      lastExternalSeekRef.current = null;
+      if (externalSeekTimerRef.current !== null) {
+        window.clearTimeout(externalSeekTimerRef.current);
+        externalSeekTimerRef.current = null;
+      }
       setExternalMedia(null);
       setExternalElapsedSec(0);
       return;
@@ -121,20 +132,42 @@ export function useAudioEngine(
 
     const applySession = (session: ExternalMediaSessionState | null) => {
       if (!session || !session.active) {
+        prevExternalMediaRef.current = null;
+        lastExternalSeekRef.current = null;
         setExternalMedia(null);
         setExternalElapsedSec(0);
         return;
       }
-      setExternalMedia((prev) => {
-        const trackChanged =
-          prev?.packageName !== session.packageName || prev?.title !== session.title;
-        if (typeof session.positionSec === 'number' && Number.isFinite(session.positionSec)) {
-          setExternalElapsedSec(Math.max(0, Math.floor(session.positionSec)));
-        } else if (trackChanged) {
-          setExternalElapsedSec(0);
+      const prev = prevExternalMediaRef.current;
+      const trackChanged =
+        prev?.packageName !== session.packageName || prev?.title !== session.title;
+      prevExternalMediaRef.current = session;
+      setExternalMedia(session);
+
+      if (trackChanged) {
+        lastExternalSeekRef.current = null;
+        pendingExternalSeekSecRef.current = null;
+        if (externalSeekTimerRef.current !== null) {
+          window.clearTimeout(externalSeekTimerRef.current);
+          externalSeekTimerRef.current = null;
         }
-        return session;
-      });
+      }
+
+      if (typeof session.positionSec === 'number' && Number.isFinite(session.positionSec)) {
+        const nextPos = Math.max(0, Math.floor(session.positionSec));
+        const recentSeek = lastExternalSeekRef.current;
+        if (!trackChanged && recentSeek && Date.now() - recentSeek.at < 1500) {
+          if (Math.abs(nextPos - recentSeek.targetSec) <= 3) {
+            lastExternalSeekRef.current = null;
+            setExternalElapsedSec(nextPos);
+          }
+        } else {
+          lastExternalSeekRef.current = null;
+          setExternalElapsedSec(nextPos);
+        }
+      } else if (trackChanged) {
+        setExternalElapsedSec(0);
+      }
     };
 
     const bridge = getNativeBridge();
@@ -380,8 +413,73 @@ export function useAudioEngine(
     [],
   );
 
+  const sendNativeSeek = useCallback((positionSec: number) => {
+    const bridge = getNativeBridge();
+    if (!bridge) return;
+    try {
+      if (typeof bridge.mediaSeek === 'function') {
+        bridge.mediaSeek(positionSec);
+      } else if (typeof bridge.mediaControl === 'function') {
+        bridge.mediaControl('seek', positionSec);
+      }
+    } catch (err) {
+      recordAppError({
+        level: 'error',
+        source: 'bridge',
+        code: 'MEDIA_SEEK_INVOKE_ERROR',
+        message: err instanceof Error ? err.message : 'Ошибка перемотки внешнего плеера',
+      });
+    }
+  }, []);
+
+  const dispatchExternalSeek = useCallback(
+    (positionSec: number) => {
+      const nowMs = Date.now();
+      const elapsedSinceLast = nowMs - lastExternalSeekSentAtRef.current;
+      pendingExternalSeekSecRef.current = positionSec;
+
+      if (elapsedSinceLast >= 160) {
+        if (externalSeekTimerRef.current !== null) {
+          window.clearTimeout(externalSeekTimerRef.current);
+          externalSeekTimerRef.current = null;
+        }
+        lastExternalSeekSentAtRef.current = nowMs;
+        pendingExternalSeekSecRef.current = null;
+        sendNativeSeek(positionSec);
+        return;
+      }
+
+      if (externalSeekTimerRef.current === null) {
+        const waitMs = Math.max(40, 160 - elapsedSinceLast);
+        externalSeekTimerRef.current = window.setTimeout(() => {
+          externalSeekTimerRef.current = null;
+          const pending = pendingExternalSeekSecRef.current;
+          if (pending !== null) {
+            pendingExternalSeekSecRef.current = null;
+            lastExternalSeekSentAtRef.current = Date.now();
+            sendNativeSeek(pending);
+          }
+        }, waitMs);
+      }
+    },
+    [sendNativeSeek],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (externalSeekTimerRef.current !== null) {
+        window.clearTimeout(externalSeekTimerRef.current);
+        externalSeekTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const invokeMediaControl = useCallback(
     (action: NativeMediaControlAction, positionSec = 0) => {
+      if (action === 'seek') {
+        sendNativeSeek(positionSec);
+        return;
+      }
       const bridge = getNativeBridge();
       if (typeof bridge?.mediaControl !== 'function') return;
       try {
@@ -395,22 +493,27 @@ export function useAudioEngine(
         });
       }
     },
-    [],
+    [sendNativeSeek],
   );
 
   const seekTo = useCallback(
     (sec: number) => {
+      const safeRaw = Number.isFinite(sec) ? Math.max(0, Math.round(sec)) : 0;
+      const dur = currentTrack?.durationSec ?? 0;
+      const targetSec = dur > 0 ? Math.min(dur, safeRaw) : safeRaw;
+
       if (usingExternalMedia) {
-        // Position is updated only when Android MediaSession confirms via moondrive:media
-        invokeMediaControl('seek', Number.isFinite(sec) ? sec : 0);
+        setExternalElapsedSec(targetSec);
+        lastExternalSeekRef.current = { targetSec, at: Date.now() };
+        dispatchExternalSeek(targetSec);
         return;
       }
-      setElapsedSec(sec);
-      if (audioElRef.current && Number.isFinite(sec)) {
-        audioElRef.current.currentTime = sec;
+      setElapsedSec(targetSec);
+      if (audioElRef.current && Number.isFinite(targetSec)) {
+        audioElRef.current.currentTime = targetSec;
       }
     },
-    [usingExternalMedia, invokeMediaControl],
+    [usingExternalMedia, currentTrack?.durationSec, dispatchExternalSeek],
   );
 
   const togglePlay = useCallback(() => {

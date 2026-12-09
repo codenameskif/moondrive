@@ -3,10 +3,12 @@ import type { WeatherData } from '../hooks/useWeather';
 import type {
   CarTelemetry,
   DistanceUnitMode,
+  FirstAidSettings,
   LanguageCode,
   MaintenanceSettings,
   SpeedUnitMode,
 } from '../types/launcher';
+import { summarizeFirstAid } from './firstAid';
 import { formatDistanceValue } from './units';
 
 export type MaintenanceUrgencyLevel = 'ok' | 'info' | 'warn' | 'crit';
@@ -18,7 +20,7 @@ export interface NearestMaintenanceItem {
   detail: string;
   level: MaintenanceUrgencyLevel;
   urgencyRatio: number;
-  kind: 'oil' | 'service' | 'tire-winter' | 'tire-summer' | 'custom';
+  kind: 'oil' | 'service' | 'tire-winter' | 'tire-summer' | 'kit' | 'custom';
   customItemId?: string;
 }
 
@@ -218,12 +220,22 @@ export function computeNearestMaintenanceItem(input: {
   now: Date;
   telemetry: CarTelemetry;
   maintenanceSettings?: MaintenanceSettings;
+  firstAidSettings?: FirstAidSettings;
   weather?: WeatherData | null;
   distanceUnit?: DistanceUnitMode;
   speedUnit?: SpeedUnitMode;
   language?: LanguageCode;
 }): NearestMaintenanceItem | null {
-  const { now, telemetry, maintenanceSettings, weather, distanceUnit, speedUnit, language } = input;
+  const {
+    now,
+    telemetry,
+    maintenanceSettings,
+    firstAidSettings,
+    weather,
+    distanceUnit,
+    speedUnit,
+    language,
+  } = input;
   if (!maintenanceSettings || !maintenanceSettings.showOnHome) return null;
 
   const odo = telemetry.odometerKm ?? maintenanceSettings.currentOdoKm;
@@ -341,6 +353,31 @@ export function computeNearestMaintenanceItem(input: {
         urgencyRatio: dayRatio,
         kind: 'custom',
         customItemId: item.id,
+      });
+    }
+  }
+
+  // 5. Аптечка и автокомплект (показывается на главном экране при просрочке или <= 30 дн.)
+  if (firstAidSettings) {
+    const kitSummary = summarizeFirstAid(firstAidSettings, now);
+    const urgent = kitSummary.worstItem;
+    if (urgent && (urgent.eval.level === 'crit' || urgent.eval.level === 'warn')) {
+      const isCrit = urgent.eval.level === 'crit';
+      const days = urgent.eval.daysLeft ?? 0;
+      const totalUrgent = kitSummary.critCount + kitSummary.warnCount;
+      candidates.push({
+        id: 'first-aid-kit',
+        categoryLabel: 'Ближайший параметр',
+        title:
+          totalUrgent > 1
+            ? isCrit
+              ? `Аптечка: просрочено ${kitSummary.critCount}`
+              : `Аптечка: истекает ${kitSummary.warnCount}`
+            : `Аптечка: ${urgent.name}`,
+        detail: urgent.eval.label,
+        level: isCrit ? 'crit' : 'warn',
+        urgencyRatio: isCrit ? -0.08 : Math.min(0.09, Math.max(0.005, days / 365)),
+        kind: 'kit',
       });
     }
   }

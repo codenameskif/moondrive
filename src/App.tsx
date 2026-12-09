@@ -879,6 +879,10 @@ export default function App() {
         case 'checklist':
           setActiveScreen('checklist');
           break;
+        case 'kit':
+          setSettingsCategory('kit');
+          setActiveScreen('settings');
+          break;
       }
     },
     [audio, gps.latitude, gps.longitude, openConnectionsModal, profile.mapWeatherSettings.quickMapApp],
@@ -932,23 +936,34 @@ export default function App() {
     Math.min(0.75, (100 - effectiveBrightness) / 115),
   );
 
+  const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  const tourniquetTick = profile.firstAidSettings.tourniquetTimer.running
+    ? Math.floor(now.getTime() / 1000)
+    : 0;
+
   const detectedProblems = useMemo(
     () =>
       collectDetectedProblems({
+        now,
         telemetry,
         canStatus,
         obdState,
         obdEvents,
         maintenanceSettings: profile.maintenanceSettings,
+        firstAidSettings: profile.firstAidSettings,
         safetySettings: profile.safetySettings,
         weather: weatherState.weather,
       }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
+      todayKey,
+      tourniquetTick,
       telemetry,
       canStatus,
       obdState,
       obdEvents,
       profile.maintenanceSettings,
+      profile.firstAidSettings,
       profile.safetySettings,
       weatherState.weather,
     ],
@@ -1100,6 +1115,7 @@ export default function App() {
               vehicleSettings={profile.vehicleSettings}
               audioSettings={profile.audioSettings}
               maintenanceSettings={profile.maintenanceSettings}
+              firstAidSettings={profile.firstAidSettings}
               safetySettings={profile.safetySettings}
               language={profile.systemSettings.language}
               tempUnit={profile.mapWeatherSettings.tempUnit}
@@ -1147,6 +1163,7 @@ export default function App() {
                 setActiveScreen('settings');
               }}
               onOpenMaintenanceTarget={(target) => setMaintModalTarget(target)}
+              onOpenWarnings={() => setWarningsModalOpen(true)}
               expandedWidget={expandedWidget}
               onToggleExpandWidget={(id: WidgetId) =>
                 setExpandedWidget((prev) => (prev === id ? null : id))
@@ -1227,8 +1244,13 @@ export default function App() {
               canStatus={canStatus}
               obdState={obdState}
               maintenanceSettings={profile.maintenanceSettings}
+              firstAidSettings={profile.firstAidSettings}
               safetySettings={profile.safetySettings}
               onOpenTelemetry={() => setTelemetryModalOpen(true)}
+              onOpenKit={() => {
+                setSettingsCategory('kit');
+                setActiveScreen('settings');
+              }}
             />
           )}
 
@@ -1277,6 +1299,11 @@ export default function App() {
                   gps.longitude,
                 )
               }
+              firstAidSettings={profile.firstAidSettings}
+              onOpenKit={() => {
+                setSettingsCategory('kit');
+                setActiveScreen('settings');
+              }}
             />
           )}
 
@@ -1343,6 +1370,7 @@ export default function App() {
         <BottomDock
           activeScreen={activeScreen}
           activeUtility={appsUtility}
+          settingsCategory={settingsCategory}
           dockApps={profile.launcherLayout.dockApps}
           dockIconOverrides={profile.launcherLayout.dockIconOverrides}
           pinnedAndroidApps={profile.launcherLayout.pinnedAndroidApps}
@@ -1550,6 +1578,9 @@ export default function App() {
             } else if (target === 'maintenance') {
               setSettingsCategory('maint');
               setActiveScreen('settings');
+            } else if (target === 'kit') {
+              setSettingsCategory('kit');
+              setActiveScreen('settings');
             } else if (target === 'weather') {
               setSettingsCategory('wx');
               setActiveScreen('settings');
@@ -1564,11 +1595,16 @@ export default function App() {
           now={now}
           telemetry={telemetry}
           maintenanceSettings={profile.maintenanceSettings}
+          firstAidSettings={profile.firstAidSettings}
           distanceUnit={profile.vehicleSettings.distanceUnit}
           speedUnit={profile.vehicleSettings.speedUnit}
           language={profile.systemSettings.language}
           weather={weatherState.weather}
           onClose={() => setMaintModalTarget(null)}
+          onOpenKit={() => {
+            setSettingsCategory('kit');
+            setActiveScreen('settings');
+          }}
           onUpdateSettings={updateProfile}
         />
 

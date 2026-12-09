@@ -33,10 +33,12 @@ import type {
 } from '../types/launcher';
 import type { InstalledAndroidApp } from '../types/nativeBridge';
 import { useLauncherOverlay } from './LauncherOverlayContext';
+import type { SettingsCategory } from './views/SettingsView';
 
 interface BottomDockProps {
   activeScreen: ActiveScreen;
   activeUtility?: 'none' | 'obd';
+  settingsCategory?: SettingsCategory;
   dockApps: DockItemId[];
   dockIconOverrides?: Partial<Record<DockItemId, DockIconKey>>;
   pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>;
@@ -55,6 +57,7 @@ interface BottomDockProps {
 export const BottomDock: React.FC<BottomDockProps> = ({
   activeScreen,
   activeUtility = 'none',
+  settingsCategory,
   dockApps,
   dockIconOverrides,
   pinnedAndroidApps,
@@ -292,8 +295,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         return activeScreen === 'apps' && activeUtility === 'obd';
       case 'checklist':
         return activeScreen === 'checklist';
+      case 'kit':
+        return activeScreen === 'settings' && settingsCategory === 'kit';
       case 'settings':
-        return activeScreen === 'settings';
+        return activeScreen === 'settings' && settingsCategory !== 'kit';
       default:
         return false;
     }

@@ -14,6 +14,7 @@ import {
   CloudSun,
   Droplets,
   Fuel,
+  HeartPulse,
   Moon,
   RefreshCw,
   RotateCcw,
@@ -27,12 +28,14 @@ import { describeWmoCode, type HourlyRoadWeatherItem, type WeatherData } from '.
 import type {
   CanBusStatus,
   CarTelemetry,
+  FirstAidSettings,
   MaintenanceSettings,
   ObdDiagnosticsState,
   SafetySettings,
   TempUnit,
 } from '../../types/launcher';
 import { buildRoadSituationSlide } from '../../utils/driverBriefing';
+import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
 import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from '../../utils/obdDiagnostics';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 
@@ -47,8 +50,10 @@ interface RoadChecklistViewProps {
   canStatus: CanBusStatus;
   obdState?: ObdDiagnosticsState;
   maintenanceSettings: MaintenanceSettings;
+  firstAidSettings?: FirstAidSettings;
   safetySettings: SafetySettings;
   onOpenTelemetry: () => void;
+  onOpenKit?: () => void;
 }
 
 interface ChecklistItemDef {
@@ -161,11 +166,25 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
   canStatus,
   obdState,
   maintenanceSettings,
+  firstAidSettings,
   safetySettings,
   onOpenTelemetry,
+  onOpenKit,
 }) => {
   const [checkedIds, setCheckedIds] = useState<string[]>(() => loadCheckedIds());
   const [confirmResetChecklist, setConfirmResetChecklist] = useTimedConfirm<boolean>();
+
+  const kitSummary = useMemo(
+    () => (firstAidSettings ? summarizeFirstAid(firstAidSettings, now) : null),
+    [firstAidSettings, now],
+  );
+  const tourniquetEval = useMemo(
+    () =>
+      firstAidSettings
+        ? evaluateTourniquetTimer(firstAidSettings.tourniquetTimer, now.getTime())
+        : null,
+    [firstAidSettings, now],
+  );
 
   useEffect(() => {
     try {
@@ -634,45 +653,79 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
 
       {/* Bottom Row: Full-Width Interactive Road Checklist */}
       <section className="flex flex-col gap-1.5 shrink-0">
-        <div className="flex items-center justify-between gap-2 px-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
           <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
             ВЗЯТЬ С СОБОЙ И ПРОВЕРИТЬ
           </span>
-          {confirmResetChecklist && checkedCount > 0 ? (
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onOpenKit && (
               <button
                 type="button"
-                onClick={() => {
-                  handleReset();
-                  setConfirmResetChecklist(null);
-                }}
-                className="min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--accent-color)',
-                  color: 'var(--accent-contrast)',
-                }}
+                onClick={onOpenKit}
+                className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 car-transition cursor-pointer ${
+                  (kitSummary && kitSummary.critCount > 0) || tourniquetEval?.overLimit
+                    ? 'bg-red-500/12 border-red-500/35 text-red-700 dark:text-red-300 hover:bg-red-500/20'
+                    : (kitSummary && kitSummary.warnCount > 0) || tourniquetEval?.running
+                      ? 'bg-amber-500/12 border-amber-500/35 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
+                      : 'bg-white dark:bg-[#2A2D36] border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-[#333742]'
+                }`}
               >
-                Подтвердить
+                <HeartPulse className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                <span>Аптечка и ЧС</span>
+                {tourniquetEval?.running && (
+                  <span className="font-mono-tabular text-[10px] font-bold">· ЖГУТ</span>
+                )}
+                {!tourniquetEval?.running && kitSummary && kitSummary.critCount > 0 && (
+                  <span className="font-mono-tabular text-[10px] font-bold">
+                    · просрочено {kitSummary.critCount}
+                  </span>
+                )}
+                {!tourniquetEval?.running &&
+                  kitSummary &&
+                  kitSummary.critCount === 0 &&
+                  kitSummary.warnCount > 0 && (
+                    <span className="font-mono-tabular text-[10px] font-bold">
+                      · до 30 дн.: {kitSummary.warnCount}
+                    </span>
+                  )}
               </button>
+            )}
+            {confirmResetChecklist && checkedCount > 0 ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleReset();
+                    setConfirmResetChecklist(null);
+                  }}
+                  className="min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--accent-color)',
+                    color: 'var(--accent-contrast)',
+                  }}
+                >
+                  Подтвердить
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetChecklist(null)}
+                  className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                >
+                  Отмена
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
-                onClick={() => setConfirmResetChecklist(null)}
-                className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                onClick={() => setConfirmResetChecklist(true)}
+                disabled={checkedCount === 0}
+                className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-[#333742] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1 car-transition cursor-pointer"
               >
-                Отмена
+                <RotateCcw className="w-3 h-3" />
+                Сбросить
               </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmResetChecklist(true)}
-              disabled={checkedCount === 0}
-              className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-[#333742] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1 car-transition cursor-pointer"
-            >
-              <RotateCcw className="w-3 h-3" />
-              Сбросить
-            </button>
-          )}
+            )}
+          </div>
         </div>
 
         <div className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2">

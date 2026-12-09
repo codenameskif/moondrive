@@ -8,6 +8,7 @@ import {
   CloudRain,
   Fuel,
   Gauge,
+  HeartPulse,
   ListTodo,
   Moon,
   Snowflake,
@@ -19,6 +20,7 @@ import type { WeatherData } from '../../hooks/useWeather';
 import type {
   CanBusStatus,
   CarTelemetry,
+  FirstAidSettings,
   MaintenanceSettings,
   ObdAlertEvent,
   ObdDiagnosticsState,
@@ -35,6 +37,12 @@ import {
   collectDetectedProblems,
 } from '../../utils/driverBriefing';
 
+import {
+  evaluateTourniquetTimer,
+  formatTourniquetDuration,
+  summarizeFirstAid,
+} from '../../utils/firstAid';
+
 interface DriverBriefingBannerProps {
   now: Date;
   driverName: string;
@@ -43,6 +51,7 @@ interface DriverBriefingBannerProps {
   obdState?: ObdDiagnosticsState;
   obdEvents: ObdAlertEvent[];
   maintenanceSettings?: MaintenanceSettings;
+  firstAidSettings?: FirstAidSettings;
   safetySettings?: SafetySettings;
   weather: WeatherData | null;
   weatherLoading: boolean;
@@ -52,10 +61,13 @@ interface DriverBriefingBannerProps {
   onStartupDone?: () => void;
   warmupWidget?: React.ReactNode;
   onRefreshWeather?: () => void;
+  onOpenWarnings?: () => void;
 }
 
 const STEP_DURATIONS_MS = [4000, 3600, 3800] as const;
 const ONE_SHOT_ALERT_MS = 6000;
+const STEADY_ROAD_MS = 12000;
+const STEADY_WARN_MS = 6000;
 
 const MAX_SHOWN_ALERT_IDS = 100;
 const shownOneShotAlertIds = new BoundedLruSet<string>(MAX_SHOWN_ALERT_IDS);
@@ -101,6 +113,8 @@ function renderSlideIcon(icon: BriefingSlide['icon'], level: BriefingLevel) {
       return <Wind className={cls} style={style} strokeWidth={1.85} />;
     case 'cloud-off':
       return <CloudOff className={cls} style={style} strokeWidth={1.85} />;
+    case 'heart-pulse':
+      return <HeartPulse className={cls} style={style} strokeWidth={1.85} />;
   }
 }
 
@@ -125,6 +139,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
   obdState,
   obdEvents,
   maintenanceSettings,
+  firstAidSettings,
   safetySettings,
   weather,
   weatherLoading,
@@ -134,10 +149,12 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
   onStartupDone,
   warmupWidget = null,
   onRefreshWeather,
+  onOpenWarnings,
 }) => {
   // 0 = Приветствие, 1 = Проверка систем, 2 = Предупреждения, 3 = Прогрев / Дорожная ситуация
   const [stepIndex, setStepIndex] = useState<number>(() => (startupDone ? 3 : 0));
   const [oneShotAlert, setOneShotAlert] = useState<BriefingSlide | null>(null);
+  const [steadyView, setSteadyView] = useState<'road' | 'warnings'>('road');
 
   useEffect(() => {
     if (startupDone && stepIndex < 3) {
@@ -145,20 +162,24 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
     }
   }, [startupDone, stepIndex]);
 
-  const slides = useMemo<BriefingSlide[]>(() => {
+  const { slides, hasVehicleWarnings, kitOneShotCandidate } = useMemo(() => {
     const systems = buildSystemsCheckSlide({
+      now,
       telemetry,
       canStatus,
       obdState,
       maintenanceSettings,
+      firstAidSettings,
       safetySettings,
     });
     const problems = collectDetectedProblems({
+      now,
       telemetry,
       canStatus,
       obdState,
       obdEvents,
       maintenanceSettings,
+      firstAidSettings,
       safetySettings,
       weather,
     });
@@ -170,7 +191,73 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
       systems,
       road,
     });
-    return [greeting, systems, warnings, road];
+    const hasWarn = problems.some((p) => p.id !== 'road-hazard');
+
+    let kitCandidate: { key: string; slide: BriefingSlide } | null = null;
+    if (firstAidSettings) {
+      const tEval = evaluateTourniquetTimer(firstAidSettings.tourniquetTimer, now.getTime());
+      const kitSummary = summarizeFirstAid(firstAidSettings, now);
+      if (tEval.running && tEval.overLimit) {
+        kitCandidate = {
+          key: `kit-tourniquet:${firstAidSettings.tourniquetTimer.startedAt ?? 0}`,
+          slide: {
+            id: 'params',
+            categoryLabel: 'Предупреждения',
+            level: 'crit',
+            icon: 'heart-pulse',
+            title: `Превышено время наложения жгута (${formatTourniquetDuration(tEval.elapsedSec)})`,
+            subtitle: `Лимит ${tEval.limitMinutes} мин — проверьте раздел «Аптечка и ЧС»`,
+            slideKey: `one-shot-tourniquet:${firstAidSettings.tourniquetTimer.startedAt ?? 0}`,
+          },
+        };
+      } else if (kitSummary.critCount > 0) {
+        const worst = kitSummary.worstItem;
+        const key = `kit-crit:${kitSummary.critCount}:${worst?.id ?? ''}:${worst?.exp ?? ''}`;
+        kitCandidate = {
+          key,
+          slide: {
+            id: 'params',
+            categoryLabel: 'Предупреждения',
+            level: 'crit',
+            icon: 'heart-pulse',
+            title:
+              kitSummary.critCount === 1 && worst
+                ? `Просрочено в аптечке: ${worst.name}`
+                : `Аптечка и ЧС: просрочено ${kitSummary.critCount}`,
+            subtitle: worst
+              ? `${worst.name} · ${worst.eval.label}`
+              : 'Откройте раздел «Аптечка и ЧС» для замены',
+            slideKey: key,
+          },
+        };
+      } else if (kitSummary.warnCount > 0) {
+        const worst = kitSummary.worstItem;
+        const key = `kit-warn:${kitSummary.warnCount}:${worst?.id ?? ''}:${worst?.exp ?? ''}`;
+        kitCandidate = {
+          key,
+          slide: {
+            id: 'params',
+            categoryLabel: 'Предупреждения',
+            level: 'warn',
+            icon: 'heart-pulse',
+            title:
+              kitSummary.warnCount === 1 && worst
+                ? `Истекает срок в аптечке: ${worst.name}`
+                : `Аптечка и ЧС: скоро истекает (${kitSummary.warnCount})`,
+            subtitle: worst
+              ? `${worst.name} · ${worst.eval.label}`
+              : 'Запланируйте обновление в разделе «Аптечка и ЧС»',
+            slideKey: key,
+          },
+        };
+      }
+    }
+
+    return {
+      slides: [greeting, systems, warnings, road] as BriefingSlide[],
+      hasVehicleWarnings: hasWarn,
+      kitOneShotCandidate: kitCandidate,
+    };
   }, [
     now,
     driverName,
@@ -179,6 +266,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
     obdState,
     obdEvents,
     maintenanceSettings,
+    firstAidSettings,
     safetySettings,
     weather,
     weatherLoading,
@@ -206,28 +294,37 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
     return () => window.clearTimeout(timer);
   }, [startupDone, stepIndex, onStartupDone]);
 
-  // After startup settles past step 2, announce any newly arrived OBD alert once
+  // After startup settles past step 2, announce any newly arrived OBD alert or kit expiry once
   useEffect(() => {
     if (stepIndex < 3) {
       if (stepIndex >= 2) {
         obdEvents.forEach((ev) => shownOneShotAlertIds.add(ev.id));
+        if (kitOneShotCandidate) {
+          shownOneShotAlertIds.add(kitOneShotCandidate.key);
+        }
       }
       return;
     }
 
-    const unseen = obdEvents.find((ev) => !shownOneShotAlertIds.has(ev.id));
-    if (!unseen) return;
+    const unseenObd = obdEvents.find((ev) => !shownOneShotAlertIds.has(ev.id));
+    if (unseenObd) {
+      shownOneShotAlertIds.add(unseenObd.id);
+      setOneShotAlert({
+        id: `alert-${unseenObd.id}` as unknown as BriefingSlide['id'],
+        categoryLabel: 'Предупреждения',
+        level: unseenObd.severity === 'crit' ? 'crit' : 'warn',
+        icon: 'alert',
+        title: unseenObd.title,
+        subtitle: unseenObd.detail,
+      });
+      return;
+    }
 
-    shownOneShotAlertIds.add(unseen.id);
-    setOneShotAlert({
-      id: `alert-${unseen.id}` as unknown as BriefingSlide['id'],
-      categoryLabel: 'Предупреждения',
-      level: unseen.severity === 'crit' ? 'crit' : 'warn',
-      icon: 'alert',
-      title: unseen.title,
-      subtitle: unseen.detail,
-    });
-  }, [stepIndex, obdEvents]);
+    if (kitOneShotCandidate && !shownOneShotAlertIds.has(kitOneShotCandidate.key)) {
+      shownOneShotAlertIds.add(kitOneShotCandidate.key);
+      setOneShotAlert(kitOneShotCandidate.slide);
+    }
+  }, [stepIndex, obdEvents, kitOneShotCandidate]);
 
   useEffect(() => {
     if (!oneShotAlert) return;
@@ -237,14 +334,36 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
     return () => window.clearTimeout(timer);
   }, [oneShotAlert]);
 
+  // In steady state, periodically alternate between road situation and active vehicle/kit warnings
+  useEffect(() => {
+    if (stepIndex < 3 || !hasVehicleWarnings || oneShotAlert || warmupWidget) {
+      setSteadyView('road');
+      return;
+    }
+    const delay = steadyView === 'road' ? STEADY_ROAD_MS : STEADY_WARN_MS;
+    const timer = window.setTimeout(() => {
+      setSteadyView((prev) => (prev === 'road' ? 'warnings' : 'road'));
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [stepIndex, hasVehicleWarnings, steadyView, oneShotAlert, warmupWidget]);
+
   if (!oneShotAlert && stepIndex >= 3 && warmupWidget) {
     return <>{warmupWidget}</>;
   }
 
-  const current = oneShotAlert ?? slides[Math.min(stepIndex, slides.length - 1)];
+  const steadySlide =
+    stepIndex >= 3 && hasVehicleWarnings && steadyView === 'warnings'
+      ? slides[2]
+      : slides[Math.min(stepIndex, slides.length - 1)];
+
+  const current = oneShotAlert ?? steadySlide;
+  const showingSteadyWarnings = !oneShotAlert && stepIndex >= 3 && hasVehicleWarnings && steadyView === 'warnings';
 
   const handleBannerClick = () => {
     if (oneShotAlert) {
+      if (onOpenWarnings) {
+        onOpenWarnings();
+      }
       setOneShotAlert(null);
       return;
     }
@@ -254,6 +373,10 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
       if (next >= 3) {
         onStartupDone?.();
       }
+      return;
+    }
+    if (showingSteadyWarnings && onOpenWarnings) {
+      onOpenWarnings();
       return;
     }
     onRefreshWeather?.();
@@ -271,7 +394,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
         }
       }}
       aria-label={`${current.categoryLabel}: ${current.title}`}
-      className="group inline-flex items-center gap-3.5 sm:gap-4 max-w-2xl cursor-pointer select-none focus:outline-none py-1 pr-2"
+      className="group inline-flex items-center gap-3.5 sm:gap-4 max-w-4xl cursor-pointer select-none focus:outline-none py-1 pr-2"
     >
       {/* Left accent/status bar */}
       <span
@@ -289,7 +412,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
         key={current.slideKey ?? `${current.categoryLabel}:${current.title}`}
         className={`min-w-0 flex-1 ${reduceMotion ? '' : 'briefing-slide-in'}`}
       >
-        <div className="text-base sm:text-[18px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50 truncate">
+        <div className="text-base sm:text-[18px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50 line-clamp-2">
           {current.title}
         </div>
         <div className="text-xs sm:text-[13px] leading-snug text-zinc-600 dark:text-zinc-300 truncate mt-0.5">

@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Droplets,
+  HeartPulse,
   Snowflake,
   Sun,
   Wrench,
@@ -12,11 +13,13 @@ import type { WeatherData } from '../../hooks/useWeather';
 import type {
   CarTelemetry,
   DistanceUnitMode,
+  FirstAidSettings,
   LanguageCode,
   LauncherSettings,
   MaintenanceSettings,
   SpeedUnitMode,
 } from '../../types/launcher';
+import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
 import {
   type MaintenanceUrgencyLevel,
   evaluateTireStatus,
@@ -33,6 +36,7 @@ export type MaintenanceModalTarget =
   | { kind: 'tires' }
   | { kind: 'oil' }
   | { kind: 'service' }
+  | { kind: 'kit' }
   | { kind: 'custom'; customItemId: string };
 
 interface NearestMaintenanceModalProps {
@@ -41,11 +45,13 @@ interface NearestMaintenanceModalProps {
   now: Date;
   telemetry: CarTelemetry;
   maintenanceSettings: MaintenanceSettings;
+  firstAidSettings?: FirstAidSettings;
   weather: WeatherData | null;
   distanceUnit?: DistanceUnitMode;
   speedUnit?: SpeedUnitMode;
   language?: LanguageCode;
   onClose: () => void;
+  onOpenKit?: () => void;
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
 }
 
@@ -112,11 +118,13 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
   now,
   telemetry,
   maintenanceSettings,
+  firstAidSettings,
   weather,
   distanceUnit = 'same',
   speedUnit = 'auto',
   language = 'auto',
   onClose,
+  onOpenKit,
   onUpdateSettings,
 }) => {
   const fmtDist = (km: number) => formatDistanceValue(km, distanceUnit, speedUnit, language);
@@ -201,7 +209,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
     });
     const advisory =
       tireEval.ruleMode === 'country'
-        ? TIRE_COUNTRY_ADVISORY[tireEval.countryCode] ?? TIRE_COUNTRY_ADVISORY.ru
+        ? TIRE_COUNTRY_ADVISORY[tireEval.countryCode] ?? TIRE_COUNTRY_ADVISORY.kz
         : {
             title: 'Свой график.',
             body: `Установленный зимний период: ${tireEval.winterPeriodLabel}.`,
@@ -600,6 +608,74 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
     );
   };
 
+  const renderKitContent = () => {
+    if (!firstAidSettings) return null;
+    const summary = summarizeFirstAid(firstAidSettings, now);
+    const tEval = evaluateTourniquetTimer(firstAidSettings.tourniquetTimer, now.getTime());
+    const level: MaintenanceUrgencyLevel =
+      summary.critCount > 0 || tEval.overLimit
+        ? 'crit'
+        : summary.warnCount > 0
+          ? 'warn'
+          : 'ok';
+    const headline =
+      summary.critCount > 0
+        ? `Просрочено позиций: ${summary.critCount}`
+        : summary.warnCount > 0
+          ? `Истекает в ближайшие 30 дн.: ${summary.warnCount}`
+          : 'Аптечка и автокомплект в норме';
+    const detail = summary.worstItem
+      ? `${summary.worstItem.name} · ${summary.worstItem.eval.label}`
+      : 'Проверьте сроки годности и комплектность в разделе «Аптечка и ЧС»';
+
+    return (
+      <>
+        <div className="rounded-2xl bg-zinc-100/80 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 p-3.5 sm:p-4 flex items-start gap-3.5">
+          <div
+            className={`w-9 h-9 rounded-full grid place-items-center shrink-0 mt-0.5 ${statusBadgeColors(level)}`}
+          >
+            <HeartPulse className="w-5 h-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{headline}</div>
+            <div className={`text-xs font-medium mt-0.5 leading-snug ${statusTextColor(level)}`}>
+              {detail}
+            </div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 font-mono-tabular">
+              В аптечке: {summary.kitTotalCount} поз. · Просрочено: {summary.critCount} · До 30 дн.:{' '}
+              {summary.warnCount}
+            </div>
+          </div>
+        </div>
+
+        <p className="mt-3 text-xs sm:text-[13px] leading-relaxed text-zinc-600 dark:text-zinc-300">
+          Вы можете быстро продлить срок годности на 1–3 года, сверить список со стандартом РК
+          или открыть инструкцию по первой помощи и таймер жгута.
+        </p>
+
+        {onOpenKit && (
+          <div className="mt-3.5">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenKit();
+              }}
+              className="w-full min-h-[44px] px-4 rounded-2xl text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer car-transition"
+              style={{
+                backgroundColor: 'var(--accent-color)',
+                color: 'var(--accent-contrast)',
+              }}
+            >
+              <HeartPulse className="w-4 h-4" />
+              Открыть «Аптечка и ЧС»
+            </button>
+          </div>
+        )}
+      </>
+    );
+  };
+
   const modalTitle =
     target.kind === 'tires'
       ? 'Сезонная резина'
@@ -607,7 +683,9 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
         ? 'Замена масла'
         : target.kind === 'service'
           ? 'Плановое ТО'
-          : 'Обслуживание';
+          : target.kind === 'kit'
+            ? 'Аптечка и ЧС'
+            : 'Обслуживание';
 
   return (
     <div
@@ -645,7 +723,11 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
           </div>
         </div>
 
-        {target.kind === 'tires' ? renderTiresContent() : renderOilOrServiceOrCustom()}
+        {target.kind === 'tires'
+          ? renderTiresContent()
+          : target.kind === 'kit'
+            ? renderKitContent()
+            : renderOilOrServiceOrCustom()}
       </div>
     </div>
   );

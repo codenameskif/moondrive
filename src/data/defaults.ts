@@ -9,6 +9,7 @@ import type {
   TpmsBridgeStatus,
   WidgetId,
 } from '../types/launcher';
+import { DEFAULT_MANDATORY_GEAR_ITEMS } from './firstAidCatalog';
 
 export const DEFAULT_STATUS_BAR_ICON_ORDER: StatusBarIconId[] = [
   'fuel',
@@ -107,7 +108,6 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     driveMode: 'comfort',
     regenLevel: 'standard',
     autoHold: true,
-    autoHeadlights: true,
     ambientLightLevel: 65,
     climateTempLeft: 21.5,
     climateTempRight: 21.5,
@@ -131,8 +131,8 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
       speed_trip: 'compact',
     },
     showMapTile: false,
-    showHomeCompass: true,
-    showHomeTpms: true,
+    showHomeCompass: false,
+    showHomeTpms: false,
     resolutionPreset: 'auto',
     androidTarget: 'android-7+',
   },
@@ -173,11 +173,11 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     serviceIntervalKm: 15000,
     serviceLastOdoKm: 0,
     tankLiters: 55,
-    fuelPrice: 58,
-    currency: 'RUB',
+    fuelPrice: 205,
+    currency: 'KZT',
     tireType: 'winter',
     tireRuleMode: 'country',
-    tireCountry: 'ru',
+    tireCountry: 'kz',
     winterStartDay: 1,
     winterStartMonth: 12,
     summerStartDay: 1,
@@ -194,6 +194,15 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     speedLimitKmh: 60,
     obdAlertsEnabled: true,
     obdThresholds: DEFAULT_OBD_THRESHOLDS,
+  },
+  firstAidSettings: {
+    kitItems: [],
+    gearItems: DEFAULT_MANDATORY_GEAR_ITEMS,
+    tourniquetTimer: {
+      running: false,
+      startedAt: null,
+      season: 'summer',
+    },
   },
   systemSettings: {
     language: 'auto',
@@ -282,4 +291,5 @@ export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: strin
   obd: { label: 'OBD-II CAN', sub: 'Бортсеть, обороты, ошибки DTC и связь' },
   widgets: { label: 'Виджеты', sub: 'Конструктор сетки главного экрана' },
   checklist: { label: 'В дорогу', sub: 'Чек-лист дальней поездки' },
+  kit: { label: 'Аптечка и ЧС', sub: 'Сроки годности, комплект и таймер жгута' },
 };

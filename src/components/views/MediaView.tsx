@@ -350,6 +350,8 @@ export const MediaView: React.FC<MediaViewProps> = ({
                     value={elapsedSec}
                     max={currentTrack.durationSec}
                     onChange={onSeek}
+                    disabled={currentTrack.durationSec <= 0}
+                    showThumb
                     ariaLabel="Перемотка трека"
                   />
                   <div className="flex items-center justify-between font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400">

@@ -76,6 +76,7 @@ const VALID_DOCK_APPS: BuiltinDockItemId[] = [
   'phone',
   'apps',
   'settings',
+  'kit',
 ];
 const ANDROID_PKG_RE = /^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/;
 const VALID_ANDROID_CATEGORIES = ['navi', 'media', 'comm', 'system', 'other'] as const;
@@ -117,6 +118,7 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'layers',
   'list-checks',
   'road',
+  'heart-pulse',
 ];
 const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip'];
 const VALID_WIDGET_SIZES: WidgetSize[] = ['compact', 'column', 'full'];
@@ -147,6 +149,11 @@ function safeString(val: unknown, maxLength: number, fallback: string): string {
 function safeBoundedString(val: unknown, maxLength: number, fallback: string): string {
   if (typeof val !== 'string') return fallback;
   return val.trim().slice(0, maxLength);
+}
+
+function safeEditableString(val: unknown, maxLength: number, fallback: string): string {
+  if (typeof val !== 'string') return fallback;
+  return val.slice(0, maxLength);
 }
 
 export function sanitizeLauncherSettings(
@@ -280,8 +287,8 @@ export function sanitizeLauncherSettings(
   );
 
   return {
-    vehicleName: safeString(input.vehicleName, 64, defaults.vehicleName),
-    driverName: safeBoundedString(input.driverName, 32, defaults.driverName),
+    vehicleName: safeEditableString(input.vehicleName, 64, defaults.vehicleName),
+    driverName: safeEditableString(input.driverName, 32, defaults.driverName),
     canWsUrl: safeBoundedString(input.canWsUrl, 128, defaults.canWsUrl),
     themeSettings: {
       mode:
@@ -352,7 +359,6 @@ export function sanitizeLauncherSettings(
           ? input.vehicleSettings.regenLevel
           : defaults.vehicleSettings.regenLevel,
       autoHold: Boolean(input.vehicleSettings?.autoHold ?? defaults.vehicleSettings.autoHold),
-      autoHeadlights: Boolean(input.vehicleSettings?.autoHeadlights ?? defaults.vehicleSettings.autoHeadlights),
       ambientLightLevel: clampInt(
         input.vehicleSettings?.ambientLightLevel,
         0,
@@ -638,6 +644,72 @@ export function sanitizeLauncherSettings(
         input.safetySettings?.obdAlertsEnabled ?? defaults.safetySettings.obdAlertsEnabled,
       ),
       obdThresholds,
+    },
+    firstAidSettings: {
+      kitItems: Array.isArray(input.firstAidSettings?.kitItems)
+        ? input.firstAidSettings.kitItems
+            .slice(0, 60)
+            .filter((item) => Boolean(item && typeof item === 'object' && item.name))
+            .map((item, idx) => {
+              const rawExp = typeof item.exp === 'string' ? item.exp.trim() : '';
+              const validExp = /^(\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/.test(rawExp)
+                ? rawExp
+                : '';
+              const note = safeBoundedString(item.note, 200, '');
+              return {
+                id: safeString(item.id, 48, `kit-${idx}-${Date.now()}`),
+                name: safeString(item.name, 96, 'Позиция'),
+                qty: clampInt(item.qty, 1, 99, 1),
+                exp: validExp,
+                ...(note ? { note } : {}),
+              };
+            })
+        : defaults.firstAidSettings.kitItems,
+      gearItems: Array.isArray(input.firstAidSettings?.gearItems)
+        ? input.firstAidSettings.gearItems
+            .slice(0, 20)
+            .filter((item) => Boolean(item && typeof item === 'object' && item.name))
+            .map((item, idx) => {
+              const rawExp = typeof item.exp === 'string' ? item.exp.trim() : '';
+              const validExp = /^(\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/.test(rawExp)
+                ? rawExp
+                : '';
+              const cat =
+                item.category === 'extinguisher' ||
+                item.category === 'triangle' ||
+                item.category === 'vest' ||
+                item.category === 'tow' ||
+                item.category === 'other'
+                  ? item.category
+                  : 'other';
+              const note = safeBoundedString(item.note, 200, '');
+              return {
+                id: safeString(item.id, 48, `gear-${idx}-${Date.now()}`),
+                name: safeString(item.name, 96, 'Предмет'),
+                category: cat,
+                present: Boolean(item.present ?? true),
+                tracksExpiry: Boolean(item.tracksExpiry ?? false),
+                exp: validExp,
+                ...(note ? { note } : {}),
+              };
+            })
+        : defaults.firstAidSettings.gearItems,
+      tourniquetTimer: {
+        running: Boolean(
+          input.firstAidSettings?.tourniquetTimer?.running ??
+            defaults.firstAidSettings.tourniquetTimer.running,
+        ),
+        startedAt:
+          typeof input.firstAidSettings?.tourniquetTimer?.startedAt === 'number' &&
+          Number.isFinite(input.firstAidSettings.tourniquetTimer.startedAt)
+            ? input.firstAidSettings.tourniquetTimer.startedAt
+            : null,
+        season:
+          input.firstAidSettings?.tourniquetTimer?.season === 'winter' ||
+          input.firstAidSettings?.tourniquetTimer?.season === 'summer'
+            ? input.firstAidSettings.tourniquetTimer.season
+            : defaults.firstAidSettings.tourniquetTimer.season,
+      },
     },
     systemSettings: {
       language:
