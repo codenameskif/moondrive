@@ -385,8 +385,10 @@ class NativeMediaController(
                     }
                 }
                 "seek" -> {
-                    val posMs = ((positionSec ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+                    val safeSec = positionSec?.takeIf { it.isFinite() } ?: 0.0
+                    val posMs = (safeSec * 1000.0).toLong().coerceAtLeast(0L)
                     controls.seekTo(posMs)
+                    mainHandler.postDelayed({ emitCurrentSnapshot() }, 450L)
                 }
             }
             mainHandler.postDelayed({ emitCurrentSnapshot() }, 120L)

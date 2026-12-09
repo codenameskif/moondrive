@@ -888,12 +888,21 @@ class MoonDriveJsBridge(
     }
 
     @JavascriptInterface
-    fun mediaControl(action: String?): String = mediaControl(action, null)
+    fun mediaControl(action: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("mediaControl")
+        return mediaController.mediaControl(action, null).toString()
+    }
 
     @JavascriptInterface
-    fun mediaControl(action: String?, positionSec: Double?): String {
+    fun mediaControl(action: String?, positionSec: Double): String {
         if (!isCallerTrusted()) return untrustedResult("mediaControl")
         return mediaController.mediaControl(action, positionSec).toString()
+    }
+
+    @JavascriptInterface
+    fun mediaSeek(positionSec: Double): String {
+        if (!isCallerTrusted()) return untrustedResult("mediaSeek")
+        return mediaController.mediaControl("seek", positionSec).toString()
     }
 
     @JavascriptInterface
