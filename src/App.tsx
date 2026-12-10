@@ -8,6 +8,7 @@ import {
   type MaintenanceModalTarget,
   NearestMaintenanceModal,
 } from './components/modals/NearestMaintenanceModal';
+import { CalendarModal } from './components/modals/CalendarModal';
 import { VehicleTpmsModal } from './components/modals/VehicleTpmsModal';
 import { WarningsModal } from './components/modals/WarningsModal';
 import { TopStatusBar } from './components/TopStatusBar';
@@ -72,6 +73,7 @@ export default function App() {
   const [telemetryModalOpen, setTelemetryModalOpen] = useState<boolean>(false);
   const [tpmsModalOpen, setTpmsModalOpen] = useState<boolean>(false);
   const [warningsModalOpen, setWarningsModalOpen] = useState<boolean>(false);
+  const [calendarModalOpen, setCalendarModalOpen] = useState<boolean>(false);
   const [maintModalTarget, setMaintModalTarget] = useState<MaintenanceModalTarget | null>(null);
   const [displayOff, setDisplayOff] = useState<boolean>(false);
   const [powerOff, setPowerOff] = useState<boolean>(false);
@@ -1094,6 +1096,12 @@ export default function App() {
             setSettingsCategory('wx');
             setActiveScreen('settings');
           }}
+          calendarOpen={calendarModalOpen}
+          onOpenCalendar={
+            profile.statusBarSettings.openCalendarOnClockClick
+              ? () => setCalendarModalOpen((prev) => !prev)
+              : undefined
+          }
         />
 
         <main className="flex-1 min-h-0 overflow-hidden">
@@ -1157,6 +1165,10 @@ export default function App() {
               onOpenTpmsView={() => setTpmsModalOpen(true)}
               onOpenMaintenance={() => {
                 setSettingsCategory('maint');
+                setActiveScreen('settings');
+              }}
+              onOpenKit={() => {
+                setSettingsCategory('kit');
                 setActiveScreen('settings');
               }}
               onOpenMaintenanceTarget={(target) => setMaintModalTarget(target)}
@@ -1602,6 +1614,48 @@ export default function App() {
             setActiveScreen('settings');
           }}
           onUpdateSettings={updateProfile}
+        />
+
+        {/* Quick 3-Month Calendar Modal */}
+        <CalendarModal
+          open={calendarModalOpen}
+          now={now}
+          language={profile.systemSettings.language}
+          maintenanceSettings={profile.maintenanceSettings}
+          firstAidSettings={profile.firstAidSettings}
+          calendarReminders={profile.calendarReminders}
+          onAddReminder={({ dateIso, title, repeatYearly }) =>
+            updateProfile((p) => ({
+              ...p,
+              calendarReminders: [
+                ...(p.calendarReminders ?? []),
+                {
+                  id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  dateIso,
+                  title,
+                  repeatYearly,
+                  createdAt: Date.now(),
+                },
+              ],
+            }))
+          }
+          onRemoveReminder={(id) =>
+            updateProfile((p) => ({
+              ...p,
+              calendarReminders: (p.calendarReminders ?? []).filter((r) => r.id !== id),
+            }))
+          }
+          onOpenMaintenance={() => {
+            setCalendarModalOpen(false);
+            setSettingsCategory('maint');
+            setActiveScreen('settings');
+          }}
+          onOpenKit={() => {
+            setCalendarModalOpen(false);
+            setSettingsCategory('kit');
+            setActiveScreen('settings');
+          }}
+          onClose={() => setCalendarModalOpen(false)}
         />
 
         {/* Portaled Modals & Dock/Visualizer Overlays (clamped to launcher frame, below DrivingScreen z-[65] and dimmer z-[90]) */}

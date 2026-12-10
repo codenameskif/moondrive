@@ -51,6 +51,7 @@ import {
 import { CustomSelect } from '../../CustomSelect';
 import { useLauncherOverlay } from '../../LauncherOverlayContext';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
+import { ToggleTrack } from '../../ToggleSwitch';
 
 interface FirstAidKitPanelProps {
   settings: LauncherSettings;
@@ -520,30 +521,58 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Header + Sub-tab Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-            <span>Аптечка и ЧС</span>
-            <span
-              className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${
-                summary.badgeLevel === 'crit'
-                  ? 'bg-red-500/12 border-red-500/30 text-red-600 dark:text-red-400'
-                  : summary.badgeLevel === 'warn'
-                    ? 'bg-amber-500/12 border-amber-500/30 text-amber-600 dark:text-amber-400'
-                    : summary.badgeLevel === 'ok'
-                      ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
-                      : 'bg-zinc-100 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300'
-              }`}
-            >
-              {summary.badgeText}
-            </span>
-          </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Контроль сроков аптечки, огнетушитель, экстренные номера и таймер наложения жгута
-          </p>
-        </div>
+      {/* Header */}
+      <div>
+        <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+          <span>Аптечка и ЧС</span>
+          <span
+            className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${
+              summary.badgeLevel === 'crit'
+                ? 'bg-red-500/12 border-red-500/30 text-red-600 dark:text-red-400'
+                : summary.badgeLevel === 'warn'
+                  ? 'bg-amber-500/12 border-amber-500/30 text-amber-600 dark:text-amber-400'
+                  : summary.badgeLevel === 'ok'
+                    ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                    : 'bg-zinc-100 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300'
+            }`}
+          >
+            {summary.badgeText}
+          </span>
+        </h2>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+          Контроль сроков аптечки, огнетушитель, экстренные номера и таймер наложения жгута
+        </p>
+      </div>
 
+      {/* Виджет главного экрана */}
+      <button
+        type="button"
+        role="switch"
+        aria-checked={firstAid.showOnHome}
+        onClick={() =>
+          onUpdateSettings((prev) => ({
+            ...prev,
+            firstAidSettings: {
+              ...prev.firstAidSettings,
+              showOnHome: !prev.firstAidSettings.showOnHome,
+            },
+          }))
+        }
+        className="w-full min-h-[56px] flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70 text-left cursor-pointer car-transition"
+      >
+        <div className="min-w-0">
+          <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+            Показывать виджет
+          </div>
+          <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            В верхнем виджете на главном экране отображается статус аптечки, сроков годности и таймера жгута.
+          </div>
+        </div>
+        <ToggleTrack checked={firstAid.showOnHome} />
+      </button>
+
+      {/* Sub-tab Switcher */}
+      <div>
         <SegmentedSwitch<KitPanelTab>
           value={subTab}
           onChange={setSubTab}
@@ -1316,7 +1345,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
           <div
             className={`${
               modalHostEl ? 'pointer-events-auto absolute' : 'fixed'
-            } inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4`}
+            } inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-4`}
             onClick={() => setEditor(null)}
             role="dialog"
             aria-modal="true"
@@ -1501,7 +1530,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
           <div
             className={`${
               modalHostEl ? 'pointer-events-auto absolute' : 'fixed'
-            } inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4`}
+            } inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-4`}
             onClick={() => setRefPickerOpen(false)}
             role="dialog"
             aria-modal="true"
@@ -1623,13 +1652,6 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                     </button>
                   );
                 })}
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-800 dark:text-amber-300 leading-snug shrink-0 flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>
-                  Жгут накладывают максимум на 60 минут (зимой — 30). После добавления укажите сроки годности каждого компонента.
-                </span>
               </div>
 
               <button

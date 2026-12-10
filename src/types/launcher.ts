@@ -184,6 +184,7 @@ export interface StatusBarSettings {
   timeFormat: TimeFormatMode;
   dateDisplay: DateDisplayMode;
   showCityInWeather: boolean;
+  openCalendarOnClockClick: boolean;
   iconOrder: StatusBarIconId[];
   hiddenIcons: StatusBarIconId[];
 }
@@ -272,6 +273,7 @@ export interface TourniquetTimerState {
 }
 
 export interface FirstAidSettings {
+  showOnHome: boolean;
   kitItems: FirstAidKitItem[];
   gearItems: MandatoryGearItem[];
   tourniquetTimer: TourniquetTimerState;
@@ -349,6 +351,14 @@ export interface LauncherLayout {
   androidTarget: AndroidTarget;
 }
 
+export interface CalendarReminder {
+  id: string;
+  dateIso: string;
+  title: string;
+  repeatYearly: boolean;
+  createdAt: number;
+}
+
 export interface LauncherSettings {
   vehicleName: string;
   driverName: string;
@@ -366,6 +376,7 @@ export interface LauncherSettings {
   firstAidSettings: FirstAidSettings;
   systemSettings: SystemSettings;
   customPids: CustomPidDef[];
+  calendarReminders: CalendarReminder[];
 }
 
 export interface MediaTrack {
