@@ -25,6 +25,7 @@ import { useAudioEngine } from './hooks/useAudioEngine';
 import { computeEffectiveBrightness, useAutoNightMode } from './hooks/useAutoNightMode';
 import { useHeadUnitHardware } from './hooks/useHeadUnitHardware';
 import { useLocalSettings } from './hooks/useLocalSettings';
+import { useNow } from './hooks/useNow';
 import { useVehicleBridge } from './hooks/useVehicleBridge';
 import { useWeather } from './hooks/useWeather';
 import {
@@ -62,7 +63,6 @@ import type {
 } from './types/launcher';
 
 export default function App() {
-  const [now, setNow] = useState<Date>(() => new Date());
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
   const [expandedWidget, setExpandedWidget] = useState<WidgetId | null>(null);
   const [appsUtility, setAppsUtility] = useState<'none' | 'obd'>('none');
@@ -113,6 +113,9 @@ export default function App() {
     updateSettings: updateProfile,
     resetDefaults,
   } = useLocalSettings();
+
+  // Корневые часы: раз в минуту; раз в секунду только пока идёт таймер жгута
+  const now = useNow(profile.firstAidSettings.tourniquetTimer.running ? 1000 : 60_000);
 
   useEffect(() => {
     setExpandedWidget(null);
@@ -512,12 +515,6 @@ export default function App() {
     liveSpeedKmh,
     profile.safetySettings,
   ]);
-
-  // Live clock
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
 
   // Screen Wake Lock (PowerManager via Android Bridge or Web WakeLock fallback)
   useEffect(() => {
@@ -1409,7 +1406,6 @@ export default function App() {
         <DrivingSpeedScreen
           open={drivingScreenMode !== 'closed'}
           isTestMode={drivingScreenMode === 'test'}
-          now={now}
           timeFormat={profile.statusBarSettings.timeFormat}
           showSeconds={profile.statusBarSettings.showSeconds}
           weather={weatherState.weather}

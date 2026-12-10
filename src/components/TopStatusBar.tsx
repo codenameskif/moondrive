@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNow } from '../hooks/useNow';
 import {
   Activity,
   ArrowUpDown,
@@ -177,6 +178,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
 }) => {
   const showClock = statusBarSettings?.showClock ?? true;
   const showSeconds = statusBarSettings?.showSeconds ?? false;
+  const clock = useNow(showSeconds ? 1000 : 60_000);
   const timeFormat = statusBarSettings?.timeFormat ?? 'auto';
   const dateDisplay = statusBarSettings?.dateDisplay ?? 0;
   const showCityInWeather = statusBarSettings?.showCityInWeather ?? false;
@@ -197,7 +199,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         ? 'ru-RU'
         : resolveLocale(language);
 
-  const timeStr = now.toLocaleTimeString(timeLocale, {
+  const timeStr = clock.toLocaleTimeString(timeLocale, {
     hour: '2-digit',
     minute: '2-digit',
     ...(showSeconds ? { second: '2-digit' } : {}),
