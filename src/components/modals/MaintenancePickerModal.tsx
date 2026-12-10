@@ -143,7 +143,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
     <div
       className={`${
         modalHostEl ? 'pointer-events-auto absolute' : 'fixed'
-      } inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-4`}
+      } inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4`}
       onClick={onClose}
       role="dialog"
       aria-modal="true"

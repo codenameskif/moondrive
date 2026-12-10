@@ -40,7 +40,6 @@ import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 import { useLauncherOverlay } from '../LauncherOverlayContext';
 import { SegmentedSwitch } from '../SegmentedSwitch';
 import { ThinProgressBar } from '../ThinProgressBar';
-import { ToggleSlider } from '../ToggleSlider';
 import { ToggleSwitch } from '../ToggleSwitch';
 import {
   loadVisualizerMode,
@@ -978,14 +977,14 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                       <span className="font-mono-tabular text-[11px] text-zinc-500 dark:text-zinc-400 w-14 shrink-0">
                         {freq}
                       </span>
-                      <ToggleSlider
+                      <input
+                        type="range"
                         min={-12}
                         max={12}
                         value={audioSettings.eqBands[idx]}
-                        onChange={(next) => updateBand(idx, next)}
-                        ariaLabel={`Эквалайзер ${freq}`}
-                        size="sm"
-                        className="flex-1"
+                        onChange={(e) => updateBand(idx, Number(e.target.value))}
+                        aria-label={`Эквалайзер ${freq}`}
+                        className="flex-1 h-6 accent-[var(--accent-color)] cursor-pointer"
                       />
                       <span className="font-mono-tabular text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 w-8 text-right">
                         {audioSettings.eqBands[idx] > 0
@@ -1001,14 +1000,14 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                     <span className="text-xs text-zinc-600 dark:text-zinc-400">
                       Баланс (Л / П)
                     </span>
-                    <ToggleSlider
+                    <input
+                      type="range"
                       min={-10}
                       max={10}
                       value={audioSettings.balanceX}
-                      onChange={(next) => onAudioChange({ balanceX: next })}
-                      ariaLabel="Баланс левый правый"
-                      size="sm"
-                      className="flex-1 max-w-[160px]"
+                      onChange={(e) => onAudioChange({ balanceX: Number(e.target.value) })}
+                      aria-label="Баланс левый правый"
+                      className="flex-1 max-w-[160px] accent-[var(--accent-color)] cursor-pointer"
                     />
                     <span className="font-mono-tabular text-xs w-7 text-right">
                       {audioSettings.balanceX}

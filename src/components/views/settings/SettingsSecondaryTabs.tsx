@@ -1,13 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AlertCircle,
   Bluetooth,
   Cable,
-  CheckCircle2,
   ChevronRight,
   Copy,
   Download,
-  ExternalLink,
   FileText,
   Gauge,
   Maximize2,
@@ -15,7 +12,6 @@ import {
   Play,
   PlugZap,
   Plus,
-  RefreshCw,
   RotateCcw,
   Share2,
   Sliders,
@@ -85,16 +81,6 @@ import { NumericInput } from '../../NumericInput';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
 import { ToggleSwitch, ToggleTrack } from '../../ToggleSwitch';
 import { useTimedConfirm } from '../../../hooks/useTimedConfirm';
-import { useGitHubUpdate, type UseGitHubUpdateResult } from '../../../hooks/useGitHubUpdate';
-import {
-  GITHUB_OWNER,
-  GITHUB_RELEASES_PAGE_URL,
-  GITHUB_REPO,
-  formatBytesRu,
-  formatCheckedTimeRu,
-  formatReleaseDateRu,
-  parseReleaseNotesLines,
-} from '../../../utils/githubUpdater';
 import { playSpeedLimitBeep } from '../../../utils/soundAlert';
 import { FirstAidKitPanel } from './FirstAidKitPanel';
 
@@ -145,7 +131,6 @@ export interface SecondaryTabsProps {
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
   onResetDefaults: () => void;
   onTestDrivingMode: () => void;
-  githubUpdate?: UseGitHubUpdateResult;
 }
 
 const ToggleCard: React.FC<{
@@ -153,18 +138,13 @@ const ToggleCard: React.FC<{
   hint?: string;
   checked: boolean;
   onChange: (next: boolean) => void;
-  grouped?: boolean;
-}> = ({ label, hint, checked, onChange, grouped = false }) => (
+}> = ({ label, hint, checked, onChange }) => (
   <button
     type="button"
     role="switch"
     aria-checked={checked}
     onClick={() => onChange(!checked)}
-    className={`w-full min-h-[56px] flex items-center justify-between gap-4 text-left cursor-pointer car-transition ${
-      grouped
-        ? 'py-3.5 px-1 hover:bg-zinc-900/[0.03] dark:hover:bg-white/[0.03]'
-        : 'p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70'
-    }`}
+    className="w-full min-h-[56px] flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70 text-left cursor-pointer car-transition"
   >
     <div className="min-w-0">
       <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{label}</div>
@@ -219,11 +199,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   onUpdateSettings,
   onResetDefaults,
   onTestDrivingMode,
-  githubUpdate,
 }) => {
-  const localGithubUpdate = useGitHubUpdate(false);
-  const updater = githubUpdate ?? localGithubUpdate;
-  const [notesExpanded, setNotesExpanded] = useState<boolean>(false);
   const [logTitle, setLogTitle] = useState<string>('');
   const [logNote, setLogNote] = useState<string>('');
   const [editingThreshold, setEditingThreshold] = useState<ObdThresholdKey | null>(null);
@@ -428,9 +404,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         </div>
 
         {/* Виджеты главного экрана */}
-        <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
+        <div className="space-y-3">
           <ToggleCard
-            grouped
             label="Компас на главном экране"
             hint="Всегда показывает стороны света и курс в левом верхнем углу"
             checked={settings.launcherLayout.showHomeCompass}
@@ -442,7 +417,6 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             }
           />
           <ToggleCard
-            grouped
             label="Давление в шинах (TPMS)"
             hint={
               hasTpmsData
@@ -458,9 +432,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             }
           />
           <ToggleCard
-            grouped
             label="Обслуживание на главном экране"
-            hint="В верхнем виджете показывается ближайший по срочности параметр (масло, ТО, резина, другое)."
+            hint="В верхнем полупрозрачном виджете показывается ближайший по срочности параметр (масло, ТО, резина, другое)."
             checked={maint.showOnHome}
             onChange={(v) =>
               onUpdateSettings((p) => ({
@@ -702,6 +675,9 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
               <div className="min-w-0">
                 <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Скорость</div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Автоматически: мили/ч в США и Великобритании
+                </div>
               </div>
               <SegmentedSwitch<SpeedUnitMode>
                 value={vSet.speedUnit}
@@ -727,6 +703,9 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
                   Обслуживание
+                </div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Единица вашей приборной панели, для масла и обслуживания
                 </div>
               </div>
               <SegmentedSwitch<DistanceUnitMode>
@@ -901,6 +880,11 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
             <div>
               <div className="text-sm font-medium">Установленная резина</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                {maint.tireRuleMode === 'country'
+                  ? activeRule.lawNote
+                  : `Зима ${maint.winterStartDay} ${MONTHS_SHORT_RU[maint.winterStartMonth - 1]} – ${maint.summerStartDay} ${MONTHS_SHORT_RU[maint.summerStartMonth - 1]}`}
+              </div>
             </div>
             <SegmentedSwitch<'winter' | 'summer'>
               value={maint.tireType}
@@ -1519,6 +1503,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
         <ToggleCard
           label="Оповещение о превышении скорости"
+          hint={`Звуковой сигнал (beep) при превышении ${safety.speedLimitKmh} км/ч в режиме вождения`}
           checked={safety.speedLimitAlert}
           onChange={(v) =>
             onUpdateSettings((p) => ({
@@ -1907,8 +1892,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         </div>
 
         {/* Страна и валюта */}
-        <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
-          <div className="py-3.5 px-1 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-3">
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
             <label
               htmlFor="sys-country-select"
               className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
@@ -1941,7 +1926,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             </div>
           </div>
 
-          <div className="py-3.5 px-1 flex flex-wrap items-center justify-between gap-3">
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
             <label
               htmlFor="sys-currency-select"
               className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
@@ -1973,7 +1958,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             </div>
           </div>
 
-          <div className="py-3.5 px-1 flex flex-wrap items-center justify-between gap-3">
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
             <label
               htmlFor="sys-language-select"
               className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
@@ -2449,60 +2434,57 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         {/* Резервная копия */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <div className="text-sm font-semibold">Резервная копия</div>
-          <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
-            <div className="py-3.5 px-1 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="text-sm font-medium">Сохранить копию</div>
-                <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Настройки, обслуживание, пробег и история автомобиля в одном файле.
-                </div>
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-medium">Сохранить копию</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                Настройки, обслуживание, пробег и история автомобиля в одном файле.
               </div>
-              <button
-                type="button"
-                onClick={exportSettingsJson}
-                className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Сохранить
-              </button>
             </div>
-
-            <div className="py-3.5 px-1 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="text-sm font-medium">Восстановить из копии</div>
-                <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Восстановите всё после сброса экрана или перенесите на другой экран
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => importInputRef.current?.click()}
-                className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Выбрать файл
-              </button>
-            </div>
-
-            <ToggleCard
-              grouped
-              label="Автоматическая копия"
-              hint={
-                sys.lastBackupAt
-                  ? `При каждом изменении копия обновляется на устройстве · сохранено ${new Date(
-                      sys.lastBackupAt,
-                    ).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
-                  : 'При каждом изменении копия обновляется на устройстве'
-              }
-              checked={sys.autoBackup}
-              onChange={(v) =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  systemSettings: { ...p.systemSettings, autoBackup: v },
-                }))
-              }
-            />
+            <button
+              type="button"
+              onClick={exportSettingsJson}
+              className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Сохранить
+            </button>
           </div>
+
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-medium">Восстановить из копии</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                Восстановите всё после сброса экрана или перенесите на другой экран
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+              className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Выбрать файл
+            </button>
+          </div>
+
+          <ToggleCard
+            label="Автоматическая копия"
+            hint={
+              sys.lastBackupAt
+                ? `При каждом изменении копия обновляется на устройстве · сохранено ${new Date(
+                    sys.lastBackupAt,
+                  ).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
+                : 'При каждом изменении копия обновляется на устройстве'
+            }
+            checked={sys.autoBackup}
+            onChange={(v) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                systemSettings: { ...p.systemSettings, autoBackup: v },
+              }))
+            }
+          />
           {backupMsg && <div className="text-xs text-zinc-500 dark:text-zinc-400">{backupMsg}</div>}
           <input
             ref={importInputRef}
@@ -2657,13 +2639,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
       </div>
 
       <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-1.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="font-display text-base font-bold">MoonDrive</span>
-            <span className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-[11px] font-mono-tabular text-zinc-700 dark:text-zinc-200">
-              v{updater.currentVersion}
-            </span>
-          </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-display text-base font-bold">MoonDrive</span>
           <span className="px-2.5 py-0.5 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-mono-tabular">
             {getNativeBridge() ? 'Android APK' : 'Веб / PWA'}
           </span>
@@ -2674,193 +2651,21 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
       </div>
 
       <div className="space-y-2.5">
-        {(() => {
-          const release = updater.latestRelease;
-          const notesLines = release ? parseReleaseNotesLines(release.body) : [];
-          const visibleNotes = notesExpanded ? notesLines : notesLines.slice(0, 4);
-          const shortDigest = release?.apkAsset?.digest
-            ? release.apkAsset.digest.replace(/^sha256:/i, '')
-            : null;
-
-          return (
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium">Обновление с GitHub</span>
-                    {updater.status === 'update-available' && release && (
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
-                        Доступна v{release.version}
-                      </span>
-                    )}
-                    {updater.status === 'up-to-date' && (
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" />
-                        Актуально
-                      </span>
-                    )}
-                    {updater.status === 'checking' && (
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">
-                        Проверка…
-                      </span>
-                    )}
-                    {updater.status === 'error' && (
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-500/15 text-rose-600 dark:text-rose-400 inline-flex items-center gap-1">
-                        <AlertCircle className="w-3 h-3" />
-                        Ошибка
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    {GITHUB_OWNER}/{GITHUB_REPO}
-                    {updater.checkedAt ? ` · Проверено: ${formatCheckedTimeRu(updater.checkedAt)}` : ''}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={updater.isChecking}
-                  onClick={() => void updater.checkForUpdates(true)}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${updater.isChecking ? 'animate-spin' : ''}`} />
-                  {updater.isChecking ? 'Проверка…' : 'Проверить'}
-                </button>
-              </div>
-
-              {updater.error && (
-                <div className="rounded-xl px-3 py-2.5 bg-rose-500/10 border border-rose-500/25 text-xs text-rose-700 dark:text-rose-300 flex flex-wrap items-center justify-between gap-2">
-                  <span>{updater.error}</span>
-                  <a
-                    href={GITHUB_RELEASES_PAGE_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-semibold underline underline-offset-2 inline-flex items-center gap-1 shrink-0"
-                  >
-                    Релизы GitHub
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
-              )}
-
-              {release && (
-                <div
-                  className={`p-3 rounded-xl border space-y-2.5 ${
-                    updater.hasUpdate
-                      ? 'bg-emerald-500/[0.08] border-emerald-500/30 dark:bg-emerald-500/10'
-                      : 'bg-white dark:bg-[#22252D] border-zinc-200 dark:border-zinc-700'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                        {updater.hasUpdate ? `Новая версия: ${release.name}` : `Последний релиз: ${release.name}`}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-[10px] font-mono-tabular text-zinc-600 dark:text-zinc-300">
-                        {release.tagName}
-                      </span>
-                      {release.prerelease && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-semibold">
-                          Pre-release
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      {formatReleaseDateRu(release.publishedAt)}
-                    </span>
-                  </div>
-
-                  {release.apkAsset && (
-                    <div className="text-[11px] text-zinc-600 dark:text-zinc-300 flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="font-mono-tabular">
-                        APK: {release.apkAsset.name} ({formatBytesRu(release.apkAsset.size)})
-                      </span>
-                      {shortDigest && (
-                        <span
-                          title={`SHA-256: ${shortDigest}`}
-                          className="font-mono-tabular text-zinc-400 dark:text-zinc-500"
-                        >
-                          SHA-256: {shortDigest.slice(0, 8)}…{shortDigest.slice(-8)}
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {visibleNotes.length > 0 && (
-                    <div className="space-y-1 pt-0.5">
-                      <ul className="space-y-0.5 text-xs text-zinc-600 dark:text-zinc-300 list-disc pl-4">
-                        {visibleNotes.map((line, idx) => (
-                          <li key={idx} className="break-words">
-                            {line}
-                          </li>
-                        ))}
-                      </ul>
-                      {notesLines.length > 4 && (
-                        <button
-                          type="button"
-                          onClick={() => setNotesExpanded((prev) => !prev)}
-                          className="text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
-                        >
-                          {notesExpanded
-                            ? 'Свернуть описание'
-                            : `Показать ещё (${notesLines.length - 4})`}
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    {release.apkAsset && (
-                      <a
-                        href={release.apkAsset.downloadUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 ${
-                          updater.hasUpdate
-                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                            : 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                        }`}
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        {updater.hasUpdate ? 'Скачать обновление APK' : 'Скачать APK'}
-                        {release.apkAsset.size > 0
-                          ? ` (${formatBytesRu(release.apkAsset.size)})`
-                          : ''}
-                      </a>
-                    )}
-
-                    <a
-                      href={release.htmlUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Страница релиза
-                    </a>
-
-                    {!isNativeAndroid && (
-                      <button
-                        type="button"
-                        onClick={() => window.location.reload()}
-                        className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        Перезагрузить веб
-                      </button>
-                    )}
-                  </div>
-
-                  {updater.hasUpdate && isNativeAndroid && (
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      После загрузки откройте скачанный APK в шторке уведомлений или «Загрузках» Android для установки поверх текущей сборки.
-                    </div>
-                  )}
-                </div>
-              )}
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-medium">Обновление с GitHub</div>
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              Проверка актуальной сборки и обновления интерфейса
             </div>
-          );
-        })()}
+          </div>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="min-h-[38px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
+          >
+            Обновить веб-приложение
+          </button>
+        </div>
 
         <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-3">

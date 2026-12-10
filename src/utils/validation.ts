@@ -1,9 +1,7 @@
-import { t } from './i18n';
 import type {
   AccentColor,
   AndroidTarget,
   BuiltinDockItemId,
-  CalendarReminder,
   CurrencyCode,
   CustomPidDef,
   DateDisplayMode,
@@ -468,10 +466,6 @@ export function sanitizeLauncherSettings(
       showCityInWeather: Boolean(
         input.statusBarSettings?.showCityInWeather ?? defaults.statusBarSettings.showCityInWeather,
       ),
-      openCalendarOnClockClick: Boolean(
-        input.statusBarSettings?.openCalendarOnClockClick ??
-          defaults.statusBarSettings.openCalendarOnClockClick,
-      ),
       iconOrder,
       hiddenIcons,
     },
@@ -652,9 +646,6 @@ export function sanitizeLauncherSettings(
       obdThresholds,
     },
     firstAidSettings: {
-      showOnHome: Boolean(
-        input.firstAidSettings?.showOnHome ?? defaults.firstAidSettings.showOnHome,
-      ),
       kitItems: Array.isArray(input.firstAidSettings?.kitItems)
         ? input.firstAidSettings.kitItems
             .slice(0, 60)
@@ -667,7 +658,7 @@ export function sanitizeLauncherSettings(
               const note = safeBoundedString(item.note, 200, '');
               return {
                 id: safeString(item.id, 48, `kit-${idx}-${Date.now()}`),
-                name: safeString(item.name, 96, t('Позиция')),
+                name: safeString(item.name, 96, 'Позиция'),
                 qty: clampInt(item.qty, 1, 99, 1),
                 exp: validExp,
                 ...(note ? { note } : {}),
@@ -694,7 +685,7 @@ export function sanitizeLauncherSettings(
               const note = safeBoundedString(item.note, 200, '');
               return {
                 id: safeString(item.id, 48, `gear-${idx}-${Date.now()}`),
-                name: safeString(item.name, 96, t('Предмет')),
+                name: safeString(item.name, 96, 'Предмет'),
                 category: cat,
                 present: Boolean(item.present ?? true),
                 tracksExpiry: Boolean(item.tracksExpiry ?? false),
@@ -748,29 +739,5 @@ export function sanitizeLauncherSettings(
             enabled: Boolean(item.enabled ?? true),
           }))
       : defaults.customPids,
-    calendarReminders: Array.isArray(input.calendarReminders)
-      ? input.calendarReminders
-          .slice(0, 100)
-          .filter((item): item is CalendarReminder =>
-            Boolean(
-              item &&
-                typeof item === 'object' &&
-                typeof item.dateIso === 'string' &&
-                /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(item.dateIso.trim()) &&
-                typeof item.title === 'string' &&
-                item.title.trim().length > 0,
-            ),
-          )
-          .map((item, idx) => ({
-            id: safeString(item.id, 64, `rem-${idx}-${Date.now()}`),
-            dateIso: item.dateIso.trim(),
-            title: safeString(item.title, 80, t('Напоминание')),
-            repeatYearly: Boolean(item.repeatYearly),
-            createdAt:
-              typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
-                ? item.createdAt
-                : Date.now(),
-          }))
-      : defaults.calendarReminders,
   };
 }

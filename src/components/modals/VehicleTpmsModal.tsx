@@ -313,7 +313,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-50 bg-black/70 flex items-stretch justify-stretch p-2 sm:p-3"
+      className="absolute inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-stretch justify-stretch p-2 sm:p-3"
       onClick={onClose}
       role="dialog"
       aria-modal="true"

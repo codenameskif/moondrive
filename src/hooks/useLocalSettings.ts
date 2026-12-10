@@ -3,7 +3,6 @@ import { DEFAULT_SETTINGS } from '../data/defaults';
 import { MAX_DOCK_APPS } from '../data/dockIcons';
 import type { LauncherSettings } from '../types/launcher';
 import { recordAppError } from '../utils/errorLog';
-import { setLanguage } from '../utils/i18n';
 import { sanitizeLauncherSettings } from '../utils/validation';
 
 const LOCAL_STORAGE_KEY = 'moondrive_launcher_profile_v1';
@@ -140,10 +139,6 @@ export function useLocalSettings() {
       });
     }
   }, [settings]);
-
-  useEffect(() => {
-    void setLanguage(settings.systemSettings.language);
-  }, [settings.systemSettings.language]);
 
   const updateSettings = useCallback(
     (updater: (prev: LauncherSettings) => LauncherSettings) => {

@@ -11,7 +11,6 @@ import {
   Shield,
 } from 'lucide-react';
 import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
-import { useGitHubUpdate } from '../../hooks/useGitHubUpdate';
 import type { CitySearchResult, WeatherData } from '../../hooks/useWeather';
 import type {
   BluetoothDevice,
@@ -198,12 +197,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     () => summarizeFirstAid(settings.firstAidSettings),
     [settings.firstAidSettings],
   );
-  const githubUpdate = useGitHubUpdate(true);
 
   const kitDotColorFor = (id: SettingsCategory) => {
-    if (id === 'apk') {
-      return githubUpdate.hasUpdate ? 'bg-emerald-500' : null;
-    }
     if (id !== 'kit') return null;
     const tEval = evaluateTourniquetTimer(settings.firstAidSettings?.tourniquetTimer);
     if (kitSummary.critCount > 0 || tEval.overLimit) return 'bg-red-500';
@@ -311,7 +306,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onUpdateSettings={onUpdateSettings}
               onResetDefaults={onResetDefaults}
               onTestDrivingMode={onTestDrivingMode}
-              githubUpdate={githubUpdate}
             />
           )}
         </section>

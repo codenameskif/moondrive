@@ -1,5 +1,4 @@
 import React from 'react';
-import { useNow } from '../hooks/useNow';
 import {
   Activity,
   ArrowUpDown,
@@ -47,7 +46,6 @@ import type {
   ThemeMode,
 } from '../types/launcher';
 import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from '../utils/obdDiagnostics';
-import { getAppLocale, t, useLang } from '../utils/i18n';
 import { convertSpeedValue, formatDistanceValue, speedUnitLabel } from '../utils/units';
 
 interface TopStatusBarProps {
@@ -80,8 +78,6 @@ interface TopStatusBarProps {
   onOpenWarnings?: () => void;
   onOpenMaintenance?: () => void;
   onOpenWeatherSettings?: () => void;
-  onOpenCalendar?: () => void;
-  calendarOpen?: boolean;
 }
 
 const OBD_ICON_IDS = new Set<StatusBarIconId>([
@@ -118,7 +114,7 @@ const CarBatteryIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h
   </svg>
 );
 
-function resolveLocale(language?: LanguageCode): string {
+function resolveLocale(language?: LanguageCode): string | undefined {
   switch (language) {
     case 'ru':
       return 'ru-RU';
@@ -129,13 +125,13 @@ function resolveLocale(language?: LanguageCode): string {
     case 'uk':
       return 'uk-UA';
     default:
-      return getAppLocale(language);
+      return undefined;
   }
 }
 
 function formatDateByMode(now: Date, mode: DateDisplayMode, language?: LanguageCode): string | null {
   if (mode === 3) return null;
-  const locale = resolveLocale(language);
+  const locale = resolveLocale(language) ?? 'ru-RU';
   const clean = (s: string) => s.replace(/\.$/, '').trim();
   if (mode === 1) {
     const day = clean(now.toLocaleDateString(locale, { weekday: 'short' }));
@@ -178,18 +174,12 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   onOpenWarnings,
   onOpenMaintenance,
   onOpenWeatherSettings,
-  onOpenCalendar,
-  calendarOpen = false,
 }) => {
-  useLang();
   const showClock = statusBarSettings?.showClock ?? true;
   const showSeconds = statusBarSettings?.showSeconds ?? false;
-  const clock = useNow(showSeconds ? 1000 : 60_000);
   const timeFormat = statusBarSettings?.timeFormat ?? 'auto';
   const dateDisplay = statusBarSettings?.dateDisplay ?? 0;
   const showCityInWeather = statusBarSettings?.showCityInWeather ?? false;
-  const openCalendarOnClockClick = statusBarSettings?.openCalendarOnClockClick ?? true;
-  const canOpenCalendar = Boolean(onOpenCalendar) && openCalendarOnClockClick;
   const hiddenSet = new Set(statusBarSettings?.hiddenIcons ?? []);
   const iconOrder =
     statusBarSettings?.iconOrder && statusBarSettings.iconOrder.length > 0
@@ -207,7 +197,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         ? 'ru-RU'
         : resolveLocale(language);
 
-  const timeStr = clock.toLocaleTimeString(timeLocale, {
+  const timeStr = now.toLocaleTimeString(timeLocale, {
     hour: '2-digit',
     minute: '2-digit',
     ...(showSeconds ? { second: '2-digit' } : {}),
@@ -217,10 +207,10 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   const dateStr = formatDateByMode(now, dateDisplay, language);
 
   const netLabel = !network.online
-    ? t('Офлайн')
+    ? 'Офлайн'
     : network.effectiveType
       ? network.effectiveType.toUpperCase()
-      : t('Сеть');
+      : 'Сеть';
 
   const vals = obdState?.values ?? {};
   const tempSuffix = tempUnitLabel(tempUnit);
@@ -252,7 +242,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         return (
           <span
             key={id}
-            title={t('Уровень топлива')}
+            title="Уровень топлива"
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
             <Fuel className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
@@ -266,7 +256,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         return (
           <span
             key={id}
-            title={t('Температура ОЖ')}
+            title="Температура ОЖ"
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
             <Thermometer className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
@@ -280,11 +270,11 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         return (
           <span
             key={id}
-            title={t('Напряжение АКБ')}
+            title="Напряжение АКБ"
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
             <CarBatteryIcon className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
-            <span>{v !== null ? t('{} В', v.toFixed(1)) : t('— В')}</span>
+            <span>{v !== null ? `${v.toFixed(1)} В` : '— В'}</span>
           </span>
         );
       }
@@ -294,11 +284,11 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         return (
           <span
             key={id}
-            title={t('Обороты двигателя')}
+            title="Обороты двигателя"
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
             <Gauge className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
-            <span>{v !== null ? t('{} об', Math.round(v)) : t('— об')}</span>
+            <span>{v !== null ? `${Math.round(v)} об` : '— об'}</span>
           </span>
         );
       }
@@ -307,7 +297,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         const disp = convertSpeedValue(v, speedUnit, language);
         const unit = speedUnitLabel(speedUnit, language);
         return (
-          <span key={id} title={t('Скорость (ЭБУ)')} className="inline-flex items-center gap-1">
+          <span key={id} title="Скорость (ЭБУ)" className="inline-flex items-center gap-1">
             <Gauge className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
             <span>{disp !== null ? `${disp} ${unit}` : `— ${unit}`}</span>
           </span>
@@ -319,11 +309,11 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         return (
           <span
             key={id}
-            title={t('Температура масла')}
+            title="Температура масла"
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
             <Droplets className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
-            <span>{t('Масло {}', formatObdTemp(v))}</span>
+            <span>Масло {formatObdTemp(v)}</span>
           </span>
         );
       }
@@ -335,20 +325,20 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         return (
           <span
             key={id}
-            title={t('Давление масла')}
+            title="Давление масла"
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
             <Activity className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
-            <span>{v !== null ? t('{} бар', v.toFixed(1)) : t('— бар')}</span>
+            <span>{v !== null ? `${v.toFixed(1)} бар` : '— бар'}</span>
           </span>
         );
       }
       case 'cons': {
         const v = vals.cons ?? null;
         return (
-          <span key={id} title={t('Мгновенный расход')} className="inline-flex items-center gap-1">
+          <span key={id} title="Мгновенный расход" className="inline-flex items-center gap-1">
             <Flame className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
-            <span>{v !== null ? t('{} л', v.toFixed(1)) : t('— л')}</span>
+            <span>{v !== null ? `${v.toFixed(1)} л` : '— л'}</span>
           </span>
         );
       }
@@ -358,7 +348,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         return (
           <span
             key={id}
-            title={t('Нагрузка двигателя')}
+            title="Нагрузка двигателя"
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
             <Cpu className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
@@ -372,18 +362,18 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         return (
           <span
             key={id}
-            title={t('Температура впуска')}
+            title="Температура впуска"
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
             <Wind className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
-            <span>{t('Впуск {}', formatObdTemp(v))}</span>
+            <span>Впуск {formatObdTemp(v)}</span>
           </span>
         );
       }
       case 'outTemp': {
         const v = vals.out ?? telemetry.outsideTempC ?? null;
         return (
-          <span key={id} title={t('За бортом (ЭБУ)')} className="inline-flex items-center gap-1">
+          <span key={id} title="За бортом (ЭБУ)" className="inline-flex items-center gap-1">
             <ThermometerSnowflake className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
             <span>{formatObdTemp(v)}</span>
           </span>
@@ -414,7 +404,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         key="maint"
         type="button"
         onClick={onOpenMaintenance}
-        title={t('Статус обслуживания')}
+        title="Статус обслуживания"
         className={`h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer ${
           warn
             ? 'text-[var(--accent-color)] font-semibold'
@@ -425,9 +415,9 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         <span className="hidden md:inline">
           {minLeft !== null
             ? minLeft <= 0
-              ? t('ТО просрочено')
-              : t('ТО {}', formatDistanceValue(minLeft, distanceUnit, speedUnit, language))
-            : t('ТО')}
+              ? 'ТО просрочено'
+              : `ТО ${formatDistanceValue(minLeft, distanceUnit, speedUnit, language)}`
+            : 'ТО'}
         </span>
       </button>
     );
@@ -448,7 +438,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             key={id}
             type="button"
             onClick={onOpenWeatherSettings}
-            title={cityLabel ? `${cityLabel}: ${tempVal}` : t('Погода')}
+            title={cityLabel ? `${cityLabel}: ${tempVal}` : 'Погода'}
             className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-xs font-mono-tabular text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             <CloudSun className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
@@ -469,8 +459,8 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             key={id}
             type="button"
             onClick={onOpenWarnings ?? onOpenTelemetry}
-            title={totalAlerts > 0 ? t('Предупреждения: {}', totalAlerts) : t('Предупреждения')}
-            aria-label={t('Предупреждения')}
+            title={totalAlerts > 0 ? `Предупреждения: ${totalAlerts}` : 'Предупреждения'}
+            aria-label="Предупреждения"
             className={`h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer ${
               totalAlerts > 0
                 ? 'text-[var(--accent-color)] font-bold'
@@ -487,7 +477,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             key={id}
             type="button"
             onClick={() => onOpenConnections('wifi')}
-            title={t('Передача данных')}
+            title="Передача данных"
             className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             <ArrowUpDown
@@ -500,9 +490,9 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             <span className="hidden lg:inline">
               {network.online && !hardware.airplaneMode
                 ? network.downlinkMbps
-                  ? t('{} Мб', network.downlinkMbps)
-                  : t('Онлайн')
-                : t('Нет сети')}
+                  ? `${network.downlinkMbps} Мб`
+                  : 'Онлайн'
+                : 'Нет сети'}
             </span>
           </button>
         );
@@ -512,7 +502,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             key={id}
             type="button"
             onClick={() => onOpenConnections('wifi')}
-            title={hardware.airplaneMode ? t('Режим полёта') : t('Сеть: {}', netLabel)}
+            title={hardware.airplaneMode ? 'Режим полёта' : `Сеть: ${netLabel}`}
             className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-xs font-mono-tabular text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             {hardware.airplaneMode ? (
@@ -574,20 +564,15 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         const satsCount = hasSatellites ? Math.max(0, Math.round(gps!.satellites!)) : null;
         const accMeters = hasAccuracy ? Math.round(gps!.accuracyM!) : null;
         const satsLabel = satsCount !== null ? `${satsCount}` : '—';
-        const accLabel = accMeters !== null ? t('±{}м', accMeters) : t('—м');
+        const accLabel = accMeters !== null ? `±${accMeters}м` : '—м';
         const weakSignal = gpsActive && accMeters !== null && accMeters > 15;
-        const naLabel = t('н/д');
         const gpsTitle = hardware.airplaneMode
-          ? t('GPS: Режим полёта')
+          ? 'GPS: Режим полёта'
           : !hardware.gpsEnabled
-            ? t('GPS отключён')
+            ? 'GPS отключён'
             : gpsActive
-              ? t(
-                  'GPS активен · Спутники: {} · Точность: {}',
-                  satsCount ?? naLabel,
-                  accMeters !== null ? t('±{} м', accMeters) : naLabel,
-                )
-              : gps?.error || t('GPS ожидание сигнала');
+              ? `GPS активен · Спутники: ${satsCount ?? 'н/д'} · Точность: ${accMeters !== null ? `±${accMeters} м` : 'н/д'}`
+              : gps?.error || 'GPS ожидание сигнала';
 
         return (
           <button
@@ -636,8 +621,8 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             key={id}
             type="button"
             onClick={() => onOpenConnections('wifi')}
-            title={t('Точка доступа')}
-            aria-label={t('Точка доступа')}
+            title="Точка доступа"
+            aria-label="Точка доступа"
             className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             <Radio
@@ -653,7 +638,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         return (
           <span
             key={id}
-            title={wakeLock ? t('Экран удерживается активным') : t('Wake Lock выкл.')}
+            title={wakeLock ? 'Экран удерживается активным' : 'Wake Lock выкл.'}
             className="w-6 h-7 inline-flex items-center justify-center"
           >
             <Lock
@@ -669,8 +654,8 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
             key={id}
             type="button"
             onClick={onQuickToggleNight}
-            title={isDark ? t('Переключить на дневной режим') : t('Переключить на ночной режим')}
-            aria-label={t('Переключить тему День / Ночь')}
+            title={isDark ? 'Переключить на дневной режим' : 'Переключить на ночной режим'}
+            aria-label="Переключить тему День / Ночь"
             className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
           >
             {isDark ? (
@@ -715,21 +700,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         {systemVisibleIds.map((id) => renderSystemItem(id))}
 
         {hasDateOrClock && (
-          <button
-            type="button"
-            onClick={canOpenCalendar ? onOpenCalendar : undefined}
-            disabled={!canOpenCalendar}
-            aria-label={canOpenCalendar ? t('Открыть календарь') : undefined}
-            aria-expanded={canOpenCalendar ? calendarOpen : undefined}
-            title={canOpenCalendar ? t('Календарь') : undefined}
-            className={`h-7 flex items-center gap-2 pl-2 pr-1.5 ml-0.5 border-l border-zinc-200 dark:border-zinc-700 rounded-r-lg whitespace-nowrap car-transition ${
-              canOpenCalendar && calendarOpen
-                ? 'bg-zinc-100 dark:bg-zinc-700 cursor-pointer'
-                : canOpenCalendar
-                  ? 'hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer'
-                  : 'cursor-default'
-            }`}
-          >
+          <div className="flex items-center gap-2 pl-2 ml-0.5 border-l border-zinc-200 dark:border-zinc-700 whitespace-nowrap">
             {dateStr && (
               <span className="text-[11px] sm:text-xs font-normal text-zinc-600 dark:text-zinc-400">
                 {dateStr}
@@ -740,7 +711,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
                 {timeStr}
               </span>
             )}
-          </button>
+          </div>
         )}
       </div>
     </header>

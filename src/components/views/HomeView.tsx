@@ -27,7 +27,6 @@ import { hasTpmsReadings } from '../../utils/tpms';
 import { ClockWeatherWidget } from '../widgets/ClockWeatherWidget';
 import { DriverBriefingBanner } from '../widgets/DriverBriefingBanner';
 import { HomeCompassWidget } from '../widgets/HomeCompassWidget';
-import { HomeFirstAidWidget } from '../widgets/HomeFirstAidWidget';
 import { HomeTpmsWidget } from '../widgets/HomeTpmsWidget';
 import { MediaWidget } from '../widgets/MediaWidget';
 import { NearestMaintenanceWidget } from '../widgets/NearestMaintenanceWidget';
@@ -86,7 +85,6 @@ interface HomeViewProps {
   onOpenVehicleView: () => void;
   onOpenTpmsView?: () => void;
   onOpenMaintenance?: () => void;
-  onOpenKit?: () => void;
   onOpenMaintenanceTarget?: (target: MaintenanceModalTarget) => void;
   onOpenWarnings?: () => void;
   expandedWidget: WidgetId | null;
@@ -165,7 +163,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenVehicleView,
   onOpenTpmsView,
   onOpenMaintenance,
-  onOpenKit,
   onOpenMaintenanceTarget,
   onOpenWarnings,
   expandedWidget,
@@ -410,7 +407,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   />
                 )}
               </div>
-              <div className="flex flex-col items-end gap-1 min-w-0 shrink-0">
+              <div className="flex justify-end min-w-0 shrink-0">
                 <NearestMaintenanceWidget
                   now={now}
                   telemetry={telemetry}
@@ -421,12 +418,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   language={language}
                   weather={weather}
                   onOpenMaintenance={onOpenMaintenance}
-                  onOpenTarget={onOpenMaintenanceTarget}
-                />
-                <HomeFirstAidWidget
-                  now={now}
-                  firstAidSettings={firstAidSettings}
-                  onOpenKit={onOpenKit}
                   onOpenTarget={onOpenMaintenanceTarget}
                 />
               </div>

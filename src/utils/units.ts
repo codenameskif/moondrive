@@ -1,5 +1,4 @@
 import type { DistanceUnitMode, LanguageCode, SpeedUnitMode } from '../types/launcher';
-import { getAppLocale, t, tp } from './i18n';
 
 export const KM_PER_MILE = 1.609344;
 
@@ -49,7 +48,7 @@ export function speedUnitLabel(
   speedMode: SpeedUnitMode | undefined,
   language?: LanguageCode,
 ): string {
-  return resolveSpeedUnit(speedMode, language) === 'mph' ? 'mph' : t('км/ч');
+  return resolveSpeedUnit(speedMode, language) === 'mph' ? 'mph' : 'км/ч';
 }
 
 export function convertDistanceValue(
@@ -78,7 +77,7 @@ export function distanceUnitLabel(
   speedMode: SpeedUnitMode | undefined,
   language?: LanguageCode,
 ): string {
-  return resolveDistanceUnit(distanceMode, speedMode, language) === 'mi' ? 'mi' : t('км');
+  return resolveDistanceUnit(distanceMode, speedMode, language) === 'mi' ? 'mi' : 'км';
 }
 
 export function formatDistanceValue(
@@ -93,7 +92,7 @@ export function formatDistanceValue(
   const formatted =
     decimals > 0
       ? converted.toFixed(decimals)
-      : Math.round(converted).toLocaleString(getAppLocale(language));
+      : Math.round(converted).toLocaleString('ru-RU');
   return `${formatted} ${label}`;
 }
 
@@ -118,5 +117,5 @@ export function pluralRu(n: number, one: string, few: string, many: string): str
 
 export function formatCodeCountRu(n: number): string {
   const count = Math.trunc(n);
-  return tp(count, ['{} код', '{} кода', '{} кодов']);
+  return `${count} ${pluralRu(count, 'код', 'кода', 'кодов')}`;
 }

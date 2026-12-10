@@ -142,7 +142,6 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     timeFormat: 'auto',
     dateDisplay: 0,
     showCityInWeather: false,
-    openCalendarOnClockClick: true,
     iconOrder: DEFAULT_STATUS_BAR_ICON_ORDER,
     hiddenIcons: DEFAULT_STATUS_BAR_HIDDEN_ICONS,
   },
@@ -197,7 +196,6 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     obdThresholds: DEFAULT_OBD_THRESHOLDS,
   },
   firstAidSettings: {
-    showOnHome: false,
     kitItems: [],
     gearItems: DEFAULT_MANDATORY_GEAR_ITEMS,
     tourniquetTimer: {
@@ -212,7 +210,6 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     lastBackupAt: null,
   },
   customPids: [],
-  calendarReminders: [],
 };
 
 export const EMPTY_TELEMETRY: CarTelemetry = {

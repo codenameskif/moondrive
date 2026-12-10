@@ -4,7 +4,6 @@ import type {
   MandatoryGearItem,
   TourniquetTimerState,
 } from '../types/launcher';
-import { getAppLocale, t } from './i18n';
 
 export type ExpiryLevel = 'crit' | 'warn' | 'info' | 'ok' | 'none';
 
@@ -76,8 +75,8 @@ export function evaluateExpiryStatus(exp: string, now: Date = new Date()): Expir
     return {
       level: 'none',
       daysLeft: null,
-      label: t('Срок не указан'),
-      shortLabel: t('Нет срока'),
+      label: 'Срок не указан',
+      shortLabel: 'Нет срока',
     };
   }
   if (daysLeft < 0) {
@@ -85,45 +84,44 @@ export function evaluateExpiryStatus(exp: string, now: Date = new Date()): Expir
     return {
       level: 'crit',
       daysLeft,
-      label: t('Просрочено {} дн. назад', absDays),
-      shortLabel: t('−{} дн.', absDays),
+      label: `Просрочено ${absDays} дн. назад`,
+      shortLabel: `−${absDays} дн.`,
     };
   }
   if (daysLeft === 0) {
     return {
       level: 'warn',
       daysLeft: 0,
-      label: t('Истекает сегодня'),
-      shortLabel: t('Сегодня'),
+      label: 'Истекает сегодня',
+      shortLabel: 'Сегодня',
     };
   }
   if (daysLeft <= 30) {
     return {
       level: 'warn',
       daysLeft,
-      label: t('Осталось {} дн.', daysLeft),
-      shortLabel: t('{} дн.', daysLeft),
+      label: `Осталось ${daysLeft} дн.`,
+      shortLabel: `${daysLeft} дн.`,
     };
   }
   if (daysLeft <= 90) {
     return {
       level: 'info',
       daysLeft,
-      label: t('Осталось {} дн.', daysLeft),
-      shortLabel: t('{} дн.', daysLeft),
+      label: `Осталось ${daysLeft} дн.`,
+      shortLabel: `${daysLeft} дн.`,
     };
   }
   const months = Math.round(daysLeft / 30.4);
-  const yearsStr = (months / 12).toFixed(1).replace('.0', '');
   const label =
     months >= 12
-      ? t('Годно ещё ~{} г.', yearsStr)
-      : t('Годно ещё ~{} мес.', months);
+      ? `Годно ещё ~${(months / 12).toFixed(1).replace('.0', '')} г.`
+      : `Годно ещё ~${months} мес.`;
   return {
     level: 'ok',
     daysLeft,
     label,
-    shortLabel: months >= 12 ? t('~{} г.', yearsStr) : t('~{} мес.', months),
+    shortLabel: months >= 12 ? `~${(months / 12).toFixed(1).replace('.0', '')} г.` : `~${months} мес.`,
   };
 }
 
@@ -206,7 +204,7 @@ export function sortKitItemsByUrgency(
       if (a.eval.daysLeft !== null && b.eval.daysLeft !== null) {
         return a.eval.daysLeft - b.eval.daysLeft;
       }
-      return a.item.name.localeCompare(b.item.name, getAppLocale());
+      return a.item.name.localeCompare(b.item.name, 'ru');
     });
 }
 
@@ -284,29 +282,29 @@ export function summarizeFirstAid(
   const urgentCount = critCount + warnCount;
 
   let badgeLevel: ExpiryLevel = 'none';
-  let badgeText = t('Не заполнена');
+  let badgeText = 'Не заполнена';
 
   if (critCount > 0) {
     badgeLevel = 'crit';
-    badgeText = t('Просрочено: {}', critCount);
+    badgeText = `Просрочено: ${critCount}`;
   } else if (warnCount > 0) {
     badgeLevel = 'warn';
-    badgeText = t('До 30 дн.: {}', warnCount);
+    badgeText = `До 30 дн.: ${warnCount}`;
   } else if (gearMissingCount > 0) {
     badgeLevel = 'warn';
-    badgeText = t('Не хватает: {}', gearMissingCount);
+    badgeText = `Не хватает: ${gearMissingCount}`;
   } else if (kitItems.length === 0) {
     badgeLevel = 'none';
-    badgeText = t('Список пуст');
+    badgeText = 'Список пуст';
   } else if (kitNoDateCount === kitItems.length && !worstItem) {
     badgeLevel = 'info';
-    badgeText = t('Без срока: {}', kitNoDateCount);
+    badgeText = `Без срока: ${kitNoDateCount}`;
   } else if (kitInfoCount > 0) {
     badgeLevel = 'info';
-    badgeText = t('До 90 дн.: {}', kitInfoCount);
+    badgeText = `До 90 дн.: ${kitInfoCount}`;
   } else {
     badgeLevel = 'ok';
-    badgeText = t('Всё годно');
+    badgeText = 'Всё годно';
   }
 
   return {

@@ -54,7 +54,6 @@ import type { NativePermissionsSnapshot } from '../../../types/nativeBridge';
 import { applyHomeLayoutPreset } from '../../../utils/gridLayout';
 import { useTimedConfirm } from '../../../hooks/useTimedConfirm';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
-import { ToggleSlider } from '../../ToggleSlider';
 import { ToggleTrack } from '../../ToggleSwitch';
 
 export interface PrimaryTabsProps {
@@ -106,18 +105,13 @@ const ToggleCard: React.FC<{
   hint?: string;
   checked: boolean;
   onChange: (next: boolean) => void;
-  grouped?: boolean;
-}> = ({ label, hint, checked, onChange, grouped = false }) => (
+}> = ({ label, hint, checked, onChange }) => (
   <button
     type="button"
     role="switch"
     aria-checked={checked}
     onClick={() => onChange(!checked)}
-    className={`w-full min-h-[56px] flex items-center justify-between gap-4 text-left cursor-pointer car-transition ${
-      grouped
-        ? 'py-3.5 px-1 hover:bg-zinc-900/[0.03] dark:hover:bg-white/[0.03]'
-        : 'p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70'
-    }`}
+    className="w-full min-h-[56px] flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70 text-left cursor-pointer car-transition"
   >
     <div className="min-w-0">
       <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{label}</div>
@@ -530,19 +524,18 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                       : `${settings.audioSettings.brightness}%`}
                   </span>
                 </div>
-                <ToggleSlider
+                <input
+                  type="range"
                   min={5}
                   max={100}
                   value={settings.audioSettings.brightness}
-                  onChange={(next) =>
+                  onChange={(e) =>
                     onUpdateSettings((p) => ({
                       ...p,
-                      audioSettings: { ...p.audioSettings, brightness: next },
+                      audioSettings: { ...p.audioSettings, brightness: Number(e.target.value) },
                     }))
                   }
-                  ariaLabel="Яркость экрана"
-                  size="md"
-                  className="w-full"
+                  className="w-full accent-[var(--accent-color)] cursor-pointer"
                 />
               </div>
 
@@ -875,63 +868,46 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               />
             </div>
 
-            <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
-              <ToggleCard
-                grouped
-                label="Показывать часы"
-                checked={settings.statusBarSettings.showClock}
-                onChange={(v) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    statusBarSettings: { ...p.statusBarSettings, showClock: v },
-                  }))
-                }
-              />
-              <ToggleCard
-                grouped
-                label="Секунды в часах"
-                hint={
-                  settings.statusBarSettings.showClock
-                    ? undefined
-                    : 'Включите «Показывать часы», чтобы секунды отображались в панели'
-                }
-                checked={settings.statusBarSettings.showSeconds}
-                onChange={(v) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    statusBarSettings: { ...p.statusBarSettings, showSeconds: v },
-                  }))
-                }
-              />
-              <ToggleCard
-                grouped
-                label="Название города рядом с погодой"
-                hint={
-                  hiddenSet.has('weather')
-                    ? 'Значок «Погода» сейчас скрыт во вкладке «Настройка значков»'
-                    : 'Показывается рядом с температурой в верхней панели'
-                }
-                checked={settings.statusBarSettings.showCityInWeather}
-                onChange={(v) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    statusBarSettings: { ...p.statusBarSettings, showCityInWeather: v },
-                  }))
-                }
-              />
-              <ToggleCard
-                grouped
-                label="Открывать календарь при клике на часы"
-                hint="Нажатие на дату и время в верхней панели открывает календарь"
-                checked={settings.statusBarSettings.openCalendarOnClockClick}
-                onChange={(v) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    statusBarSettings: { ...p.statusBarSettings, openCalendarOnClockClick: v },
-                  }))
-                }
-              />
-            </div>
+            <ToggleCard
+              label="Показывать часы"
+              checked={settings.statusBarSettings.showClock}
+              onChange={(v) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  statusBarSettings: { ...p.statusBarSettings, showClock: v },
+                }))
+              }
+            />
+            <ToggleCard
+              label="Секунды в часах"
+              hint={
+                settings.statusBarSettings.showClock
+                  ? undefined
+                  : 'Включите «Показывать часы», чтобы секунды отображались в панели'
+              }
+              checked={settings.statusBarSettings.showSeconds}
+              onChange={(v) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  statusBarSettings: { ...p.statusBarSettings, showSeconds: v },
+                }))
+              }
+            />
+            <ToggleCard
+              label="Название города рядом с погодой"
+              hint={
+                hiddenSet.has('weather')
+                  ? 'Значок «Погода» сейчас скрыт во вкладке «Настройка значков»'
+                  : 'Показывается рядом с температурой в верхней панели'
+              }
+              checked={settings.statusBarSettings.showCityInWeather}
+              onChange={(v) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  statusBarSettings: { ...p.statusBarSettings, showCityInWeather: v },
+                }))
+              }
+            />
           </div>
         ) : (
           <div className={`space-y-5 ${iconEditMode ? 'select-none' : ''}`}>
@@ -1139,6 +1115,9 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
         <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
           <div>
             <div className="text-sm font-medium">Единицы температуры</div>
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              Применяется везде в интерфейсе
+            </div>
           </div>
           <SegmentedSwitch<TempUnit>
             value={settings.mapWeatherSettings.tempUnit}
@@ -1373,19 +1352,18 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
         <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-4">
           <span className="text-sm font-medium">Мастер-громкость</span>
           <div className="flex items-center gap-3 w-56">
-            <ToggleSlider
+            <input
+              type="range"
               min={0}
               max={100}
               value={settings.audioSettings.volume}
-              onChange={(next) =>
+              onChange={(e) =>
                 onUpdateSettings((p) => ({
                   ...p,
-                  audioSettings: { ...p.audioSettings, volume: next },
+                  audioSettings: { ...p.audioSettings, volume: Number(e.target.value) },
                 }))
               }
-              ariaLabel="Мастер-громкость"
-              size="md"
-              className="flex-1"
+              className="flex-1 accent-[var(--accent-color)] cursor-pointer"
             />
             <span className="font-mono-tabular text-xs font-semibold w-10 text-right">
               {settings.audioSettings.volume}%

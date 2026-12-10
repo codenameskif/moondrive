@@ -15,7 +15,6 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { useNow } from '../hooks/useNow';
 import type { WeatherData } from '../hooks/useWeather';
 import { describeWmoCode } from '../hooks/useWeather';
 import type {
@@ -34,6 +33,7 @@ import { convertSpeedValue, speedUnitLabel } from '../utils/units';
 interface DrivingSpeedScreenProps {
   open: boolean;
   isTestMode: boolean;
+  now: Date;
   timeFormat: TimeFormatMode;
   showSeconds: boolean;
   weather: WeatherData | null;
@@ -76,6 +76,7 @@ function renderWeatherIcon(code: number | undefined, isDay: boolean, className: 
 export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   open,
   isTestMode,
+  now,
   timeFormat,
   showSeconds,
   weather,
@@ -147,8 +148,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
     setArtworkError(false);
   }, [artworkUrl]);
 
-  const clock = useNow(showSeconds ? 1000 : 60_000);
-  const timeStr = clock.toLocaleTimeString('ru-RU', {
+  const timeStr = now.toLocaleTimeString('ru-RU', {
     hour: '2-digit',
     minute: '2-digit',
     ...(showSeconds ? { second: '2-digit' } : {}),

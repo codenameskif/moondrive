@@ -8,7 +8,6 @@ import {
   type MaintenanceModalTarget,
   NearestMaintenanceModal,
 } from './components/modals/NearestMaintenanceModal';
-import { CalendarModal } from './components/modals/CalendarModal';
 import { VehicleTpmsModal } from './components/modals/VehicleTpmsModal';
 import { WarningsModal } from './components/modals/WarningsModal';
 import { TopStatusBar } from './components/TopStatusBar';
@@ -26,7 +25,6 @@ import { useAudioEngine } from './hooks/useAudioEngine';
 import { computeEffectiveBrightness, useAutoNightMode } from './hooks/useAutoNightMode';
 import { useHeadUnitHardware } from './hooks/useHeadUnitHardware';
 import { useLocalSettings } from './hooks/useLocalSettings';
-import { useNow } from './hooks/useNow';
 import { useVehicleBridge } from './hooks/useVehicleBridge';
 import { useWeather } from './hooks/useWeather';
 import {
@@ -64,6 +62,7 @@ import type {
 } from './types/launcher';
 
 export default function App() {
+  const [now, setNow] = useState<Date>(() => new Date());
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
   const [expandedWidget, setExpandedWidget] = useState<WidgetId | null>(null);
   const [appsUtility, setAppsUtility] = useState<'none' | 'obd'>('none');
@@ -73,7 +72,6 @@ export default function App() {
   const [telemetryModalOpen, setTelemetryModalOpen] = useState<boolean>(false);
   const [tpmsModalOpen, setTpmsModalOpen] = useState<boolean>(false);
   const [warningsModalOpen, setWarningsModalOpen] = useState<boolean>(false);
-  const [calendarModalOpen, setCalendarModalOpen] = useState<boolean>(false);
   const [maintModalTarget, setMaintModalTarget] = useState<MaintenanceModalTarget | null>(null);
   const [displayOff, setDisplayOff] = useState<boolean>(false);
   const [powerOff, setPowerOff] = useState<boolean>(false);
@@ -115,9 +113,6 @@ export default function App() {
     updateSettings: updateProfile,
     resetDefaults,
   } = useLocalSettings();
-
-  // Корневые часы: раз в минуту; раз в секунду только пока идёт таймер жгута
-  const now = useNow(profile.firstAidSettings.tourniquetTimer.running ? 1000 : 60_000);
 
   useEffect(() => {
     setExpandedWidget(null);
@@ -517,6 +512,12 @@ export default function App() {
     liveSpeedKmh,
     profile.safetySettings,
   ]);
+
+  // Live clock
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Screen Wake Lock (PowerManager via Android Bridge or Web WakeLock fallback)
   useEffect(() => {
@@ -1096,12 +1097,6 @@ export default function App() {
             setSettingsCategory('wx');
             setActiveScreen('settings');
           }}
-          calendarOpen={calendarModalOpen}
-          onOpenCalendar={
-            profile.statusBarSettings.openCalendarOnClockClick
-              ? () => setCalendarModalOpen((prev) => !prev)
-              : undefined
-          }
         />
 
         <main className="flex-1 min-h-0 overflow-hidden">
@@ -1165,10 +1160,6 @@ export default function App() {
               onOpenTpmsView={() => setTpmsModalOpen(true)}
               onOpenMaintenance={() => {
                 setSettingsCategory('maint');
-                setActiveScreen('settings');
-              }}
-              onOpenKit={() => {
-                setSettingsCategory('kit');
                 setActiveScreen('settings');
               }}
               onOpenMaintenanceTarget={(target) => setMaintModalTarget(target)}
@@ -1418,6 +1409,7 @@ export default function App() {
         <DrivingSpeedScreen
           open={drivingScreenMode !== 'closed'}
           isTestMode={drivingScreenMode === 'test'}
+          now={now}
           timeFormat={profile.statusBarSettings.timeFormat}
           showSeconds={profile.statusBarSettings.showSeconds}
           weather={weatherState.weather}
@@ -1614,48 +1606,6 @@ export default function App() {
             setActiveScreen('settings');
           }}
           onUpdateSettings={updateProfile}
-        />
-
-        {/* Quick 3-Month Calendar Modal */}
-        <CalendarModal
-          open={calendarModalOpen}
-          now={now}
-          language={profile.systemSettings.language}
-          maintenanceSettings={profile.maintenanceSettings}
-          firstAidSettings={profile.firstAidSettings}
-          calendarReminders={profile.calendarReminders}
-          onAddReminder={({ dateIso, title, repeatYearly }) =>
-            updateProfile((p) => ({
-              ...p,
-              calendarReminders: [
-                ...(p.calendarReminders ?? []),
-                {
-                  id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                  dateIso,
-                  title,
-                  repeatYearly,
-                  createdAt: Date.now(),
-                },
-              ],
-            }))
-          }
-          onRemoveReminder={(id) =>
-            updateProfile((p) => ({
-              ...p,
-              calendarReminders: (p.calendarReminders ?? []).filter((r) => r.id !== id),
-            }))
-          }
-          onOpenMaintenance={() => {
-            setCalendarModalOpen(false);
-            setSettingsCategory('maint');
-            setActiveScreen('settings');
-          }}
-          onOpenKit={() => {
-            setCalendarModalOpen(false);
-            setSettingsCategory('kit');
-            setActiveScreen('settings');
-          }}
-          onClose={() => setCalendarModalOpen(false)}
         />
 
         {/* Portaled Modals & Dock/Visualizer Overlays (clamped to launcher frame, below DrivingScreen z-[65] and dimmer z-[90]) */}

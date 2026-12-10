@@ -615,20 +615,15 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
     const level: MaintenanceUrgencyLevel =
       summary.critCount > 0 || tEval.overLimit
         ? 'crit'
-        : summary.warnCount > 0 || tEval.running || (summary.kitTotalCount > 0 && summary.gearMissingCount > 0)
+        : summary.warnCount > 0
           ? 'warn'
           : 'ok';
-    const headline = tEval.running
-      ? `Таймер жгута активен (${Math.floor(tEval.elapsedSec / 60)} мин)`
-      : summary.critCount > 0
+    const headline =
+      summary.critCount > 0
         ? `Просрочено позиций: ${summary.critCount}`
         : summary.warnCount > 0
           ? `Истекает в ближайшие 30 дн.: ${summary.warnCount}`
-          : summary.kitTotalCount === 0
-            ? 'Состав аптечки не заполнен'
-            : summary.gearMissingCount > 0
-              ? `Не хватает автокомплекта: ${summary.gearMissingCount}`
-              : 'Аптечка и автокомплект в норме';
+          : 'Аптечка и автокомплект в норме';
     const detail = summary.worstItem
       ? `${summary.worstItem.name} · ${summary.worstItem.eval.label}`
       : 'Проверьте сроки годности и комплектность в разделе «Аптечка и ЧС»';
@@ -694,7 +689,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
 
   return (
     <div
-      className="absolute inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-4"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
