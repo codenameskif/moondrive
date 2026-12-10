@@ -955,6 +955,23 @@ class MoonDriveJsBridge(
         }
     }
 
+    @JavascriptInterface
+    fun getAppVersion(): String {
+        if (!isCallerTrusted()) return ""
+        return try {
+            val pm = appContext.packageManager
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(appContext.packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(appContext.packageName, 0)
+            }
+            info.versionName ?: ""
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
     private fun resolveAppIconDataUrl(pm: PackageManager, info: ResolveInfo, pkg: String): String? {
         appIconCache[pkg]?.let { return it }
         return try {

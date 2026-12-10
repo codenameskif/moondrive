@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import { defineConfig, type Plugin } from 'vite';
+import {defineConfig, type Plugin} from 'vite';
 
 function parseCssNumber(raw: string): number {
   const s = raw.trim().toLowerCase();
@@ -22,7 +22,7 @@ function linearToSrgbByte(c: number): number {
 function oklabToCssColor(L: number, a: number, b: number, alpha = 1): string {
   const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
   const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
-  const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+  const s_ = L - 0.0894841775 * a - 1.291485548 * b;
 
   const l = l_ * l_ * l_;
   const m = m_ * m_ * m_;
@@ -45,7 +45,6 @@ function oklabToCssColor(L: number, a: number, b: number, alpha = 1): string {
 }
 
 function convertColorFunctionsToRgb(css: string): string {
-  // Convert oklch(L C H [/ alpha])
   let out = css.replace(/oklch\(([^()]+)\)/gi, (_m, inner: string) => {
     const [coordsPart, alphaPart] = inner.split('/');
     const parts = coordsPart.trim().split(/\s+/);
@@ -59,7 +58,6 @@ function convertColorFunctionsToRgb(css: string): string {
     return oklabToCssColor(L, C * Math.cos(rad), C * Math.sin(rad), alpha);
   });
 
-  // Convert oklab(L a b [/ alpha])
   out = out.replace(/oklab\(([^()]+)\)/gi, (_m, inner: string) => {
     const [coordsPart, alphaPart] = inner.split('/');
     const parts = coordsPart.trim().split(/\s+/);
@@ -72,7 +70,6 @@ function convertColorFunctionsToRgb(css: string): string {
     return oklabToCssColor(L, a, b, alpha);
   });
 
-  // Convert #rrggbbaa and #rgba hex colors (unsupported before Chromium 62) to rgba()
   out = out.replace(/([:,\s(])#([0-9a-f]{8})(?=[;\s,)}!])/gi, (_m, prefix: string, hex: string) => {
     const r = parseInt(hex.slice(0, 2), 16);
     const g = parseInt(hex.slice(2, 4), 16);
@@ -98,7 +95,6 @@ function unwrapAtLayers(css: string): string {
     if (css.startsWith('@layer ', i)) {
       const braceIdx = css.indexOf('{', i);
       const semiIdx = css.indexOf(';', i);
-      // Skip statement-only @layer declarations like `@layer a, b;`
       if (semiIdx !== -1 && (braceIdx === -1 || semiIdx < braceIdx)) {
         i = semiIdx + 1;
         continue;
@@ -178,8 +174,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(import.meta.dirname, 'dist');
-          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
+          const distDir = path.resolve(__dirname, 'dist');
+          const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -189,7 +185,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(import.meta.dirname, '.'),
+        '@': path.resolve(__dirname, '.'),
       },
     },
     server: {
