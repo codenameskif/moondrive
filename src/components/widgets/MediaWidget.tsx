@@ -35,6 +35,7 @@ import type {
   NativeModuleStates,
 } from '../../types/nativeBridge';
 import type { AudioSettings, EqPreset, MediaSource, MediaTrack, WidgetSize } from '../../types/launcher';
+import { t, tp, useLang } from '../../utils/i18n';
 import { getNativeBridge, parseBridgePayload } from '../../utils/nativeBridge';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 import { useLauncherOverlay } from '../LauncherOverlayContext';
@@ -100,12 +101,18 @@ function formatCompactTime(sec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-const SOURCE_LABELS: Record<MediaSource, string> = {
-  local: 'Локально',
-  bluetooth: 'BT Audio',
-  fm: 'FM Радио',
-  usb: 'USB',
-};
+function getSourceLabel(src: MediaSource): string {
+  switch (src) {
+    case 'local':
+      return t('Локально');
+    case 'bluetooth':
+      return 'BT Audio';
+    case 'fm':
+      return t('FM Радио');
+    case 'usb':
+      return 'USB';
+  }
+}
 
 const SOURCE_ICONS: Record<MediaSource, React.ComponentType<{ className?: string }>> = {
   local: HardDrive,
@@ -114,15 +121,20 @@ const SOURCE_ICONS: Record<MediaSource, React.ComponentType<{ className?: string
   usb: Usb,
 };
 
-const SOURCE_APP_INFO: Record<
-  MediaSource,
-  { name: string; Icon: React.ComponentType<{ className?: string }> }
-> = {
-  local: { name: 'MoonDrive Аудиоплеер', Icon: Music2 },
-  bluetooth: { name: 'Bluetooth Audio', Icon: Bluetooth },
-  fm: { name: 'FM Радио ГУ', Icon: Radio },
-  usb: { name: 'USB Медиаплеер', Icon: Usb },
-};
+function getSourceAppInfo(
+  src: MediaSource,
+): { name: string; Icon: React.ComponentType<{ className?: string }> } {
+  switch (src) {
+    case 'local':
+      return { name: t('MoonDrive Аудиоплеер'), Icon: Music2 };
+    case 'bluetooth':
+      return { name: 'Bluetooth Audio', Icon: Bluetooth };
+    case 'fm':
+      return { name: t('FM Радио ГУ'), Icon: Radio };
+    case 'usb':
+      return { name: t('USB Медиаплеер'), Icon: Usb };
+  }
+}
 
 function readNativeMediaApp(): ActiveMediaAppInfo | null {
   try {
@@ -178,6 +190,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
   onOpenFullMedia,
   onCycleSize,
 }) => {
+  useLang();
   const { modalHostEl } = useLauncherOverlay();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [manualRightView, setManualRightView] = useState<'list' | 'visual' | 'dsp' | null>(null);
@@ -252,11 +265,9 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
           iconDataUrl: externalMedia.iconDataUrl,
         }
       : readNativeMediaApp();
-  const fallbackApp = SOURCE_APP_INFO[activeSource];
+  const fallbackApp = getSourceAppInfo(activeSource);
   const SourceAppIcon = fallbackApp.Icon;
-  const audioAppTitle = nativeMediaApp?.name
-    ? `Источник звука: ${nativeMediaApp.name}`
-    : `Источник звука: ${fallbackApp.name}`;
+  const audioAppTitle = t('Источник звука: {}', nativeMediaApp?.name || fallbackApp.name);
 
   const handleOpenSourceApp = () => {
     const bridge = getNativeBridge();
@@ -279,13 +290,13 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             <button
               type="button"
               onClick={onOpenFullMedia}
-              aria-label="Открыть полноэкранный плеер"
+              aria-label={t('Открыть полноэкранный плеер')}
               className="relative w-10 h-10 rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-600 overflow-hidden cursor-pointer bg-zinc-900"
             >
               {externalArtwork ? (
                 <img
                   src={externalArtwork}
-                  alt={track?.title || 'Обложка'}
+                  alt={track?.title || t('Обложка')}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -310,10 +321,10 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               {isFm ? (
                 <>
                   <h3 className="font-display text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                    FM {fmFrequency} МГц
+                    {t('FM {} МГц', fmFrequency)}
                   </h3>
                   <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
-                    FM Радио ГУ
+                    {t('FM Радио ГУ')}
                   </p>
                 </>
               ) : track ? (
@@ -331,7 +342,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               ) : (
                 <>
                   <h3 className="font-display text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                    {activeSource === 'bluetooth' ? 'Нет BT Audio потока' : 'Треки не выбраны'}
+                    {activeSource === 'bluetooth' ? t('Нет BT Audio потока') : t('Треки не выбраны')}
                   </h3>
                   {activeSource !== 'bluetooth' ? (
                     <button
@@ -339,11 +350,11 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                       onClick={() => fileInputRef.current?.click()}
                       className="text-xs font-bold text-[var(--accent-color)] hover:underline cursor-pointer truncate block max-w-full"
                     >
-                      Выбрать аудиофайлы
+                      {t('Выбрать аудиофайлы')}
                     </button>
                   ) : (
                     <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
-                      Подключите устройство
+                      {t('Подключите устройство')}
                     </p>
                   )}
                 </>
@@ -360,7 +371,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             <span>{isFm ? 'FM RDS' : track ? formatCompactTime(elapsedSec) : '0:00'}</span>
             <span>
               {isFm
-                ? `${fmPresets.length} станций`
+                ? tp(fmPresets.length, ['{} станция', '{} станции', '{} станций'])
                 : track && durationSec > 0
                   ? `-${formatCompactTime(remainingSec)}`
                   : '—:—'}
@@ -373,7 +384,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             disabled={isFm || !track || durationSec <= 0}
             showThumb
             tone="mono"
-            ariaLabel="Позиция трека"
+            ariaLabel={t('Позиция трека')}
           />
         </div>
 
@@ -386,7 +397,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               type="button"
               disabled={!canSkipTracks || isFm}
               onClick={onPrev}
-              aria-label="Предыдущий трек"
+              aria-label={t('Предыдущий трек')}
               className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
             >
               <SkipBack className="w-5 h-5 fill-current" />
@@ -396,7 +407,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               type="button"
               disabled={!canTogglePlayback}
               onClick={onTogglePlay}
-              aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
+              aria-label={isPlaying ? t('Пауза') : t('Воспроизвести')}
               className="w-11 h-11 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shrink-0"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
             >
@@ -411,7 +422,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               type="button"
               disabled={!canSkipTracks || isFm}
               onClick={onNext}
-              aria-label="Следующий трек"
+              aria-label={t('Следующий трек')}
               className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
             >
               <SkipForward className="w-5 h-5 fill-current" />
@@ -428,7 +439,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             {nativeMediaApp?.iconDataUrl ? (
               <img
                 src={nativeMediaApp.iconDataUrl}
-                alt={nativeMediaApp.name || 'Аудиоприложение'}
+                alt={nativeMediaApp.name || t('Аудиоприложение')}
                 className="w-5.5 h-5.5 rounded-md object-contain"
               />
             ) : (
@@ -452,7 +463,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
         {nativeMediaApp?.iconDataUrl ? (
           <img
             src={nativeMediaApp.iconDataUrl}
-            alt={nativeMediaApp.name || 'Аудиоприложение'}
+            alt={nativeMediaApp.name || t('Аудиоприложение')}
             className="w-6 h-6 rounded-md object-contain"
           />
         ) : (
@@ -463,8 +474,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
       <button
         type="button"
         onClick={() => fileInputRef.current?.click()}
-        title="Выбрать аудиофайлы"
-        aria-label="Выбрать аудиофайлы"
+        title={t('Выбрать аудиофайлы')}
+        aria-label={t('Выбрать аудиофайлы')}
         className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0"
       >
         <FolderOpen className="w-5.5 h-5.5" />
@@ -477,8 +488,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
       type="button"
       disabled={!track || activeSource === 'fm'}
       onClick={onToggleLike}
-      aria-label="В избранное"
-      title="В избранное"
+      aria-label={t('В избранное')}
+      title={t('В избранное')}
       className={`w-11 h-11 rounded-xl border flex items-center justify-center car-transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shrink-0 ${
         isLiked && track && activeSource !== 'fm'
           ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742] border-zinc-200/80 dark:border-zinc-700'
@@ -499,8 +510,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
         <button
           type="button"
           onClick={onToggleShuffle}
-          aria-label="Перемешать"
-          title="Перемешать"
+          aria-label={t('Перемешать')}
+          title={t('Перемешать')}
           className={`w-11 h-11 rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 ${
             shuffle
               ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742]'
@@ -515,7 +526,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
         type="button"
         disabled={!canSkipTracks || activeSource === 'fm'}
         onClick={onPrev}
-        aria-label="Предыдущий трек"
+        aria-label={t('Предыдущий трек')}
         className="w-12 h-12 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer shrink-0"
       >
         <SkipBack className="w-6 h-6 fill-current" />
@@ -525,7 +536,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
         type="button"
         disabled={!canTogglePlayback}
         onClick={onTogglePlay}
-        aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
+        aria-label={isPlaying ? t('Пауза') : t('Воспроизвести')}
         className="w-14 h-14 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shrink-0"
         style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
       >
@@ -540,7 +551,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
         type="button"
         disabled={!canSkipTracks || activeSource === 'fm'}
         onClick={onNext}
-        aria-label="Следующий трек"
+        aria-label={t('Следующий трек')}
         className="w-12 h-12 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer shrink-0"
       >
         <SkipForward className="w-6 h-6 fill-current" />
@@ -550,8 +561,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
         <button
           type="button"
           onClick={onToggleRepeat}
-          aria-label="Повтор"
-          title="Повтор"
+          aria-label={t('Повтор')}
+          title={t('Повтор')}
           className={`w-11 h-11 rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 ${
             repeat
               ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742]'
@@ -569,19 +580,20 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
       value={activeSource}
       options={(['local', 'bluetooth', 'fm', 'usb'] as MediaSource[]).map((src) => {
         const Icon = SOURCE_ICONS[src];
+        const srcLabel = getSourceLabel(src);
         return {
           value: src,
           label: '',
           icon: <Icon className="w-4 h-4" />,
-          title: SOURCE_LABELS[src],
-          ariaLabel: SOURCE_LABELS[src],
+          title: srcLabel,
+          ariaLabel: srcLabel,
         };
       })}
       onChange={onSourceChange}
       size="sm"
       fullWidth
       className={`shrink-0 ${maxWidthClass}`}
-      ariaLabel="Источник аудио"
+      ariaLabel={t('Источник аудио')}
     />
   );
 
@@ -595,16 +607,16 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             </div>
             <div className="text-left">
               <div className="font-mono-tabular text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100">
-                FM {fmFrequency} МГц
+                {t('FM {} МГц', fmFrequency)}
               </div>
               {size !== 'compact' && (() => {
                 const bridge = getNativeBridge();
                 const fmState = parseBridgePayload<NativeModuleStates>(bridge?.getModuleStates?.())?.fm;
                 const statusText = fmState?.connected
-                  ? 'Тюнер ГУ подключен'
+                  ? t('Тюнер ГУ подключен')
                   : bridge?.setFmFrequency || fmState?.available
-                    ? 'FM-модуль доступен (ожидание тюнера)'
-                    : 'Ожидание FM-тюнера ГУ';
+                    ? t('FM-модуль доступен (ожидание тюнера)')
+                    : t('Ожидание FM-тюнера ГУ');
                 return (
                   <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     {statusText}
@@ -622,7 +634,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   const n = Math.max(87.5, Math.round((parseFloat(fmFrequency || '101.5') - 0.1) * 10) / 10);
                   onFmChange(n.toFixed(1));
                 }}
-                aria-label="Частота ниже"
+                aria-label={t('Частота ниже')}
                 className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Minus className="w-3.5 h-3.5" />
@@ -635,7 +647,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <BookmarkPlus className="w-3.5 h-3.5" />
-                  Сохранить станцию
+                  {t('Сохранить станцию')}
                 </button>
               )}
               <button
@@ -644,7 +656,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   const n = Math.min(108.0, Math.round((parseFloat(fmFrequency || '101.5') + 0.1) * 10) / 10);
                   onFmChange(n.toFixed(1));
                 }}
-                aria-label="Частота выше"
+                aria-label={t('Частота выше')}
                 className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -697,13 +709,13 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             )}
           <div className="space-y-0.5">
             <div className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100">
-              {activeSource === 'bluetooth' ? 'Нет BT Audio потока' : 'Треки не выбраны'}
+              {activeSource === 'bluetooth' ? t('Нет BT Audio потока') : t('Треки не выбраны')}
             </div>
             {size !== 'compact' && (
               <div className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
                 {activeSource === 'bluetooth'
-                  ? 'Подключите устройство в разделе Связь'
-                  : 'Выберите аудиофайлы с памяти ГУ или USB'}
+                  ? t('Подключите устройство в разделе Связь')
+                  : t('Выберите аудиофайлы с памяти ГУ или USB')}
               </div>
             )}
           </div>
@@ -714,7 +726,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               className="min-h-[36px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <FolderOpen className="w-3.5 h-3.5" />
-              Выбрать файлы
+              {t('Выбрать файлы')}
             </button>
           )}
         </div>
@@ -727,7 +739,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
           <button
             type="button"
             onClick={onOpenFullMedia}
-            aria-label="Открыть полноэкранный плеер"
+            aria-label={t('Открыть полноэкранный плеер')}
             className="relative w-12 h-12 rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-600 overflow-hidden cursor-pointer bg-zinc-900"
           >
             <div className="absolute inset-0 dot-matrix-bg text-white/20" />
@@ -755,8 +767,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
         <button
           type="button"
           onClick={() => setIsVisualizerFullscreen(true)}
-          aria-label="Открыть визуализатор спектра на весь экран"
-          title="Нажмите для полноэкранного визуализатора"
+          aria-label={t('Открыть визуализатор спектра на весь экран')}
+          title={t('Нажмите для полноэкранного визуализатора')}
           className={`relative ${
             isFullLeft ? 'w-28 h-28 lg:w-36 lg:h-36 xl:w-40 xl:h-40' : 'w-28 h-28 xl:w-32 xl:h-32'
           } shrink-0 flex items-center justify-center rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-color)]`}
@@ -823,7 +835,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             onChange={onSeek}
             disabled={durationSec <= 0}
             showThumb
-            ariaLabel="Позиция трека"
+            ariaLabel={t('Позиция трека')}
           />
           <div className="flex items-center justify-between font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400">
             <span>{formatTime(elapsedSec)}</span>
@@ -894,7 +906,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   className="h-8 px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  На главную
+                  {t('На главную')}
                 </button>
               ) : (
                 <WidgetSizeButton size={size} onCycle={onCycleSize} />
@@ -905,12 +917,12 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               <div className="min-w-0 flex items-center gap-2">
                 <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 truncate">
                   {rightView === 'visual'
-                    ? 'Визуализация'
+                    ? t('Визуализация')
                     : rightView === 'dsp'
-                      ? 'DSP / Эквалайзер'
+                      ? t('DSP / Эквалайзер')
                       : activeSource === 'fm'
-                        ? `Станции (${fmPresets.length})`
-                        : `Треки (${tracks.length})`}
+                        ? t('Станции ({})', fmPresets.length)
+                        : t('Треки ({})', tracks.length)}
                 </span>
                 {rightView === 'list' && activeSource !== 'bluetooth' && activeSource !== 'fm' && (
                   <button
@@ -919,7 +931,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                     className="text-xs font-medium text-[var(--accent-color)] inline-flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     <FolderOpen className="w-3.5 h-3.5" />
-                    Добавить
+                    {t('Добавить')}
                   </button>
                 )}
               </div>
@@ -928,14 +940,14 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               <SegmentedSwitch<'list' | 'visual' | 'dsp'>
                 value={rightView}
                 options={[
-                  { value: 'list', label: 'Список', icon: <ListMusic className="w-3.5 h-3.5" /> },
-                  { value: 'visual', label: 'Визуал', icon: <AudioLines className="w-3.5 h-3.5" /> },
+                  { value: 'list', label: t('Список'), icon: <ListMusic className="w-3.5 h-3.5" /> },
+                  { value: 'visual', label: t('Визуал'), icon: <AudioLines className="w-3.5 h-3.5" /> },
                   { value: 'dsp', label: 'DSP', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
                 ]}
                 onChange={setManualRightView}
                 size="xs"
                 className="shrink-0"
-                ariaLabel="Режим правой панели плеера"
+                ariaLabel={t('Режим правой панели плеера')}
               />
             </div>
 
@@ -959,31 +971,31 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                 <SegmentedSwitch<EqPreset>
                   value={audioSettings.eqPreset}
                   options={[
-                    { value: 'flat', label: 'Ровный' },
-                    { value: 'bass', label: 'Бас' },
-                    { value: 'vocal', label: 'Вокал' },
-                    { value: 'stage', label: 'Сцена' },
+                    { value: 'flat', label: t('Ровный') },
+                    { value: 'bass', label: t('Бас') },
+                    { value: 'vocal', label: t('Вокал') },
+                    { value: 'stage', label: t('Сцена') },
                   ]}
                   onChange={(preset) => {
                     if (preset !== 'custom') applyPreset(preset);
                   }}
                   size="sm"
                   fullWidth
-                  ariaLabel="Пресеты эквалайзера"
+                  ariaLabel={t('Пресеты эквалайзера')}
                 />
 
                 <div className="space-y-2">
                   {EQ_FREQ_LABELS.map((freq, idx) => (
                     <div key={freq} className="flex items-center gap-2.5">
                       <span className="font-mono-tabular text-[11px] text-zinc-500 dark:text-zinc-400 w-14 shrink-0">
-                        {freq}
+                        {t(freq)}
                       </span>
                       <ToggleSlider
                         min={-12}
                         max={12}
                         value={audioSettings.eqBands[idx]}
                         onChange={(next) => updateBand(idx, next)}
-                        ariaLabel={`Эквалайзер ${freq}`}
+                        ariaLabel={t('Эквалайзер {}', t(freq))}
                         size="sm"
                         className="flex-1"
                       />
@@ -999,14 +1011,14 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                 <div className="pt-2 border-t border-zinc-100 dark:border-zinc-700 space-y-2.5">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-xs text-zinc-600 dark:text-zinc-400">
-                      Баланс (Л / П)
+                      {t('Баланс (Л / П)')}
                     </span>
                     <ToggleSlider
                       min={-10}
                       max={10}
                       value={audioSettings.balanceX}
                       onChange={(next) => onAudioChange({ balanceX: next })}
-                      ariaLabel="Баланс левый правый"
+                      ariaLabel={t('Баланс левый правый')}
                       size="sm"
                       className="flex-1 max-w-[160px]"
                     />
@@ -1017,12 +1029,12 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
 
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-xs text-zinc-700 dark:text-zinc-300">
-                      Компенсация громкости от скорости
+                      {t('Компенсация громкости от скорости')}
                     </span>
                     <ToggleSwitch
                       checked={audioSettings.speedVolumeComp}
                       onChange={(next) => onAudioChange({ speedVolumeComp: next })}
-                      ariaLabel="Компенсация громкости от скорости"
+                      ariaLabel={t('Компенсация громкости от скорости')}
                       size="sm"
                     />
                   </div>
@@ -1046,7 +1058,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                         className="flex-1 min-w-0 flex items-center justify-between gap-3 text-left cursor-pointer"
                       >
                         <span className="text-sm font-semibold truncate">{p.name}</span>
-                        <span className="font-mono-tabular text-xs shrink-0">{p.freq} МГц</span>
+                        <span className="font-mono-tabular text-xs shrink-0">{t('{} МГц', p.freq)}</span>
                       </button>
                       {onRemoveFmPreset &&
                         (confirmRemoveFmFreq === p.freq ? (
@@ -1059,21 +1071,21 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                               }}
                               className="min-h-[30px] px-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold cursor-pointer"
                             >
-                              Удалить
+                              {t('Удалить')}
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmRemoveFmFreq(null)}
                               className="min-h-[30px] px-2 rounded-lg bg-zinc-200/70 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 text-[11px] font-medium cursor-pointer"
                             >
-                              Нет
+                              {t('Нет')}
                             </button>
                           </div>
                         ) : (
                           <button
                             type="button"
                             onClick={() => setConfirmRemoveFmFreq(p.freq)}
-                            aria-label={`Удалить ${p.name}`}
+                            aria-label={t('Удалить {}', p.name)}
                             className="w-8 h-8 rounded-lg flex items-center justify-center opacity-70 hover:opacity-100 hover:text-red-500 cursor-pointer shrink-0"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1085,7 +1097,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               ) : (
                 <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
                   <Radio className="w-7 h-7 opacity-40" />
-                  <span>Сохранённых FM станций нет</span>
+                  <span>{t('Сохранённых FM станций нет')}</span>
                   {onSaveFmPreset ? (
                     <button
                       type="button"
@@ -1093,7 +1105,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                       className="min-h-[34px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-medium inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <BookmarkPlus className="w-3.5 h-3.5" />
-                      Сохранить {fmFrequency} МГц
+                      {t('Сохранить {} МГц', fmFrequency)}
                     </button>
                   ) : (
                     <button
@@ -1101,7 +1113,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                       onClick={onOpenFullMedia}
                       className="min-h-[32px] px-3 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-medium cursor-pointer"
                     >
-                      Открыть FM-тюнер
+                      {t('Открыть FM-тюнер')}
                     </button>
                   )}
                 </div>
@@ -1111,8 +1123,8 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                 <ListMusic className="w-7 h-7 opacity-40" />
                 <span>
                   {activeSource === 'bluetooth'
-                    ? 'Список треков недоступен для BT Audio'
-                    : 'Список воспроизведения пуст'}
+                    ? t('Список треков недоступен для BT Audio')
+                    : t('Список воспроизведения пуст')}
                 </span>
                 {activeSource !== 'bluetooth' && (
                   <button
@@ -1121,7 +1133,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                     className="min-h-[32px] px-3 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-medium inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <FolderOpen className="w-3.5 h-3.5" />
-                    Выбрать файлы
+                    {t('Выбрать файлы')}
                   </button>
                 )}
               </div>
@@ -1169,7 +1181,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Полноэкранный визуализатор спектра звука"
+            aria-label={t('Полноэкранный визуализатор спектра звука')}
             className={`${
               modalHostEl ? 'pointer-events-auto absolute' : 'fixed'
             } inset-0 z-[45] flex flex-col justify-between gap-3 sm:gap-4 bg-[#F4F5F7] dark:bg-[#21232A] text-[#1E2024] dark:text-[#F1F2F4] p-4 sm:p-6 select-none`}
@@ -1181,7 +1193,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   {externalArtwork ? (
                     <img
                       src={externalArtwork}
-                      alt={track?.title || 'Обложка'}
+                      alt={track?.title || t('Обложка')}
                       className="w-full h-full object-cover"
                     />
                   ) : activeSource === 'fm' ? (
@@ -1200,17 +1212,17 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                 <div className="min-w-0">
                   <h2 className="font-display text-base sm:text-lg font-bold truncate">
                     {activeSource === 'fm'
-                      ? `FM ${fmFrequency} МГц`
+                      ? t('FM {} МГц', fmFrequency)
                       : track
                         ? track.title
-                        : SOURCE_LABELS[activeSource]}
+                        : getSourceLabel(activeSource)}
                   </h2>
                   <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
                     {activeSource === 'fm'
-                      ? 'FM Радио ГУ'
+                      ? t('FM Радио ГУ')
                       : track
                         ? `${track.artist}${track.album ? ` · ${track.album}` : ''}`
-                        : 'Визуализация спектра звука'}
+                        : t('Визуализация спектра звука')}
                   </p>
                 </div>
               </div>
@@ -1219,13 +1231,13 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                 <SegmentedSwitch<VisualizerMode>
                   value={visualizerMode}
                   options={[
-                    { value: 'bars', label: 'Столбцы', icon: <BarChart3 className="w-3.5 h-3.5" /> },
-                    { value: 'matrix', label: 'Матрица', icon: <Grip className="w-3.5 h-3.5" /> },
-                    { value: 'wave', label: 'Волна', icon: <AudioLines className="w-3.5 h-3.5" /> },
+                    { value: 'bars', label: t('Столбцы'), icon: <BarChart3 className="w-3.5 h-3.5" /> },
+                    { value: 'matrix', label: t('Матрица'), icon: <Grip className="w-3.5 h-3.5" /> },
+                    { value: 'wave', label: t('Волна'), icon: <AudioLines className="w-3.5 h-3.5" /> },
                   ]}
                   onChange={handleVisualizerModeChange}
                   size="sm"
-                  ariaLabel="Режим визуализации спектра"
+                  ariaLabel={t('Режим визуализации спектра')}
                 />
                 <button
                   type="button"
@@ -1233,7 +1245,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 inline-flex items-center gap-1.5 car-transition cursor-pointer shrink-0"
                 >
                   <Minimize2 className="w-4 h-4" />
-                  <span>Свернуть</span>
+                  <span>{t('Свернуть')}</span>
                 </button>
               </div>
             </div>
@@ -1270,11 +1282,11 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   onChange={onSeek}
                   disabled={activeSource === 'fm' || !track || durationSec <= 0}
                   showThumb
-                  ariaLabel="Позиция трека"
+                  ariaLabel={t('Позиция трека')}
                 />
                 <span className="font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
                   {activeSource === 'fm'
-                    ? `${fmPresets.length} ст.`
+                    ? t('{} ст.', fmPresets.length)
                     : durationSec > 0
                       ? formatTime(durationSec)
                       : '—:—'}
@@ -1286,7 +1298,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   type="button"
                   disabled={!canSkipTracks || activeSource === 'fm'}
                   onClick={onPrev}
-                  aria-label="Предыдущий трек"
+                  aria-label={t('Предыдущий трек')}
                   className="w-12 h-12 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
                 >
                   <SkipBack className="w-6 h-6 fill-current" />
@@ -1295,7 +1307,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   type="button"
                   disabled={!canTogglePlayback}
                   onClick={onTogglePlay}
-                  aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
+                  aria-label={isPlaying ? t('Пауза') : t('Воспроизвести')}
                   className="w-14 h-14 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shrink-0"
                   style={{
                     backgroundColor: 'var(--accent-color)',
@@ -1312,7 +1324,7 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
                   type="button"
                   disabled={!canSkipTracks || activeSource === 'fm'}
                   onClick={onNext}
-                  aria-label="Следующий трек"
+                  aria-label={t('Следующий трек')}
                   className="w-12 h-12 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
                 >
                   <SkipForward className="w-6 h-6 fill-current" />

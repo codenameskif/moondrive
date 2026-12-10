@@ -20,11 +20,11 @@
 
 ## Локальная разработка
 
-Требования: Node.js 22+, Bun (или npm), Android SDK / JDK 17 для сборки APK.
+Требования: Node.js 22+, npm, Android SDK / JDK 17 для сборки APK.
 
 ```bash
 # Установка зависимостей
-bun install --frozen-lockfile
+npm install
 
 # Запуск dev-сервера (http://localhost:3000)
 npm run dev

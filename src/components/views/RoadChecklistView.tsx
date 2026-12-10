@@ -37,6 +37,7 @@ import type {
 import { buildRoadSituationSlide } from '../../utils/driverBriefing';
 import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
 import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from '../../utils/obdDiagnostics';
+import { t, useLang } from '../../utils/i18n';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 
 interface RoadChecklistViewProps {
@@ -63,16 +64,7 @@ interface ChecklistItemDef {
 
 const CHECKLIST_STORAGE_KEY = 'moondrive_road_checklist_v1';
 
-const DEFAULT_CHECKLIST_ITEMS: ChecklistItemDef[] = [
-  { id: 'fuel', label: 'Топлива хватит до следующей АЗС с запасом' },
-  { id: 'fluids', label: 'Масло и ОЖ по меткам, омывайка' },
-  { id: 'tires', label: 'Давление в шинах, запаска и домкрат' },
-  { id: 'docs', label: 'Документы: права, СТС, страховка' },
-  { id: 'safety', label: 'Аптечка, огнетушитель, знак аварийной остановки' },
-  { id: 'supplies', label: 'Вода, телефон заряжен, карта скачана офлайн' },
-];
-
-const VALID_ITEM_IDS = new Set(DEFAULT_CHECKLIST_ITEMS.map((item) => item.id));
+const VALID_ITEM_IDS = new Set(['fuel', 'fluids', 'tires', 'docs', 'safety', 'supplies']);
 
 function loadCheckedIds(): string[] {
   try {
@@ -122,8 +114,8 @@ function formatTempShort(tempC: number, unit: TempUnit): string {
 
 function formatRelativeMinutes(nowMs: number, updatedAt: number): string {
   const mins = Math.max(0, Math.floor((nowMs - updatedAt) / 60_000));
-  if (mins < 1) return 'только что';
-  return `${mins} мин назад`;
+  if (mins < 1) return t('только что');
+  return t('{} мин назад', mins);
 }
 
 function describeSlotPrecip(slot: HourlyRoadWeatherItem): { kind: 'snow' | 'rain' | 'dry'; label: string } {
@@ -137,12 +129,12 @@ function describeSlotPrecip(slot: HourlyRoadWeatherItem): { kind: 'snow' | 'rain
     slot.weatherCode >= 95;
 
   if (slot.snowfallCm >= 0.1 || (isSnowCode && slot.temperatureC <= 1)) {
-    return { kind: 'snow', label: 'снег' };
+    return { kind: 'snow', label: t('снег') };
   }
   if (slot.precipitationMm >= 0.1 || isRainCode) {
-    return { kind: 'rain', label: 'дождь' };
+    return { kind: 'rain', label: t('дождь') };
   }
-  return { kind: 'dry', label: 'сухо' };
+  return { kind: 'dry', label: t('сухо') };
 }
 
 type CardSeverity = 'ok' | 'warn' | 'crit' | 'none';
@@ -171,19 +163,35 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
   onOpenTelemetry,
   onOpenKit,
 }) => {
+  const lang = useLang();
   const [checkedIds, setCheckedIds] = useState<string[]>(() => loadCheckedIds());
   const [confirmResetChecklist, setConfirmResetChecklist] = useTimedConfirm<boolean>();
 
+  const checklistItems = useMemo<ChecklistItemDef[]>(
+    () => [
+      { id: 'fuel', label: t('Топлива хватит до следующей АЗС с запасом') },
+      { id: 'fluids', label: t('Масло и ОЖ по меткам, омывайка') },
+      { id: 'tires', label: t('Давление в шинах, запаска и домкрат') },
+      { id: 'docs', label: t('Документы: права, СТС, страховка') },
+      { id: 'safety', label: t('Аптечка, огнетушитель, знак аварийной остановки') },
+      { id: 'supplies', label: t('Вода, телефон заряжен, карта скачана офлайн') },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lang],
+  );
+
   const kitSummary = useMemo(
     () => (firstAidSettings ? summarizeFirstAid(firstAidSettings, now) : null),
-    [firstAidSettings, now],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [firstAidSettings, now, lang],
   );
   const tourniquetEval = useMemo(
     () =>
       firstAidSettings
         ? evaluateTourniquetTimer(firstAidSettings.tourniquetTimer, now.getTime())
         : null,
-    [firstAidSettings, now],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [firstAidSettings, now, lang],
   );
 
   useEffect(() => {
@@ -195,7 +203,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
   }, [checkedIds]);
 
   const checkedSet = useMemo(() => new Set(checkedIds), [checkedIds]);
-  const totalCount = DEFAULT_CHECKLIST_ITEMS.length;
+  const totalCount = checklistItems.length;
   const checkedCount = checkedIds.length;
   const allChecked = checkedCount >= totalCount;
 
@@ -210,7 +218,8 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
   // Road weather analysis
   const roadSlide = useMemo(
     () => buildRoadSituationSlide(weather, weatherLoading, weatherError),
-    [weather, weatherError, weatherLoading],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [weather, weatherError, weatherLoading, lang],
   );
 
   const weatherRangeText = useMemo(() => {
@@ -222,8 +231,9 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
         : [weather.temperatureC];
     const minT = formatTempShort(Math.min(...temps), tempUnit);
     const maxT = formatTempShort(Math.max(...temps), tempUnit);
-    return `от ${minT} до ${maxT}`;
-  }, [tempUnit, weather]);
+    return t('от {} до {}', minT, maxT);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tempUnit, weather, lang]);
 
   const hourlySlots = useMemo(
     () => (weather?.hourly12h.length ? weather.hourly12h.slice(0, 6) : []),
@@ -241,17 +251,17 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
       ? {
           id: 'obd',
           severity: 'ok',
-          title: 'OBD подключён',
+          title: t('OBD подключён'),
           subtitle: obdState?.demo
-            ? 'Демо-режим ELM327'
-            : canStatus.adapterName || canStatus.protocol || 'Связь активна',
+            ? t('Демо-режим ELM327')
+            : canStatus.adapterName || canStatus.protocol || t('Связь активна'),
           icon: <Bluetooth className="w-4 h-4" />,
         }
       : {
           id: 'obd',
           severity: 'none',
-          title: 'Адаптер OBD не подключён',
-          subtitle: 'Нажмите, чтобы подключить',
+          title: t('Адаптер OBD не подключён'),
+          subtitle: t('Нажмите, чтобы подключить'),
           icon: <Bluetooth className="w-4 h-4" />,
         };
 
@@ -263,20 +273,20 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
         ? {
             id: 'voltage',
             severity: voltLvl === 'bad' ? 'crit' : voltLvl === 'warn' ? 'warn' : 'ok',
-            title: `Бортсеть: ${volt.toFixed(1)} В`,
+            title: t('Бортсеть: {} В', volt.toFixed(1)),
             subtitle:
               voltLvl === 'ok'
-                ? 'Заряд в норме'
+                ? t('Заряд в норме')
                 : volt >= thresholds.voltage.warn
-                  ? 'Повышенное напряжение'
-                  : 'Низкий заряд АКБ',
+                  ? t('Повышенное напряжение')
+                  : t('Низкий заряд АКБ'),
             icon: <BatteryCharging className="w-4 h-4" />,
           }
         : {
             id: 'voltage',
             severity: 'none',
-            title: 'Бортсеть: нет данных',
-            subtitle: 'Нужен адаптер OBD',
+            title: t('Бортсеть: нет данных'),
+            subtitle: t('Нужен адаптер OBD'),
             icon: <BatteryCharging className="w-4 h-4" />,
           };
 
@@ -289,18 +299,18 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
         ? {
             id: 'fuel',
             severity: fuelLvl === 'bad' ? 'crit' : fuelLvl === 'warn' ? 'warn' : 'ok',
-            title: `Топливо: ${Math.round(fuel)}%`,
+            title: t('Топливо: {}%', Math.round(fuel)),
             subtitle:
               fuelLvl === 'ok'
-                ? `~${Math.round((fuel / 100) * tankLiters)} л в баке`
-                : `Мало топлива (~${Math.round((fuel / 100) * tankLiters)} л)`,
+                ? t('~{} л в баке', Math.round((fuel / 100) * tankLiters))
+                : t('Мало топлива (~{} л)', Math.round((fuel / 100) * tankLiters)),
             icon: <Fuel className="w-4 h-4" />,
           }
         : {
             id: 'fuel',
             severity: 'none',
-            title: 'Топливо: нет данных',
-            subtitle: 'Проверьте по приборной панели',
+            title: t('Топливо: нет данных'),
+            subtitle: t('Проверьте по приборной панели'),
             icon: <Fuel className="w-4 h-4" />,
           };
 
@@ -315,10 +325,10 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
       engineCard = {
         id: 'engine',
         severity: 'crit',
-        title: dtcCount && dtcCount > 0 ? `Двигатель: ${dtcCount} ош.` : 'Двигатель: Check Engine',
+        title: dtcCount && dtcCount > 0 ? t('Двигатель: {} ош.', dtcCount) : t('Двигатель: Check Engine'),
         subtitle: canStatus.dtcCodes.length
-          ? `Коды: ${canStatus.dtcCodes.slice(0, 2).join(', ')}`
-          : 'Требуется диагностика ЭБУ',
+          ? t('Коды: {}', canStatus.dtcCodes.slice(0, 2).join(', '))
+          : t('Требуется диагностика ЭБУ'),
         icon: <Thermometer className="w-4 h-4" />,
       };
     } else if (coolant !== null && Number.isFinite(coolant)) {
@@ -326,35 +336,36 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
       engineCard = {
         id: 'engine',
         severity: coolLvl === 'bad' ? 'crit' : coolLvl === 'warn' ? 'warn' : 'ok',
-        title: `Двигатель: ${dispTemp} ${tempUnitLabel(tempUnit)}`,
+        title: t('Двигатель: {} {}', dispTemp, tempUnitLabel(tempUnit)),
         subtitle:
           coolLvl !== 'ok'
-            ? 'Повышенная температура ОЖ'
+            ? t('Повышенная температура ОЖ')
             : coolant < 60
-              ? 'Прогрев · ошибок нет'
-              : 'Ошибок нет · в норме',
+              ? t('Прогрев · ошибок нет')
+              : t('Ошибок нет · в норме'),
         icon: <Thermometer className="w-4 h-4" />,
       };
     } else if (obdConnected) {
       engineCard = {
         id: 'engine',
         severity: 'ok',
-        title: 'Двигатель: ошибок нет',
-        subtitle: 'Ожидание датчика ОЖ',
+        title: t('Двигатель: ошибок нет'),
+        subtitle: t('Ожидание датчика ОЖ'),
         icon: <Thermometer className="w-4 h-4" />,
       };
     } else {
       engineCard = {
         id: 'engine',
         severity: 'none',
-        title: 'Двигатель: нет данных',
-        subtitle: 'Нужен адаптер OBD',
+        title: t('Двигатель: нет данных'),
+        subtitle: t('Нужен адаптер OBD'),
         icon: <Thermometer className="w-4 h-4" />,
       };
     }
 
     return [obdCard, voltCard, fuelCard, engineCard];
-  }, [canStatus, maintenanceSettings?.tankLiters, obdState, safetySettings, telemetry, tempUnit]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canStatus, maintenanceSettings?.tankLiters, obdState, safetySettings, telemetry, tempUnit, lang]);
 
   const okCount = diagnosticCards.filter((c) => c.severity === 'ok').length;
   const warnCount = diagnosticCards.filter((c) => c.severity === 'warn').length;
@@ -373,17 +384,17 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
 
   const summaryTitle =
     critCount > 0
-      ? 'Есть замечания'
+      ? t('Есть замечания')
       : allChecked
-        ? 'Готов в путь!'
-        : 'Почти готово';
+        ? t('Готов в путь!')
+        : t('Почти готово');
 
   const summarySubtitle =
     critCount > 0
-      ? 'Проверьте предупреждения автомобиля перед выездом.'
+      ? t('Проверьте предупреждения автомобиля перед выездом.')
       : allChecked
-        ? 'Все пункты отмечены. Счастливого пути!'
-        : 'Закройте оставшиеся пункты перед дальней дорогой.';
+        ? t('Все пункты отмечены. Счастливого пути!')
+        : t('Закройте оставшиеся пункты перед дальней дорогой.');
 
   const badgeIconClass = (sev: CardSeverity) => {
     switch (sev) {
@@ -451,7 +462,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                 <path d="M7.5 3h9l3.2 18h-15.4L7.5 3zm3.75 2.5v3h1.5v-3h-1.5zm0 5v3h1.5v-3h-1.5zm0 5v3h1.5v-3h-1.5z" />
               </svg>
               <span className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                {checkedCount} из {totalCount}
+                {t('{} из {}', checkedCount, totalCount)}
               </span>
             </div>
           </div>
@@ -467,7 +478,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
           <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
             <span className="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 font-mono-tabular">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-              В норме {okCount}
+              {t('В норме {}', okCount)}
             </span>
 
             {attentionCount > 0 && (
@@ -477,14 +488,14 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                     critCount > 0 ? 'bg-red-500' : 'bg-amber-500'
                   }`}
                 />
-                Внимание {attentionCount}
+                {t('Внимание {}', attentionCount)}
               </span>
             )}
 
             {noDataCount > 0 && (
               <span className="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 font-mono-tabular">
                 <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 dark:bg-zinc-500 shrink-0" />
-                Нет данных {noDataCount}
+                {t('Нет данных {}', noDataCount)}
               </span>
             )}
           </div>
@@ -508,13 +519,13 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                     {weather
                       ? describeWmoCode(weather.weatherCode)
                       : weatherLoading
-                        ? 'Загрузка погоды...'
-                        : 'Погода недоступна'}
+                        ? t('Загрузка погоды...')
+                        : t('Погода недоступна')}
                   </div>
                   <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono-tabular truncate">
                     {weather
                       ? `${weather.locationLabel}${weatherRangeText ? ` · ${weatherRangeText}` : ''} · ${formatRelativeMinutes(now.getTime(), weather.updatedAt)}`
-                      : weatherError || 'Нет данных о маршруте'}
+                      : weatherError || t('Нет данных о маршруте')}
                   </div>
                 </div>
               </div>
@@ -523,7 +534,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
               <button
                 type="button"
                 onClick={onRefreshWeather}
-                title="Обновить прогноз погоды"
+                title={t('Обновить прогноз погоды')}
                 className={`min-h-[28px] px-2.5 py-1 rounded-xl border text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 car-transition cursor-pointer shrink-0 ${
                   roadSlide.level === 'ok'
                     ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20'
@@ -551,7 +562,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
               {hourlySlots.length > 0
                 ? hourlySlots.map((slot, idx) => {
-                    const timeLabel = idx === 0 ? 'сейчас' : slot.timeIso.slice(11, 16);
+                    const timeLabel = idx === 0 ? t('сейчас') : slot.timeIso.slice(11, 16);
                     const hr = Number(slot.timeIso.slice(11, 13));
                     const slotIsDay = idx === 0
                       ? weather?.isDay ?? true
@@ -586,7 +597,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                         </span>
                         <span className="text-[10px] font-mono-tabular text-zinc-500 dark:text-zinc-400 inline-flex items-center gap-0.5 leading-tight">
                           <Wind className="w-2.5 h-2.5 opacity-75" />
-                          {windMs} м/с
+                          {t('{} м/с', windMs)}
                         </span>
                       </div>
                     );
@@ -597,7 +608,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                       className="rounded-xl bg-zinc-50 dark:bg-[#333742]/75 border border-zinc-200/70 dark:border-zinc-700/70 py-1.5 px-1.5 flex flex-col items-center justify-center text-center gap-0.5"
                     >
                       <span className="text-[10px] font-medium text-zinc-400 dark:text-zinc-500 font-mono-tabular">
-                        {idx === 0 ? 'сейчас' : '—:—'}
+                        {idx === 0 ? t('сейчас') : '—:—'}
                       </span>
                       <Cloud className="w-4 h-4 text-zinc-400 dark:text-zinc-500 my-0.5" />
                       <span className="font-mono-tabular text-xs font-bold text-zinc-500 dark:text-zinc-400">
@@ -605,7 +616,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                       </span>
                       <span className="text-[10px] text-zinc-400 dark:text-zinc-500">—</span>
                       <span className="text-[10px] font-mono-tabular text-zinc-400 dark:text-zinc-500">
-                        — м/с
+                        {t('— м/с')}
                       </span>
                     </div>
                   ))}
@@ -655,7 +666,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
       <section className="flex flex-col gap-1.5 shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
           <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-            ВЗЯТЬ С СОБОЙ И ПРОВЕРИТЬ
+            {t('ВЗЯТЬ С СОБОЙ И ПРОВЕРИТЬ')}
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             {onOpenKit && (
@@ -671,13 +682,13 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                 }`}
               >
                 <HeartPulse className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                <span>Аптечка и ЧС</span>
+                <span>{t('Аптечка и ЧС')}</span>
                 {tourniquetEval?.running && (
-                  <span className="font-mono-tabular text-[10px] font-bold">· ЖГУТ</span>
+                  <span className="font-mono-tabular text-[10px] font-bold">{t('· ЖГУТ')}</span>
                 )}
                 {!tourniquetEval?.running && kitSummary && kitSummary.critCount > 0 && (
                   <span className="font-mono-tabular text-[10px] font-bold">
-                    · просрочено {kitSummary.critCount}
+                    {t('· просрочено {}', kitSummary.critCount)}
                   </span>
                 )}
                 {!tourniquetEval?.running &&
@@ -685,7 +696,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                   kitSummary.critCount === 0 &&
                   kitSummary.warnCount > 0 && (
                     <span className="font-mono-tabular text-[10px] font-bold">
-                      · до 30 дн.: {kitSummary.warnCount}
+                      {t('· до 30 дн.: {}', kitSummary.warnCount)}
                     </span>
                   )}
               </button>
@@ -704,14 +715,14 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                     color: 'var(--accent-contrast)',
                   }}
                 >
-                  Подтвердить
+                  {t('Подтвердить')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmResetChecklist(null)}
                   className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
                 >
-                  Отмена
+                  {t('Отмена')}
                 </button>
               </div>
             ) : (
@@ -722,17 +733,17 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                 className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-[#333742] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1 car-transition cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
-                Сбросить
+                {t('Сбросить')}
               </button>
             )}
           </div>
         </div>
 
         <div className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2">
-          {DEFAULT_CHECKLIST_ITEMS.map((item, idx) => {
+          {checklistItems.map((item, idx) => {
             const checked = checkedSet.has(item.id);
-            const isLastMobile = idx === DEFAULT_CHECKLIST_ITEMS.length - 1;
-            const lastDesktopRow = Math.floor((DEFAULT_CHECKLIST_ITEMS.length - 1) / 2);
+            const isLastMobile = idx === checklistItems.length - 1;
+            const lastDesktopRow = Math.floor((checklistItems.length - 1) / 2);
             const isLastDesktopRow = Math.floor(idx / 2) === lastDesktopRow;
 
             return (

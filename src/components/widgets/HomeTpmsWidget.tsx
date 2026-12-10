@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, Bluetooth } from 'lucide-react';
 import type { CarTelemetry, TpmsBridgeStatus, TpmsUnit } from '../../types/launcher';
+import { t, useLang } from '../../utils/i18n';
 import {
   formatTpmsValue,
   getTireSeverity,
@@ -35,6 +36,7 @@ export const HomeTpmsWidget: React.FC<HomeTpmsWidgetProps> = ({
   tpmsStatus,
   onOpenDetails,
 }) => {
+  useLang();
   const { fl, fr, rl, rr } = telemetry.tiresBar;
   const unit = tpmsUnitShort(tpmsUnit);
   const worst = getWorstTireSeverity(telemetry);
@@ -72,9 +74,9 @@ export const HomeTpmsWidget: React.FC<HomeTpmsWidgetProps> = ({
 
   const statusText =
     worst === 'crit'
-      ? 'Давление критическое'
+      ? t('Давление критическое')
       : worst === 'warn'
-        ? 'Проверьте давление'
+        ? t('Проверьте давление')
         : isBluetooth
           ? `BT TPMS · ${unit}`
           : `TPMS · ${unit}`;
@@ -83,7 +85,19 @@ export const HomeTpmsWidget: React.FC<HomeTpmsWidgetProps> = ({
     <button
       type="button"
       onClick={onOpenDetails}
-      aria-label={`Давление в шинах: ПЛ ${formatTpmsValue(fl.bar, tpmsUnit)}, ПП ${formatTpmsValue(fr.bar, tpmsUnit)}, ЗЛ ${formatTpmsValue(rl.bar, tpmsUnit)}, ЗП ${formatTpmsValue(rr.bar, tpmsUnit)} ${unit}. ${statusText}`}
+      aria-label={t(
+        'Давление в шинах: {} {}, {} {}, {} {}, {} {} {}. {}',
+        t('ПЛ'),
+        formatTpmsValue(fl.bar, tpmsUnit),
+        t('ПП'),
+        formatTpmsValue(fr.bar, tpmsUnit),
+        t('ЗЛ'),
+        formatTpmsValue(rl.bar, tpmsUnit),
+        t('ЗП'),
+        formatTpmsValue(rr.bar, tpmsUnit),
+        unit,
+        statusText,
+      )}
       className="inline-flex items-center gap-2.5 max-w-full min-h-[44px] py-1 pr-2 text-left select-none rounded-xl transition-opacity hover:opacity-90 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]/60"
     >
       {/* Borderless enlarged 4-wheel chassis icon */}
@@ -109,11 +123,11 @@ export const HomeTpmsWidget: React.FC<HomeTpmsWidgetProps> = ({
       {/* Compact 2x2 pressure grid with thin dividers */}
       <div className="min-w-0 inline-grid grid-cols-[auto_auto] text-[13px] sm:text-sm leading-snug">
         <div className="pr-2.5 pb-1 border-r border-b border-zinc-900/15 dark:border-white/15 flex items-center">
-          {renderCorner('ПЛ', fl.bar, sevMap.fl)}
+          {renderCorner(t('ПЛ'), fl.bar, sevMap.fl)}
         </div>
 
         <div className="pl-2.5 pb-1 border-b border-zinc-900/15 dark:border-white/15 flex items-center gap-1.5">
-          {renderCorner('ПП', fr.bar, sevMap.fr)}
+          {renderCorner(t('ПП'), fr.bar, sevMap.fr)}
           <span className="text-[11px] font-medium text-zinc-600/75 dark:text-white/50 whitespace-nowrap">
             {unit}
           </span>
@@ -127,11 +141,11 @@ export const HomeTpmsWidget: React.FC<HomeTpmsWidgetProps> = ({
         </div>
 
         <div className="pr-2.5 pt-1 border-r border-zinc-900/15 dark:border-white/15 flex items-center">
-          {renderCorner('ЗЛ', rl.bar, sevMap.rl)}
+          {renderCorner(t('ЗЛ'), rl.bar, sevMap.rl)}
         </div>
 
         <div className="pl-2.5 pt-1 flex items-center gap-1.5">
-          {renderCorner('ЗП', rr.bar, sevMap.rr)}
+          {renderCorner(t('ЗП'), rr.bar, sevMap.rr)}
           {worst !== 'normal' && (
             <span
               className={`text-[11px] font-medium whitespace-nowrap ${
@@ -140,7 +154,7 @@ export const HomeTpmsWidget: React.FC<HomeTpmsWidgetProps> = ({
                   : 'text-amber-600 dark:text-amber-400'
               }`}
             >
-              {worst === 'crit' ? 'Критич.' : 'Ниже нормы'}
+              {worst === 'crit' ? t('Критич.') : t('Ниже нормы')}
             </span>
           )}
         </div>

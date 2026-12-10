@@ -124,7 +124,7 @@ export type QuickMusicAppTarget =
   | 'custom';
 export type CurrencyCode = 'RUB' | 'KZT' | 'BYN' | 'UAH' | 'UZS' | 'KGS' | 'USD' | 'EUR';
 export type TireCountryCode = 'ru' | 'kz' | 'by' | 'ua' | 'eu' | 'fi' | 'ca';
-export type LanguageCode = 'auto' | 'ru' | 'en' | 'kk' | 'uk';
+export type LanguageCode = 'auto' | 'ru' | 'en' | 'kk';
 export type StatusBarIconId =
   | 'fuel'
   | 'coolant'

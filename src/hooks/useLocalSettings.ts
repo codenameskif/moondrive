@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS } from '../data/defaults';
 import { MAX_DOCK_APPS } from '../data/dockIcons';
 import type { LauncherSettings } from '../types/launcher';
 import { recordAppError } from '../utils/errorLog';
-import { setLanguage } from '../utils/i18n';
+import { setLanguage, t } from '../utils/i18n';
 import { sanitizeLauncherSettings } from '../utils/validation';
 
 const LOCAL_STORAGE_KEY = 'moondrive_launcher_profile_v1';
@@ -117,7 +117,7 @@ function loadLocalSettings(): LauncherSettings {
       level: 'warn',
       source: 'storage',
       code: 'SETTINGS_LOAD_ERROR',
-      message: err instanceof Error ? err.message : 'Ошибка чтения профиля из localStorage',
+      message: err instanceof Error ? err.message : t('Ошибка чтения профиля из localStorage'),
       stack: err instanceof Error ? err.stack : undefined,
     });
     return DEFAULT_SETTINGS;
@@ -136,7 +136,7 @@ export function useLocalSettings() {
         level: 'warn',
         source: 'storage',
         code: 'SETTINGS_SAVE_ERROR',
-        message: err instanceof Error ? err.message : 'Ошибка записи профиля в localStorage',
+        message: err instanceof Error ? err.message : t('Ошибка записи профиля в localStorage'),
       });
     }
   }, [settings]);

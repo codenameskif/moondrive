@@ -30,6 +30,7 @@ import type { ExternalMediaSessionState } from '../types/nativeBridge';
 import { convTemp, tempUnitLabel } from '../utils/obdDiagnostics';
 import { playSpeedLimitBeep, primeAlertAudio } from '../utils/soundAlert';
 import { convertSpeedValue, speedUnitLabel } from '../utils/units';
+import { formatNumber, getAppLocale, t, useLang } from '../utils/i18n';
 
 interface DrivingSpeedScreenProps {
   open: boolean;
@@ -101,6 +102,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   onExitTest,
   onUnlock,
 }) => {
+  useLang();
   const [holdProgress, setHoldProgress] = useState<number>(0);
   const [isHolding, setIsHolding] = useState<boolean>(false);
   const [artworkError, setArtworkError] = useState<boolean>(false);
@@ -148,7 +150,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   }, [artworkUrl]);
 
   const clock = useNow(showSeconds ? 1000 : 60_000);
-  const timeStr = clock.toLocaleTimeString('ru-RU', {
+  const timeStr = clock.toLocaleTimeString(getAppLocale(language), {
     hour: '2-digit',
     minute: '2-digit',
     ...(showSeconds ? { second: '2-digit' } : {}),
@@ -248,17 +250,17 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   if (!open) return null;
 
   const trackTitle = isFm
-    ? `FM ${fmFrequency} МГц`
-    : currentTrack?.title || (activeSource === 'bluetooth' ? 'Bluetooth Audio' : 'Нет активного трека');
+    ? t('FM {} МГц', fmFrequency)
+    : currentTrack?.title || (activeSource === 'bluetooth' ? 'Bluetooth Audio' : t('Нет активного трека'));
   const trackSubtitle = isFm
-    ? 'FM Радио ГУ'
-    : currentTrack?.artist || externalMedia?.appName || 'Воспроизведение не активно';
+    ? t('FM Радио ГУ')
+    : currentTrack?.artist || externalMedia?.appName || t('Воспроизведение не активно');
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Экран режима вождения"
+      aria-label={t('Экран режима вождения')}
       className="dark absolute inset-0 z-[65] flex flex-col justify-between bg-[#21232A] text-white select-none overflow-hidden"
     >
       {/* Subtle Automotive Ambient Curved Lines */}
@@ -326,7 +328,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
             ) : (
               <>
                 <Cloud className="w-4 h-4 shrink-0 text-zinc-400" />
-                <span className="text-zinc-400 truncate">Нет данных о погоде</span>
+                <span className="text-zinc-400 truncate">{t('Нет данных о погоде')}</span>
               </>
             )}
           </div>
@@ -340,7 +342,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
               className="min-h-[48px] px-4 sm:px-5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-sm font-semibold text-white inline-flex items-center gap-2.5 car-transition cursor-pointer whitespace-nowrap shrink-0"
             >
               <X className="w-4 h-4 text-zinc-300 shrink-0" />
-              <span>Завершить тест</span>
+              <span>{t('Завершить тест')}</span>
             </button>
           )}
 
@@ -361,8 +363,8 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
                 cancelHold();
               }
             }}
-            title="Удерживайте 1.5 секунды для снятия блокировки"
-            aria-label="Снять блок, удерживайте полторы секунды"
+            title={t('Удерживайте 1.5 секунды для снятия блокировки')}
+            aria-label={t('Снять блок, удерживайте полторы секунды')}
             className={`relative w-[54px] h-[54px] rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 touch-none ${
               isHolding
                 ? 'bg-white/[0.14] text-white'
@@ -504,7 +506,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
                       : 'text-zinc-400'
                 }`}
               >
-                {safeRpm.toLocaleString('ru-RU')} об/мин
+                {t('{} об/мин', formatNumber(safeRpm, undefined, language))}
               </div>
             )}
           </div>
@@ -522,17 +524,17 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
           aria-pressed={isMuted}
           aria-label={
             !isPlaying
-              ? 'Звук недоступен, музыка не играет'
+              ? t('Звук недоступен, музыка не играет')
               : isMuted
-                ? 'Включить звук'
-                : 'Выключить звук'
+                ? t('Включить звук')
+                : t('Выключить звук')
           }
           title={
             !isPlaying
-              ? 'Кнопка неактивна, пока не играет музыка'
+              ? t('Кнопка неактивна, пока не играет музыка')
               : isMuted
-                ? 'Включить звук'
-                : 'Выключить звук'
+                ? t('Включить звук')
+                : t('Выключить звук')
           }
           className={`w-[54px] h-[54px] rounded-full flex items-center justify-center car-transition shrink-0 disabled:opacity-35 disabled:cursor-not-allowed disabled:pointer-events-none ${
             isMuted && isPlaying

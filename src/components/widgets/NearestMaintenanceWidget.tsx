@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import type { WeatherData } from '../../hooks/useWeather';
+import { useLang } from '../../utils/i18n';
 import type {
   CarTelemetry,
   DistanceUnitMode,
@@ -62,6 +63,7 @@ export const NearestMaintenanceWidget: React.FC<NearestMaintenanceWidgetProps> =
   onOpenMaintenance,
   onOpenTarget,
 }) => {
+  const activeLang = useLang();
   const item = useMemo(
     () =>
       computeNearestMaintenanceItem({
@@ -74,7 +76,7 @@ export const NearestMaintenanceWidget: React.FC<NearestMaintenanceWidgetProps> =
         speedUnit,
         language,
       }),
-    [now, telemetry, maintenanceSettings, firstAidSettings, weather, distanceUnit, speedUnit, language],
+    [now, telemetry, maintenanceSettings, firstAidSettings, weather, distanceUnit, speedUnit, language, activeLang],
   );
 
   if (!item) return null;

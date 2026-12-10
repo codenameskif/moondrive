@@ -2,6 +2,7 @@ import React, { useId } from 'react';
 import type { CarTelemetry, TempUnit, TpmsUnit } from '../types/launcher';
 import { convTemp, tempUnitLabel } from '../utils/obdDiagnostics';
 import { formatTpmsValue, getTireSeverity, type TireSeverity } from '../utils/tpms';
+import { t, useLang } from '../utils/i18n';
 
 interface CarSchematicSvgProps {
   telemetry: CarTelemetry;
@@ -42,6 +43,7 @@ export const CarSchematicSvg: React.FC<CarSchematicSvgProps> = ({
   mini = false,
   responsive = false,
 }) => {
+  useLang();
   const uid = useId().replace(/:/g, '');
   const { tiresBar, headlightsOn, doorsLocked, trunkOpen } = telemetry;
 
@@ -109,7 +111,7 @@ export const CarSchematicSvg: React.FC<CarSchematicSvgProps> = ({
         <svg
           viewBox="0 0 120 220"
           className={svgSizeClass}
-          aria-label="Схема автомобиля и датчиков давления в шинах"
+          aria-label={t('Схема автомобиля и датчиков давления в шинах')}
         >
           <defs>
             <linearGradient id={beamGradId} x1="0" y1="1" x2="0" y2="0">

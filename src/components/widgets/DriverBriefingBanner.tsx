@@ -37,6 +37,7 @@ import {
   collectDetectedProblems,
 } from '../../utils/driverBriefing';
 
+import { t, useLang } from '../../utils/i18n';
 import {
   evaluateTourniquetTimer,
   formatTourniquetDuration,
@@ -152,6 +153,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
   onOpenWarnings,
 }) => {
   // 0 = Приветствие, 1 = Проверка систем, 2 = Предупреждения, 3 = Прогрев / Дорожная ситуация
+  const lang = useLang();
   const [stepIndex, setStepIndex] = useState<number>(() => (startupDone ? 3 : 0));
   const [oneShotAlert, setOneShotAlert] = useState<BriefingSlide | null>(null);
   const [steadyView, setSteadyView] = useState<'road' | 'warnings'>('road');
@@ -202,11 +204,11 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
           key: `kit-tourniquet:${firstAidSettings.tourniquetTimer.startedAt ?? 0}`,
           slide: {
             id: 'params',
-            categoryLabel: 'Предупреждения',
+            categoryLabel: t('Предупреждения'),
             level: 'crit',
             icon: 'heart-pulse',
-            title: `Превышено время наложения жгута (${formatTourniquetDuration(tEval.elapsedSec)})`,
-            subtitle: `Лимит ${tEval.limitMinutes} мин — проверьте раздел «Аптечка и ЧС»`,
+            title: t('Превышено время наложения жгута ({})', formatTourniquetDuration(tEval.elapsedSec)),
+            subtitle: t('Лимит {} мин — проверьте раздел «Аптечка и ЧС»', tEval.limitMinutes),
             slideKey: `one-shot-tourniquet:${firstAidSettings.tourniquetTimer.startedAt ?? 0}`,
           },
         };
@@ -217,16 +219,16 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
           key,
           slide: {
             id: 'params',
-            categoryLabel: 'Предупреждения',
+            categoryLabel: t('Предупреждения'),
             level: 'crit',
             icon: 'heart-pulse',
             title:
               kitSummary.critCount === 1 && worst
-                ? `Просрочено в аптечке: ${worst.name}`
-                : `Аптечка и ЧС: просрочено ${kitSummary.critCount}`,
+                ? t('Просрочено в аптечке: {}', t(worst.name))
+                : t('Аптечка и ЧС: просрочено {}', kitSummary.critCount),
             subtitle: worst
-              ? `${worst.name} · ${worst.eval.label}`
-              : 'Откройте раздел «Аптечка и ЧС» для замены',
+              ? `${t(worst.name)} · ${worst.eval.label}`
+              : t('Откройте раздел «Аптечка и ЧС» для замены'),
             slideKey: key,
           },
         };
@@ -237,16 +239,16 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
           key,
           slide: {
             id: 'params',
-            categoryLabel: 'Предупреждения',
+            categoryLabel: t('Предупреждения'),
             level: 'warn',
             icon: 'heart-pulse',
             title:
               kitSummary.warnCount === 1 && worst
-                ? `Истекает срок в аптечке: ${worst.name}`
-                : `Аптечка и ЧС: скоро истекает (${kitSummary.warnCount})`,
+                ? t('Истекает срок в аптечке: {}', t(worst.name))
+                : t('Аптечка и ЧС: скоро истекает ({})', kitSummary.warnCount),
             subtitle: worst
-              ? `${worst.name} · ${worst.eval.label}`
-              : 'Запланируйте обновление в разделе «Аптечка и ЧС»',
+              ? `${t(worst.name)} · ${worst.eval.label}`
+              : t('Запланируйте обновление в разделе «Аптечка и ЧС»'),
             slideKey: key,
           },
         };
@@ -271,6 +273,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
     weather,
     weatherLoading,
     weatherError,
+    lang,
   ]);
 
   // One-shot startup flow: Приветствие -> Проверка систем -> Предупреждения -> (EngineWarmupWidget ->) Дорожная ситуация
@@ -311,7 +314,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
       shownOneShotAlertIds.add(unseenObd.id);
       setOneShotAlert({
         id: `alert-${unseenObd.id}` as unknown as BriefingSlide['id'],
-        categoryLabel: 'Предупреждения',
+        categoryLabel: t('Предупреждения'),
         level: unseenObd.severity === 'crit' ? 'crit' : 'warn',
         icon: 'alert',
         title: unseenObd.title,

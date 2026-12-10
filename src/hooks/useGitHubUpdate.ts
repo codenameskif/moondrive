@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { t } from '../utils/i18n';
 import {
   UPDATE_CHECK_TTL_MS,
   compareVersions,
@@ -84,7 +85,7 @@ export function useGitHubUpdate(autoCheckOnMount = true): UseGitHubUpdateResult 
       }
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Ошибка проверки обновлений с GitHub';
+        err instanceof Error ? err.message : t('Ошибка проверки обновлений с GitHub');
       if (mountedRef.current) {
         setError(msg);
       }

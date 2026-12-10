@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { FirstAidSettings } from '../../types/launcher';
+import { t, useLang } from '../../utils/i18n';
 import {
   evaluateTourniquetTimer,
   formatTourniquetDuration,
@@ -33,6 +34,7 @@ export const HomeFirstAidWidget: React.FC<HomeFirstAidWidgetProps> = ({
   onOpenKit,
   onOpenTarget,
 }) => {
+  const lang = useLang();
   const timerRunning = Boolean(firstAidSettings?.tourniquetTimer?.running);
   const [liveTickMs, setLiveTickMs] = useState<number>(() => now.getTime());
 
@@ -55,10 +57,10 @@ export const HomeFirstAidWidget: React.FC<HomeFirstAidWidgetProps> = ({
     const tEval = evaluateTourniquetTimer(firstAidSettings.tourniquetTimer, liveTickMs);
     if (tEval.running) {
       return {
-        title: 'Аптечка · Жгут',
+        title: t('Аптечка · Жгут'),
         detail: tEval.overLimit
-          ? `Превышен · ${formatTourniquetDuration(tEval.elapsedSec)}`
-          : `Таймер · ${formatTourniquetDuration(tEval.elapsedSec)}`,
+          ? t('Превышен · {}', formatTourniquetDuration(tEval.elapsedSec))
+          : t('Таймер · {}', formatTourniquetDuration(tEval.elapsedSec)),
         level: (tEval.overLimit ? 'crit' : 'warn') as MaintenanceUrgencyLevel,
       };
     }
@@ -69,14 +71,14 @@ export const HomeFirstAidWidget: React.FC<HomeFirstAidWidgetProps> = ({
       return {
         title:
           summary.critCount === 1 && summary.worstItem
-            ? `Аптечка: ${summary.worstItem.name}`
-            : `Аптечка: просрочено ${summary.critCount}`,
+            ? t('Аптечка: {}', t(summary.worstItem.name))
+            : t('Аптечка: просрочено {}', summary.critCount),
         detail:
           summary.critCount === 1 && summary.worstItem
             ? summary.worstItem.eval.label
             : summary.worstItem
-              ? `${summary.worstItem.name} · ${summary.worstItem.eval.shortLabel}`
-              : `Просрочено позиций: ${summary.critCount}`,
+              ? `${t(summary.worstItem.name)} · ${summary.worstItem.eval.shortLabel}`
+              : t('Просрочено позиций: {}', summary.critCount),
         level: 'crit' as MaintenanceUrgencyLevel,
       };
     }
@@ -85,14 +87,14 @@ export const HomeFirstAidWidget: React.FC<HomeFirstAidWidgetProps> = ({
       return {
         title:
           summary.warnCount === 1 && summary.worstItem
-            ? `Аптечка: ${summary.worstItem.name}`
-            : `Аптечка: истекает ${summary.warnCount}`,
+            ? t('Аптечка: {}', t(summary.worstItem.name))
+            : t('Аптечка: истекает {}', summary.warnCount),
         detail:
           summary.warnCount === 1 && summary.worstItem
             ? summary.worstItem.eval.label
             : summary.worstItem
-              ? `${summary.worstItem.name} · ${summary.worstItem.eval.shortLabel}`
-              : `До 30 дн.: ${summary.warnCount}`,
+              ? `${t(summary.worstItem.name)} · ${summary.worstItem.eval.shortLabel}`
+              : t('До 30 дн.: {}', summary.warnCount),
         level: 'warn' as MaintenanceUrgencyLevel,
       };
     }
@@ -100,46 +102,46 @@ export const HomeFirstAidWidget: React.FC<HomeFirstAidWidgetProps> = ({
     if (summary.kitTotalCount === 0) {
       const hasAnyGear = summary.gearMissingCount < summary.gearTotalCount;
       return {
-        title: 'Аптечка',
+        title: t('Аптечка'),
         detail: hasAnyGear
-          ? `Состав не заполнен · не хватает ${summary.gearMissingCount}`
-          : 'Состав не заполнен',
+          ? t('Состав не заполнен · не хватает {}', summary.gearMissingCount)
+          : t('Состав не заполнен'),
         level: 'ok' as MaintenanceUrgencyLevel,
       };
     }
 
     if (summary.gearMissingCount > 0) {
       return {
-        title: 'Аптечка и комплект',
-        detail: `Не хватает позиций: ${summary.gearMissingCount}`,
+        title: t('Аптечка и комплект'),
+        detail: t('Не хватает позиций: {}', summary.gearMissingCount),
         level: 'warn' as MaintenanceUrgencyLevel,
       };
     }
 
     if (summary.kitInfoCount > 0 && summary.worstItem) {
       return {
-        title: 'Аптечка',
-        detail: `${summary.worstItem.name} · ${summary.worstItem.eval.shortLabel}`,
+        title: t('Аптечка'),
+        detail: `${t(summary.worstItem.name)} · ${summary.worstItem.eval.shortLabel}`,
         level: 'info' as MaintenanceUrgencyLevel,
       };
     }
 
     if (summary.kitNoDateCount === summary.kitTotalCount && !summary.worstItem) {
       return {
-        title: 'Аптечка',
-        detail: `Позиций: ${summary.kitTotalCount} · без срока`,
+        title: t('Аптечка'),
+        detail: t('Позиций: {} · без срока', summary.kitTotalCount),
         level: 'ok' as MaintenanceUrgencyLevel,
       };
     }
 
     return {
-      title: 'Аптечка',
+      title: t('Аптечка'),
       detail: summary.worstItem
-        ? `${summary.worstItem.name} · ${summary.worstItem.eval.label}`
-        : `Всё годно (${summary.kitTotalCount} поз.)`,
+        ? `${t(summary.worstItem.name)} · ${summary.worstItem.eval.label}`
+        : t('Всё годно ({} поз.)', summary.kitTotalCount),
       level: 'ok' as MaintenanceUrgencyLevel,
     };
-  }, [firstAidSettings, liveTickMs, now]);
+  }, [firstAidSettings, liveTickMs, now, lang]);
 
   if (!viewState) return null;
 

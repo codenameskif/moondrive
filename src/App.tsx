@@ -38,6 +38,7 @@ import {
 import { launchExternalNavigator } from './utils/navigation';
 import { hasTpmsReadings } from './utils/tpms';
 import { applyGpsSpeedCorrection } from './utils/units';
+import { getAppLocale, t, useLang } from './utils/i18n';
 import {
   getNativeBridge,
   parseBridgeOperationResult,
@@ -290,7 +291,7 @@ export default function App() {
           setHardwareFeedback({
             outcome: res.status,
             module: 'volume',
-            message: res.reason || 'Не удалось изменить громкость ОС',
+            message: res.reason || t('Не удалось изменить громкость ОС'),
           });
         }
       }
@@ -336,7 +337,7 @@ export default function App() {
           setHardwareFeedback({
             outcome: res.status,
             module: 'brightness',
-            message: res.reason || 'Не удалось изменить яркость экрана',
+            message: res.reason || t('Не удалось изменить яркость экрана'),
           });
         }
       }
@@ -572,10 +573,10 @@ export default function App() {
       const nextVal = !profile.hardwareModules[key];
       const moduleLabels: Record<typeof key, string> = {
         wifiEnabled: 'Wi-Fi',
-        hotspotEnabled: 'Точка доступа',
+        hotspotEnabled: t('Точка доступа'),
         bluetoothEnabled: 'Bluetooth',
-        gsmEnabled: 'Мобильная сеть',
-        airplaneMode: 'Режим полёта',
+        gsmEnabled: t('Мобильная сеть'),
+        airplaneMode: t('Режим полёта'),
         gpsEnabled: 'GPS',
       };
       const moduleLabel = moduleLabels[key];
@@ -612,7 +613,9 @@ export default function App() {
         // 1. Функция недоступна (ограничение ОС или отсутствует метод в Kotlin)
         if (!capAllowed || typeof bridge.setHardwareModule !== 'function') {
           const opened = bridge.openSystemSettings?.(section) === true;
-          const msg = `${moduleLabel}: прямое переключение недоступно в Android${opened ? ' — открыты настройки ОС' : ''}`;
+          const msg = opened
+            ? t('{}: прямое переключение недоступно в Android — открыты настройки ОС', moduleLabel)
+            : t('{}: прямое переключение недоступно в Android', moduleLabel);
           setHardwareFeedback({
             outcome: 'unavailable',
             module: key,
@@ -638,7 +641,7 @@ export default function App() {
           result = {
             status: 'error',
             reason:
-              err instanceof Error ? err.message : 'Ошибка обращения к системному модулю',
+              err instanceof Error ? err.message : t('Ошибка обращения к системному модулю'),
           };
         }
 
@@ -651,7 +654,9 @@ export default function App() {
             openedSettings: opened,
             message:
               result.reason ||
-              `${moduleLabel}: функция недоступна на устройстве${opened ? ' — открыты настройки ОС' : ''}`,
+              (opened
+                ? t('{}: функция недоступна на устройстве — открыты настройки ОС', moduleLabel)
+                : t('{}: функция недоступна на устройстве', moduleLabel)),
           });
           return 'unavailable';
         }
@@ -660,7 +665,7 @@ export default function App() {
           setHardwareFeedback({
             outcome: 'error',
             module: key,
-            message: result.reason || `${moduleLabel}: ошибка выполнения системной команды`,
+            message: result.reason || t('{}: ошибка выполнения системной команды', moduleLabel),
           });
           return 'error';
         }
@@ -670,7 +675,7 @@ export default function App() {
           setHardwareFeedback({
             outcome: 'rejected',
             module: key,
-            message: result.reason || `${moduleLabel}: операция отклонена системой`,
+            message: result.reason || t('{}: операция отклонена системой', moduleLabel),
           });
           return 'rejected';
         }
@@ -699,7 +704,7 @@ export default function App() {
         setHardwareFeedback({
           outcome: 'success',
           module: key,
-          message: `${moduleLabel}: ${confirmedVal ? 'включено' : 'выключено'}`,
+          message: confirmedVal ? t('{}: включено', moduleLabel) : t('{}: выключено', moduleLabel),
         });
         return 'success';
       }
@@ -727,7 +732,7 @@ export default function App() {
       setHardwareFeedback({
         outcome: 'success',
         module: key,
-        message: `${moduleLabel}: ${nextVal ? 'включено' : 'выключено'}`,
+        message: nextVal ? t('{}: включено', moduleLabel) : t('{}: выключено', moduleLabel),
       });
       return 'success';
     },
@@ -764,7 +769,7 @@ export default function App() {
         setHardwareFeedback({
           outcome: res.status,
           module: 'volume',
-          message: res.reason || 'Не удалось отключить звук устройства',
+          message: res.reason || t('Не удалось отключить звук устройства'),
         });
       }
     }
@@ -1679,45 +1684,75 @@ export default function App() {
           />
         )}
 
-        {/* Display Off / Standby Clock Screensaver */}
-        {displayOff && (
-          <button
-            type="button"
-            onClick={() => setDisplayOff(false)}
-            className="absolute inset-0 z-[100] bg-black text-zinc-200 flex flex-col items-center justify-center gap-2 cursor-pointer"
-          >
-            <span className="font-mono-tabular text-6xl font-bold tracking-tight">
-              {now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
-            </span>
-            <span className="text-xs text-zinc-500">
-              Режим ожидания · Коснитесь экрана для включения
-            </span>
-          </button>
-        )}
-
-        {/* Rebooting Overlay */}
-        {rebooting && (
-          <div className="absolute inset-0 z-[100] bg-black text-white flex flex-col items-center justify-center gap-3">
-            <div className="w-9 h-9 rounded-full border-2 border-zinc-700 border-t-[var(--accent-color)] animate-spin" />
-            <span className="font-display text-sm tracking-wide text-zinc-300">
-              Перезагрузка системы...
-            </span>
-          </div>
-        )}
-
-        {/* Powered Off Overlay */}
-        {powerOff && (
-          <button
-            type="button"
-            onClick={() => setPowerOff(false)}
-            className="absolute inset-0 z-[100] bg-black text-zinc-500 flex flex-col items-center justify-center gap-2 cursor-pointer"
-          >
-            <span className="text-sm font-medium text-zinc-400">Устройство выключено</span>
-            <span className="text-xs text-zinc-600">Коснитесь экрана для включения</span>
-          </button>
-        )}
+        <PowerOverlays
+          now={now}
+          displayOff={displayOff}
+          rebooting={rebooting}
+          powerOff={powerOff}
+          onWakeDisplay={() => setDisplayOff(false)}
+          onPowerOn={() => setPowerOff(false)}
+        />
         </div>
       </div>
     </LauncherOverlayContext.Provider>
+  );
+}
+
+function PowerOverlays({
+  now,
+  displayOff,
+  rebooting,
+  powerOff,
+  onWakeDisplay,
+  onPowerOn,
+}: {
+  now: Date;
+  displayOff: boolean;
+  rebooting: boolean;
+  powerOff: boolean;
+  onWakeDisplay: () => void;
+  onPowerOn: () => void;
+}) {
+  useLang();
+  return (
+    <>
+      {/* Display Off / Standby Clock Screensaver */}
+      {displayOff && (
+        <button
+          type="button"
+          onClick={onWakeDisplay}
+          className="absolute inset-0 z-[100] bg-black text-zinc-200 flex flex-col items-center justify-center gap-2 cursor-pointer"
+        >
+          <span className="font-mono-tabular text-6xl font-bold tracking-tight">
+            {now.toLocaleTimeString(getAppLocale(), { hour: '2-digit', minute: '2-digit' })}
+          </span>
+          <span className="text-xs text-zinc-500">
+            {t('Режим ожидания · Коснитесь экрана для включения')}
+          </span>
+        </button>
+      )}
+
+      {/* Rebooting Overlay */}
+      {rebooting && (
+        <div className="absolute inset-0 z-[100] bg-black text-white flex flex-col items-center justify-center gap-3">
+          <div className="w-9 h-9 rounded-full border-2 border-zinc-700 border-t-[var(--accent-color)] animate-spin" />
+          <span className="font-display text-sm tracking-wide text-zinc-300">
+            {t('Перезагрузка системы...')}
+          </span>
+        </div>
+      )}
+
+      {/* Powered Off Overlay */}
+      {powerOff && (
+        <button
+          type="button"
+          onClick={onPowerOn}
+          className="absolute inset-0 z-[100] bg-black text-zinc-500 flex flex-col items-center justify-center gap-2 cursor-pointer"
+        >
+          <span className="text-sm font-medium text-zinc-400">{t('Устройство выключено')}</span>
+          <span className="text-xs text-zinc-600">{t('Коснитесь экрана для включения')}</span>
+        </button>
+      )}
+    </>
   );
 }

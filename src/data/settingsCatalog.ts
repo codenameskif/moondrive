@@ -229,7 +229,6 @@ export const LANGUAGE_OPTIONS: { code: LanguageCode; label: string; sub: string 
   { code: 'ru', label: 'Русский', sub: 'Русский интерфейс' },
   { code: 'en', label: 'English', sub: 'English interface' },
   { code: 'kk', label: 'Қазақша', sub: 'Қазақша интерфейс' },
-  { code: 'uk', label: 'Українська', sub: 'Український інтерфейс' },
 ];
 
 export const DEFAULT_CUSTOM_PID_PRESETS: Array<{

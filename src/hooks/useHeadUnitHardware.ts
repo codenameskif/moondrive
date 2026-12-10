@@ -23,6 +23,7 @@ import {
   parseHardwareActionResult,
   subscribeNativeEvent,
 } from '../utils/nativeBridge';
+import { t } from '../utils/i18n';
 
 const SAVED_BT_STORAGE_KEY = 'moondrive_saved_bt_v1';
 const LEGACY_SAVED_BT_STORAGE_KEY = 'monodrive_saved_bt_v1';
@@ -248,19 +249,19 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
         const changed = detail.changedKeys ?? [];
         setPermissionFeedback(
           changed.length > 0
-            ? `Статус разрешений обновлён после возврата из настроек (${changed.join(', ')})`
-            : 'Разрешения повторно проверены после возврата из настроек Android',
+            ? t('Статус разрешений обновлён после возврата из настроек ({})', changed.join(', '))
+            : t('Разрешения повторно проверены после возврата из настроек Android'),
         );
       } else if (detail.lastRequest?.hasPermanentlyDenied) {
         setPermissionFeedback(
-          'Часть разрешений заблокирована («Больше не спрашивать») — выдайте их в настройках приложения',
+          t('Часть разрешений заблокирована («Больше не спрашивать») — выдайте их в настройках приложения'),
         );
       } else if (detail.lastRequest?.hasDenied) {
         setPermissionFeedback(
-          'Пользователь отклонил запрос разрешения — функции могут быть ограничены',
+          t('Пользователь отклонил запрос разрешения — функции могут быть ограничены'),
         );
       } else if (detail.lastRequest && detail.lastRequest.granted.length > 0) {
-        setPermissionFeedback('Запрошенные разрешения успешно выданы');
+        setPermissionFeedback(t('Запрошенные разрешения успешно выданы'));
       }
     };
     const unsubPerms = subscribeNativeEvent('permissions', onPermissionsEvent);
@@ -356,7 +357,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
         speedKmh: null,
         accuracyM: null,
         satellites: null,
-        error: airplaneMode ? 'Режим полета' : 'GPS отключен',
+        error: airplaneMode ? t('Режим полета') : t('GPS отключен'),
       });
       return;
     }
@@ -434,7 +435,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
           setGps((prev) => ({
             ...prev,
             available: false,
-            error: err.code === 1 ? 'Нет разрешения на GPS' : 'Ожидание сигнала GPS',
+            error: err.code === 1 ? t('Нет разрешения на GPS') : t('Ожидание сигнала GPS'),
           }));
         },
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
@@ -443,7 +444,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       setGps((prev) => ({
         ...prev,
         available: false,
-        error: 'GPS модуль недоступен в браузере',
+        error: t('GPS модуль недоступен в браузере'),
       }));
     }
 
@@ -472,7 +473,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       if (!bridge) {
         return {
           status: 'unavailable',
-          reason: 'Android Bridge недоступен в браузерном режиме',
+          reason: t('Android Bridge недоступен в браузерном режиме'),
         };
       }
       const hasSync = connect
@@ -485,8 +486,8 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
         return {
           status: 'unavailable',
           reason: connect
-            ? 'Метод connectBluetoothDevice отсутствует в Kotlin-модуле'
-            : 'Метод disconnectBluetoothDevice отсутствует в Kotlin-модуле',
+            ? t('Метод connectBluetoothDevice отсутствует в Kotlin-модуле')
+            : t('Метод disconnectBluetoothDevice отсутствует в Kotlin-модуле'),
         };
       }
       try {
@@ -506,8 +507,8 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
           return {
             status: 'rejected',
             reason: connect
-              ? 'Система отклонила подключение к Bluetooth-устройству'
-              : 'Система отклонила отключение Bluetooth-устройства',
+              ? t('Система отклонила подключение к Bluetooth-устройству')
+              : t('Система отклонила отключение Bluetooth-устройства'),
           };
         }
         return parsed;
@@ -515,7 +516,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
         const detail = err instanceof Error ? err.message : String(err);
         return {
           status: 'rejected',
-          reason: `Ошибка вызова нативного Bluetooth-метода: ${detail}`,
+          reason: t('Ошибка вызова нативного Bluetooth-метода: {}', detail),
         };
       }
     },
@@ -532,7 +533,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       paired: false,
       connected: false,
       origin: 'saved',
-      profiles: 'Локальный профиль',
+      profiles: t('Локальный профиль'),
     };
     setSavedBtDevices((prev) => [entry, ...prev.filter((d) => d.name !== clean)].slice(0, 12));
   }, []);
@@ -555,7 +556,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
   const recheckPermissions = useCallback((): NativePermissionsSnapshot | null => {
     const bridge = getNativeBridge();
     if (!bridge?.recheckPermissions && !bridge?.getPermissionsState) {
-      setPermissionFeedback('Управление разрешениями Android доступно только внутри APK');
+      setPermissionFeedback(t('Управление разрешениями Android доступно только внутри APK'));
       return null;
     }
     const snap = parseBridgePayload<NativePermissionsSnapshot>(
@@ -563,7 +564,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     );
     if (snap) {
       setPermissionsState(snap);
-      setPermissionFeedback('Статус разрешений Android обновлён');
+      setPermissionFeedback(t('Статус разрешений Android обновлён'));
     }
     return snap;
   }, []);
@@ -572,7 +573,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     (key: NativePermissionKey | string): NativePermissionRequestResult => {
       const bridge = getNativeBridge();
       if (!bridge?.requestPermission && !bridge?.requestPermissionAsync) {
-        setPermissionFeedback('Запрос разрешений доступен только внутри Android APK');
+        setPermissionFeedback(t('Запрос разрешений доступен только внутри Android APK'));
         return { status: 'unavailable', key };
       }
       const reqId = generateBridgeRequestId('perm');
@@ -581,17 +582,17 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
         : bridge.requestPermission?.(key);
       const parsed = parseBridgeOperationResult(raw);
       if (parsed.granted) {
-        setPermissionFeedback(parsed.message || 'Это разрешение уже выдано');
+        setPermissionFeedback(parsed.message || t('Это разрешение уже выдано'));
         const snap = parseBridgePayload<NativePermissionsSnapshot>(bridge.getPermissionsState?.());
         if (snap) setPermissionsState(snap);
       } else if (parsed.openedSettings) {
         setPermissionFeedback(
           parsed.reason ||
             parsed.message ||
-            'Открыты системные настройки — после возврата статус обновится автоматически',
+            t('Открыты системные настройки — после возврата статус обновится автоматически'),
         );
       } else if (parsed.status === 'rejected' || parsed.status === 'error') {
-        setPermissionFeedback(parsed.reason || 'Не удалось запустить запрос разрешения');
+        setPermissionFeedback(parsed.reason || t('Не удалось запустить запрос разрешения'));
       }
       return parsed;
     },
@@ -601,7 +602,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
   const requestAllRuntimePermissions = useCallback((): NativePermissionRequestResult => {
     const bridge = getNativeBridge();
     if (!bridge?.requestAllRuntimePermissions && !bridge?.requestAllRuntimePermissionsAsync) {
-      setPermissionFeedback('Запрос разрешений доступен только внутри Android APK');
+      setPermissionFeedback(t('Запрос разрешений доступен только внутри Android APK'));
       return { status: 'unavailable' };
     }
     const reqId = generateBridgeRequestId('perms');
@@ -610,13 +611,13 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       : bridge.requestAllRuntimePermissions?.();
     const parsed = parseBridgeOperationResult(raw);
     if (parsed.granted) {
-      setPermissionFeedback(parsed.message || 'Все runtime-разрешения уже выданы');
+      setPermissionFeedback(parsed.message || t('Все runtime-разрешения уже выданы'));
     } else if (parsed.openedSettings) {
       setPermissionFeedback(
-        parsed.reason || 'Открыты настройки приложения для ручной выдачи разрешений',
+        parsed.reason || t('Открыты настройки приложения для ручной выдачи разрешений'),
       );
     } else if (parsed.status === 'rejected' || parsed.status === 'error') {
-      setPermissionFeedback(parsed.reason || 'Не удалось запросить разрешения');
+      setPermissionFeedback(parsed.reason || t('Не удалось запросить разрешения'));
     }
     return parsed;
   }, []);
@@ -625,12 +626,14 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     (key: NativePermissionKey | string): boolean => {
       const bridge = getNativeBridge();
       if (!bridge?.openPermissionSettings) {
-        setPermissionFeedback('Системные настройки доступны только внутри Android APK');
+        setPermissionFeedback(t('Системные настройки доступны только внутри Android APK'));
         return false;
       }
       const opened = bridge.openPermissionSettings(key) === true;
       if (opened) {
-        setPermissionFeedback('Открыты настройки Android — при возврате разрешения проверятся повторно');
+        setPermissionFeedback(
+          t('Открыты настройки Android — при возврате разрешения проверятся повторно'),
+        );
       }
       return opened;
     },
@@ -646,7 +649,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       const res: NativeOperationResult = {
         status: 'unavailable',
         operation: 'requestDefaultLauncher',
-        reason: 'Назначение главного экрана доступно только внутри Android APK',
+        reason: t('Назначение главного экрана доступно только внутри Android APK'),
       };
       appendSystemEvent({
         level: 'warn',
@@ -676,7 +679,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       return parsed;
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
-      const reason = `Ошибка вызова назначения главного экрана: ${detail}`;
+      const reason = t('Ошибка вызова назначения главного экрана: {}', detail);
       setLauncherFeedback(reason);
       appendSystemEvent({
         level: 'error',
@@ -721,7 +724,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
   const scanWifiNetworks = useCallback((): NativeOperationResult => {
     const bridge = getNativeBridge();
     if (!bridge?.scanWifiNetworks) {
-      return { status: 'unavailable', reason: 'Сканирование Wi-Fi доступно только в Android APK' };
+      return { status: 'unavailable', reason: t('Сканирование Wi-Fi доступно только в Android APK') };
     }
     const parsed = parseBridgeOperationResult(bridge.scanWifiNetworks());
     const snap = parseBridgePayload<NativeWifiStateSnapshot>(bridge.getWifiState?.());
@@ -739,7 +742,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
   const scanBluetoothDevices = useCallback((): NativeOperationResult => {
     const bridge = getNativeBridge();
     if (!bridge?.scanBluetoothDevices) {
-      return { status: 'unavailable', reason: 'Поиск Bluetooth доступен только в Android APK' };
+      return { status: 'unavailable', reason: t('Поиск Bluetooth доступен только в Android APK') };
     }
     const parsed = parseBridgeOperationResult(bridge.scanBluetoothDevices());
     if (parsed.message || parsed.reason) setBtFeedback(parsed.message || parsed.reason || null);
@@ -751,7 +754,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
   const stopBluetoothScan = useCallback((): NativeOperationResult => {
     const bridge = getNativeBridge();
     if (!bridge?.stopBluetoothScan) {
-      return { status: 'unavailable', reason: 'Остановка поиска доступна только в Android APK' };
+      return { status: 'unavailable', reason: t('Остановка поиска доступна только в Android APK') };
     }
     const parsed = parseBridgeOperationResult(bridge.stopBluetoothScan());
     const snap = parseBridgePayload<NativeBtScanStateSnapshot>(bridge.getBluetoothScanState?.());
@@ -762,7 +765,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
   const pairBluetoothDevice = useCallback((address: string): NativeOperationResult => {
     const bridge = getNativeBridge();
     if (!bridge?.pairBluetoothDevice) {
-      return { status: 'unavailable', reason: 'Сопряжение Bluetooth доступно только в Android APK' };
+      return { status: 'unavailable', reason: t('Сопряжение Bluetooth доступно только в Android APK') };
     }
     const parsed = parseBridgeOperationResult(bridge.pairBluetoothDevice(address));
     if (parsed.message || parsed.reason) setBtFeedback(parsed.message || parsed.reason || null);
@@ -772,7 +775,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
   const unpairBluetoothDevice = useCallback((address: string): NativeOperationResult => {
     const bridge = getNativeBridge();
     if (!bridge?.unpairBluetoothDevice) {
-      return { status: 'unavailable', reason: 'Удаление пары доступно только в Android APK' };
+      return { status: 'unavailable', reason: t('Удаление пары доступно только в Android APK') };
     }
     const parsed = parseBridgeOperationResult(bridge.unpairBluetoothDevice(address));
     if (parsed.message || parsed.reason) setBtFeedback(parsed.message || parsed.reason || null);

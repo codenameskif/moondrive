@@ -14,6 +14,7 @@ import type {
   WidgetSize,
 } from '../../types/launcher';
 import { evaluateObdMetricLevel } from '../../utils/obdDiagnostics';
+import { formatNumber, t, useLang } from '../../utils/i18n';
 import {
   convertDistanceValue,
   convertSpeedValue,
@@ -50,12 +51,13 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
   language = 'auto',
   onCycleSize,
 }) => {
+  useLang();
   const rawSpeedKmh = telemetry.speedKmh ?? gps.speedKmh;
   const speedValue = convertSpeedValue(rawSpeedKmh, speedUnit, language);
   const speedLabel = speedUnitLabel(speedUnit, language);
   const distLabel = distanceUnitLabel(distanceUnit, speedUnit, language);
   const speedSourceLabel =
-    telemetry.speedKmh !== null ? 'OBD / CAN' : gps.speedKmh !== null ? 'GPS' : 'Нет связи';
+    telemetry.speedKmh !== null ? 'OBD / CAN' : gps.speedKmh !== null ? 'GPS' : t('Нет связи');
 
   const rpmValue =
     telemetry.rpm ??
@@ -75,8 +77,9 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
       : null;
 
   const fuelPrice = maintenanceSettings?.fuelPrice ?? 205;
-  const currencySymbol =
-    CURRENCY_OPTIONS.find((c) => c.code === maintenanceSettings?.currency)?.symbol ?? '₸';
+  const currencySymbol = t(
+    CURRENCY_OPTIONS.find((c) => c.code === maintenanceSettings?.currency)?.symbol ?? '₸',
+  );
 
   const fuelSpentCost =
     telemetry.tripFuelLiters !== null && Number.isFinite(telemetry.tripFuelLiters)
@@ -88,7 +91,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
       ? '—'
       : fuelSpentCost < 100
         ? `${fuelSpentCost.toFixed(1)} ${currencySymbol}`
-        : `${Math.round(fuelSpentCost).toLocaleString('ru-RU')} ${currencySymbol}`;
+        : `${formatNumber(Math.round(fuelSpentCost))} ${currencySymbol}`;
 
   const fuelPctText = fuelPct !== null ? `${Math.round(fuelPct)}%` : '—';
   const tripKmText =
@@ -143,7 +146,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
 
               <div className="text-right">
                 <div className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-none">
-                  Обороты
+                  {t('Обороты')}
                 </div>
                 <div className={`font-mono-tabular text-xs sm:text-sm font-bold leading-none whitespace-nowrap mt-0.5 ${textTone(rpmLevel)}`}>
                   {rpmValue !== null ? (
@@ -164,7 +167,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
           <div className="grid grid-cols-3 gap-2 pt-1 border-t border-zinc-100 dark:border-zinc-700/80 shrink-0">
             <div className="min-w-0">
               <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
-                Топливо
+                {t('Топливо')}
               </div>
               <div className={`font-mono-tabular text-xs sm:text-sm font-bold leading-tight mt-0.5 truncate ${textTone(fuelLevel)}`}>
                 {fuelPctText}
@@ -172,7 +175,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
             </div>
             <div className="min-w-0 text-center">
               <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
-                Проехал
+                {t('Проехал')}
               </div>
               <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
                 {tripKmText}
@@ -180,7 +183,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
             </div>
             <div className="min-w-0 text-right">
               <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
-                Потрачено
+                {t('Потрачено')}
               </div>
               <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
                 {fuelCostText}
@@ -215,7 +218,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
             <div className="w-full grid grid-cols-2 gap-0">
               <div className="px-3 py-3 sm:px-3.5 sm:py-3.5 border-b border-r border-zinc-200/80 dark:border-zinc-700/80 min-w-0">
                 <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                  Обороты
+                  {t('Обороты')}
                 </div>
                 <div className={`font-mono-tabular text-lg sm:text-xl font-bold mt-0.5 truncate ${textTone(rpmLevel)}`}>
                   {rpmValue !== null ? rpmValue : '—'}
@@ -225,7 +228,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
 
               <div className="px-3 py-3 sm:px-3.5 sm:py-3.5 border-b border-zinc-200/80 dark:border-zinc-700/80 min-w-0">
                 <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                  Расход / Заряд
+                  {t('Расход / Заряд')}
                 </div>
                 <div className="font-mono-tabular text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-0.5 truncate">
                   {consL100 !== null
@@ -236,34 +239,34 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
                 </div>
                 <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
                   {consL100 !== null
-                    ? 'л/100 км'
+                    ? t('л/100 км')
                     : telemetry.batterySoc !== null
-                      ? 'заряд (SOC)'
-                      : 'л/100 · SOC'}
+                      ? t('заряд (SOC)')
+                      : t('л/100 · SOC')}
                 </div>
               </div>
 
               <div className="px-3 py-3 sm:px-3.5 sm:py-3.5 border-r border-zinc-200/80 dark:border-zinc-700/80 min-w-0">
                 <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                  Одометр OBD/CAN
+                  {t('Одометр OBD/CAN')}
                 </div>
                 <div className="font-mono-tabular text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-0.5 truncate">
-                  {odoConverted !== null ? Math.round(odoConverted).toLocaleString('ru-RU') : '—'}
+                  {odoConverted !== null ? formatNumber(Math.round(odoConverted)) : '—'}
                 </div>
                 <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                  Пробег, {distLabel}
+                  {t('Пробег, {}', distLabel)}
                 </div>
               </div>
 
               <div className="px-3 py-3 sm:px-3.5 sm:py-3.5 min-w-0">
                 <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                  Бортсеть 12V
+                  {t('Бортсеть 12V')}
                 </div>
                 <div className={`font-mono-tabular text-lg sm:text-xl font-bold mt-0.5 truncate ${textTone(voltLevel)}`}>
-                  {voltVal !== null ? `${voltVal.toFixed(1)} В` : '—'}
+                  {voltVal !== null ? t('{} В', voltVal.toFixed(1)) : '—'}
                 </div>
                 <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                  Напряжение
+                  {t('Напряжение')}
                 </div>
               </div>
             </div>
@@ -271,19 +274,19 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
 
           <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-zinc-100 dark:border-zinc-700/80 shrink-0">
             <div className="min-w-0">
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">Топливо</div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{t('Топливо')}</div>
               <div className={`font-mono-tabular text-xs sm:text-sm font-bold truncate ${textTone(fuelLevel)}`}>
                 {fuelPctText}
               </div>
             </div>
             <div className="min-w-0 text-center">
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">Проехал</div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{t('Проехал')}</div>
               <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
                 {tripKmText}
               </div>
             </div>
             <div className="min-w-0 text-right">
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">Потрачено</div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{t('Потрачено')}</div>
               <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
                 {fuelCostText}
               </div>
@@ -311,7 +314,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-0">
               <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-r border-zinc-200/80 dark:border-zinc-700/80">
-                <div className="text-xs text-zinc-600 dark:text-zinc-400">Обороты (RPM)</div>
+                <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Обороты (RPM)')}</div>
                 <div className={`font-mono-tabular text-2xl font-bold mt-1 ${textTone(rpmLevel)}`}>
                   {rpmValue !== null ? `${rpmValue}` : '—'}
                 </div>
@@ -319,51 +322,51 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
               </div>
 
               <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b sm:border-r border-zinc-200/80 dark:border-zinc-700/80">
-                <div className="text-xs text-zinc-600 dark:text-zinc-400">Расход / Топливо</div>
+                <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Расход / Топливо')}</div>
                 <div className={`font-mono-tabular text-2xl font-bold mt-1 ${consL100 !== null ? 'text-zinc-900 dark:text-zinc-100' : textTone(fuelLevel)}`}>
                   {consL100 !== null ? `${consL100.toFixed(1)}` : fuelPctText}
                 </div>
                 <div className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                  {consL100 !== null ? 'л/100 км' : 'Уровень бака'}
+                  {consL100 !== null ? t('л/100 км') : t('Уровень бака')}
                 </div>
               </div>
 
               <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-r sm:border-r-0 border-zinc-200/80 dark:border-zinc-700/80">
-                <div className="text-xs text-zinc-600 dark:text-zinc-400">Одометр</div>
+                <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Одометр')}</div>
                 <div className="font-mono-tabular text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
-                  {odoConverted !== null ? Math.round(odoConverted).toLocaleString('ru-RU') : '—'}
+                  {odoConverted !== null ? formatNumber(Math.round(odoConverted)) : '—'}
                 </div>
-                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">Пробег, {distLabel}</div>
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Пробег, {}', distLabel)}</div>
               </div>
 
               <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b sm:border-b-0 sm:border-r border-zinc-200/80 dark:border-zinc-700/80">
-                <div className="text-xs text-zinc-600 dark:text-zinc-400">Бортсеть 12V</div>
+                <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Бортсеть 12V')}</div>
                 <div className={`font-mono-tabular text-xl font-bold mt-1 ${textTone(voltLevel)}`}>
-                  {voltVal !== null ? `${voltVal.toFixed(1)} В` : '—'}
+                  {voltVal !== null ? t('{} В', voltVal.toFixed(1)) : '—'}
                 </div>
-                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">Напряжение</div>
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Напряжение')}</div>
               </div>
 
               <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-r border-zinc-200/80 dark:border-zinc-700/80">
-                <div className="text-xs text-zinc-600 dark:text-zinc-400">Ср. скорость / В пути</div>
+                <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Ср. скорость / В пути')}</div>
                 <div className="font-mono-tabular text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                   {avgSpeedConverted !== null ? `${avgSpeedConverted}` : '—'} /{' '}
-                  {telemetry.driveMinutes !== null ? `${telemetry.driveMinutes}м` : '—'}
+                  {telemetry.driveMinutes !== null ? t('{}м', telemetry.driveMinutes) : '—'}
                 </div>
-                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{speedLabel} · время</div>
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('{} · время', speedLabel)}</div>
               </div>
 
               <div className="px-4 py-3.5 sm:px-5 sm:py-4">
-                <div className="text-xs text-zinc-600 dark:text-zinc-400">Шина CAN / DTC</div>
+                <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Шина CAN / DTC')}</div>
                 <div className="font-mono-tabular text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1 truncate">
                   {canStatus.dtcCount === null
                     ? '—'
                     : canStatus.dtcCount === 0
-                      ? '0 кодов'
+                      ? t('0 кодов')
                       : canStatus.dtcCodes.join(', ')}
                 </div>
                 <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                  {canStatus.protocol || 'Не подключено'}
+                  {canStatus.protocol || t('Не подключено')}
                 </div>
               </div>
             </div>
@@ -371,23 +374,23 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
 
           <div className="grid grid-cols-3 gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-700/80 shrink-0">
             <div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">Топливо</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">{t('Топливо')}</div>
               <div className={`font-mono-tabular text-lg font-bold ${textTone(fuelLevel)}`}>
                 {fuelPctText}
               </div>
             </div>
             <div className="text-center">
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">Проехал</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">{t('Проехал')}</div>
               <div className="font-mono-tabular text-lg font-bold text-zinc-900 dark:text-zinc-100">
                 {tripKmText}
               </div>
             </div>
             <div className="text-right">
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                Потрачено
+                {t('Потрачено')}
                 {telemetry.tripFuelLiters !== null && (
                   <span className="ml-1 text-[11px] text-zinc-400 dark:text-zinc-400">
-                    ({telemetry.tripFuelLiters.toFixed(2)} л)
+                    {t('({} л)', telemetry.tripFuelLiters.toFixed(2))}
                   </span>
                 )}
               </div>

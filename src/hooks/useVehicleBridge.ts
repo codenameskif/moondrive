@@ -52,6 +52,7 @@ import {
   subscribeNativeEvent,
 } from '../utils/nativeBridge';
 import { extractTpmsFromObdPids, parseBleTpmsPayload } from '../utils/tpms';
+import { t } from '../utils/i18n';
 
 export type { ActiveMediaAppInfo, MonoDriveNativeBridge, MoonDriveNativeBridge };
 
@@ -95,17 +96,19 @@ export interface UseVehicleBridgeOptions {
   obdAlertsEnabled?: boolean;
 }
 
-const ALERT_META: Record<ObdThresholdKey, { pidKey: string; label: string; unit: string }> = {
-  coolant: { pidKey: 'tmp', label: 'Температура ОЖ', unit: '°C' },
-  voltage: { pidKey: 'volt', label: 'Напряжение бортсети', unit: 'В' },
-  rpm: { pidKey: 'rpm', label: 'Обороты двигателя', unit: 'об/мин' },
-  load: { pidKey: 'load', label: 'Нагрузка двигателя', unit: '%' },
-  iat: { pidKey: 'iat', label: 'Воздух на впуске', unit: '°C' },
-  fuel: { pidKey: 'fuel', label: 'Топливо в баке', unit: '%' },
-  stft: { pidKey: 'stft', label: 'Краткосрочная коррекция', unit: '%' },
-  ltft: { pidKey: 'ltft', label: 'Долгосрочная коррекция', unit: '%' },
-  oil: { pidKey: 'oil', label: 'Температура масла', unit: '°C' },
-};
+function getAlertMeta(): Record<ObdThresholdKey, { pidKey: string; label: string; unit: string }> {
+  return {
+    coolant: { pidKey: 'tmp', label: t('Температура ОЖ'), unit: '°C' },
+    voltage: { pidKey: 'volt', label: t('Напряжение бортсети'), unit: t('В') },
+    rpm: { pidKey: 'rpm', label: t('Обороты двигателя'), unit: t('об/мин') },
+    load: { pidKey: 'load', label: t('Нагрузка двигателя'), unit: '%' },
+    iat: { pidKey: 'iat', label: t('Воздух на впуске'), unit: '°C' },
+    fuel: { pidKey: 'fuel', label: t('Топливо в баке'), unit: '%' },
+    stft: { pidKey: 'stft', label: t('Краткосрочная коррекция'), unit: '%' },
+    ltft: { pidKey: 'ltft', label: t('Долгосрочная коррекция'), unit: '%' },
+    oil: { pidKey: 'oil', label: t('Температура масла'), unit: '°C' },
+  };
+}
 
 function isBluetoothBlockedByPolicy(): boolean {
   if (typeof document === 'undefined') return false;
@@ -126,28 +129,32 @@ function formatBleErrorMessage(err: unknown, fallback: string): string {
   const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
   const name = err instanceof Error ? err.name : '';
   if (/permissions policy|feature\s+"bluetooth"|disallowed by permissions policy/i.test(msg)) {
-    return 'Доступ к Bluetooth заблокирован политикой встроенного окна (iframe). Откройте приложение в отдельной вкладке браузера (HTTPS) или используйте Android APK.';
+    return t(
+      'Доступ к Bluetooth заблокирован политикой встроенного окна (iframe). Откройте приложение в отдельной вкладке браузера (HTTPS) или используйте Android APK.',
+    );
   }
   if (
     name === 'NotFoundError' ||
     /User cancelled|cancelled the requestDevice|No device selected/i.test(msg)
   ) {
-    return 'Выбор Bluetooth-устройства отменён.';
+    return t('Выбор Bluetooth-устройства отменён.');
   }
   if (
     name === 'SecurityError' ||
     /Must be handling a user gesture|Only secure origins/i.test(msg)
   ) {
-    return 'Браузер ограничил доступ к Bluetooth в текущем окне. Откройте приложение напрямую по HTTPS или в Android APK.';
+    return t(
+      'Браузер ограничил доступ к Bluetooth в текущем окне. Откройте приложение напрямую по HTTPS или в Android APK.',
+    );
   }
   if (/Bluetooth adapter not available|Bluetooth Low Energy not supported|adapter.*unavailable/i.test(msg)) {
-    return 'Bluetooth-адаптер на устройстве недоступен или выключен.';
+    return t('Bluetooth-адаптер на устройстве недоступен или выключен.');
   }
   if (
     name === 'NetworkError' ||
     /GATT Server is disconnected|Connection failed|disconnected/i.test(msg)
   ) {
-    return 'Соединение по Bluetooth прервано.';
+    return t('Соединение по Bluetooth прервано.');
   }
   if (msg && /[А-Яа-яЁё]/.test(msg)) {
     return msg;
@@ -225,8 +232,9 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     const nowMs = Date.now();
     const newEvents: ObdAlertEvent[] = [];
 
-    (Object.keys(ALERT_META) as ObdThresholdKey[]).forEach((tKey) => {
-      const meta = ALERT_META[tKey];
+    const alertMeta = getAlertMeta();
+    (Object.keys(alertMeta) as ObdThresholdKey[]).forEach((tKey) => {
+      const meta = alertMeta[tKey];
       const val = samples[meta.pidKey];
       const lvl = evaluateObdMetricLevel(tKey, val, thresholds, true);
       if (lvl === 'ok' || val === null || val === undefined) return;
@@ -239,8 +247,11 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
           at: nowMs,
           severity: sev,
           metricKey: tKey,
-          title: `${meta.label}: ${sev === 'crit' ? 'критическое значение' : 'отклонение'}`,
-          detail: `Зафиксировано ${val} ${meta.unit}`,
+          title:
+            sev === 'crit'
+              ? t('{}: критическое значение', meta.label)
+              : t('{}: отклонение', meta.label),
+          detail: t('Зафиксировано {} {}', val, meta.unit),
         });
       }
     });
@@ -256,8 +267,8 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
           at: nowMs,
           severity: 'crit',
           metricKey: 'oilp',
-          title: 'Низкое давление масла',
-          detail: `${oilpVal.toFixed(2)} бар при ${rpmVal} об/мин`,
+          title: t('Низкое давление масла'),
+          detail: t('{} бар при {} об/мин', oilpVal.toFixed(2), rpmVal),
         });
       }
     }
@@ -448,7 +459,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
           const nativeRes = await nativeBridge.sendObdRaw(cleanCmd);
           raw = typeof nativeRes === 'string' ? nativeRes : '';
         } else {
-          appendLog('err', 'Адаптер OBD-II не подключён', src);
+          appendLog('err', t('Адаптер OBD-II не подключён'), src);
           return '';
         }
 
@@ -460,7 +471,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         }
         return raw;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Ошибка обмена OBD-II';
+        const msg = err instanceof Error ? err.message : t('Ошибка обмена OBD-II');
         appendLog('err', msg, src);
         return '';
       }
@@ -553,8 +564,8 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         const rawVal = fn(bytes);
         if (!Number.isFinite(rawVal)) continue;
         const displayVal = isTemp ? convTemp(rawVal, tu) : rawVal;
-        const displayUnit = isTemp ? tempUnitLabel(tu) : unit;
-        vals.push([label, `${displayVal.toFixed(dec)} ${displayUnit}`]);
+        const displayUnit = isTemp ? tempUnitLabel(tu) : unit ? t(unit) : '';
+        vals.push([t(label), displayUnit ? `${displayVal.toFixed(dec)} ${displayUnit}` : displayVal.toFixed(dec)]);
       }
 
       setObdState((prev) => ({
@@ -624,7 +635,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
                 at: nowMs,
                 severity: 'warn' as const,
                 metricKey: 'dtc' as const,
-                title: `Найдены ошибки ЭБУ (${allCodes.length})`,
+                title: t('Найдены ошибки ЭБУ ({})', allCodes.length),
                 detail: allCodes.map((c) => `${c}: ${dtcText(c)}`).join(' · '),
               },
               ...prev,
@@ -652,11 +663,11 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       const raw04 = await execObdCommand('04', 'app');
       const clean04 = raw04.replace(/>/g, '').trim();
       if (!clean04 || /TIMEOUT|ERROR|UNABLE|FAIL|NOT_CONNECTED/i.test(clean04)) {
-        appendLog('err', 'Команда сброса DTC отклонена или адаптер не подключён', 'app');
+        appendLog('err', t('Команда сброса DTC отклонена или адаптер не подключён'), 'app');
         setObdState((prev) => ({ ...prev, dtcBusy: false }));
         return;
       }
-      appendLog('mark', 'Ошибки ЭБУ (DTC) и Check Engine сброшены', 'app');
+      appendLog('mark', t('Ошибки ЭБУ (DTC) и Check Engine сброшены'), 'app');
       setObdState((prev) => ({
         ...prev,
         dtc: { st: [], pe: [], pm: [], at: Date.now() },
@@ -684,7 +695,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         appendLog('tx', trimmed.replace(/[\r\n]+/g, ' ').toUpperCase(), 'app');
         appendLog(
           'err',
-          'Команда отклонена allowlist (разрешены безопасные AT и режимы 01–04, 07, 09, 0A, 21, 22)',
+          t('Команда отклонена allowlist (разрешены безопасные AT и режимы 01–04, 07, 09, 0A, 21, 22)'),
           'app',
         );
         return 'REJECTED';
@@ -723,7 +734,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     setCanStatus({
       connected: true,
       source: 'demo-emu',
-      adapterName: 'Демо ELM327 v1.5 (CAN)',
+      adapterName: t('Демо ELM327 v1.5 (CAN)'),
       protocol: 'ISO 15765-4 (CAN 11/500)',
       baudRate: 500000,
       dtcCount: 2,
@@ -738,7 +749,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       showPoll: prev.showPoll,
     }));
 
-    appendLog('mark', 'Запущен демо-эмулятор ELM327 v1.5 (CAN 11/500)', 'app');
+    appendLog('mark', t('Запущен демо-эмулятор ELM327 v1.5 (CAN 11/500)'), 'app');
     await execObdCommand('ATZ', 'app');
     await execObdCommand('ATDP', 'app');
     const vinRaw = await execObdCommand('0902', 'app');
@@ -1064,7 +1075,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
           connected: false,
           source: 'can-ws',
           adapterName: url,
-          error: 'Подключение к шлюзу CAN...',
+          error: t('Подключение к шлюзу CAN...'),
         });
 
         ws.onopen = () => {
@@ -1079,7 +1090,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
             lastFrameAt: Date.now(),
             error: null,
           });
-          appendLog('mark', `Подключено к CAN WebSocket: ${url}`, 'app');
+          appendLog('mark', t('Подключено к CAN WebSocket: {}', url), 'app');
         };
 
         ws.onmessage = (msg) => {
@@ -1118,9 +1129,9 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
           setCanStatus((prev) => ({
             ...prev,
             connected: false,
-            error: `Не удалось подключиться к ${url}`,
+            error: t('Не удалось подключиться к {}', url),
           }));
-          appendLog('err', `Ошибка WebSocket CAN: ${url}`, 'app');
+          appendLog('err', t('Ошибка WebSocket CAN: {}', url), 'app');
         };
 
         ws.onclose = () => {
@@ -1132,7 +1143,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       } catch {
         setCanStatus({
           ...INITIAL_CAN_STATUS,
-          error: 'Некорректный адрес WebSocket CAN-шлюза',
+          error: t('Некорректный адрес WebSocket CAN-шлюза'),
         });
       }
     },
@@ -1161,7 +1172,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         connected: false,
         source: sourceMap[transport],
         adapterName: labelMap[transport],
-        error: 'Подключение к адаптеру ELM327...',
+        error: t('Подключение к адаптеру ELM327...'),
       });
 
       const res = bridge.connectObdAsync
@@ -1175,7 +1186,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
           );
 
       if (res.status !== 'success') {
-        const errMsg = res.reason || res.message || `Не удалось подключиться (${transport})`;
+        const errMsg = res.reason || res.message || t('Не удалось подключиться ({})', transport);
         appendLog('err', errMsg, 'app');
         setCanStatus({
           ...INITIAL_CAN_STATUS,
@@ -1209,7 +1220,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
 
       appendLog(
         'mark',
-        res.message || `Подключено к ${res.name || labelMap[transport]}`,
+        res.message || t('Подключено к {}', res.name || labelMap[transport]),
         'app',
       );
       await readDtc();
@@ -1232,7 +1243,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     if (!nav.serial) {
       setCanStatus((prev) => ({
         ...prev,
-        error: 'Web Serial недоступен в этом браузере. Используйте Android APK или Демо OBD-II.',
+        error: t('Web Serial недоступен в этом браузере. Используйте Android APK или Демо OBD-II.'),
       }));
       return;
     }
@@ -1243,7 +1254,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       await port.open({ baudRate: 38400 });
 
       if (!port.writable || !port.readable) {
-        throw new Error('Последовательный порт недоступен для чтения/записи');
+        throw new Error(t('Последовательный порт недоступен для чтения/записи'));
       }
 
       const encoder = new TextEncoder();
@@ -1407,7 +1418,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
           if (pollEpochRef.current === serialEpoch) {
             setCanStatus((prev) => ({
               ...prev,
-              error: 'Потеряна связь с OBD-II USB адаптером',
+              error: t('Потеряна связь с OBD-II USB адаптером'),
             }));
           }
         } finally {
@@ -1425,7 +1436,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       stopPollTimer();
       setCanStatus({
         ...INITIAL_CAN_STATUS,
-        error: err instanceof Error ? err.message : 'Подключение к OBD-II USB отменено',
+        error: err instanceof Error ? err.message : t('Подключение к OBD-II USB отменено'),
       });
     }
   }, [connectNativeObdTransport, disconnectCan, execObdCommand, mergeTelemetry, readDtc, recordSamples, stopPollTimer]);
@@ -1456,7 +1467,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     if (!nav.bluetooth) {
       setCanStatus((prev) => ({
         ...prev,
-        error: 'Web Bluetooth недоступен в браузере. Используйте Android APK для BT/BLE ELM327.',
+        error: t('Web Bluetooth недоступен в браузере. Используйте Android APK для BT/BLE ELM327.'),
       }));
       return;
     }
@@ -1464,8 +1475,9 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     if (isBluetoothBlockedByPolicy()) {
       setCanStatus((prev) => ({
         ...prev,
-        error:
+        error: t(
           'Доступ к Bluetooth заблокирован политикой встроенного окна (iframe). Откройте приложение в отдельной вкладке браузера (HTTPS) или используйте Android APK.',
+        ),
       }));
       return;
     }
@@ -1483,7 +1495,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         optionalServices: serviceUuids,
       });
       if (!device.gatt) {
-        throw new Error('Выбранное устройство не поддерживает GATT');
+        throw new Error(t('Выбранное устройство не поддерживает GATT'));
       }
       const server = await device.gatt.connect();
 
@@ -1507,7 +1519,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       }
 
       if (!notifyChar || !writeChar) {
-        throw new Error('Не найден UART/OBD-II GATT сервис на Bluetooth устройстве');
+        throw new Error(t('Не найден UART/OBD-II GATT сервис на Bluetooth устройстве'));
       }
 
       const encoder = new TextEncoder();
@@ -1668,7 +1680,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       stopPollTimer();
       setCanStatus({
         ...INITIAL_CAN_STATUS,
-        error: formatBleErrorMessage(err, 'Не удалось подключить BLE OBD-II адаптер'),
+        error: formatBleErrorMessage(err, t('Не удалось подключить BLE OBD-II адаптер')),
       });
     }
   }, [disconnectCan, execObdCommand, mergeTelemetry, recordSamples, stopPollTimer]);
@@ -1710,7 +1722,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       setTpmsStatus((prev) => ({
         ...prev,
         connected: false,
-        error: 'Web Bluetooth недоступен в браузере. Подключите Bluetooth TPMS через Android APK или OBD-II.',
+        error: t('Web Bluetooth недоступен в браузере. Подключите Bluetooth TPMS через Android APK или OBD-II.'),
       }));
       return;
     }
@@ -1719,8 +1731,9 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       setTpmsStatus((prev) => ({
         ...prev,
         connected: false,
-        error:
+        error: t(
           'Доступ к Bluetooth заблокирован политикой встроенного окна (iframe). Откройте приложение в отдельной вкладке браузера (HTTPS) или используйте Android APK.',
+        ),
       }));
       return;
     }
@@ -1822,7 +1835,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
 
       if (!wiredChannel) {
         cleanupCallbacks.forEach((fn) => fn());
-        throw new Error('На выбранном BLE-устройстве не найден канал уведомлений TPMS');
+        throw new Error(t('На выбранном BLE-устройстве не найден канал уведомлений TPMS'));
       }
 
       bleTpmsCloseRef.current = () => {
@@ -1836,11 +1849,11 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         lastFrameAt: Date.now(),
         error: null,
       });
-      appendLog('mark', `Подключён Bluetooth TPMS: ${device.name || 'BLE TPMS'}`, 'app');
+      appendLog('mark', t('Подключён Bluetooth TPMS: {}', device.name || 'BLE TPMS'), 'app');
     } catch (err) {
       setTpmsStatus({
         ...INITIAL_TPMS_STATUS,
-        error: formatBleErrorMessage(err, 'Не удалось подключить Bluetooth TPMS'),
+        error: formatBleErrorMessage(err, t('Не удалось подключить Bluetooth TPMS')),
       });
     }
   }, [appendLog, mergeTelemetry]);
@@ -1869,7 +1882,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
               rr: { bar: 2.2, tempC: 30 },
             },
           });
-          appendLog('mark', 'Выполнена калибровка TPMS (2.2 бар)', 'app');
+          appendLog('mark', t('Выполнена калибровка TPMS (2.2 бар)'), 'app');
           return true;
         }
       }

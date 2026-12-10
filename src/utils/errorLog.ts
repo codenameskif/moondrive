@@ -12,6 +12,7 @@ import type {
   SystemCapabilities,
   SystemEventLogEntry,
 } from '../types/nativeBridge';
+import { getAppLocale, t } from './i18n';
 import { getNativeBridge, parseBridgeOperationResult } from './nativeBridge';
 
 export type AppErrorLevel = 'error' | 'warn' | 'info';
@@ -233,7 +234,7 @@ export function installGlobalErrorHandlers(): void {
           level: 'warn',
           source: 'network',
           code: 'RESOURCE_LOAD_ERROR',
-          message: `Не удалось загрузить ресурс <${target.tagName.toLowerCase()}>: ${src}`,
+          message: t('Не удалось загрузить ресурс <{}>: {}', target.tagName.toLowerCase(), src),
         });
       }
     },
@@ -385,7 +386,7 @@ export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): st
   lines.push('MoonDrive Diagnostic & Error Report');
   lines.push('====================================================================');
   lines.push(`Generated ISO:   ${new Date().toISOString()}`);
-  lines.push(`Local Time:      ${new Date().toLocaleString('ru-RU')}`);
+  lines.push(`Local Time:      ${new Date().toLocaleString(getAppLocale())}`);
   lines.push(`Runtime Mode:    ${input.isNativeAndroid ?? bridgePresent ? 'Android APK WebView' : 'Browser / PWA'}`);
   if (typeof navigator !== 'undefined') {
     lines.push(`User Agent:      ${navigator.userAgent}`);
@@ -520,12 +521,12 @@ export function exportDiagnosticReportFile(
     if (res.status === 'success') {
       return {
         ok: true,
-        message: res.message || `Файл ${filename} сохранён`,
+        message: res.message || t('Файл {} сохранён', filename),
       };
     }
     return {
       ok: false,
-      message: res.reason || res.message || 'Не удалось сохранить файл на устройство',
+      message: res.reason || res.message || t('Не удалось сохранить файл на устройство'),
     };
   }
 
@@ -541,12 +542,12 @@ export function exportDiagnosticReportFile(
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     return {
       ok: true,
-      message: `Файл ${filename} скачан`,
+      message: t('Файл {} скачан', filename),
     };
   } catch (err) {
     return {
       ok: false,
-      message: err instanceof Error ? err.message : 'Ошибка скачивания файла',
+      message: err instanceof Error ? err.message : t('Ошибка скачивания файла'),
     };
   }
 }
@@ -555,7 +556,7 @@ export async function copyDiagnosticText(text: string): Promise<DiagnosticExport
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
-      return { ok: true, message: 'Лог скопирован в буфер обмена' };
+      return { ok: true, message: t('Лог скопирован в буфер обмена') };
     }
   } catch {
     // Fallback below
@@ -565,7 +566,7 @@ export async function copyDiagnosticText(text: string): Promise<DiagnosticExport
   if (bridge?.copyToClipboard) {
     const res = parseBridgeOperationResult(bridge.copyToClipboard('MoonDrive Log', text));
     if (res.status === 'success') {
-      return { ok: true, message: res.message || 'Лог скопирован в буфер обмена' };
+      return { ok: true, message: res.message || t('Лог скопирован в буфер обмена') };
     }
   }
 
@@ -580,10 +581,10 @@ export async function copyDiagnosticText(text: string): Promise<DiagnosticExport
     const ok = document.execCommand('copy');
     document.body.removeChild(ta);
     return ok
-      ? { ok: true, message: 'Лог скопирован в буфер обмена' }
-      : { ok: false, message: 'Буфер обмена недоступен' };
+      ? { ok: true, message: t('Лог скопирован в буфер обмена') }
+      : { ok: false, message: t('Буфер обмена недоступен') };
   } catch {
-    return { ok: false, message: 'Не удалось скопировать лог' };
+    return { ok: false, message: t('Не удалось скопировать лог') };
   }
 }
 
@@ -596,9 +597,9 @@ export async function shareDiagnosticReport(
   if (bridge?.shareDiagnosticText) {
     const res = parseBridgeOperationResult(bridge.shareDiagnosticText(title, content));
     if (res.status === 'success') {
-      return { ok: true, message: res.message || 'Открыто меню отправки' };
+      return { ok: true, message: res.message || t('Открыто меню отправки') };
     }
-    return { ok: false, message: res.reason || 'Не удалось открыть отправку' };
+    return { ok: false, message: res.reason || t('Не удалось открыть отправку') };
   }
 
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
@@ -609,10 +610,10 @@ export async function shareDiagnosticReport(
       } else {
         await navigator.share({ title, text: content.slice(0, 100_000) });
       }
-      return { ok: true, message: 'Отчёт отправлен' };
+      return { ok: true, message: t('Отчёт отправлен') };
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
-        return { ok: false, message: 'Отправка отменена' };
+        return { ok: false, message: t('Отправка отменена') };
       }
     }
   }

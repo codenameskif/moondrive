@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { LanguageCode } from '../types/launcher';
 
-export type SupportedLang = 'ru' | 'en';
+export type SupportedLang = 'ru' | 'en' | 'kk';
 
 export interface TranslateOptions {
   ctx?: string;
@@ -12,11 +12,13 @@ export type Dictionary = Record<string, DictionaryEntry>;
 
 const LOADERS: Record<Exclude<SupportedLang, 'ru'>, () => Promise<{ default: Dictionary }>> = {
   en: () => import('../i18n/en.json'),
+  kk: () => import('../i18n/kk.json'),
 };
 
 const LOCALE_TAGS: Record<SupportedLang, string> = {
   ru: 'ru-RU',
   en: 'en-US',
+  kk: 'kk-KZ',
 };
 
 const LOCAL_STORAGE_KEY = 'moondrive_launcher_profile_v1';
@@ -56,13 +58,14 @@ function getServerSnapshot(): SupportedLang {
 }
 
 export function resolveLanguage(code?: LanguageCode): SupportedLang {
-  if (code === 'ru' || code === 'en') {
+  if (code === 'ru' || code === 'en' || code === 'kk') {
     return code;
   }
   const navLang =
     typeof navigator !== 'undefined' && typeof navigator.language === 'string'
       ? navigator.language.toLowerCase()
       : '';
+  if (navLang.startsWith('kk')) return 'kk';
   if (navLang.startsWith('en')) return 'en';
   if (navLang.startsWith('ru')) return 'ru';
   return 'ru';
@@ -136,7 +139,7 @@ export function readSavedLanguageFromStorage(): LanguageCode {
     if (!raw) return 'auto';
     const parsed = JSON.parse(raw) as { systemSettings?: { language?: unknown } };
     const lang = parsed?.systemSettings?.language;
-    if (lang === 'auto' || lang === 'ru' || lang === 'en' || lang === 'kk' || lang === 'uk') {
+    if (lang === 'auto' || lang === 'ru' || lang === 'en' || lang === 'kk') {
       return lang;
     }
   } catch {
@@ -223,7 +226,7 @@ function selectRussianForm(n: number, forms: readonly string[]): string {
   return forms[1] ?? forms[2] ?? forms[0];
 }
 
-function selectEnglishForm(n: number, forms: readonly string[]): string {
+function selectBinaryPluralForm(n: number, forms: readonly string[]): string {
   const cat = pluralRules.select(Math.abs(n));
   if (cat === 'one') return forms[0];
   return forms[1] ?? forms[0];
@@ -249,7 +252,7 @@ export function tp(
   } else {
     const entry = activeDict[lookupKey];
     if (Array.isArray(entry) && entry.length >= 2) {
-      template = selectEnglishForm(n, entry);
+      template = selectBinaryPluralForm(n, entry);
     } else if (typeof entry === 'string') {
       template = entry;
     } else {

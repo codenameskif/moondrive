@@ -113,19 +113,15 @@ export function formatRelativeDayLabel(daysDiff: number): string {
 }
 
 export function resolveCalendarLocale(language?: LanguageCode): string {
-  if (language === 'kk') return 'kk-KZ';
-  if (language === 'uk') return 'uk-UA';
   return getAppLocale(language);
 }
 
 export function getWeekdayLabels(language?: LanguageCode): string[] {
-  if (language === 'kk') {
+  const resolved = resolveLanguage(language);
+  if (resolved === 'kk') {
     return ['Дс', 'Сс', 'Ср', 'Бс', 'Жм', 'Сб', 'Жк'];
   }
-  if (language === 'uk') {
-    return ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
-  }
-  if (resolveLanguage(language) === 'en') {
+  if (resolved === 'en') {
     return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   }
   return ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];

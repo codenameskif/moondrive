@@ -27,6 +27,7 @@ import {
   type CalendarDayEvent,
   type CalendarEventTone,
 } from '../../utils/calendar';
+import { t, useLang } from '../../utils/i18n';
 
 interface CalendarModalProps {
   open: boolean;
@@ -41,8 +42,6 @@ interface CalendarModalProps {
   onOpenKit: () => void;
   onClose: () => void;
 }
-
-const REMINDER_PRESETS = ['Страховка', 'Техосмотр', 'Запись в сервис', 'Продление парковки'];
 
 const TONE_DOT_CLASS: Record<CalendarEventTone, string> = {
   sky: 'bg-sky-500',
@@ -73,6 +72,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
   onOpenKit,
   onClose,
 }) => {
+  useLang();
   const [monthOffset, setMonthOffset] = useState<number>(0);
   const [selectedDateIso, setSelectedDateIso] = useState<string | null>(null);
   const [reminderTitle, setReminderTitle] = useState<string>('');
@@ -233,14 +233,14 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                 onClick={() => setMonthOffset(0)}
                 className="min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 car-transition cursor-pointer"
               >
-                Сегодня
+                {t('Сегодня')}
               </button>
             )}
             <button
               type="button"
               onClick={() => setMonthOffset((prev) => prev - 1)}
-              aria-label="Предыдущие месяцы"
-              title="Назад"
+              aria-label={t('Предыдущие месяцы')}
+              title={t('Назад')}
               className="min-w-[38px] min-h-[38px] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center car-transition cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -248,8 +248,8 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             <button
               type="button"
               onClick={() => setMonthOffset((prev) => prev + 1)}
-              aria-label="Следующие месяцы"
-              title="Вперёд"
+              aria-label={t('Следующие месяцы')}
+              title={t('Вперёд')}
               className="min-w-[38px] min-h-[38px] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center car-transition cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
@@ -257,8 +257,8 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Закрыть календарь"
-              title="Закрыть"
+              aria-label={t('Закрыть календарь')}
+              title={t('Закрыть')}
               className="min-w-[38px] min-h-[38px] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center car-transition cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -287,7 +287,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                   </span>
                   {month.isCurrentMonth && (
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                      Текущий
+                      {t('Текущий')}
                     </span>
                   )}
                 </div>
@@ -394,28 +394,28 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-sky-500" />
-                Зимние шины
+                {t('Зимние шины')}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-amber-500" />
-                Летние шины
+                {t('Летние шины')}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                ТО и журнал
+                {t('ТО и журнал')}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-rose-500" />
-                Аптечка и ЧС
+                {t('Аптечка и ЧС')}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-violet-500" />
-                Напоминания
+                {t('Напоминания')}
               </span>
             </div>
             {!selectedDateIso && (
               <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                Нажмите на дату для деталей и заметок
+                {t('Нажмите на дату для деталей и заметок')}
               </span>
             )}
           </div>
@@ -451,7 +451,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                     className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
                   >
                     <Wrench className="w-3.5 h-3.5" />
-                    Обслуживание
+                    {t('Обслуживание')}
                   </button>
                   <button
                     type="button"
@@ -459,12 +459,12 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                     className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
                   >
                     <HeartPulse className="w-3.5 h-3.5" />
-                    Аптечка
+                    {t('Аптечка')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectedDateIso(null)}
-                    aria-label="Скрыть карточку даты"
+                    aria-label={t('Скрыть карточку даты')}
                     className="min-w-[32px] min-h-[32px] rounded-lg bg-white dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -502,7 +502,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                           onClick={onOpenMaintenance}
                           className="min-h-[30px] px-2.5 rounded-lg bg-white/80 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-600 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0 cursor-pointer"
                         >
-                          Открыть
+                          {t('Открыть')}
                         </button>
                       )}
                       {ev.target === 'kit' && (
@@ -511,15 +511,15 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                           onClick={onOpenKit}
                           className="min-h-[30px] px-2.5 rounded-lg bg-white/80 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-600 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 shrink-0 cursor-pointer"
                         >
-                          Открыть
+                          {t('Открыть')}
                         </button>
                       )}
                       {ev.kind === 'reminder' && ev.reminderId && (
                         <button
                           type="button"
                           onClick={() => onRemoveReminder(ev.reminderId!)}
-                          aria-label={`Удалить напоминание ${ev.title}`}
-                          title="Удалить напоминание"
+                          aria-label={t('Удалить напоминание {}', ev.title)}
+                          title={t('Удалить напоминание')}
                           className="min-w-[30px] min-h-[30px] rounded-lg bg-white/80 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-600 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -530,7 +530,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                 </div>
               ) : (
                 <div className="text-xs text-zinc-500 dark:text-zinc-400 px-0.5">
-                  На эту дату автособытий пока нет.
+                  {t('На эту дату автособытий пока нет.')}
                 </div>
               )}
 
@@ -538,22 +538,27 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
               <div className="pt-1.5 border-t border-zinc-200/80 dark:border-zinc-700/80 space-y-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mr-0.5">
-                    Быстро:
+                    {t('Быстро:')}
                   </span>
-                  {REMINDER_PRESETS.map((preset) => (
+                  {[
+                    { label: t('Страховка'), yearly: true },
+                    { label: t('Техосмотр'), yearly: true },
+                    { label: t('Запись в сервис'), yearly: false },
+                    { label: t('Продление парковки'), yearly: false },
+                  ].map((preset) => (
                     <button
-                      key={preset}
+                      key={preset.label}
                       type="button"
                       onClick={() => {
-                        setReminderTitle(preset);
-                        if (preset === 'Страховка' || preset === 'Техосмотр') {
+                        setReminderTitle(preset.label);
+                        if (preset.yearly) {
                           setRepeatYearly(true);
                         }
                         inputRef.current?.focus();
                       }}
                       className="min-h-[28px] px-2.5 rounded-lg bg-white dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-[var(--accent-color)] text-[11px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer car-transition"
                     >
-                      {preset}
+                      {preset.label}
                     </button>
                   ))}
                 </div>
@@ -565,7 +570,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                     maxLength={80}
                     value={reminderTitle}
                     onChange={(e) => setReminderTitle(e.target.value)}
-                    placeholder="Добавить напоминание на эту дату..."
+                    placeholder={t('Добавить напоминание на эту дату...')}
                     className="flex-1 min-w-[180px] min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-[var(--accent-color)]"
                   />
                   <button
@@ -588,7 +593,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                     }
                   >
                     <Repeat className="w-3.5 h-3.5" />
-                    Ежегодно
+                    {t('Ежегодно')}
                   </button>
                   <button
                     type="submit"
@@ -596,7 +601,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                     className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    Добавить
+                    {t('Добавить')}
                   </button>
                 </form>
               </div>

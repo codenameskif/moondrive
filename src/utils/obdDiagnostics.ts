@@ -5,6 +5,7 @@ import type {
   SafetySettings,
   TempUnit,
 } from '../types/launcher';
+import { getAppLocale, t } from './i18n';
 import { formatCodeCountRu } from './units';
 
 export function convTemp(tempC: number, unit: TempUnit): number {
@@ -193,19 +194,19 @@ export const DTCD: Record<string, string> = {
 };
 
 export function dtcText(code: string): string {
-  if (DTCD[code]) return DTCD[code];
-  const t = code[0];
+  if (DTCD[code]) return t(DTCD[code]);
+  const codeType = code[0];
   const d = code[1];
-  if (t === 'P') {
+  if (codeType === 'P') {
     return d === '0'
-      ? 'Стандартный код двигателя или трансмиссии (SAE). Точную расшифровку смотрите в справочнике.'
+      ? t('Стандартный код двигателя или трансмиссии (SAE). Точную расшифровку смотрите в справочнике.')
       : d === '2'
-        ? 'Расширенный стандартный код (двигатель, топливо, зажигание).'
-        : 'Код производителя: расшифровка зависит от марки автомобиля.';
+        ? t('Расширенный стандартный код (двигатель, топливо, зажигание).')
+        : t('Код производителя: расшифровка зависит от марки автомобиля.');
   }
-  if (t === 'C') return 'Код шасси (тормоза, подвеска, рулевое).';
-  if (t === 'B') return 'Код кузовной электроники.';
-  return 'Код сети связи между блоками.';
+  if (codeType === 'C') return t('Код шасси (тормоза, подвеска, рулевое).');
+  if (codeType === 'B') return t('Код кузовной электроники.');
+  return t('Код сети связи между блоками.');
 }
 
 export const URGENCY_LABELS = ['Можно ехать', 'Проверить', 'Срочно к мастеру', 'Не ехать'];
@@ -213,35 +214,35 @@ export const URGENCY_LABELS = ['Можно ехать', 'Проверить', '�
 export function dtcSubsystem(code: string): string {
   switch (code[0]) {
     case 'P':
-      return 'Двигатель / КПП';
+      return t('Двигатель / КПП');
     case 'C':
-      return 'Шасси / ABS / ESP';
+      return t('Шасси / ABS / ESP');
     case 'B':
-      return 'Кузов / Безопасность';
+      return t('Кузов / Безопасность');
     case 'U':
-      return 'Сеть CAN';
+      return t('Сеть CAN');
     default:
-      return 'Диагностика ЭБУ';
+      return t('Диагностика ЭБУ');
   }
 }
 
 export function dtcUrgency(code: string): [number, string] {
   if (/^P(0217|0218|052[0-4])$/.test(code)) {
-    return [3, 'Остановитесь и заглушите двигатель: риск серьёзной поломки.'];
+    return [3, t('Остановитесь и заглушите двигатель: риск серьёзной поломки.')];
   }
   if (/^P03(0\d|1[0-2])$/.test(code)) {
     return [
       2,
-      'Пропуски зажигания губят катализатор. Ехать только недалеко и без нагрузки; мигающая лампа Check Engine означает остановку.',
+      t('Пропуски зажигания губят катализатор. Ехать только недалеко и без нагрузки; мигающая лампа Check Engine означает остановку.'),
     ];
   }
   if (/^P04[4-5]\d$/.test(code)) {
-    return [0, 'Чаще всего негерметична крышка бака или система улавливания паров.'];
+    return [0, t('Чаще всего негерметична крышка бака или система улавливания паров.')];
   }
-  if (code[0] === 'C') return [2, 'Тормоза, ABS или ESP могут работать с ограничением. Ехать аккуратно.'];
-  if (code[0] === 'U') return [1, 'Сбой связи между блоками. Проверьте АКБ, клеммы и проводку.'];
-  if (code[0] === 'B') return [1, 'Кузовная электроника. Если это подушки безопасности, они могут не сработать.'];
-  return [1, 'Ехать можно, но проверьте в ближайшее время. Это общая оценка по типу кода, не диагностика.'];
+  if (code[0] === 'C') return [2, t('Тормоза, ABS или ESP могут работать с ограничением. Ехать аккуратно.')];
+  if (code[0] === 'U') return [1, t('Сбой связи между блоками. Проверьте АКБ, клеммы и проводку.')];
+  if (code[0] === 'B') return [1, t('Кузовная электроника. Если это подушки безопасности, они могут не сработать.')];
+  return [1, t('Ехать можно, но проверьте в ближайшее время. Это общая оценка по типу кода, не диагностика.')];
 }
 
 /** Safe recursive-descent arithmetic evaluator for A, B, C, D OBD bytes (no eval) */
@@ -394,31 +395,31 @@ export function parseMilAndReadiness(raw: string): {
   const diesel = !!(b[1] & 8);
   const names = diesel
     ? [
-        'Катализатор NMHC',
-        'Катализатор NOx/SCR',
+        t('Катализатор NMHC'),
+        t('Катализатор NOx/SCR'),
         null,
-        'Давление наддува',
+        t('Давление наддува'),
         null,
-        'Датчик выхлопных газов',
-        'Сажевый фильтр (DPF)',
-        'Рециркуляция (EGR/VVT)',
+        t('Датчик выхлопных газов'),
+        t('Сажевый фильтр (DPF)'),
+        t('Рециркуляция (EGR/VVT)'),
       ]
     : [
-        'Катализатор',
-        'Подогрев катализатора',
-        'Пары топлива (EVAP)',
-        'Вторичный воздух',
-        'Кондиционер (хладагент)',
-        'Датчики кислорода',
-        'Подогрев датчиков кислорода',
-        'Рециркуляция выхлопа (EGR)',
+        t('Катализатор'),
+        t('Подогрев катализатора'),
+        t('Пары топлива (EVAP)'),
+        t('Вторичный воздух'),
+        t('Кондиционер (хладагент)'),
+        t('Датчики кислорода'),
+        t('Подогрев датчиков кислорода'),
+        t('Рециркуляция выхлопа (EGR)'),
       ];
   const items: Array<{ name: string; ready: boolean }> = [];
   (
     [
-      ['Пропуски зажигания', 1, 16],
-      ['Топливная система', 2, 32],
-      ['Компоненты двигателя', 4, 64],
+      [t('Пропуски зажигания'), 1, 16],
+      [t('Топливная система'), 2, 32],
+      [t('Компоненты двигателя'), 4, 64],
     ] as const
   ).forEach(([label, supBit, incBit]) => {
     if (b[1] & supBit) items.push({ name: label, ready: !(b[1] & incBit) });
@@ -786,39 +787,44 @@ export function exportObdReport(
 ): string {
   const pad2 = (n: number) => String(n).padStart(2, '0');
   const lines: string[] = [];
-  lines.push('=== MoonDrive Диагностический отчёт OBD-II ===');
-  lines.push(`Дата: ${new Date().toLocaleString('ru-RU')}`);
-  lines.push(`Адаптер: ${adapterName || 'Не подключён'}`);
-  lines.push(`VIN: ${obd.vin || 'Не получен'}`);
+  lines.push(t('=== MoonDrive Диагностический отчёт OBD-II ==='));
+  lines.push(t('Дата: {}', new Date().toLocaleString(getAppLocale())));
+  lines.push(t('Адаптер: {}', adapterName || t('Не подключён')));
+  lines.push(t('VIN: {}', obd.vin || t('Не получен')));
   lines.push(
-    `Check Engine (MIL): ${
-      obd.mil ? (obd.mil.on ? `ГОРИТ (${formatCodeCountRu(obd.mil.n)})` : 'Не горит') : 'Нет данных'
-    }`,
+    t(
+      'Check Engine (MIL): {}',
+      obd.mil
+        ? obd.mil.on
+          ? t('ГОРИТ ({})', formatCodeCountRu(obd.mil.n))
+          : t('Не горит')
+        : t('Нет данных'),
+    ),
   );
   lines.push('');
-  lines.push('--- Текущие показатели ---');
+  lines.push(t('--- Текущие показатели ---'));
   OBD_PIDS.forEach((p) => {
     const val = obd.values[p.k];
     if (val != null && Number.isFinite(val)) {
       const displayVal = p.isTemp ? convTemp(val, tu) : val;
-      const unit = p.isTemp ? tempUnitLabel(tu) : p.u;
-      lines.push(`${p.n}: ${displayVal.toFixed(p.dec)} ${unit}`);
+      const unit = p.isTemp ? tempUnitLabel(tu) : t(p.u);
+      lines.push(`${t(p.n)}: ${displayVal.toFixed(p.dec)} ${unit}`);
     }
   });
   if (obd.dtc) {
     lines.push('');
-    lines.push('--- Коды неисправностей (DTC) ---');
+    lines.push(t('--- Коды неисправностей (DTC) ---'));
     const all = [...obd.dtc.st, ...obd.dtc.pe, ...obd.dtc.pm];
-    if (!all.length) lines.push('Ошибок нет');
+    if (!all.length) lines.push(t('Ошибок нет'));
     else all.forEach((c) => lines.push(`${c} — ${dtcText(c)}`));
   }
   if (obd.ff && !obd.ff.none && obd.ff.code) {
     lines.push('');
-    lines.push(`--- Стоп-кадр (${obd.ff.code}) ---`);
-    obd.ff.vals?.forEach(([k, v]) => lines.push(`${k}: ${v}`));
+    lines.push(t('--- Стоп-кадр ({}) ---', obd.ff.code));
+    obd.ff.vals?.forEach(([k, v]) => lines.push(`${t(k)}: ${v}`));
   }
   lines.push('');
-  lines.push('--- Журнал обмена (последние 60 записей) ---');
+  lines.push(t('--- Журнал обмена (последние 60 записей) ---'));
   obd.log.slice(-60).forEach((x) => {
     const d = new Date(x.t);
     lines.push(

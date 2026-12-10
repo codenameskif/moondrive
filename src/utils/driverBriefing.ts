@@ -17,6 +17,7 @@ import {
   formatTourniquetDuration,
   summarizeFirstAid,
 } from './firstAid';
+import { getAppLocale, t } from './i18n';
 import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from './obdDiagnostics';
 
 export type BriefingCategory = 'greeting' | 'systems' | 'params' | 'warmup' | 'road';
@@ -82,10 +83,10 @@ export function buildEngineWarmupSlide(
   const unit = tempUnitLabel(tempUnit);
   return {
     id: 'warmup',
-    categoryLabel: 'Прогрев двигателя',
+    categoryLabel: t('Прогрев двигателя'),
     level: 'info',
     icon: 'thermometer',
-    title: `Прогрев двигателя · ${displayTemp}${unit}`,
+    title: t('Прогрев двигателя · {}{}', displayTemp, unit),
     subtitle: `${pct}%`,
     progressPct: pct,
     slideKey: 'warmup:heating',
@@ -100,11 +101,11 @@ export function buildEngineReadySlide(
   const unit = tempUnitLabel(tempUnit);
   return {
     id: 'warmup',
-    categoryLabel: 'Прогрев двигателя',
+    categoryLabel: t('Прогрев двигателя'),
     level: 'ok',
     icon: 'check',
-    title: 'Можно ехать',
-    subtitle: `Двигатель прогрет · ${displayTemp}${unit}`,
+    title: t('Можно ехать'),
+    subtitle: t('Двигатель прогрет · {}{}', displayTemp, unit),
     slideKey: 'warmup:ready',
   };
 }
@@ -130,7 +131,7 @@ function evaluateHourHazards(
   slot: HourlyRoadWeatherItem,
   prev?: HourlyRoadWeatherItem,
 ): RoadHazard[] {
-  const { temperatureC: t, weatherCode: c, precipitationMm: p, snowfallCm: s, windGustsMs: g, humidityPct: rh } =
+  const { temperatureC: tempC, weatherCode: c, precipitationMm: p, snowfallCm: s, windGustsMs: g, humidityPct: rh } =
     slot;
   const hazards: RoadHazard[] = [];
 
@@ -139,11 +140,11 @@ function evaluateHourHazards(
   const liquidPrecip = p >= 0.1 && s < 0.1;
   const iceLevel = freezingPrecip
     ? 3
-    : (t <= 1 && t >= -4 && liquidPrecip) ||
-        (c === 48 && t <= 0) ||
-        (prev && prev.temperatureC > 0.5 && t <= 0 && (liquidPrecip || rh >= 85))
+    : (tempC <= 1 && tempC >= -4 && liquidPrecip) ||
+        (c === 48 && tempC <= 0) ||
+        (prev && prev.temperatureC > 0.5 && tempC <= 0 && (liquidPrecip || rh >= 85))
       ? 2
-      : t <= 1 && t >= -4 && rh >= 92 && s < 0.1
+      : tempC <= 1 && tempC >= -4 && rh >= 92 && s < 0.1
         ? 1
         : 0;
 
@@ -155,17 +156,17 @@ function evaluateHourHazards(
       icon: 'snowflake',
       title:
         iceLevel === 3
-          ? 'Гололёд'
+          ? t('Гололёд')
           : iceLevel === 2
-            ? 'Возможен гололёд'
-            : 'Возможна наледь',
+            ? t('Возможен гололёд')
+            : t('Возможна наледь'),
       advice:
         iceLevel === 3
-          ? 'Снизьте скорость, избегайте резких манёвров и торможений'
+          ? t('Снизьте скорость, избегайте резких манёвров и торможений')
           : iceLevel === 2
-            ? 'Держите увеличенную дистанцию и тормозите заранее'
-            : 'Будьте осторожны на мостах, эстакадах и в низинах',
-      meta: p >= 0.1 ? `${p.toFixed(1)} мм/ч` : rh >= 92 ? `влажность ${Math.round(rh)}%` : '',
+            ? t('Держите увеличенную дистанцию и тормозите заранее')
+            : t('Будьте осторожны на мостах, эстакадах и в низинах'),
+      meta: p >= 0.1 ? t('{} мм/ч', p.toFixed(1)) : rh >= 92 ? t('влажность {}%', Math.round(rh)) : '',
       slot,
     });
   }
@@ -188,20 +189,20 @@ function evaluateHourHazards(
       level: blizzard ? 3 : baseLevel,
       icon: 'snowflake',
       title: blizzard
-        ? 'Метель'
+        ? t('Метель')
         : snowLevel === 3
-          ? 'Сильный снегопад'
+          ? t('Сильный снегопад')
           : snowLevel === 2
-            ? 'Снегопад'
-            : 'Снег',
+            ? t('Снегопад')
+            : t('Снег'),
       advice: blizzard
-        ? 'Снизьте скорость, включите свет и держите максимальную дистанцию'
+        ? t('Снизьте скорость, включите свет и держите максимальную дистанцию')
         : snowLevel === 3
-          ? 'Увеличьте дистанцию в 3 раза и откажитесь от обгонов'
+          ? t('Увеличьте дистанцию в 3 раза и откажитесь от обгонов')
           : snowLevel === 2
-            ? 'Держите дистанцию в 2–3 раза больше и двигайтесь плавно'
-            : 'Держите дистанцию в 2–3 раза больше обычной',
-      meta: s > 0 ? `${s.toFixed(1)} см/ч` : '',
+            ? t('Держите дистанцию в 2–3 раза больше и двигайтесь плавно')
+            : t('Держите дистанцию в 2–3 раза больше обычной'),
+      meta: s > 0 ? t('{} см/ч', s.toFixed(1)) : '',
       slot,
     });
   }
@@ -210,7 +211,7 @@ function evaluateHourHazards(
   const thunder = c >= 95;
   const rainLevel = thunder
     ? 3
-    : t > 0
+    : tempC > 0
       ? p >= 7.6
         ? 3
         : p >= 2.5
@@ -227,20 +228,20 @@ function evaluateHourHazards(
       level,
       icon: thunder ? 'lightning' : 'rain',
       title: thunder
-        ? 'Гроза'
+        ? t('Гроза')
         : rainLevel === 3
-          ? 'Ливень'
+          ? t('Ливень')
           : rainLevel === 2
-            ? 'Сильный дождь'
-            : 'Дождь',
+            ? t('Сильный дождь')
+            : t('Дождь'),
       advice: thunder
-        ? 'Сбавьте скорость, включите фары и будьте готовы к порывам ветра'
+        ? t('Сбавьте скорость, включите фары и будьте готовы к порывам ветра')
         : rainLevel === 3
-          ? 'Снизьте скорость и держите дистанцию — риск аквапланирования'
+          ? t('Снизьте скорость и держите дистанцию — риск аквапланирования')
           : rainLevel === 2
-            ? 'Увеличьте дистанцию в 2 раза и объезжайте глубокие лужи'
-            : 'Увеличьте дистанцию — тормозной путь на мокрой дороге длиннее',
-      meta: p > 0 ? `${p.toFixed(1)} мм/ч` : '',
+            ? t('Увеличьте дистанцию в 2 раза и объезжайте глубокие лужи')
+            : t('Увеличьте дистанцию — тормозной путь на мокрой дороге длиннее'),
+      meta: p > 0 ? t('{} мм/ч', p.toFixed(1)) : '',
       slot,
     });
   }
@@ -255,17 +256,17 @@ function evaluateHourHazards(
       icon: 'wind',
       title:
         windLevel === 3
-          ? 'Штормовой ветер'
+          ? t('Штормовой ветер')
           : windLevel === 2
-            ? 'Сильный ветер'
-            : 'Порывистый ветер',
+            ? t('Сильный ветер')
+            : t('Порывистый ветер'),
       advice:
         windLevel === 3
-          ? 'Крепко держите руль — возможен сильный боковой снос'
+          ? t('Крепко держите руль — возможен сильный боковой снос')
           : windLevel === 2
-            ? 'Учитывайте боковые порывы на открытых участках и при обгоне'
-            : 'Будьте внимательны на открытых участках трассы и мостах',
-      meta: `порывы до ${Math.round(g)} м/с`,
+            ? t('Учитывайте боковые порывы на открытых участках и при обгоне')
+            : t('Будьте внимательны на открытых участках трассы и мостах'),
+      meta: t('порывы до {} м/с', Math.round(g)),
       slot,
     });
   }
@@ -281,11 +282,11 @@ export function buildRoadSituationSlide(
   if (!weather || weather.hourly12h.length < 3) {
     return {
       id: 'road',
-      categoryLabel: 'Дорожная ситуация',
+      categoryLabel: t('Дорожная ситуация'),
       level: 'info',
       icon: 'cloud-off',
-      title: weatherLoading ? 'Обновление дорожной обстановки' : 'Прогноз дороги не загружен',
-      subtitle: weatherError || 'Нет свежих данных о погоде на маршруте',
+      title: weatherLoading ? t('Обновление дорожной обстановки') : t('Прогноз дороги не загружен'),
+      subtitle: weatherError || t('Нет свежих данных о погоде на маршруте'),
     };
   }
 
@@ -308,23 +309,23 @@ export function buildRoadSituationSlide(
     const maxT = fmtSignedTemp(Math.max(...temps));
     return {
       id: 'road',
-      categoryLabel: 'Дорожная ситуация',
+      categoryLabel: t('Дорожная ситуация'),
       level: 'ok',
       icon: 'check',
-      title: 'Дорога безопасна',
-      subtitle: `${weather.locationLabel} · ближайшие 12 ч от ${minT} до ${maxT}, без опасных явлений`,
+      title: t('Дорога безопасна'),
+      subtitle: t('{} · ближайшие 12 ч от {} до {}, без опасных явлений', weather.locationLabel, minT, maxT),
     };
   }
 
   const level: BriefingLevel = top.level === 3 ? 'crit' : top.level === 2 ? 'warn' : 'info';
-  const when = top.slot.hourOffset === 0 ? 'сейчас' : `через ${top.slot.hourOffset} ч`;
+  const when = top.slot.hourOffset === 0 ? t('сейчас') : t('через {} ч', top.slot.hourOffset);
   const parts: string[] = [fmtSignedTemp(top.slot.temperatureC)];
   if (top.kind === 'wind') {
     parts.push(top.meta);
   } else {
     if (top.meta) parts.push(top.meta);
     if (top.slot.windGustsMs >= 10) {
-      parts.push(`порывы ${Math.round(top.slot.windGustsMs)} м/с`);
+      parts.push(t('порывы {} м/с', Math.round(top.slot.windGustsMs)));
     }
   }
 
@@ -341,12 +342,12 @@ export function buildRoadSituationSlide(
     .slice(0, 2)
     .map((h) => h.title.toLowerCase());
   if (otherNames.length) {
-    parts.push(`ещё: ${otherNames.join(', ')}`);
+    parts.push(t('ещё: {}', otherNames.join(', ')));
   }
 
   return {
     id: 'road',
-    categoryLabel: 'Дорожная ситуация',
+    categoryLabel: t('Дорожная ситуация'),
     level,
     icon: top.icon,
     title: `${top.title} ${when}: ${top.advice}`,
@@ -383,10 +384,10 @@ export function buildSystemsCheckSlide(input: {
     issues.push({
       level: 'crit',
       icon: 'alert',
-      title: dtcCount > 0 ? `Ошибки ЭБУ: ${dtcCount}` : 'Горит Check Engine',
+      title: dtcCount > 0 ? t('Ошибки ЭБУ: {}', dtcCount) : t('Горит Check Engine'),
       detail: canStatus.dtcCodes.length
-        ? `Коды: ${canStatus.dtcCodes.slice(0, 3).join(', ')}`
-        : 'Проверьте диагностику двигателя в разделе «Авто»',
+        ? t('Коды: {}', canStatus.dtcCodes.slice(0, 3).join(', '))
+        : t('Проверьте диагностику двигателя в разделе «Авто»'),
     });
   }
 
@@ -403,13 +404,13 @@ export function buildSystemsCheckSlide(input: {
       level: voltLvl === 'bad' ? 'crit' : 'warn',
       icon: 'battery',
       title: isHigh
-        ? `Повышенное напряжение бортсети: ${volt.toFixed(1)} В`
+        ? t('Повышенное напряжение бортсети: {} В', volt.toFixed(1))
         : voltLvl === 'bad'
-          ? `Критически низкий заряд АКБ: ${volt.toFixed(1)} В`
-          : `Слабый заряд АКБ: ${volt.toFixed(1)} В`,
+          ? t('Критически низкий заряд АКБ: {} В', volt.toFixed(1))
+          : t('Слабый заряд АКБ: {} В', volt.toFixed(1)),
       detail: isHigh
-        ? 'Возможен перезаряд — проверьте регулятор генератора'
-        : 'Проверьте аккумулятор и работу генератора',
+        ? t('Возможен перезаряд — проверьте регулятор генератора')
+        : t('Проверьте аккумулятор и работу генератора'),
     });
   }
 
@@ -422,12 +423,12 @@ export function buildSystemsCheckSlide(input: {
       icon: 'thermometer',
       title:
         coolLvl === 'bad'
-          ? `Перегрев двигателя: ${Math.round(coolant)} °C`
-          : `Повышенная температура ОЖ: ${Math.round(coolant)} °C`,
+          ? t('Перегрев двигателя: {} °C', Math.round(coolant))
+          : t('Повышенная температура ОЖ: {} °C', Math.round(coolant)),
       detail:
         coolLvl === 'bad'
-          ? 'Остановитесь и проверьте систему охлаждения'
-          : 'Следите за температурой охлаждающей жидкости',
+          ? t('Остановитесь и проверьте систему охлаждения')
+          : t('Следите за температурой охлаждающей жидкости'),
     });
   }
 
@@ -438,8 +439,8 @@ export function buildSystemsCheckSlide(input: {
     issues.push({
       level: oilLvl === 'bad' ? 'crit' : 'warn',
       icon: 'thermometer',
-      title: `Высокая температура масла: ${Math.round(oilTemp)} °C`,
-      detail: 'Снизьте нагрузку на двигатель',
+      title: t('Высокая температура масла: {} °C', Math.round(oilTemp)),
+      detail: t('Снизьте нагрузку на двигатель'),
     });
   }
 
@@ -449,8 +450,8 @@ export function buildSystemsCheckSlide(input: {
     issues.push({
       level: rpmLvl === 'bad' ? 'crit' : 'warn',
       icon: 'gauge',
-      title: `Высокие обороты: ${Math.round(rpm)} rpm`,
-      detail: 'Обороты двигателя превысили порог',
+      title: t('Высокие обороты: {} rpm', Math.round(rpm)),
+      detail: t('Обороты двигателя превысили порог'),
     });
   }
 
@@ -466,8 +467,8 @@ export function buildSystemsCheckSlide(input: {
     issues.push({
       level: 'crit',
       icon: 'alert',
-      title: `Низкое давление масла: ${oilPress.toFixed(2)} бар`,
-      detail: 'Заглушите двигатель и проверьте уровень масла',
+      title: t('Низкое давление масла: {} бар', oilPress.toFixed(2)),
+      detail: t('Заглушите двигатель и проверьте уровень масла'),
     });
   }
 
@@ -483,8 +484,8 @@ export function buildSystemsCheckSlide(input: {
     issues.push({
       level: minTire < 1.6 ? 'crit' : 'warn',
       icon: 'alert',
-      title: `Низкое давление в шинах: ${minTire.toFixed(1)} бар`,
-      detail: 'Проверьте колёса и подкачайте шины до нормы',
+      title: t('Низкое давление в шинах: {} бар', minTire.toFixed(1)),
+      detail: t('Проверьте колёса и подкачайте шины до нормы'),
     });
   }
 
@@ -496,13 +497,13 @@ export function buildSystemsCheckSlide(input: {
     const serviceLeft =
       maintenanceSettings.serviceLastOdoKm + maintenanceSettings.serviceIntervalKm - odo;
     if (oilLeft <= 300 || serviceLeft <= 300) {
-      const what = oilLeft <= serviceLeft ? 'Замена масла' : 'Плановое ТО';
+      const what = oilLeft <= serviceLeft ? t('Замена масла') : t('Плановое ТО');
       const left = Math.min(oilLeft, serviceLeft);
       issues.push({
         level: left <= 0 ? 'warn' : 'info',
         icon: 'alert',
-        title: left <= 0 ? `Пора выполнить: ${what}` : `${what} через ${Math.round(left)} км`,
-        detail: `Текущий пробег: ${Math.round(odo).toLocaleString('ru-RU')} км`,
+        title: left <= 0 ? t('Пора выполнить: {}', what) : t('{} через {} км', what, Math.round(left)),
+        detail: t('Текущий пробег: {} км', Math.round(odo).toLocaleString(getAppLocale())),
       });
     }
   }
@@ -515,8 +516,8 @@ export function buildSystemsCheckSlide(input: {
       issues.push({
         level: 'crit',
         icon: 'heart-pulse',
-        title: `Превышен лимит жгута: ${formatTourniquetDuration(tEval.elapsedSec)}`,
-        detail: `Лимит ${tEval.limitMinutes} мин — срочно ослабьте/переложите жгут`,
+        title: t('Превышен лимит жгута: {}', formatTourniquetDuration(tEval.elapsedSec)),
+        detail: t('Лимит {} мин — срочно ослабьте/переложите жгут', tEval.limitMinutes),
       });
     }
 
@@ -533,11 +534,11 @@ export function buildSystemsCheckSlide(input: {
         icon: 'heart-pulse',
         title:
           kitSummary.critCount === 1 && kitSummary.worstItem
-            ? `Просрочено в аптечке: ${kitSummary.worstItem.name}`
-            : `Аптечка и ЧС: просрочено ${kitSummary.critCount}`,
+            ? t('Просрочено в аптечке: {}', kitSummary.worstItem.name)
+            : t('Аптечка и ЧС: просрочено {}', kitSummary.critCount),
         detail: kitSummary.worstItem
           ? `${kitSummary.worstItem.name} · ${kitSummary.worstItem.eval.label}`
-          : 'Проверьте сроки годности в разделе «Аптечка и ЧС»',
+          : t('Проверьте сроки годности в разделе «Аптечка и ЧС»'),
       });
     } else if (kitSummary.warnCount > 0) {
       issues.push({
@@ -545,11 +546,11 @@ export function buildSystemsCheckSlide(input: {
         icon: 'heart-pulse',
         title:
           kitSummary.warnCount === 1 && kitSummary.worstItem
-            ? `Истекает срок: ${kitSummary.worstItem.name}`
-            : `Аптечка и ЧС: истекает ${kitSummary.warnCount}`,
+            ? t('Истекает срок: {}', kitSummary.worstItem.name)
+            : t('Аптечка и ЧС: истекает {}', kitSummary.warnCount),
         detail: kitSummary.worstItem
           ? `${kitSummary.worstItem.name} · ${kitSummary.worstItem.eval.label}`
-          : 'В ближайшие 30 дн. — проверьте «Аптечка и ЧС»',
+          : t('В ближайшие 30 дн. — проверьте «Аптечка и ЧС»'),
       });
     }
   }
@@ -561,7 +562,7 @@ export function buildSystemsCheckSlide(input: {
   if (firstIssue) {
     return {
       id: 'systems',
-      categoryLabel: 'Проверка систем',
+      categoryLabel: t('Проверка систем'),
       level: firstIssue.level,
       icon: firstIssue.icon,
       title: firstIssue.title,
@@ -572,38 +573,38 @@ export function buildSystemsCheckSlide(input: {
   if (!connected) {
     return {
       id: 'systems',
-      categoryLabel: 'Проверка систем',
+      categoryLabel: t('Проверка систем'),
       level: 'info',
       icon: 'list-todo',
-      title: 'Проверка систем: ожидание OBD / CAN',
+      title: t('Проверка систем: ожидание OBD / CAN'),
       subtitle:
         kitDatedCount > 0
-          ? 'Ошибок не зафиксировано · Сроки аптечки в норме · Подключите адаптер'
-          : 'Ошибок не зафиксировано · Подключите адаптер для живой диагностики',
+          ? t('Ошибок не зафиксировано · Сроки аптечки в норме · Подключите адаптер')
+          : t('Ошибок не зафиксировано · Подключите адаптер для живой диагностики'),
     };
   }
 
-  const okParts: string[] = ['Ошибок ЭБУ нет'];
+  const okParts: string[] = [t('Ошибок ЭБУ нет')];
   if (coolant !== null && Number.isFinite(coolant)) {
     okParts.push(
       coolant < ENGINE_WARMUP_TARGET_C
-        ? `Прогрев ${Math.round(coolant)}°C`
-        : `ОЖ ${Math.round(coolant)}°C`,
+        ? t('Прогрев {}°C', Math.round(coolant))
+        : t('ОЖ {}°C', Math.round(coolant)),
     );
   }
   if (volt !== null && Number.isFinite(volt)) {
-    okParts.push(`Бортсеть ${volt.toFixed(1)} В`);
+    okParts.push(t('Бортсеть {} В', volt.toFixed(1)));
   }
   if (kitDatedCount > 0) {
-    okParts.push('Сроки аптечки в норме');
+    okParts.push(t('Сроки аптечки в норме'));
   }
 
   return {
     id: 'systems',
-    categoryLabel: 'Проверка систем',
+    categoryLabel: t('Проверка систем'),
     level: 'ok',
     icon: 'list-todo',
-    title: 'Все системы в норме',
+    title: t('Все системы в норме'),
     subtitle: okParts.join(' · '),
   };
 }
@@ -637,14 +638,14 @@ export function buildTrackedParamsSlide(input: {
     if (fuel !== null && Number.isFinite(fuel) && fuelLvl !== 'ok') {
       return {
         id: 'params',
-        categoryLabel: 'Проверка отслеживаемых параметров',
+        categoryLabel: t('Проверка отслеживаемых параметров'),
         level: fuelLvl === 'bad' ? 'crit' : 'warn',
         icon: 'fuel',
         title:
           fuelLvl === 'bad'
-            ? `Критически мало топлива: ${Math.round(fuel)}%`
-            : `Низкий уровень топлива: ${Math.round(fuel)}%`,
-        subtitle: 'Запланируйте остановку на АЗС по маршруту',
+            ? t('Критически мало топлива: {}%', Math.round(fuel))
+            : t('Низкий уровень топлива: {}%', Math.round(fuel)),
+        subtitle: t('Запланируйте остановку на АЗС по маршруту'),
       };
     }
 
@@ -658,50 +659,50 @@ export function buildTrackedParamsSlide(input: {
         key: 'coolant',
         val: coolant,
         title: (lvl, v) =>
-          lvl === 'bad' ? `Перегрев ОЖ: ${Math.round(v)}°C` : `Повышена ОЖ: ${Math.round(v)}°C`,
-        subtitle: 'Превышен заданный порог температуры охлаждающей жидкости',
+          lvl === 'bad' ? t('Перегрев ОЖ: {}°C', Math.round(v)) : t('Повышена ОЖ: {}°C', Math.round(v)),
+        subtitle: t('Превышен заданный порог температуры охлаждающей жидкости'),
       },
       {
         key: 'voltage',
         val: volt,
-        title: (_lvl, v) => `Бортсеть вне порога: ${v.toFixed(1)} В`,
-        subtitle: 'Проверьте заряд АКБ и работу генератора',
+        title: (_lvl, v) => t('Бортсеть вне порога: {} В', v.toFixed(1)),
+        subtitle: t('Проверьте заряд АКБ и работу генератора'),
       },
       {
         key: 'oil',
         val: oil,
-        title: (_lvl, v) => `Температура масла: ${Math.round(v)}°C`,
-        subtitle: 'Снизьте нагрузку на двигатель',
+        title: (_lvl, v) => t('Температура масла: {}°C', Math.round(v)),
+        subtitle: t('Снизьте нагрузку на двигатель'),
       },
       {
         key: 'rpm',
         val: rpm,
-        title: (_lvl, v) => `Высокие обороты: ${Math.round(v)} rpm`,
-        subtitle: 'Обороты двигателя превысили порог',
+        title: (_lvl, v) => t('Высокие обороты: {} rpm', Math.round(v)),
+        subtitle: t('Обороты двигателя превысили порог'),
       },
       {
         key: 'load',
         val: load,
-        title: (_lvl, v) => `Нагрузка двигателя: ${Math.round(v)}%`,
-        subtitle: 'Высокая расчётная нагрузка ЭБУ',
+        title: (_lvl, v) => t('Нагрузка двигателя: {}%', Math.round(v)),
+        subtitle: t('Высокая расчётная нагрузка ЭБУ'),
       },
       {
         key: 'iat',
         val: iat,
-        title: (_lvl, v) => `Впускной воздух: ${Math.round(v)}°C`,
-        subtitle: 'Повышенная температура воздуха на впуске',
+        title: (_lvl, v) => t('Впускной воздух: {}°C', Math.round(v)),
+        subtitle: t('Повышенная температура воздуха на впуске'),
       },
       {
         key: 'stft',
         val: stft,
-        title: (_lvl, v) => `Коррекция STFT ${v > 0 ? '+' : ''}${v.toFixed(1)}%`,
-        subtitle: 'Краткосрочная топливная коррекция вышла за порог',
+        title: (_lvl, v) => t('Коррекция STFT {}{}%', v > 0 ? '+' : '', v.toFixed(1)),
+        subtitle: t('Краткосрочная топливная коррекция вышла за порог'),
       },
       {
         key: 'ltft',
         val: ltft,
-        title: (_lvl, v) => `Коррекция LTFT ${v > 0 ? '+' : ''}${v.toFixed(1)}%`,
-        subtitle: 'Смесь отклоняется от нормы — проверьте впуск и датчики',
+        title: (_lvl, v) => t('Коррекция LTFT {}{}%', v > 0 ? '+' : '', v.toFixed(1)),
+        subtitle: t('Смесь отклоняется от нормы — проверьте впуск и датчики'),
       },
     ];
 
@@ -710,7 +711,7 @@ export function buildTrackedParamsSlide(input: {
       if (lvl !== 'ok' && c.val !== null && Number.isFinite(c.val)) {
         return {
           id: 'params',
-          categoryLabel: 'Проверка отслеживаемых параметров',
+          categoryLabel: t('Проверка отслеживаемых параметров'),
           level: lvl === 'bad' ? 'crit' : 'warn',
           icon: 'gauge',
           title: c.title(lvl, c.val),
@@ -726,7 +727,7 @@ export function buildTrackedParamsSlide(input: {
     if (latestAlert) {
       return {
         id: 'params',
-        categoryLabel: 'Проверка отслеживаемых параметров',
+        categoryLabel: t('Проверка отслеживаемых параметров'),
         level: latestAlert.severity === 'crit' ? 'crit' : 'warn',
         icon: 'gauge',
         title: latestAlert.title,
@@ -736,32 +737,32 @@ export function buildTrackedParamsSlide(input: {
   }
 
   const tracked: string[] = [];
-  if (rpm !== null && Number.isFinite(rpm)) tracked.push(`${Math.round(rpm)} об/мин`);
-  if (coolant !== null && Number.isFinite(coolant)) tracked.push(`ОЖ ${Math.round(coolant)}°C`);
-  if (volt !== null && Number.isFinite(volt)) tracked.push(`${volt.toFixed(1)} В`);
-  if (fuel !== null && Number.isFinite(fuel)) tracked.push(`Топливо ${Math.round(fuel)}%`);
-  if (cons !== null && Number.isFinite(cons)) tracked.push(`${cons.toFixed(1)} л/100`);
+  if (rpm !== null && Number.isFinite(rpm)) tracked.push(t('{} об/мин', Math.round(rpm)));
+  if (coolant !== null && Number.isFinite(coolant)) tracked.push(t('ОЖ {}°C', Math.round(coolant)));
+  if (volt !== null && Number.isFinite(volt)) tracked.push(t('{} В', volt.toFixed(1)));
+  if (fuel !== null && Number.isFinite(fuel)) tracked.push(t('Топливо {}%', Math.round(fuel)));
+  if (cons !== null && Number.isFinite(cons)) tracked.push(t('{} л/100', cons.toFixed(1)));
 
   if (tracked.length > 0) {
     return {
       id: 'params',
-      categoryLabel: 'Проверка отслеживаемых параметров',
+      categoryLabel: t('Проверка отслеживаемых параметров'),
       level: 'ok',
       icon: 'gauge',
-      title: 'Отслеживаемые параметры в норме',
+      title: t('Отслеживаемые параметры в норме'),
       subtitle: tracked.slice(0, 4).join(' · '),
     };
   }
 
   return {
     id: 'params',
-    categoryLabel: 'Проверка отслеживаемых параметров',
+    categoryLabel: t('Проверка отслеживаемых параметров'),
     level: 'info',
     icon: 'gauge',
-    title: connected ? 'Считываю параметры автомобиля' : 'Отслеживаемые параметры в ожидании',
+    title: connected ? t('Считываю параметры автомобиля') : t('Отслеживаемые параметры в ожидании'),
     subtitle: connected
-      ? 'Ожидание ответа от датчиков ОЖ, оборотов, топлива и бортсети'
-      : 'Контроль ОЖ, бортсети 12V, топлива, оборотов и коррекций смеси',
+      ? t('Ожидание ответа от датчиков ОЖ, оборотов, топлива и бортсети')
+      : t('Контроль ОЖ, бортсети 12V, топлива, оборотов и коррекций смеси'),
   };
 }
 
@@ -776,12 +777,12 @@ export function buildGreetingSlide(input: {
   const isNight = h >= 22 || h < 5;
   const greetingPrefix =
     h >= 5 && h < 12
-      ? 'Доброе утро'
+      ? t('Доброе утро')
       : h >= 12 && h < 18
-        ? 'Добрый день'
+        ? t('Добрый день')
         : h >= 18 && h < 23
-          ? 'Добрый вечер'
-          : 'Доброй ночи';
+          ? t('Добрый вечер')
+          : t('Доброй ночи');
 
   const cleanName = driverName.trim();
   const title = cleanName ? `${greetingPrefix}, ${cleanName}` : greetingPrefix;
@@ -804,7 +805,7 @@ export function buildGreetingSlide(input: {
 
   return {
     id: 'greeting',
-    categoryLabel: 'Приветствие',
+    categoryLabel: t('Приветствие'),
     level,
     icon: isNight ? 'moon' : 'sun',
     title,
@@ -861,15 +862,15 @@ export function collectDetectedProblems(input: {
     liveProblemKeys.add('dtc');
     problems.push({
       id: 'ecu-dtc',
-      category: 'Диагностика ЭБУ',
+      category: t('Диагностика ЭБУ'),
       level: 'crit',
       icon: 'alert',
-      title: dtcCount > 0 ? `Ошибки ЭБУ: ${dtcCount}` : 'Активен индикатор Check Engine',
+      title: dtcCount > 0 ? t('Ошибки ЭБУ: {}', dtcCount) : t('Активен индикатор Check Engine'),
       detail: canStatus.dtcCodes.length
-        ? `Коды неисправности: ${canStatus.dtcCodes.slice(0, 5).join(', ')}`
-        : 'Выполните чтение ошибок в разделе диагностики OBD-II',
+        ? t('Коды неисправности: {}', canStatus.dtcCodes.slice(0, 5).join(', '))
+        : t('Выполните чтение ошибок в разделе диагностики OBD-II'),
       actionTarget: 'telemetry',
-      actionLabel: 'Диагностика',
+      actionLabel: t('Диагностика'),
     });
   }
 
@@ -882,19 +883,19 @@ export function collectDetectedProblems(input: {
     const isHigh = volt >= voltThr.warn;
     problems.push({
       id: 'live-volt',
-      category: 'Бортсеть 12V',
+      category: t('Бортсеть 12V'),
       level: voltLvl === 'bad' ? 'crit' : 'warn',
       icon: 'battery',
       title: isHigh
-        ? `Повышенное напряжение бортсети: ${volt.toFixed(1)} В`
+        ? t('Повышенное напряжение бортсети: {} В', volt.toFixed(1))
         : voltLvl === 'bad'
-          ? `Критически низкий заряд АКБ: ${volt.toFixed(1)} В`
-          : `Слабый заряд АКБ: ${volt.toFixed(1)} В`,
+          ? t('Критически низкий заряд АКБ: {} В', volt.toFixed(1))
+          : t('Слабый заряд АКБ: {} В', volt.toFixed(1)),
       detail: isHigh
-        ? `Выше порога ${voltLvl === 'bad' ? voltThr.crit.toFixed(1) : voltThr.warn.toFixed(1)} В — проверьте генератор`
-        : `Напряжение ниже порога (${(voltLvl === 'bad' ? voltThr.lowCrit ?? 11.8 : voltThr.lowWarn ?? 12.6).toFixed(1)} В)`,
+        ? t('Выше порога {} В — проверьте генератор', (voltLvl === 'bad' ? voltThr.crit : voltThr.warn).toFixed(1))
+        : t('Напряжение ниже порога ({} В)', (voltLvl === 'bad' ? voltThr.lowCrit ?? 11.8 : voltThr.lowWarn ?? 12.6).toFixed(1)),
       actionTarget: 'telemetry',
-      actionLabel: 'Телеметрия',
+      actionLabel: t('Телеметрия'),
     });
   }
 
@@ -906,16 +907,16 @@ export function collectDetectedProblems(input: {
     const coolThr = thresholds.coolant;
     problems.push({
       id: 'live-coolant',
-      category: 'Охлаждение',
+      category: t('Охлаждение'),
       level: coolLvl === 'bad' ? 'crit' : 'warn',
       icon: 'thermometer',
       title:
         coolLvl === 'bad'
-          ? `Перегрев двигателя: ${Math.round(coolant)} °C`
-          : `Повышенная температура ОЖ: ${Math.round(coolant)} °C`,
-      detail: `Порог ${coolLvl === 'bad' ? coolThr.crit : coolThr.warn} °C превышен`,
+          ? t('Перегрев двигателя: {} °C', Math.round(coolant))
+          : t('Повышенная температура ОЖ: {} °C', Math.round(coolant)),
+      detail: t('Порог {} °C превышен', coolLvl === 'bad' ? coolThr.crit : coolThr.warn),
       actionTarget: 'telemetry',
-      actionLabel: 'Телеметрия',
+      actionLabel: t('Телеметрия'),
     });
   }
 
@@ -926,13 +927,13 @@ export function collectDetectedProblems(input: {
     liveProblemKeys.add('rpm');
     problems.push({
       id: 'live-rpm',
-      category: 'Обороты двигателя',
+      category: t('Обороты двигателя'),
       level: rpmLvl === 'bad' ? 'crit' : 'warn',
       icon: 'gauge',
-      title: `Высокие обороты: ${Math.round(rpm)} rpm`,
-      detail: `Выше порога ${rpmLvl === 'bad' ? thresholds.rpm.crit : thresholds.rpm.warn} rpm`,
+      title: t('Высокие обороты: {} rpm', Math.round(rpm)),
+      detail: t('Выше порога {} rpm', rpmLvl === 'bad' ? thresholds.rpm.crit : thresholds.rpm.warn),
       actionTarget: 'telemetry',
-      actionLabel: 'Телеметрия',
+      actionLabel: t('Телеметрия'),
     });
   }
 
@@ -942,13 +943,13 @@ export function collectDetectedProblems(input: {
     liveProblemKeys.add('load');
     problems.push({
       id: 'live-load',
-      category: 'Нагрузка двигателя',
+      category: t('Нагрузка двигателя'),
       level: loadLvl === 'bad' ? 'crit' : 'warn',
       icon: 'gauge',
-      title: `Высокая нагрузка ДВС: ${Math.round(load)}%`,
-      detail: `Выше порога ${loadLvl === 'bad' ? thresholds.load.crit : thresholds.load.warn}%`,
+      title: t('Высокая нагрузка ДВС: {}%', Math.round(load)),
+      detail: t('Выше порога {}%', loadLvl === 'bad' ? thresholds.load.crit : thresholds.load.warn),
       actionTarget: 'telemetry',
-      actionLabel: 'Телеметрия',
+      actionLabel: t('Телеметрия'),
     });
   }
 
@@ -958,13 +959,13 @@ export function collectDetectedProblems(input: {
     liveProblemKeys.add('iat');
     problems.push({
       id: 'live-iat',
-      category: 'Впускной воздух',
+      category: t('Впускной воздух'),
       level: iatLvl === 'bad' ? 'crit' : 'warn',
       icon: 'thermometer',
-      title: `Горячий воздух на впуске: ${Math.round(iat)} °C`,
-      detail: `Выше порога ${iatLvl === 'bad' ? thresholds.iat.crit : thresholds.iat.warn} °C`,
+      title: t('Горячий воздух на впуске: {} °C', Math.round(iat)),
+      detail: t('Выше порога {} °C', iatLvl === 'bad' ? thresholds.iat.crit : thresholds.iat.warn),
       actionTarget: 'telemetry',
-      actionLabel: 'Телеметрия',
+      actionLabel: t('Телеметрия'),
     });
   }
 
@@ -974,13 +975,13 @@ export function collectDetectedProblems(input: {
     liveProblemKeys.add('oil');
     problems.push({
       id: 'live-oil',
-      category: 'Моторное масло',
+      category: t('Моторное масло'),
       level: oilLvl === 'bad' ? 'crit' : 'warn',
       icon: 'thermometer',
-      title: `Перегрев моторного масла: ${Math.round(oilTemp)} °C`,
-      detail: `Выше порога ${oilLvl === 'bad' ? thresholds.oil.crit : thresholds.oil.warn} °C`,
+      title: t('Перегрев моторного масла: {} °C', Math.round(oilTemp)),
+      detail: t('Выше порога {} °C', oilLvl === 'bad' ? thresholds.oil.crit : thresholds.oil.warn),
       actionTarget: 'telemetry',
-      actionLabel: 'Телеметрия',
+      actionLabel: t('Телеметрия'),
     });
   }
 
@@ -996,37 +997,40 @@ export function collectDetectedProblems(input: {
     liveProblemKeys.add('oilp');
     problems.push({
       id: 'live-oilp',
-      category: 'Давление масла',
+      category: t('Давление масла'),
       level: 'crit',
       icon: 'alert',
-      title: `Низкое давление масла: ${oilPress.toFixed(2)} бар`,
-      detail: `Зафиксировано при ${Math.round(rpm)} об/мин — остановите двигатель`,
+      title: t('Низкое давление масла: {} бар', oilPress.toFixed(2)),
+      detail: t('Зафиксировано при {} об/мин — остановите двигатель', Math.round(rpm)),
       actionTarget: 'telemetry',
-      actionLabel: 'Телеметрия',
+      actionLabel: t('Телеметрия'),
     });
   }
 
   // 4. Tire pressure (TPMS)
   const tireLabels: Array<[string, number | null]> = [
-    ['ПЛ', telemetry.tiresBar.fl.bar],
-    ['ПП', telemetry.tiresBar.fr.bar],
-    ['ЗЛ', telemetry.tiresBar.rl.bar],
-    ['ЗП', telemetry.tiresBar.rr.bar],
+    [t('ПЛ'), telemetry.tiresBar.fl.bar],
+    [t('ПП'), telemetry.tiresBar.fr.bar],
+    [t('ЗЛ'), telemetry.tiresBar.rl.bar],
+    [t('ЗП'), telemetry.tiresBar.rr.bar],
   ];
   const lowTires = tireLabels.filter(
     (entry): entry is [string, number] => entry[1] !== null && Number.isFinite(entry[1]) && entry[1] < 1.9,
   );
   if (lowTires.length > 0) {
-    const minBar = Math.min(...lowTires.map((t) => t[1]));
+    const minBar = Math.min(...lowTires.map((entry) => entry[1]));
     problems.push({
       id: 'tpms-low',
-      category: 'Давление в шинах',
+      category: t('Давление в шинах'),
       level: minBar < 1.6 ? 'crit' : 'warn',
       icon: 'alert',
-      title: `Низкое давление в шинах: ${minBar.toFixed(1)} бар`,
-      detail: `Проверьте колёса: ${lowTires.map(([lbl, bar]) => `${lbl} ${bar.toFixed(1)} бар`).join(', ')}`,
+      title: t('Низкое давление в шинах: {} бар', minBar.toFixed(1)),
+      detail: t(
+        'Проверьте колёса: {}',
+        lowTires.map(([lbl, bar]) => t('{} {} бар', lbl, bar.toFixed(1))).join(', '),
+      ),
       actionTarget: 'tpms',
-      actionLabel: 'Давление в шинах',
+      actionLabel: t('Давление в шинах'),
     });
   }
 
@@ -1037,14 +1041,14 @@ export function collectDetectedProblems(input: {
     liveProblemKeys.add('fuel');
     problems.push({
       id: 'live-fuel',
-      category: 'Топливо',
+      category: t('Топливо'),
       level: fuelLvl === 'bad' ? 'crit' : 'warn',
       icon: 'fuel',
       title:
         fuelLvl === 'bad'
-          ? `Критически мало топлива: ${Math.round(fuel)}%`
-          : `Низкий уровень топлива: ${Math.round(fuel)}%`,
-      detail: 'Запланируйте заправку по маршруту',
+          ? t('Критически мало топлива: {}%', Math.round(fuel))
+          : t('Низкий уровень топлива: {}%', Math.round(fuel)),
+      detail: t('Запланируйте заправку по маршруту'),
     });
   }
 
@@ -1054,13 +1058,13 @@ export function collectDetectedProblems(input: {
     liveProblemKeys.add('stft');
     problems.push({
       id: 'live-stft',
-      category: 'Топливная смесь',
+      category: t('Топливная смесь'),
       level: stftLvl === 'bad' ? 'crit' : 'warn',
       icon: 'gauge',
-      title: `Коррекция STFT: ${stft > 0 ? '+' : ''}${stft.toFixed(1)}%`,
-      detail: `Вышла за ±${stftLvl === 'bad' ? thresholds.stft.crit : thresholds.stft.warn}%`,
+      title: t('Коррекция STFT: {}{}%', stft > 0 ? '+' : '', stft.toFixed(1)),
+      detail: t('Вышла за ±{}%', stftLvl === 'bad' ? thresholds.stft.crit : thresholds.stft.warn),
       actionTarget: 'telemetry',
-      actionLabel: 'Телеметрия',
+      actionLabel: t('Телеметрия'),
     });
   }
 
@@ -1070,13 +1074,16 @@ export function collectDetectedProblems(input: {
     liveProblemKeys.add('ltft');
     problems.push({
       id: 'live-ltft',
-      category: 'Топливная смесь',
+      category: t('Топливная смесь'),
       level: ltftLvl === 'bad' ? 'crit' : 'warn',
       icon: 'gauge',
-      title: `Коррекция LTFT: ${ltft > 0 ? '+' : ''}${ltft.toFixed(1)}%`,
-      detail: `Вышла за ±${ltftLvl === 'bad' ? thresholds.ltft.crit : thresholds.ltft.warn}% — проверьте впуск и датчики`,
+      title: t('Коррекция LTFT: {}{}%', ltft > 0 ? '+' : '', ltft.toFixed(1)),
+      detail: t(
+        'Вышла за ±{}% — проверьте впуск и датчики',
+        ltftLvl === 'bad' ? thresholds.ltft.crit : thresholds.ltft.warn,
+      ),
       actionTarget: 'telemetry',
-      actionLabel: 'Телеметрия',
+      actionLabel: t('Телеметрия'),
     });
   }
 
@@ -1091,25 +1098,25 @@ export function collectDetectedProblems(input: {
     if (oilLeft <= 300) {
       problems.push({
         id: 'maint-oil',
-        category: 'Обслуживание',
+        category: t('Обслуживание'),
         level: 'warn',
         icon: 'wrench',
-        title: oilLeft <= 0 ? 'Просрочена замена масла' : `Замена масла через ${Math.round(oilLeft)} км`,
-        detail: `Пробег: ${Math.round(odo).toLocaleString('ru-RU')} км`,
+        title: oilLeft <= 0 ? t('Просрочена замена масла') : t('Замена масла через {} км', Math.round(oilLeft)),
+        detail: t('Пробег: {} км', Math.round(odo).toLocaleString(getAppLocale())),
         actionTarget: 'maintenance',
-        actionLabel: 'Сервис и ТО',
+        actionLabel: t('Сервис и ТО'),
       });
     }
     if (serviceLeft <= 300) {
       problems.push({
         id: 'maint-service',
-        category: 'Обслуживание',
+        category: t('Обслуживание'),
         level: 'warn',
         icon: 'wrench',
-        title: serviceLeft <= 0 ? 'Просрочено плановое ТО' : `Плановое ТО через ${Math.round(serviceLeft)} км`,
-        detail: `Пробег: ${Math.round(odo).toLocaleString('ru-RU')} км`,
+        title: serviceLeft <= 0 ? t('Просрочено плановое ТО') : t('Плановое ТО через {} км', Math.round(serviceLeft)),
+        detail: t('Пробег: {} км', Math.round(odo).toLocaleString(getAppLocale())),
         actionTarget: 'maintenance',
-        actionLabel: 'Сервис и ТО',
+        actionLabel: t('Сервис и ТО'),
       });
     }
   }
@@ -1123,13 +1130,13 @@ export function collectDetectedProblems(input: {
     if (tourniquetEval.running && tourniquetEval.overLimit) {
       problems.push({
         id: 'kit-tourniquet',
-        category: 'Первая помощь · Жгут',
+        category: t('Первая помощь · Жгут'),
         level: 'crit',
         icon: 'heart-pulse',
-        title: `Превышено время наложения жгута (${formatTourniquetDuration(tourniquetEval.elapsedSec)})`,
-        detail: `Лимит ${tourniquetEval.limitMinutes} мин — срочно ослабьте/переложите жгут или передайте СМП`,
+        title: t('Превышено время наложения жгута ({})', formatTourniquetDuration(tourniquetEval.elapsedSec)),
+        detail: t('Лимит {} мин — срочно ослабьте/переложите жгут или передайте СМП', tourniquetEval.limitMinutes),
         actionTarget: 'kit',
-        actionLabel: 'Аптечка и ЧС',
+        actionLabel: t('Аптечка и ЧС'),
       });
     }
 
@@ -1149,43 +1156,43 @@ export function collectDetectedProblems(input: {
 
     if (critDetails.length > 0) {
       const shown = critDetails.slice(0, 3).map((d) => d.name).join(', ');
-      const extra = critDetails.length > 3 ? ` и ещё ${critDetails.length - 3}` : '';
+      const extra = critDetails.length > 3 ? t(' и ещё {}', critDetails.length - 3) : '';
       problems.push({
         id: 'kit-expired',
-        category: 'Аптечка и автокомплект',
+        category: t('Аптечка и автокомплект'),
         level: 'crit',
         icon: 'heart-pulse',
         title:
           critDetails.length === 1
-            ? `Просрочено: ${critDetails[0].name}`
-            : `Просрочено позиций: ${critDetails.length}`,
+            ? t('Просрочено: {}', critDetails[0].name)
+            : t('Просрочено позиций: {}', critDetails.length),
         detail:
           critDetails.length === 1
-            ? `${critDetails[0].label} — замените в разделе «Аптечка и ЧС»`
-            : `Требует замены: ${shown}${extra}`,
+            ? t('{} — замените в разделе «Аптечка и ЧС»', critDetails[0].label)
+            : t('Требует замены: {}{}', shown, extra),
         actionTarget: 'kit',
-        actionLabel: 'Аптечка и ЧС',
+        actionLabel: t('Аптечка и ЧС'),
       });
     }
 
     if (warnDetails.length > 0) {
       const shown = warnDetails.slice(0, 3).map((d) => d.name).join(', ');
-      const extra = warnDetails.length > 3 ? ` и ещё ${warnDetails.length - 3}` : '';
+      const extra = warnDetails.length > 3 ? t(' и ещё {}', warnDetails.length - 3) : '';
       problems.push({
         id: 'kit-expiring',
-        category: 'Аптечка и автокомплект',
+        category: t('Аптечка и автокомплект'),
         level: 'warn',
         icon: 'heart-pulse',
         title:
           warnDetails.length === 1
-            ? `Истекает срок: ${warnDetails[0].name}`
-            : `Скоро истекает срок: ${warnDetails.length}`,
+            ? t('Истекает срок: {}', warnDetails[0].name)
+            : t('Скоро истекает срок: {}', warnDetails.length),
         detail:
           warnDetails.length === 1
-            ? `${warnDetails[0].label} — обновите в разделе «Аптечка и ЧС»`
-            : `В ближайшие 30 дн.: ${shown}${extra}`,
+            ? t('{} — обновите в разделе «Аптечка и ЧС»', warnDetails[0].label)
+            : t('В ближайшие 30 дн.: {}{}', shown, extra),
         actionTarget: 'kit',
-        actionLabel: 'Аптечка и ЧС',
+        actionLabel: t('Аптечка и ЧС'),
       });
     }
   }
@@ -1202,21 +1209,21 @@ export function collectDetectedProblems(input: {
       const top = [...hazards].sort(
         (a, b) => b.level - a.level || a.slot.hourOffset - b.slot.hourOffset,
       )[0];
-      const when = top.slot.hourOffset === 0 ? 'сейчас' : `через ${top.slot.hourOffset} ч`;
+      const when = top.slot.hourOffset === 0 ? t('сейчас') : t('через {} ч', top.slot.hourOffset);
       const details = [fmtSignedTemp(top.slot.temperatureC)];
       if (top.meta) details.push(top.meta);
       if (top.kind !== 'wind' && top.slot.windGustsMs >= 10) {
-        details.push(`порывы ${Math.round(top.slot.windGustsMs)} м/с`);
+        details.push(t('порывы {} м/с', Math.round(top.slot.windGustsMs)));
       }
       problems.push({
         id: 'road-hazard',
-        category: 'Дорожная ситуация',
+        category: t('Дорожная ситуация'),
         level: top.level === 3 ? 'crit' : 'warn',
         icon: top.icon,
         title: `${top.title} ${when}`,
         detail: `${weather.locationLabel} · ${details.join(', ')} — ${top.advice}`,
         actionTarget: 'weather',
-        actionLabel: 'Погода',
+        actionLabel: t('Погода'),
       });
     }
   }
@@ -1226,14 +1233,14 @@ export function collectDetectedProblems(input: {
     if (liveProblemKeys.has(ev.metricKey)) continue;
     problems.push({
       id: `obd-ev-${ev.id}`,
-      category: 'Событие OBD-II',
+      category: t('Событие OBD-II'),
       level: ev.severity === 'crit' ? 'crit' : 'warn',
       icon: 'gauge',
       title: ev.title,
       detail: ev.detail,
       timestamp: ev.at,
       actionTarget: 'telemetry',
-      actionLabel: 'Телеметрия',
+      actionLabel: t('Телеметрия'),
     });
   }
 
@@ -1250,11 +1257,11 @@ export function buildWarningsBannerSlide(problems: DetectedProblem[]): BriefingS
   if (vehicleProblems.length === 0) {
     return {
       id: 'params',
-      categoryLabel: 'Предупреждения',
+      categoryLabel: t('Предупреждения'),
       level: 'ok',
       icon: 'check',
-      title: 'Предупреждений нет',
-      subtitle: 'Отклонений по параметрам и узлам автомобиля не выявлено',
+      title: t('Предупреждений нет'),
+      subtitle: t('Отклонений по параметрам и узлам автомобиля не выявлено'),
     };
   }
 
@@ -1264,7 +1271,7 @@ export function buildWarningsBannerSlide(problems: DetectedProblem[]): BriefingS
   if (vehicleProblems.length === 1) {
     return {
       id: 'params',
-      categoryLabel: 'Предупреждения',
+      categoryLabel: t('Предупреждения'),
       level: top.level,
       icon: top.icon === 'wrench' ? 'alert' : top.icon,
       title: top.title,
@@ -1274,7 +1281,7 @@ export function buildWarningsBannerSlide(problems: DetectedProblem[]): BriefingS
 
   return {
     id: 'params',
-    categoryLabel: 'Предупреждения',
+    categoryLabel: t('Предупреждения'),
     level: hasCrit ? 'crit' : 'warn',
     icon: top.icon === 'wrench' ? 'alert' : top.icon,
     title: `${top.title} (+${vehicleProblems.length - 1})`,
@@ -1321,5 +1328,3 @@ export class BoundedLruSet<T> {
     this.set.clear();
   }
 }
-
-

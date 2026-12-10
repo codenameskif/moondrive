@@ -52,6 +52,7 @@ import type {
 } from '../../../types/launcher';
 import type { NativePermissionsSnapshot } from '../../../types/nativeBridge';
 import { applyHomeLayoutPreset } from '../../../utils/gridLayout';
+import { t, useLang } from '../../../utils/i18n';
 import { useTimedConfirm } from '../../../hooks/useTimedConfirm';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
 import { ToggleSlider } from '../../ToggleSlider';
@@ -144,6 +145,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
   onUpdateSettings,
   onScrollTop,
 }) => {
+  useLang();
   const [barSubTab, setBarSubTab] = useState<'general' | 'icons'>('general');
   const [iconEditMode, setIconEditMode] = useState<boolean>(false);
   const [draggingIconId, setDraggingIconId] = useState<StatusBarIconId | null>(null);
@@ -306,10 +308,10 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
       setCitySearchEmpty(false);
       setCitySearchError(
         !navigator.onLine
-          ? 'Нет доступа к сети при поиске города'
+          ? t('Нет доступа к сети при поиске города')
           : err instanceof Error && err.message.trim()
             ? err.message
-            : 'Не удалось выполнить поиск города. Проверьте подключение к сети.',
+            : t('Не удалось выполнить поиск города. Проверьте подключение к сети.'),
       );
     } finally {
       setCitySearching(false);
@@ -322,7 +324,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
       <div className="space-y-6">
         <div>
           <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-            Внешний вид
+            {t('Внешний вид')}
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">{nightReason}</p>
         </div>
@@ -331,10 +333,10 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-              Макет главного экрана
+              {t('Макет главного экрана')}
             </div>
             <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              Музыка · Погода с часами · Скорость
+              {t('Музыка · Погода с часами · Скорость')}
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -342,14 +344,14 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               [
                 {
                   id: 'bottom-row' as HomeLayoutPreset,
-                  title: 'Макет 1 · Три виджета внизу',
-                  badge: 'По умолчанию',
-                  desc: 'Компактный ряд внизу экрана, верхняя часть свободна',
+                  title: t('Макет 1 · Три виджета внизу'),
+                  badge: t('По умолчанию'),
+                  desc: t('Компактный ряд внизу экрана, верхняя часть свободна'),
                 },
                 {
                   id: 'three-columns' as HomeLayoutPreset,
-                  title: 'Макет 2 · Три блока на экране',
-                  desc: 'Три полноразмерные колонки на всю высоту экрана',
+                  title: t('Макет 2 · Три блока на экране'),
+                  desc: t('Три полноразмерные колонки на всю высоту экрана'),
                 },
               ] as Array<{
                 id: HomeLayoutPreset;
@@ -514,19 +516,30 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
           const autoReduced =
             settings.themeSettings.autoBrightness &&
             autoInfo.brightness < settings.audioSettings.brightness;
+          const nightStartStr = String(settings.themeSettings.nightStartHour).padStart(2, '0');
+          const dayStartStr = String(settings.themeSettings.dayStartHour).padStart(2, '0');
           const autoHint = !settings.themeSettings.autoBrightness
-            ? `Снижает яркость в вечерние и ночные часы (${String(settings.themeSettings.nightStartHour).padStart(2, '0')}:00–${String(settings.themeSettings.dayStartHour).padStart(2, '0')}:00)`
+            ? t('Снижает яркость в вечерние и ночные часы ({}:00–{}:00)', nightStartStr, dayStartStr)
             : autoReduced
-              ? `Активно сейчас (${autoInfo.stage === 'evening' ? 'вечер' : 'ночь'}): яркость снижена до ${autoInfo.brightness}%`
-              : `Активно · днём сохраняется базовая яркость (снижение с ${String(settings.themeSettings.nightStartHour).padStart(2, '0')}:00)`;
+              ? autoInfo.stage === 'evening'
+                ? t('Активно сейчас (вечер): яркость снижена до {}%', autoInfo.brightness)
+                : t('Активно сейчас (ночь): яркость снижена до {}%', autoInfo.brightness)
+              : t(
+                  'Активно · днём сохраняется базовая яркость (снижение с {}:00)',
+                  nightStartStr,
+                );
           return (
             <div className="space-y-3">
               <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
                 <div className="flex items-center justify-between text-sm font-medium">
-                  <span>Яркость экрана</span>
+                  <span>{t('Яркость экрана')}</span>
                   <span className="font-mono-tabular text-xs font-semibold">
                     {autoReduced
-                      ? `${settings.audioSettings.brightness}% → ${autoInfo.brightness}% (авто)`
+                      ? t(
+                          '{}% → {}% (авто)',
+                          settings.audioSettings.brightness,
+                          autoInfo.brightness,
+                        )
                       : `${settings.audioSettings.brightness}%`}
                   </span>
                 </div>
@@ -540,14 +553,14 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                       audioSettings: { ...p.audioSettings, brightness: next },
                     }))
                   }
-                  ariaLabel="Яркость экрана"
+                  ariaLabel={t('Яркость экрана')}
                   size="md"
                   className="w-full"
                 />
               </div>
 
               <ToggleCard
-                label="Автояркость по времени суток"
+                label={t('Автояркость по времени суток')}
                 hint={autoHint}
                 checked={settings.themeSettings.autoBrightness}
                 onChange={(v) =>
@@ -567,13 +580,13 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             htmlFor="driver-name-input"
             className="text-sm font-medium text-zinc-900 dark:text-zinc-100 shrink-0"
           >
-            Имя водителя в приветствии
+            {t('Имя водителя в приветствии')}
           </label>
           <input
             id="driver-name-input"
             type="text"
             maxLength={32}
-            placeholder="Например: Алексей"
+            placeholder={t('Например: Алексей')}
             value={settings.driverName}
             onChange={(e) =>
               onUpdateSettings((p) => ({ ...p, driverName: e.target.value }))
@@ -584,13 +597,15 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
 
         {/* Тема оформления */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Тема оформления</div>
+          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            {t('Тема оформления')}
+          </div>
           <SegmentedSwitch<ThemeMode>
             value={settings.themeSettings.mode}
             options={[
-              { value: 'dark', label: 'Тёмная' },
-              { value: 'light', label: 'Светлая' },
-              { value: 'auto-time', label: 'Авто' },
+              { value: 'dark', label: t('Тёмная') },
+              { value: 'light', label: t('Светлая') },
+              { value: 'auto-time', label: t('Авто') },
             ]}
             onChange={(mode) =>
               onUpdateSettings((p) => ({
@@ -599,20 +614,22 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               }))
             }
             size="sm"
-            ariaLabel="Тема оформления"
+            ariaLabel={t('Тема оформления')}
           />
         </div>
 
         {/* Акцентный цвет */}
         <div className="space-y-2">
-          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Акцентный цвет</div>
+          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            {t('Акцентный цвет')}
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {(
               [
                 { id: 'nothing-red', label: 'Nothing Red', color: '#D71921' },
-                { id: 'amber-signal', label: 'Янтарь', color: '#D97706' },
-                { id: 'ice-blue', label: 'Холодный синий', color: '#2563EB' },
-                { id: 'pure-mono', label: 'Монохром', color: '#27272A' },
+                { id: 'amber-signal', label: t('Янтарь'), color: '#D97706' },
+                { id: 'ice-blue', label: t('Холодный синий'), color: '#2563EB' },
+                { id: 'pure-mono', label: t('Монохром'), color: '#27272A' },
               ] as { id: AccentColor; label: string; color: string }[]
             ).map((acc) => {
               const selected = settings.themeSettings.accentColor === acc.id;
@@ -653,9 +670,11 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs">
-              <span className="font-medium text-zinc-600 dark:text-zinc-400">Размер шрифта</span>
+              <span className="font-medium text-zinc-600 dark:text-zinc-400">
+                {t('Размер шрифта')}
+              </span>
               <span className="font-mono-tabular text-zinc-500 dark:text-zinc-400">
-                {activeFontScale.label} · {activeFontScale.pct}
+                {t(activeFontScale.label)} · {activeFontScale.pct}
               </span>
             </div>
             <SegmentedSwitch<FontScaleIdx>
@@ -671,15 +690,15 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                 }))
               }
               size="sm"
-              ariaLabel="Размер шрифта"
+              ariaLabel={t('Размер шрифта')}
             />
           </div>
         </div>
 
         {/* Wake Lock */}
         <ToggleCard
-          label="Не выключать экран в поездке (Wake Lock)"
-          hint="Удерживает экран активным при открытом лаунчере"
+          label={t('Не выключать экран в поездке (Wake Lock)')}
+          hint={t('Удерживает экран активным при открытом лаунчере')}
           checked={settings.themeSettings.wakeLock}
           onChange={(v) =>
             onUpdateSettings((p) => ({
@@ -692,22 +711,22 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
         {/* Производительность */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-            Производительность
+            {t('Производительность')}
           </div>
 
           <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
             <div className="min-w-0">
-              <div className="text-sm font-medium">Эффекты</div>
+              <div className="text-sm font-medium">{t('Эффекты')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                «Отключены» убирают размытие, свечение, анимации и тени текста
+                {t('«Отключены» убирают размытие, свечение, анимации и тени текста')}
               </div>
             </div>
             <SegmentedSwitch<EffectsMode>
               value={settings.themeSettings.effectsMode}
               options={[
-                { value: 'auto', label: 'Авто' },
-                { value: 'on', label: 'Активны' },
-                { value: 'off', label: 'Отключены' },
+                { value: 'auto', label: t('Авто') },
+                { value: 'on', label: t('Активны') },
+                { value: 'off', label: t('Отключены') },
               ]}
               onChange={(effectsMode) =>
                 onUpdateSettings((p) => ({
@@ -721,19 +740,19 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               }
               size="sm"
               className="shrink-0"
-              ariaLabel="Эффекты"
+              ariaLabel={t('Эффекты')}
             />
           </div>
 
           <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium">Проверка скорости</div>
+              <div className="text-sm font-medium">{t('Проверка скорости')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
                 {settings.themeSettings.lastFps !== null
-                  ? `Последний замер: ${settings.themeSettings.lastFps} кадров/с (${
-                      settings.themeSettings.lastFps >= 45 ? 'Отлично' : 'Низкий FPS'
-                    })`
-                  : '«Авто» замеряет частоту кадров и предложит отключить эффекты, если устройство тормозит.'}
+                  ? settings.themeSettings.lastFps >= 45
+                    ? t('Последний замер: {} кадров/с (Отлично)', settings.themeSettings.lastFps)
+                    : t('Последний замер: {} кадров/с (Низкий FPS)', settings.themeSettings.lastFps)
+                  : t('«Авто» замеряет частоту кадров и предложит отключить эффекты, если устройство тормозит.')}
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -758,7 +777,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                       color: 'var(--accent-contrast)',
                     }}
                   >
-                    Отключить эффекты
+                    {t('Отключить эффекты')}
                   </button>
                 )}
               <button
@@ -767,7 +786,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                 disabled={fpsTesting}
                 className="min-h-[38px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
               >
-                {fpsTesting ? 'Замер…' : 'Проверить'}
+                {fpsTesting ? t('Замер…') : t('Проверить')}
               </button>
             </div>
           </div>
@@ -806,18 +825,18 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-              Строка состояния
+              {t('Строка состояния')}
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Отображение времени, даты и значков в верхней панели
+              {t('Отображение времени, даты и значков в верхней панели')}
             </p>
           </div>
 
           <SegmentedSwitch<'general' | 'icons'>
             value={barSubTab}
             options={[
-              { value: 'general', label: 'Дата и время' },
-              { value: 'icons', label: 'Настройка значков' },
+              { value: 'general', label: t('Дата и время') },
+              { value: 'icons', label: t('Настройка значков') },
             ]}
             onChange={(next) => {
               setBarSubTab(next);
@@ -826,20 +845,22 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             }}
             size="sm"
             className="shrink-0"
-            ariaLabel="Подкатегории строки состояния"
+            ariaLabel={t('Подкатегории строки состояния')}
           />
         </div>
 
         {barSubTab === 'general' ? (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Формат времени</div>
+              <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                {t('Формат времени')}
+              </div>
               <SegmentedSwitch<TimeFormatMode>
                 value={settings.statusBarSettings.timeFormat}
                 options={[
-                  { value: 'auto', label: 'Авто' },
-                  { value: '24', label: '24ч' },
-                  { value: '12', label: '12ч' },
+                  { value: 'auto', label: t('Авто') },
+                  { value: '24', label: t('24ч') },
+                  { value: '12', label: t('12ч') },
                 ]}
                 onChange={(timeFormat) =>
                   onUpdateSettings((p) => ({
@@ -848,21 +869,21 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                   }))
                 }
                 size="sm"
-                ariaLabel="Формат времени"
+                ariaLabel={t('Формат времени')}
               />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                Отображение даты
+                {t('Отображение даты')}
               </div>
               <SegmentedSwitch<DateDisplayMode>
                 value={settings.statusBarSettings.dateDisplay}
                 options={[
-                  { value: 0, label: 'Дата и день' },
-                  { value: 1, label: 'Только день' },
-                  { value: 2, label: 'Только дата' },
-                  { value: 3, label: 'Скрыть' },
+                  { value: 0, label: t('Дата и день') },
+                  { value: 1, label: t('Только день') },
+                  { value: 2, label: t('Только дата') },
+                  { value: 3, label: t('Скрыть') },
                 ]}
                 onChange={(dateDisplay) =>
                   onUpdateSettings((p) => ({
@@ -871,14 +892,14 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                   }))
                 }
                 size="sm"
-                ariaLabel="Отображение даты"
+                ariaLabel={t('Отображение даты')}
               />
             </div>
 
             <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
               <ToggleCard
                 grouped
-                label="Показывать часы"
+                label={t('Показывать часы')}
                 checked={settings.statusBarSettings.showClock}
                 onChange={(v) =>
                   onUpdateSettings((p) => ({
@@ -889,11 +910,11 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               />
               <ToggleCard
                 grouped
-                label="Секунды в часах"
+                label={t('Секунды в часах')}
                 hint={
                   settings.statusBarSettings.showClock
                     ? undefined
-                    : 'Включите «Показывать часы», чтобы секунды отображались в панели'
+                    : t('Включите «Показывать часы», чтобы секунды отображались в панели')
                 }
                 checked={settings.statusBarSettings.showSeconds}
                 onChange={(v) =>
@@ -905,11 +926,11 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               />
               <ToggleCard
                 grouped
-                label="Название города рядом с погодой"
+                label={t('Название города рядом с погодой')}
                 hint={
                   hiddenSet.has('weather')
-                    ? 'Значок «Погода» сейчас скрыт во вкладке «Настройка значков»'
-                    : 'Показывается рядом с температурой в верхней панели'
+                    ? t('Значок «Погода» сейчас скрыт во вкладке «Настройка значков»')
+                    : t('Показывается рядом с температурой в верхней панели')
                 }
                 checked={settings.statusBarSettings.showCityInWeather}
                 onChange={(v) =>
@@ -921,8 +942,8 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               />
               <ToggleCard
                 grouped
-                label="Открывать календарь при клике на часы"
-                hint="Нажатие на дату и время в верхней панели открывает календарь"
+                label={t('Открывать календарь при клике на часы')}
+                hint={t('Нажатие на дату и время в верхней панели открывает календарь')}
                 checked={settings.statusBarSettings.openCalendarOnClockClick}
                 onChange={(v) =>
                   onUpdateSettings((p) => ({
@@ -938,10 +959,10 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs text-zinc-600 dark:text-zinc-400">
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                  Текущий порядок в строке
+                  {t('Текущий порядок в строке')}
                 </span>{' '}
-                · {iconOrder.filter((id) => !hiddenSet.has(id)).length} активн.
-                {iconEditMode && ' · перетащите плитки в нужном порядке'}
+                · {t('{} активн.', iconOrder.filter((id) => !hiddenSet.has(id)).length)}
+                {iconEditMode && <> · {t('перетащите плитки в нужном порядке')}</>}
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -953,7 +974,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                       : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
                   }`}
                 >
-                  {iconEditMode ? 'Готово' : 'Порядок'}
+                  {iconEditMode ? t('Готово') : t('Порядок')}
                 </button>
                 {confirmResetIcons ? (
                   <div className="flex items-center gap-1.5">
@@ -976,14 +997,14 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                         color: 'var(--accent-contrast)',
                       }}
                     >
-                      Подтвердить
+                      {t('Подтвердить')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmResetIcons(null)}
                       className="min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
                     >
-                      Отмена
+                      {t('Отмена')}
                     </button>
                   </div>
                 ) : (
@@ -993,7 +1014,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                     className="min-h-[38px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    Сбросить
+                    {t('Сбросить')}
                   </button>
                 )}
               </div>
@@ -1001,8 +1022,8 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
 
             {(
               [
-                { group: 'system' as const, title: 'Системные', ids: systemIds },
-                { group: 'obd' as const, title: 'OBD показатели', ids: obdIds },
+                { group: 'system' as const, title: t('Системные'), ids: systemIds },
+                { group: 'obd' as const, title: t('OBD показатели'), ids: obdIds },
               ]
             ).map((grp) => (
               <div key={grp.title} className="space-y-2">
@@ -1083,7 +1104,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                             <span className={enabled ? 'text-[var(--accent-color)] shrink-0' : 'shrink-0'}>
                               {STATUS_ICONS[id]}
                             </span>
-                            <span className="text-xs font-medium truncate">{meta.label}</span>
+                            <span className="text-xs font-medium truncate">{t(meta.label)}</span>
                           </span>
                           {iconEditMode && (
                             <GripVertical className="w-3.5 h-3.5 shrink-0 text-zinc-400/80" />
@@ -1106,23 +1127,23 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
       <div className="space-y-6">
         <div>
           <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-            Карта и погода
+            {t('Карта и погода')}
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Настройка навигации, единиц температуры и города прогноза
+            {t('Настройка навигации, единиц температуры и города прогноза')}
           </p>
         </div>
 
         {/* Внешний навигатор для кнопки Карты */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            Внешний навигатор для кнопки «Карты»
+            {t('Внешний навигатор для кнопки «Карты»')}
           </div>
           <SegmentedSwitch
             value={settings.mapWeatherSettings.quickMapApp}
             options={QUICK_MAP_OPTIONS.map((opt) => ({
               value: opt.id,
-              label: opt.label,
+              label: t(opt.label),
             }))}
             onChange={(quickMapApp) =>
               onUpdateSettings((p) => ({
@@ -1131,14 +1152,14 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               }))
             }
             size="sm"
-            ariaLabel="Внешний навигатор"
+            ariaLabel={t('Внешний навигатор')}
           />
         </div>
 
         {/* Единицы температуры */}
         <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
           <div>
-            <div className="text-sm font-medium">Единицы температуры</div>
+            <div className="text-sm font-medium">{t('Единицы температуры')}</div>
           </div>
           <SegmentedSwitch<TempUnit>
             value={settings.mapWeatherSettings.tempUnit}
@@ -1154,7 +1175,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             }
             size="sm"
             className="font-mono-tabular"
-            ariaLabel="Единицы температуры"
+            ariaLabel={t('Единицы температуры')}
           />
         </div>
 
@@ -1164,14 +1185,14 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             <div className="min-w-0">
               <div className="text-sm font-medium flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100">
                 <MapPin className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
-                <span>Город для прогноза</span>
+                <span>{t('Город для прогноза')}</span>
               </div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                <span>Сейчас:</span>
+                <span>{t('Сейчас:')}</span>
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                   {savedCityName ??
                     weatherData?.locationLabel ??
-                    (gpsActive ? 'Определение по GPS...' : 'Автоопределение...')}
+                    (gpsActive ? t('Определение по GPS...') : t('Автоопределение...'))}
                 </span>
                 {weatherData && (
                   <>
@@ -1186,10 +1207,10 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                 <span aria-hidden="true">·</span>
                 <span>
                   {savedCityName
-                    ? 'выбран вручную'
+                    ? t('выбран вручную')
                     : gpsActive
-                      ? 'авто по GPS'
-                      : 'авто по сети'}
+                      ? t('авто по GPS')
+                      : t('авто по сети')}
                 </span>
               </div>
             </div>
@@ -1207,7 +1228,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                   }}
                   className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer whitespace-nowrap"
                 >
-                  {gpsActive ? 'Сбросить на GPS' : 'Автоопределение'}
+                  {gpsActive ? t('Сбросить на GPS') : t('Автоопределение')}
                 </button>
               )}
               <button
@@ -1217,7 +1238,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                 className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium inline-flex items-center gap-1.5 hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer whitespace-nowrap disabled:opacity-60"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
-                Обновить
+                {t('Обновить')}
               </button>
             </div>
           </div>
@@ -1231,7 +1252,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                 if (citySearchEmpty) setCitySearchEmpty(false);
                 if (citySearchError) setCitySearchError(null);
               }}
-              placeholder="Поиск города (например: Алматы, Москва)..."
+              placeholder={t('Поиск города (например: Алматы, Москва)...')}
               className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-sm focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500"
             />
             <button
@@ -1240,7 +1261,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               className="min-h-[42px] px-5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <Search className="w-4 h-4" />
-              {citySearching ? 'Поиск...' : 'Найти'}
+              {citySearching ? t('Поиск...') : t('Найти')}
             </button>
           </form>
 
@@ -1252,7 +1273,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
 
           {citySearchEmpty && (
             <div className="text-xs text-zinc-500 dark:text-zinc-400">
-              Город не найден. Попробуйте ввести название иначе.
+              {t('Город не найден. Попробуйте ввести название иначе.')}
             </div>
           )}
 
@@ -1291,19 +1312,19 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
     <div className="space-y-6">
       <div>
         <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-          Музыка
+          {t('Музыка')}
         </h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Перехват внешнего аудио, выбор плеера и параметры громкости
+          {t('Перехват внешнего аудио, выбор плеера и параметры громкости')}
         </p>
       </div>
 
       {/* Перехват любой музыки и радио */}
       <div className="space-y-3">
-        <div className="text-sm font-semibold">Перехват любой музыки и радио</div>
+        <div className="text-sm font-semibold">{t('Перехват любой музыки и радио')}</div>
         <ToggleCard
-          label="Встроить внешний звук в плеер"
-          hint="Автоматически отображает обложку, название, артиста и управление из Яндекс Музыки, Spotify, VK, YouTube Music, Poweramp, AIMP и радио"
+          label={t('Встроить внешний звук в плеер')}
+          hint={t('Автоматически отображает обложку, название, артиста и управление из Яндекс Музыки, Spotify, VK, YouTube Music, Poweramp, AIMP и радио')}
           checked={settings.mediaSettings.interceptExternalMedia}
           onChange={(v) =>
             onUpdateSettings((p) => ({
@@ -1324,7 +1345,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
               onRecheckPermissions?.();
             } else {
               setMediaNotice(
-                'Откройте Настройки Android → Особые разрешения → Доступ к уведомлениям.',
+                t('Откройте Настройки Android → Особые разрешения → Доступ к уведомлениям.'),
               );
             }
           };
@@ -1332,24 +1353,20 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
           return (
             <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
               <div className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                Для перехвата музыки, радио и обложек в Android APK требуется системный доступ{' '}
-                <strong className="text-zinc-700 dark:text-zinc-300">
-                  Особые разрешения → Доступ к уведомлениям
-                </strong>
-                . В браузерной версии работают локальные аудиофайлы и встроенное радио.
+                {t('Для перехвата музыки, радио и обложек в Android APK требуется системный доступ «Особые разрешения → Доступ к уведомлениям». В браузерной версии работают локальные аудиофайлы и встроенное радио.')}
               </div>
               {isGranted ? (
                 <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    Доступ к уведомлениям выдан
+                    {t('Доступ к уведомлениям выдан')}
                   </span>
                   <button
                     type="button"
                     onClick={openNotifSettings}
                     className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer"
                   >
-                    Настройки доступа
+                    {t('Настройки доступа')}
                   </button>
                 </div>
               ) : (
@@ -1358,7 +1375,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                   onClick={openNotifSettings}
                   className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
                 >
-                  Выдать доступ к уведомлениям
+                  {t('Выдать доступ к уведомлениям')}
                 </button>
               )}
               {mediaNotice && <div className="text-xs text-zinc-500 dark:text-zinc-400">{mediaNotice}</div>}
@@ -1369,9 +1386,9 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
 
       {/* Громкость и компенсация от скорости */}
       <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
-        <div className="text-sm font-semibold">Громкость и аудио</div>
+        <div className="text-sm font-semibold">{t('Громкость и аудио')}</div>
         <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-4">
-          <span className="text-sm font-medium">Мастер-громкость</span>
+          <span className="text-sm font-medium">{t('Мастер-громкость')}</span>
           <div className="flex items-center gap-3 w-56">
             <ToggleSlider
               min={0}
@@ -1383,7 +1400,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                   audioSettings: { ...p.audioSettings, volume: next },
                 }))
               }
-              ariaLabel="Мастер-громкость"
+              ariaLabel={t('Мастер-громкость')}
               size="md"
               className="flex-1"
             />
@@ -1393,8 +1410,8 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
           </div>
         </div>
         <ToggleCard
-          label="Компенсация громкости от скорости"
-          hint="Автоматически прибавляет громкость при росте скорости (+0,12% за км/ч)"
+          label={t('Компенсация громкости от скорости')}
+          hint={t('Автоматически прибавляет громкость при росте скорости (+0,12% за км/ч)')}
           checked={settings.audioSettings.speedVolumeComp}
           onChange={(v) =>
             onUpdateSettings((p) => ({
@@ -1408,9 +1425,9 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
       {/* Приложение для кнопки «Музыка» */}
       <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
         <div>
-          <div className="text-sm font-semibold">Приложение для кнопки «Музыка»</div>
+          <div className="text-sm font-semibold">{t('Приложение для кнопки «Музыка»')}</div>
           <div className="text-xs text-zinc-500 dark:text-zinc-400">
-            Выберите, какой плеер или музыкальный сервис открывать при нажатии на иконку ноты в нижней панели.
+            {t('Выберите, какой плеер или музыкальный сервис открывать при нажатии на иконку ноты в нижней панели.')}
           </div>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -1430,7 +1447,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                   : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
               }`}
             >
-              {opt.label}
+              {t(opt.label)}
             </button>
           ))}
         </div>
@@ -1439,7 +1456,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <label className="block space-y-1">
               <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                Выбор приложения Android (APK) — название
+                {t('Выбор приложения Android (APK) — название')}
               </span>
               <input
                 type="text"
@@ -1450,12 +1467,12 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                     mediaSettings: { ...p.mediaSettings, customAppLabel: e.target.value },
                   }))
                 }
-                placeholder="Название (например: Poweramp)"
+                placeholder={t('Название (например: Poweramp)')}
                 className="w-full min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs focus:outline-none"
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">Имя пакета</span>
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">{t('Имя пакета')}</span>
               <input
                 type="text"
                 value={settings.mediaSettings.customAppPackage}
@@ -1465,7 +1482,7 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                     mediaSettings: { ...p.mediaSettings, customAppPackage: e.target.value },
                   }))
                 }
-                placeholder="Пакет (com.maxmpz.audioplayer)"
+                placeholder={t('Пакет (com.maxmpz.audioplayer)')}
                 className="w-full min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs focus:outline-none"
               />
             </label>

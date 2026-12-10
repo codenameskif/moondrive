@@ -1,7 +1,7 @@
 import { getNativeBridge } from './nativeBridge';
 import { getAppLocale, t } from './i18n';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.2.1';
 export const GITHUB_OWNER = 'codenameskif';
 export const GITHUB_REPO = 'moondrive';
 export const GITHUB_REPO_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`;

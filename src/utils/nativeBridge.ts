@@ -4,6 +4,7 @@ import type {
   NativeOperationResult,
 } from '../types/nativeBridge';
 import { recordAppError } from './errorLog';
+import { t } from './i18n';
 
 export const NATIVE_EVENTS = {
   telemetry: 'moondrive:telemetry',
@@ -91,7 +92,7 @@ export function parseBridgePayload<T>(raw: T | string | null | undefined): T | n
         level: 'warn',
         source: 'bridge',
         code: 'BRIDGE_JSON_PARSE',
-        message: err instanceof Error ? err.message : 'Ошибка парсинга ответа нативного моста',
+        message: err instanceof Error ? err.message : t('Ошибка парсинга ответа нативного моста'),
         details: { sample: trimmed.slice(0, 120) },
       });
       return null;
@@ -133,7 +134,7 @@ export function parseHardwareActionResult(raw: unknown): NativeHardwareActionRes
         status: normalized,
       };
     }
-    return { status: 'error', reason: 'Некорректный ответ нативного модуля' };
+    return { status: 'error', reason: t('Некорректный ответ нативного модуля') };
   }
   if (typeof raw === 'object') {
     const obj = raw as Partial<NativeHardwareActionResult> & { status?: string };
@@ -145,7 +146,7 @@ export function parseHardwareActionResult(raw: unknown): NativeHardwareActionRes
       };
     }
   }
-  return { status: 'error', reason: 'Неподдерживаемый формат ответа нативного модуля' };
+  return { status: 'error', reason: t('Неподдерживаемый формат ответа нативного модуля') };
 }
 
 export const parseBridgeOperationResult = parseHardwareActionResult;
@@ -185,7 +186,7 @@ export function awaitNativeOperation(
         status: 'error',
         code: 'ASYNC_TIMEOUT',
         requestId,
-        reason: 'Превышено время ожидания ответа от Android Core',
+        reason: t('Превышено время ожидания ответа от Android Core'),
       });
     }, timeoutMs);
 
@@ -207,7 +208,7 @@ export function awaitNativeOperation(
           status: 'error',
           code: 'BRIDGE_INVOKE_ERROR',
           requestId,
-          reason: err instanceof Error ? err.message : 'Ошибка вызова нативного метода',
+          reason: err instanceof Error ? err.message : t('Ошибка вызова нативного метода'),
         });
       }
     }
@@ -231,7 +232,7 @@ export function sendBridgeCommand(command: string, payload?: unknown): boolean {
       level: 'error',
       source: 'bridge',
       code: 'BRIDGE_COMMAND_ERROR',
-      message: err instanceof Error ? err.message : `Ошибка команды моста: ${command}`,
+      message: err instanceof Error ? err.message : t('Ошибка команды моста: {}', command),
     });
     return false;
   }

@@ -3,6 +3,7 @@ import { EQ_FREQ_LABELS } from '../data/defaults';
 import type { AudioSettings, MediaSource, MediaTrack } from '../types/launcher';
 import type { ExternalMediaSessionState, NativeMediaControlAction } from '../types/nativeBridge';
 import { recordAppError } from '../utils/errorLog';
+import { t } from '../utils/i18n';
 import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../utils/nativeBridge';
 
 const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000];
@@ -91,7 +92,7 @@ export function useAudioEngine(
   const currentTrack: MediaTrack | null = usingExternalMedia && externalMedia
     ? {
         id: `ext-${externalMedia.packageName || 'session'}`,
-        title: externalMedia.title || externalMedia.appName || 'Внешний плеер',
+        title: externalMedia.title || externalMedia.appName || t('Внешний плеер'),
         artist: externalMedia.artist || externalMedia.appName || 'Android MediaSession',
         album: externalMedia.album || externalMedia.appName || '',
         durationSec: externalMedia.durationSec ?? 0,
@@ -393,7 +394,7 @@ export function useAudioEngine(
         return {
           id: `file-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
           title: parts.length > 1 ? parts.slice(1).join(' - ') : cleanName,
-          artist: parts.length > 1 ? parts[0] : source === 'usb' ? 'USB накопитель' : 'Локальный файл',
+          artist: parts.length > 1 ? parts[0] : source === 'usb' ? t('USB накопитель') : t('Локальный файл'),
           album: file.type || 'Audio',
           durationSec: 0,
           source,
@@ -427,7 +428,7 @@ export function useAudioEngine(
         level: 'error',
         source: 'bridge',
         code: 'MEDIA_SEEK_INVOKE_ERROR',
-        message: err instanceof Error ? err.message : 'Ошибка перемотки внешнего плеера',
+        message: err instanceof Error ? err.message : t('Ошибка перемотки внешнего плеера'),
       });
     }
   }, []);
@@ -489,7 +490,7 @@ export function useAudioEngine(
           level: 'error',
           source: 'bridge',
           code: 'MEDIA_CONTROL_INVOKE_ERROR',
-          message: err instanceof Error ? err.message : `Ошибка управления медиаплеером (${action})`,
+          message: err instanceof Error ? err.message : t('Ошибка управления медиаплеером ({})', action),
         });
       }
     },

@@ -61,7 +61,7 @@ const VALID_QUICK_MUSIC: QuickMusicAppTarget[] = [
 ];
 const VALID_CURRENCIES: CurrencyCode[] = ['RUB', 'KZT', 'BYN', 'UAH', 'UZS', 'KGS', 'USD', 'EUR'];
 const VALID_TIRE_COUNTRIES: TireCountryCode[] = ['ru', 'kz', 'by', 'ua', 'eu', 'fi', 'ca'];
-const VALID_LANGUAGES: LanguageCode[] = ['auto', 'ru', 'en', 'kk', 'uk'];
+const VALID_LANGUAGES: LanguageCode[] = ['auto', 'ru', 'en', 'kk'];
 const VALID_EQ_PRESETS: EqPreset[] = ['flat', 'bass', 'vocal', 'stage', 'custom'];
 const VALID_DRIVE_MODES: DriveMode[] = ['eco', 'comfort', 'sport', 'snow'];
 const VALID_REGEN: RegenLevel[] = ['low', 'standard', 'high'];

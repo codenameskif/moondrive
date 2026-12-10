@@ -15,6 +15,7 @@ import {
   formatDistanceValue,
   toCanonicalKm,
 } from '../../utils/units';
+import { t, useLang } from '../../utils/i18n';
 import { useLauncherOverlay } from '../LauncherOverlayContext';
 import { NumericInput } from '../NumericInput';
 
@@ -39,6 +40,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
   onClose,
   onUpdateSettings,
 }) => {
+  useLang();
   const { modalHostEl } = useLauncherOverlay();
   const distLabel = distanceUnitLabel(distanceUnit, speedUnit, language);
   const displayCurrentOdo = Math.round(
@@ -147,7 +149,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Добавить обслуживание"
+      aria-label={t('Добавить обслуживание')}
     >
       <div
         className="w-full max-w-2xl rounded-3xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700/80 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 flex flex-col max-h-full"
@@ -156,17 +158,20 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base sm:text-lg font-bold tracking-tight">
-              Добавить обслуживание
+              {t('Добавить обслуживание')}
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-mono-tabular">
-              Пробег {formatDistanceValue(currentOdoKm, distanceUnit, speedUnit, language)} · прошлую замену можно уточнить в списке
+              {t(
+                'Пробег {} · прошлую замену можно уточнить в списке',
+                formatDistanceValue(currentOdoKm, distanceUnit, speedUnit, language),
+              )}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть"
-            title="Закрыть"
+            aria-label={t('Закрыть')}
+            title={t('Закрыть')}
             className="min-w-[44px] min-h-[44px] rounded-xl grid place-items-center text-zinc-500 hover:text-zinc-900 dark:hover:text-white bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 cursor-pointer car-transition shrink-0"
           >
             <X className="w-5 h-5" />
@@ -188,7 +193,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-semibold truncate">{preset.title}</div>
+                  <div className="text-xs sm:text-sm font-semibold truncate">{t(preset.title)}</div>
                   <div
                     className={`text-[11px] font-mono-tabular mt-0.5 ${
                       selected
@@ -197,8 +202,8 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
                     }`}
                   >
                     {preset.intervalKm > 0
-                      ? `Каждые ${formatDistanceValue(preset.intervalKm, distanceUnit, speedUnit, language)}`
-                      : `Раз в ${preset.intervalDays} дн.`}
+                      ? t('Каждые {}', formatDistanceValue(preset.intervalKm, distanceUnit, speedUnit, language))
+                      : t('Раз в {} дн.', preset.intervalDays)}
                   </div>
                 </div>
                 <span
@@ -229,7 +234,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
             maxLength={48}
             value={customTitle}
             onChange={(e) => setCustomTitle(e.target.value)}
-            placeholder="Свой пункт (напр. Ролики)"
+            placeholder={t('Свой пункт (напр. Ролики)')}
             className="flex-1 min-w-[150px] min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs focus:outline-none"
           />
           <label className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs shrink-0">
@@ -248,7 +253,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
           </label>
           <label className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs shrink-0">
             <span className="text-[11px] text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
-              Было на:
+              {t('Было на:')}
             </span>
             <NumericInput
               min={0}
@@ -266,7 +271,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
             className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 shrink-0 whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
-            Добавить
+            {t('Добавить')}
           </button>
         </form>
 
@@ -279,7 +284,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
             color: 'var(--accent-contrast)',
           }}
         >
-          Готово
+          {t('Готово')}
         </button>
       </div>
     </div>

@@ -126,8 +126,6 @@ function resolveLocale(language?: LanguageCode): string {
       return 'en-US';
     case 'kk':
       return 'kk-KZ';
-    case 'uk':
-      return 'uk-UA';
     default:
       return getAppLocale(language);
   }

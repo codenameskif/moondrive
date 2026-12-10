@@ -1,6 +1,7 @@
 import React from 'react';
 import { Compass, Navigation2 } from 'lucide-react';
 import type { GpsReading } from '../../types/launcher';
+import { t, useLang } from '../../utils/i18n';
 import { type CardinalDirection, formatCardinalDirection } from '../../utils/units';
 
 interface HomeCompassWidgetProps {
@@ -8,18 +9,29 @@ interface HomeCompassWidgetProps {
   reduceMotion: boolean;
 }
 
-const CARDINAL_RU: Record<CardinalDirection, string> = {
-  N: 'Север',
-  NE: 'Северо-восток',
-  E: 'Восток',
-  SE: 'Юго-восток',
-  S: 'Юг',
-  SW: 'Юго-запад',
-  W: 'Запад',
-  NW: 'Северо-запад',
-};
+function getCardinalLabel(dir: CardinalDirection): string {
+  switch (dir) {
+    case 'N':
+      return t('Север');
+    case 'NE':
+      return t('Северо-восток');
+    case 'E':
+      return t('Восток');
+    case 'SE':
+      return t('Юго-восток');
+    case 'S':
+      return t('Юг');
+    case 'SW':
+      return t('Юго-запад');
+    case 'W':
+      return t('Запад');
+    case 'NW':
+      return t('Северо-запад');
+  }
+}
 
 export const HomeCompassWidget: React.FC<HomeCompassWidgetProps> = ({ gps, reduceMotion }) => {
+  useLang();
   const hasHeading =
     gps.available && gps.headingDeg !== null && Number.isFinite(gps.headingDeg);
 
@@ -35,20 +47,20 @@ export const HomeCompassWidget: React.FC<HomeCompassWidgetProps> = ({ gps, reduc
       ? `${cardinalDir} · ${headingRounded}°`
       : gps.available
         ? '— · —°'
-        : 'Компас';
+        : t('Компас');
 
   const secondaryLabel = cardinalDir
-    ? CARDINAL_RU[cardinalDir]
+    ? getCardinalLabel(cardinalDir)
     : gps.available
-      ? 'Ожидание курса'
-      : 'GPS не активен';
+      ? t('Ожидание курса')
+      : t('GPS не активен');
 
   return (
     <div
       aria-label={
         cardinalDir && headingRounded !== null
-          ? `Компас: ${CARDINAL_RU[cardinalDir]}, ${headingRounded} градусов`
-          : `Компас: ${secondaryLabel}`
+          ? t('Компас: {}, {}°', secondaryLabel, headingRounded)
+          : t('Компас: {}', secondaryLabel)
       }
       className="inline-flex items-center gap-3 max-w-full py-1 pr-2 select-none"
     >

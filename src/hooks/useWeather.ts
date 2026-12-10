@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GpsReading } from '../types/launcher';
+import { getAppLocale, getLang, t, useLang } from '../utils/i18n';
 
 export interface HourlyWeatherItem {
   timeLabel: string;
@@ -9,6 +10,7 @@ export interface HourlyWeatherItem {
 }
 
 export interface DailyWeatherItem {
+  dateIso?: string;
   dayLabel: string;
   weatherCode: number;
   tempMaxC: number;
@@ -84,24 +86,24 @@ function loadSavedLocation(): SavedWeatherLocation | null {
 }
 
 export function describeWmoCode(code: number): string {
-  if (code === 0) return 'Ясно';
-  if (code === 1) return 'Преим. ясно';
-  if (code === 2) return 'Переменная облачность';
-  if (code === 3) return 'Пасмурно';
-  if (code === 45 || code === 48) return 'Туман';
-  if (code >= 51 && code <= 57) return 'Морось';
-  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return 'Дождь';
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'Снег';
-  if (code >= 95 && code <= 99) return 'Гроза';
-  return 'Облачно';
+  if (code === 0) return t('Ясно');
+  if (code === 1) return t('Преим. ясно');
+  if (code === 2) return t('Переменная облачность');
+  if (code === 3) return t('Пасмурно');
+  if (code === 45 || code === 48) return t('Туман');
+  if (code >= 51 && code <= 57) return t('Морось');
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return t('Дождь');
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return t('Снег');
+  if (code >= 95 && code <= 99) return t('Гроза');
+  return t('Облачно');
 }
 
 function formatDayLabel(dateStr: string, index: number): string {
-  if (index === 0) return 'Сегодня';
+  if (index === 0) return t('Сегодня');
   const [y, m, d] = dateStr.split('-').map(Number);
   if (!y || !m || !d) return dateStr;
   const dateObj = new Date(y, m - 1, d);
-  const wd = dateObj.toLocaleDateString('ru-RU', { weekday: 'short' });
+  const wd = dateObj.toLocaleDateString(getAppLocale(), { weekday: 'short' });
   return `${wd.charAt(0).toUpperCase()}${wd.slice(1)}, ${d}`;
 }
 
@@ -111,10 +113,11 @@ async function resolveCityNameFromCoords(
   signal?: AbortSignal,
 ): Promise<string | null> {
   try {
+    const langCode = getLang();
     const res = await fetch(
       `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
         lat,
-      )}&longitude=${encodeURIComponent(lon)}&localityLanguage=ru`,
+      )}&longitude=${encodeURIComponent(lon)}&localityLanguage=${langCode}`,
       { signal },
     );
     if (!res.ok) return null;
@@ -131,6 +134,7 @@ async function resolveCityNameFromCoords(
 }
 
 export function useWeather(gps: GpsReading, online: boolean) {
+  const lang = useLang();
   const [savedLocation, setSavedLocation] = useState<SavedWeatherLocation | null>(() =>
     loadSavedLocation(),
   );
@@ -150,7 +154,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
 
       const res = await fetch(url, { signal });
       if (!res.ok) {
-        throw new Error('Ошибка ответа сервиса погоды');
+        throw new Error(t('Ошибка ответа сервиса погоды'));
       }
       const json = (await res.json()) as {
         current?: {
@@ -182,7 +186,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
 
       const cur = json.current;
       if (!cur || typeof cur.temperature_2m !== 'number') {
-        throw new Error('Некорректные данные погоды');
+        throw new Error(t('Некорректные данные погоды'));
       }
 
       // Extract next 3 upcoming hours + 12h road-condition window relative to current location hour
@@ -234,6 +238,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
 
       for (let i = 0; i < Math.min(5, dTimes.length); i++) {
         daily5d.push({
+          dateIso: dTimes[i],
           dayLabel: formatDayLabel(dTimes[i], i),
           weatherCode: dCodes[i] ?? 3,
           tempMaxC: Math.round(dMax[i] ?? cur.temperature_2m),
@@ -265,7 +270,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
     if (!online) {
       activeControllerRef.current = null;
       setLoading(false);
-      setError('Нет подключения к сети');
+      setError(t('Нет подключения к сети'));
       return;
     }
 
@@ -296,13 +301,13 @@ export function useWeather(gps: GpsReading, online: boolean) {
       if (gps.available && gps.latitude !== null && gps.longitude !== null) {
         const cityName = await resolveCityNameFromCoords(gps.latitude, gps.longitude, signal);
         if (signal.aborted) return;
-        await fetchForecast(gps.latitude, gps.longitude, cityName ?? 'По GPS', signal);
+        await fetchForecast(gps.latitude, gps.longitude, cityName ?? t('По GPS'), signal);
         return;
       }
 
       const ipRes = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal });
       if (!ipRes.ok) {
-        throw new Error('Включите GPS или укажите город в настройках');
+        throw new Error(t('Включите GPS или укажите город в настройках'));
       }
       const ipData = (await ipRes.json()) as {
         city?: string;
@@ -312,20 +317,20 @@ export function useWeather(gps: GpsReading, online: boolean) {
       const lat = Number.parseFloat(ipData.latitude ?? '');
       const lon = Number.parseFloat(ipData.longitude ?? '');
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-        throw new Error('Укажите город в настройках');
+        throw new Error(t('Укажите город в настройках'));
       }
       const localizedCity = await resolveCityNameFromCoords(lat, lon, signal);
       if (signal.aborted) return;
-      await fetchForecast(lat, lon, localizedCity || ipData.city || 'По сети', signal);
+      await fetchForecast(lat, lon, localizedCity || ipData.city || t('По сети'), signal);
     } catch (err) {
       if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
         if (timedOut && activeControllerRef.current === controller) {
-          setError('Превышено время ожидания ответа');
+          setError(t('Превышено время ожидания ответа'));
         }
         return;
       }
       if (activeControllerRef.current === controller) {
-        setError(err instanceof Error ? err.message : 'Нет данных погоды');
+        setError(err instanceof Error ? err.message : t('Нет данных погоды'));
       }
     } finally {
       window.clearTimeout(timeoutId);
@@ -365,7 +370,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
     searchControllerRef.current = controller;
     const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
       trimmed,
-    )}&count=6&language=ru&format=json`;
+    )}&count=6&language=${getLang()}&format=json`;
     try {
       const res = await fetch(url, { signal: controller.signal });
       if (!res.ok) return [];
@@ -396,8 +401,20 @@ export function useWeather(gps: GpsReading, online: boolean) {
     setSavedLocation(null);
   }, []);
 
+  const localizedWeather = useMemo(() => {
+    if (!weather) return null;
+    void lang;
+    return {
+      ...weather,
+      daily5d: weather.daily5d.map((item, idx) => ({
+        ...item,
+        dayLabel: item.dateIso ? formatDayLabel(item.dateIso, idx) : item.dayLabel,
+      })),
+    };
+  }, [weather, lang]);
+
   return {
-    weather,
+    weather: localizedWeather,
     loading,
     error,
     savedCityName: savedLocation?.name ?? null,

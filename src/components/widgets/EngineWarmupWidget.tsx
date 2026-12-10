@@ -1,6 +1,7 @@
 import React from 'react';
 import { CheckCircle2, Thermometer } from 'lucide-react';
 import type { TempUnit } from '../../types/launcher';
+import { t, useLang } from '../../utils/i18n';
 import { convTemp, tempUnitLabel } from '../../utils/obdDiagnostics';
 
 export type EngineWarmupPhase = 'heating' | 'ready';
@@ -39,6 +40,7 @@ export const EngineWarmupWidget: React.FC<EngineWarmupWidgetProps> = ({
   reduceMotion = false,
   onDismiss,
 }) => {
+  useLang();
   const isReady = phase === 'ready';
   const clampedPct = isReady ? 100 : Math.max(0, Math.min(100, Math.round(progressPct)));
   const thermalClasses = getThermalTintClasses(clampedPct);
@@ -59,8 +61,8 @@ export const EngineWarmupWidget: React.FC<EngineWarmupWidgetProps> = ({
       }}
       aria-label={
         isReady
-          ? `Прогрев двигателя: Можно ехать (${displayTemp}${unit})`
-          : `Прогрев двигателя: ${displayTemp}${unit}, ${clampedPct}%`
+          ? t('Прогрев двигателя: Можно ехать ({}{})', displayTemp, unit)
+          : t('Прогрев двигателя: {}{}, {}%', displayTemp, unit, clampedPct)
       }
       className="group inline-flex items-center gap-3.5 sm:gap-4 max-w-2xl cursor-pointer select-none focus:outline-none py-1 pr-2"
     >
@@ -92,14 +94,14 @@ export const EngineWarmupWidget: React.FC<EngineWarmupWidgetProps> = ({
           <>
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-base sm:text-[18px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50 truncate">
-                Можно ехать
+                {t('Можно ехать')}
               </span>
               <span className="font-mono-tabular text-xs sm:text-[13px] font-semibold leading-none text-emerald-600 dark:text-emerald-400 shrink-0">
                 100%
               </span>
             </div>
             <div className="text-xs sm:text-[13px] leading-snug text-zinc-600 dark:text-zinc-300 truncate mt-0.5 font-mono-tabular">
-              Двигатель прогрет · {displayTemp}{unit}
+              {t('Двигатель прогрет · {}{}', displayTemp, unit)}
             </div>
           </>
         ) : (
@@ -107,7 +109,7 @@ export const EngineWarmupWidget: React.FC<EngineWarmupWidgetProps> = ({
             <div className="flex items-baseline justify-between gap-3">
               <div className="flex items-baseline gap-2 min-w-0">
                 <span className="text-base sm:text-[18px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50 truncate">
-                  Прогрев двигателя
+                  {t('Прогрев двигателя')}
                 </span>
                 <span className="font-mono-tabular text-xs sm:text-[13px] font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
                   {displayTemp}{unit} / {displayTarget}{unit}

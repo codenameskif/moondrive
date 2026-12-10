@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AudioLines, BarChart3, Grip, Maximize2 } from 'lucide-react';
 import type { MediaSource } from '../../types/launcher';
+import { t, useLang } from '../../utils/i18n';
 import { SegmentedSwitch } from '../SegmentedSwitch';
 
 export type VisualizerMode = 'bars' | 'matrix' | 'wave';
@@ -142,6 +143,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
   onCanvasClick,
   className = '',
 }) => {
+  const lang = useLang();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [internalMode, setInternalMode] = useState<VisualizerMode>(() => loadVisualizerMode());
@@ -501,11 +503,11 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
         }
 
         const freqMarks = [
-          { label: '60 Гц', pos: 0.04 },
-          { label: '250 Гц', pos: 0.25 },
-          { label: '1 кГц', pos: 0.5 },
-          { label: '4 кГц', pos: 0.75 },
-          { label: '14 кГц', pos: 0.96 },
+          { label: t('60 Гц'), pos: 0.04 },
+          { label: t('250 Гц'), pos: 0.25 },
+          { label: t('1 кГц'), pos: 0.5 },
+          { label: t('4 кГц'), pos: 0.75 },
+          { label: t('14 кГц'), pos: 0.96 },
         ];
         ctx.fillStyle = labelColor;
         ctx.font = isFullscreen
@@ -545,6 +547,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
     usingExternalMedia,
     hasTrack,
     isFullscreen,
+    lang,
   ]);
 
   if (variant === 'radial') {
@@ -565,8 +568,8 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
         <button
           type="button"
           onClick={onCanvasClick}
-          aria-label="Открыть визуализатор спектра на весь экран"
-          title="Нажмите для полноэкранного визуализатора"
+          aria-label={t('Открыть визуализатор спектра на весь экран')}
+          title={t('Нажмите для полноэкранного визуализатора')}
           className={`w-full overflow-hidden rounded-lg hover:bg-zinc-100/70 dark:hover:bg-zinc-700/40 car-transition cursor-pointer block ${className}`}
         >
           <div ref={containerRef} className="w-full h-full">
@@ -589,16 +592,16 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
   const isExternalFlow = usingExternalMedia || activeSource === 'bluetooth';
   const statusText =
     activeSource === 'fm'
-      ? `FM ${fmFrequency} МГц · Реактивный спектр тюнера`
+      ? t('FM {} МГц · Реактивный спектр тюнера', fmFrequency)
       : isExternalFlow
         ? isPlaying
-          ? 'Реактивная визуализация внешнего потока'
-          : 'Ожидание BT / внешнего аудиопотока'
+          ? t('Реактивная визуализация внешнего потока')
+          : t('Ожидание BT / внешнего аудиопотока')
         : !hasTrack
-          ? 'Выберите треки для живого спектра Web Audio'
+          ? t('Выберите треки для живого спектра Web Audio')
           : isPlaying
-            ? 'Живой спектр Web Audio FFT (256)'
-            : 'Пауза — нажмите Play';
+            ? t('Живой спектр Web Audio FFT (256)')
+            : t('Пауза — нажмите Play');
 
   const handleCanvasKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!onCanvasClick) return;
@@ -618,14 +621,14 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
           <SegmentedSwitch<VisualizerMode>
             value={panelMode}
             options={[
-              { value: 'bars', label: 'Столбцы', icon: <BarChart3 className="w-3.5 h-3.5" /> },
-              { value: 'matrix', label: 'Матрица', icon: <Grip className="w-3.5 h-3.5" /> },
-              { value: 'wave', label: 'Волна', icon: <AudioLines className="w-3.5 h-3.5" /> },
+              { value: 'bars', label: t('Столбцы'), icon: <BarChart3 className="w-3.5 h-3.5" /> },
+              { value: 'matrix', label: t('Матрица'), icon: <Grip className="w-3.5 h-3.5" /> },
+              { value: 'wave', label: t('Волна'), icon: <AudioLines className="w-3.5 h-3.5" /> },
             ]}
             onChange={handleModeChange}
             size="xs"
             className="shrink-0"
-            ariaLabel="Режим визуализации спектра"
+            ariaLabel={t('Режим визуализации спектра')}
           />
         </div>
       )}
@@ -639,15 +642,15 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
         aria-label={
           onCanvasClick
             ? isFullscreen
-              ? 'Свернуть полноэкранный визуализатор'
-              : 'Открыть визуализатор спектра на весь экран'
+              ? t('Свернуть полноэкранный визуализатор')
+              : t('Открыть визуализатор спектра на весь экран')
             : undefined
         }
         title={
           onCanvasClick
             ? isFullscreen
-              ? 'Нажмите, чтобы свернуть'
-              : 'Нажмите для полноэкранного режима'
+              ? t('Нажмите, чтобы свернуть')
+              : t('Нажмите для полноэкранного режима')
             : undefined
         }
         className={`flex-1 min-h-[120px] w-full overflow-hidden relative rounded-xl bg-zinc-50/70 dark:bg-[#333742]/50 border border-zinc-200/70 dark:border-zinc-700/80 ${

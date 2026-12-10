@@ -35,6 +35,7 @@ import type {
   SystemCapabilities,
   SystemEventLogEntry,
 } from '../../types/nativeBridge';
+import { t, useLang } from '../../utils/i18n';
 import { SettingsPrimaryTabs } from './settings/SettingsPrimaryTabs';
 import { SettingsSecondaryTabs } from './settings/SettingsSecondaryTabs';
 
@@ -108,17 +109,19 @@ interface SettingsViewProps {
   onTestDrivingMode: () => void;
 }
 
-const SETTINGS_CATS: { id: SettingsCategory; label: string; icon: React.ReactNode }[] = [
-  { id: 'view', label: 'Внешний вид', icon: <Palette className="w-4 h-4 shrink-0" /> },
-  { id: 'bar', label: 'Строка состояния', icon: <Bell className="w-4 h-4 shrink-0" /> },
-  { id: 'wx', label: 'Карта и погода', icon: <CloudSun className="w-4 h-4 shrink-0" /> },
-  { id: 'media', label: 'Музыка', icon: <Music className="w-4 h-4 shrink-0" /> },
-  { id: 'maint', label: 'Обслуживание', icon: <Car className="w-4 h-4 shrink-0" /> },
-  { id: 'kit', label: 'Аптечка и ЧС', icon: <HeartPulse className="w-4 h-4 shrink-0" /> },
-  { id: 'safe', label: 'Безопасность', icon: <Shield className="w-4 h-4 shrink-0" /> },
-  { id: 'system', label: 'Система', icon: <Cpu className="w-4 h-4 shrink-0" /> },
-  { id: 'apk', label: 'О программе', icon: <Info className="w-4 h-4 shrink-0" /> },
-];
+function getSettingsCats(): { id: SettingsCategory; label: string; icon: React.ReactNode }[] {
+  return [
+    { id: 'view', label: t('Внешний вид'), icon: <Palette className="w-4 h-4 shrink-0" /> },
+    { id: 'bar', label: t('Строка состояния'), icon: <Bell className="w-4 h-4 shrink-0" /> },
+    { id: 'wx', label: t('Карта и погода'), icon: <CloudSun className="w-4 h-4 shrink-0" /> },
+    { id: 'media', label: t('Музыка'), icon: <Music className="w-4 h-4 shrink-0" /> },
+    { id: 'maint', label: t('Обслуживание'), icon: <Car className="w-4 h-4 shrink-0" /> },
+    { id: 'kit', label: t('Аптечка и ЧС'), icon: <HeartPulse className="w-4 h-4 shrink-0" /> },
+    { id: 'safe', label: t('Безопасность'), icon: <Shield className="w-4 h-4 shrink-0" /> },
+    { id: 'system', label: t('Система'), icon: <Cpu className="w-4 h-4 shrink-0" /> },
+    { id: 'apk', label: t('О программе'), icon: <Info className="w-4 h-4 shrink-0" /> },
+  ];
+}
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
@@ -176,6 +179,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onResetDefaults,
   onTestDrivingMode,
 }) => {
+  const lang = useLang();
   const [internalTab, setInternalTab] = useState<SettingsCategory>('view');
   const activeTab = activeCategory ?? internalTab;
   const setActiveTab = (cat: SettingsCategory) => {
@@ -196,7 +200,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const kitSummary = useMemo(
     () => summarizeFirstAid(settings.firstAidSettings),
-    [settings.firstAidSettings],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [settings.firstAidSettings, lang],
   );
   const githubUpdate = useGitHubUpdate(true);
 
@@ -214,12 +219,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const isPrimaryTab =
     activeTab === 'view' || activeTab === 'bar' || activeTab === 'wx' || activeTab === 'media';
 
+  const settingsCats = getSettingsCats();
+
   return (
     <div className="h-full p-2 overflow-hidden">
       <div className="h-full grid grid-cols-1 md:grid-cols-[230px_1fr] gap-2">
         {/* Left Navigation Sidebar */}
         <aside className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-2.5 flex md:flex-col gap-1.5 overflow-x-auto md:overflow-y-auto car-scroll shrink-0">
-          {SETTINGS_CATS.map((item) => {
+          {settingsCats.map((item) => {
             const active = activeTab === item.id;
             const kitDotColor = kitDotColorFor(item.id);
             return (

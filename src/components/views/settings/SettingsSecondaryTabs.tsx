@@ -26,7 +26,7 @@ import {
   Volume2,
   Wifi,
 } from 'lucide-react';
-import { DEFAULT_OBD_THRESHOLDS } from '../../../data/defaults';
+import { DEFAULT_OBD_THRESHOLDS, DEFAULT_SETTINGS } from '../../../data/defaults';
 import {
   CURRENCY_OPTIONS,
   LANGUAGE_OPTIONS,
@@ -72,6 +72,7 @@ import {
   shareDiagnosticReport,
   useAppErrorLog,
 } from '../../../utils/errorLog';
+import { getAppLocale, t, useLang } from '../../../utils/i18n';
 import { getNativeBridge, subscribeNativeEvent } from '../../../utils/nativeBridge';
 import {
   convertDistanceValue,
@@ -221,6 +222,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   onTestDrivingMode,
   githubUpdate,
 }) => {
+  useLang();
   const localGithubUpdate = useGitHubUpdate(false);
   const updater = githubUpdate ?? localGithubUpdate;
   const [notesExpanded, setNotesExpanded] = useState<boolean>(false);
@@ -258,8 +260,9 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   const maint = settings.maintenanceSettings;
   const safety = settings.safetySettings;
   const sys = settings.systemSettings;
-  const currencySymbol =
-    CURRENCY_OPTIONS.find((c) => c.code === maint.currency)?.symbol ?? '₸';
+  const currencySymbol = t(
+    CURRENCY_OPTIONS.find((c) => c.code === maint.currency)?.symbol ?? '₸',
+  );
 
   const buildFullReport = () =>
     buildDiagnosticReportText({
@@ -301,7 +304,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   const handleClearAllLogs = () => {
     clearAppErrorLog();
     onClearSystemEvents();
-    setDiagNotice('Журналы ошибок и событий очищены');
+    setDiagNotice(t('Журналы ошибок и событий очищены'));
   };
 
   const totalIssueCount =
@@ -323,7 +326,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
       }
       setBackupMsg(res.message);
     } catch {
-      setBackupMsg('Не удалось экспортировать файл');
+      setBackupMsg(t('Не удалось экспортировать файл'));
     }
   };
 
@@ -336,9 +339,9 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
       try {
         const parsed = JSON.parse(String(reader.result)) as Partial<LauncherSettings>;
         onUpdateSettings((prev) => ({ ...prev, ...parsed }));
-        setBackupMsg('Настройки восстановлены из копии');
+        setBackupMsg(t('Настройки восстановлены из копии'));
       } catch {
-        setBackupMsg('Некорректный JSON-файл копии');
+        setBackupMsg(t('Некорректный JSON-файл копии'));
       }
     };
     reader.readAsText(file);
@@ -348,34 +351,34 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
     const bridge = getNativeBridge();
     if (!bridge) {
       setBtProbeMsg(
-        'В браузере/WebView без Kotlin-модуля системный Bluetooth недоступен. Списки спаренных и подключённых устройств поступают из Android Core.',
+        t('В браузере/WebView без Kotlin-модуля системный Bluetooth недоступен. Списки спаренных и подключённых устройств поступают из Android Core.'),
       );
       return;
     }
     const list = onRefreshBluetooth();
     if (list && list.length > 0) {
       const connectedCount = list.filter((d) => d.connected).length;
-      setBtProbeMsg(`Спарено в Android: ${list.length}, подключено сейчас: ${connectedCount}`);
+      setBtProbeMsg(t('Спарено в Android: {}, подключено сейчас: {}', list.length, connectedCount));
     } else {
-      setBtProbeMsg('В Android нет спаренных Bluetooth-устройств. Откройте настройки BT Android.');
+      setBtProbeMsg(t('В Android нет спаренных Bluetooth-устройств. Откройте настройки BT Android.'));
     }
   };
 
   const handleBtConnectionClick = (devName: string, idOrAddress: string, connect: boolean) => {
     const res = onConnectBtDevice(idOrAddress, connect);
     if (res.status === 'unavailable' || res.status === 'error') {
-      setBtProbeMsg(res.reason || res.message || 'Управление подключением Bluetooth недоступно');
+      setBtProbeMsg(res.reason || res.message || t('Управление подключением Bluetooth недоступно'));
       return;
     }
     if (res.status === 'rejected') {
-      setBtProbeMsg(res.reason || `Операция для ${devName} отклонена системой`);
+      setBtProbeMsg(res.reason || t('Операция для {} отклонена системой', devName));
       return;
     }
     setBtProbeMsg(
       res.message ||
         (connect
-          ? `Запрос подключения к ${devName} отправлен — ожидание подтверждения от Android BT`
-          : `Запрос отключения ${devName} отправлен — ожидание подтверждения от Android BT`),
+          ? t('Запрос подключения к {} отправлен — ожидание подтверждения от Android BT', devName)
+          : t('Запрос отключения {} отправлен — ожидание подтверждения от Android BT', devName)),
     );
   };
 
@@ -420,10 +423,10 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
       <div className="space-y-6">
         <div>
           <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-            Обслуживание
+            {t('Обслуживание')}
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Компас и TPMS на главном экране, пробег, интервалы ТО, единицы измерения, топливо, сезонная резина и журнал обслуживания
+            {t('Компас и TPMS на главном экране, пробег, интервалы ТО, единицы измерения, топливо, сезонная резина и журнал обслуживания')}
           </p>
         </div>
 
@@ -431,8 +434,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
           <ToggleCard
             grouped
-            label="Компас на главном экране"
-            hint="Всегда показывает стороны света и курс в левом верхнем углу"
+            label={t('Компас на главном экране')}
+            hint={t('Всегда показывает стороны света и курс в левом верхнем углу')}
             checked={settings.launcherLayout.showHomeCompass}
             onChange={(showHomeCompass) =>
               onUpdateSettings((p) => ({
@@ -443,11 +446,11 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           />
           <ToggleCard
             grouped
-            label="Давление в шинах (TPMS)"
+            label={t('Давление в шинах (TPMS)')}
             hint={
               hasTpmsData
-                ? 'Данные TPMS поступают — виджет отображается на главном экране'
-                : 'Отображается автоматически на главном экране, когда поступают данные из OBD-II или Bluetooth'
+                ? t('Данные TPMS поступают — виджет отображается на главном экране')
+                : t('Отображается автоматически на главном экране, когда поступают данные из OBD-II или Bluetooth')
             }
             checked={settings.launcherLayout.showHomeTpms}
             onChange={(showHomeTpms) =>
@@ -459,8 +462,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           />
           <ToggleCard
             grouped
-            label="Обслуживание на главном экране"
-            hint="В верхнем виджете показывается ближайший по срочности параметр (масло, ТО, резина, другое)."
+            label={t('Обслуживание на главном экране')}
+            hint={t('В верхнем виджете показывается ближайший по срочности параметр (масло, ТО, резина, другое).')}
             checked={maint.showOnHome}
             onChange={(v) =>
               onUpdateSettings((p) => ({
@@ -475,12 +478,12 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
-              Модель автомобиля (отображается на виджете)
+              {t('Модель автомобиля (отображается на виджете)')}
             </span>
             <input
               type="text"
               maxLength={64}
-              placeholder="Автомобиль"
+              placeholder={t('Автомобиль')}
               value={settings.vehicleName}
               onChange={(e) =>
                 onUpdateSettings((p) => ({
@@ -490,7 +493,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               }
               onBlur={() => {
                 const trimmed = settings.vehicleName.trim();
-                const next = trimmed || 'Автомобиль';
+                const next = trimmed || DEFAULT_SETTINGS.vehicleName;
                 if (next !== settings.vehicleName) {
                   onUpdateSettings((p) => ({
                     ...p,
@@ -504,7 +507,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
-              Текущий пробег ({distLabel})
+              {t('Текущий пробег ({})', distLabel)}
             </span>
             <NumericInput
               min={0}
@@ -527,7 +530,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
             <span className="flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-              <span>Последняя замена масла ({distLabel})</span>
+              <span>{t('Последняя замена масла ({})', distLabel)}</span>
               <span
                 className={`font-mono-tabular text-[11px] font-medium ${
                   oilLeftKm <= 0
@@ -538,8 +541,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 }`}
               >
                 {oilLeftKm <= 0
-                  ? `просрочено ${formatDistanceValue(Math.abs(oilLeftKm), vSet.distanceUnit, vSet.speedUnit, lang)}`
-                  : `осталось ${formatDistanceValue(oilLeftKm, vSet.distanceUnit, vSet.speedUnit, lang)}`}
+                  ? t('просрочено {}', formatDistanceValue(Math.abs(oilLeftKm), vSet.distanceUnit, vSet.speedUnit, lang))
+                  : t('осталось {}', formatDistanceValue(oilLeftKm, vSet.distanceUnit, vSet.speedUnit, lang))}
               </span>
             </span>
             <NumericInput
@@ -563,7 +566,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
-              Интервал масла ({distLabel})
+              {t('Интервал масла ({})', distLabel)}
             </span>
             <NumericInput
               min={minIntervalDisplay}
@@ -589,7 +592,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
             <span className="flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-              <span>Последнее ТО ({distLabel})</span>
+              <span>{t('Последнее ТО ({})', distLabel)}</span>
               <span
                 className={`font-mono-tabular text-[11px] font-medium ${
                   serviceLeftKm <= 0
@@ -600,8 +603,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 }`}
               >
                 {serviceLeftKm <= 0
-                  ? `просрочено ${formatDistanceValue(Math.abs(serviceLeftKm), vSet.distanceUnit, vSet.speedUnit, lang)}`
-                  : `осталось ${formatDistanceValue(serviceLeftKm, vSet.distanceUnit, vSet.speedUnit, lang)}`}
+                  ? t('просрочено {}', formatDistanceValue(Math.abs(serviceLeftKm), vSet.distanceUnit, vSet.speedUnit, lang))
+                  : t('осталось {}', formatDistanceValue(serviceLeftKm, vSet.distanceUnit, vSet.speedUnit, lang))}
               </span>
             </span>
             <NumericInput
@@ -625,7 +628,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
-              Интервал ТО ({distLabel})
+              {t('Интервал ТО ({})', distLabel)}
             </span>
             <NumericInput
               min={minIntervalDisplay}
@@ -650,7 +653,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           </label>
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Объём бака (литры)</span>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">{t('Объём бака (литры)')}</span>
             <NumericInput
               min={10}
               max={200}
@@ -672,7 +675,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
-              Цена топлива за 1 л ({currencySymbol})
+              {t('Цена топлива за 1 л ({})', currencySymbol)}
             </span>
             <NumericInput
               min={0}
@@ -695,18 +698,18 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
         {/* Единицы измерения */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
-          <div className="text-sm font-semibold">Единицы измерения</div>
+          <div className="text-sm font-semibold">{t('Единицы измерения')}</div>
 
           <div className="rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 divide-y divide-zinc-200 dark:divide-zinc-700/80 overflow-hidden">
             {/* Скорость */}
             <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
               <div className="min-w-0">
-                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Скорость</div>
+                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{t('Скорость')}</div>
               </div>
               <SegmentedSwitch<SpeedUnitMode>
                 value={vSet.speedUnit}
                 options={[
-                  { value: 'auto', label: 'Авто' },
+                  { value: 'auto', label: t('Авто') },
                   { value: 'kmh', label: 'km/h' },
                   { value: 'mph', label: 'mph' },
                 ]}
@@ -718,7 +721,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 }
                 size="sm"
                 className="font-mono-tabular"
-                ariaLabel="Единицы скорости"
+                ariaLabel={t('Единицы скорости')}
               />
             </div>
 
@@ -726,13 +729,13 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                  Обслуживание
+                  {t('Обслуживание')}
                 </div>
               </div>
               <SegmentedSwitch<DistanceUnitMode>
                 value={vSet.distanceUnit}
                 options={[
-                  { value: 'same', label: 'Как у скорости' },
+                  { value: 'same', label: t('Как у скорости') },
                   { value: 'km', label: 'km' },
                   { value: 'mi', label: 'mi' },
                 ]}
@@ -744,7 +747,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 }
                 size="sm"
                 className="font-mono-tabular"
-                ariaLabel="Единицы пробега и обслуживания"
+                ariaLabel={t('Единицы пробега и обслуживания')}
               />
             </div>
 
@@ -752,10 +755,10 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
               <div className="min-w-0">
                 <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                  Единицы давления в шинах (TPMS)
+                  {t('Единицы давления в шинах (TPMS)')}
                 </div>
                 <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Давление в шинах на виджете и в диагностике
+                  {t('Давление в шинах на виджете и в диагностике')}
                 </div>
               </div>
               <SegmentedSwitch<'bar' | 'psi'>
@@ -772,7 +775,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 }
                 size="sm"
                 className="font-mono-tabular"
-                ariaLabel="Единицы давления в шинах"
+                ariaLabel={t('Единицы давления в шинах')}
               />
             </div>
 
@@ -786,17 +789,22 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               >
                 <div className="min-w-0">
                   <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                    Корректировка спидометра
+                    {t('Корректировка спидометра')}
                   </div>
                   <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    Прибавляет или вычитает из скорости GPS, чтобы она совпадала с приборной панелью автомобиля
+                    {t('Прибавляет или вычитает из скорости GPS, чтобы она совпадала с приборной панелью автомобиля')}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="text-xs font-mono-tabular font-semibold text-zinc-500 dark:text-zinc-300">
                     {vSet.gpsSpeedOffsetKmh === 0
-                      ? 'Нет'
-                      : `${vSet.gpsSpeedOffsetKmh > 0 ? '+' : ''}${vSet.gpsSpeedOffsetKmh} км/ч`}
+                      ? t('Нет')
+                      : t(
+                          '{} км/ч',
+                          vSet.gpsSpeedOffsetKmh > 0
+                            ? `+${vSet.gpsSpeedOffsetKmh}`
+                            : vSet.gpsSpeedOffsetKmh,
+                        )}
                   </span>
                   <ChevronRight
                     className={`w-4 h-4 text-zinc-400 car-transition ${
@@ -811,7 +819,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      aria-label="Уменьшить корректировку"
+                      aria-label={t('Уменьшить корректировку')}
                       onClick={() =>
                         onUpdateSettings((p) => ({
                           ...p,
@@ -844,7 +852,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                     />
                     <button
                       type="button"
-                      aria-label="Увеличить корректировку"
+                      aria-label={t('Увеличить корректировку')}
                       onClick={() =>
                         onUpdateSettings((p) => ({
                           ...p,
@@ -858,7 +866,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400 ml-1">км/ч</span>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400 ml-1">{t('км/ч')}</span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -896,17 +904,17 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
         {/* Сезонная резина */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
-          <div className="text-sm font-semibold">Сезонная резина</div>
+          <div className="text-sm font-semibold">{t('Сезонная резина')}</div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
             <div>
-              <div className="text-sm font-medium">Установленная резина</div>
+              <div className="text-sm font-medium">{t('Установленная резина')}</div>
             </div>
             <SegmentedSwitch<'winter' | 'summer'>
               value={maint.tireType}
               options={[
-                { value: 'winter', label: 'Зимняя' },
-                { value: 'summer', label: 'Летняя' },
+                { value: 'winter', label: t('Зимняя') },
+                { value: 'summer', label: t('Летняя') },
               ]}
               onChange={(tireType) =>
                 onUpdateSettings((p) => ({
@@ -915,7 +923,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 }))
               }
               size="sm"
-              ariaLabel="Установленная резина"
+              ariaLabel={t('Установленная резина')}
             />
           </div>
 
@@ -923,18 +931,18 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-sm font-medium">Настройка дат смены резины</div>
+                <div className="text-sm font-medium">{t('Настройка дат смены резины')}</div>
                 {maint.tireRuleMode === 'country' && (
                   <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    По закону страны: {activeRule.name}
+                    {t('По закону страны: {}', t(activeRule.name))}
                   </div>
                 )}
               </div>
               <SegmentedSwitch<'country' | 'custom'>
                 value={maint.tireRuleMode}
                 options={[
-                  { value: 'country', label: 'По закону страны' },
-                  { value: 'custom', label: 'Своя дата' },
+                  { value: 'country', label: t('По закону страны') },
+                  { value: 'custom', label: t('Своя дата') },
                 ]}
                 onChange={(tireRuleMode) =>
                   onUpdateSettings((p) => ({
@@ -943,14 +951,14 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   }))
                 }
                 size="sm"
-                ariaLabel="Настройка дат смены резины"
+                ariaLabel={t('Настройка дат смены резины')}
               />
             </div>
 
             {maint.tireRuleMode === 'custom' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
                 <div className="p-3 rounded-xl bg-white/70 dark:bg-[#22252D]/60 border border-zinc-200/80 dark:border-zinc-700/80 space-y-2">
-                  <div className="font-semibold">Переход на зимнюю</div>
+                  <div className="font-semibold">{t('Переход на зимнюю')}</div>
                   <div className="flex items-center gap-2">
                     <NumericInput
                       min={1}
@@ -973,10 +981,10 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                       <CustomSelect<number>
                         size="sm"
                         value={maint.winterStartMonth}
-                        ariaLabel="Месяц перехода на зимнюю резину"
+                        ariaLabel={t('Месяц перехода на зимнюю резину')}
                         options={MONTHS_SHORT_RU.map((m, idx) => ({
                           value: idx + 1,
-                          label: m,
+                          label: t(m),
                         }))}
                         onChange={(winterStartMonth) =>
                           onUpdateSettings((p) => ({
@@ -992,7 +1000,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-white/70 dark:bg-[#22252D]/60 border border-zinc-200/80 dark:border-zinc-700/80 space-y-2">
-                  <div className="font-semibold">Переход на летнюю</div>
+                  <div className="font-semibold">{t('Переход на летнюю')}</div>
                   <div className="flex items-center gap-2">
                     <NumericInput
                       min={1}
@@ -1015,10 +1023,10 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                       <CustomSelect<number>
                         size="sm"
                         value={maint.summerStartMonth}
-                        ariaLabel="Месяц перехода на летнюю резину"
+                        ariaLabel={t('Месяц перехода на летнюю резину')}
                         options={MONTHS_SHORT_RU.map((m, idx) => ({
                           value: idx + 1,
-                          label: m,
+                          label: t(m),
                         }))}
                         onChange={(summerStartMonth) =>
                           onUpdateSettings((p) => ({
@@ -1038,8 +1046,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           </div>
 
           <ToggleCard
-            label="Учитывать температуру по погоде"
-            hint="Подскажет переобуться раньше при похолодании ≤ +5 °C или потеплении ≥ +10 °C"
+            label={t('Учитывать температуру по погоде')}
+            hint={t('Подскажет переобуться раньше при похолодании ≤ +5 °C или потеплении ≥ +10 °C')}
             checked={maint.tireWeatherAware}
             onChange={(v) =>
               onUpdateSettings((p) => ({
@@ -1053,14 +1061,14 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         {/* Другое обслуживание */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <div>
-            <div className="text-sm font-semibold">Другое обслуживание</div>
+            <div className="text-sm font-semibold">{t('Другое обслуживание')}</div>
             <div className="text-xs text-zinc-500 dark:text-zinc-400">
-              Добавить обслуживание: масло, ТО, фильтры, свечи, тормоза, страховка...
+              {t('Добавить обслуживание: масло, ТО, фильтры, свечи, тормоза, страховка...')}
             </div>
           </div>
           <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-              Отслеживаемые пункты
+              {t('Отслеживаемые пункты')}
               {maint.customItems.length > 0 && (
                 <span className="ml-2 text-xs font-mono-tabular text-zinc-500 dark:text-zinc-400">
                   ({maint.customItems.length})
@@ -1073,7 +1081,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               className="min-h-[38px] px-4 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer car-transition"
             >
               <Plus className="w-3.5 h-3.5 text-[var(--accent-color)]" />
-              Выбрать из списка
+              {t('Выбрать из списка')}
             </button>
           </div>
           <MaintenancePickerModal
@@ -1111,12 +1119,12 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 const statusText =
                   kmLeft !== null
                     ? kmLeft <= 0
-                      ? `просрочено ${formatDistanceValue(Math.abs(kmLeft), vSet.distanceUnit, vSet.speedUnit, lang)}`
-                      : `осталось ${formatDistanceValue(kmLeft, vSet.distanceUnit, vSet.speedUnit, lang)}`
+                      ? t('просрочено {}', formatDistanceValue(Math.abs(kmLeft), vSet.distanceUnit, vSet.speedUnit, lang))
+                      : t('осталось {}', formatDistanceValue(kmLeft, vSet.distanceUnit, vSet.speedUnit, lang))
                     : daysLeft !== null
                       ? daysLeft <= 0
-                        ? `просрочено ${Math.abs(daysLeft)} дн.`
-                        : `осталось ${daysLeft} дн.`
+                        ? t('просрочено {} дн.', Math.abs(daysLeft))
+                        : t('осталось {} дн.', daysLeft)
                       : null;
 
                 const isCrit =
@@ -1145,7 +1153,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate">
-                          {item.title}
+                          {t(item.title)}
                         </span>
                         {statusText && (
                           <span
@@ -1179,21 +1187,21 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                             }}
                             className="min-h-[34px] px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
                           >
-                            Удалить
+                            {t('Удалить')}
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmAction(null)}
                             className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
                           >
-                            Отмена
+                            {t('Отмена')}
                           </button>
                         </div>
                       ) : (
                         <button
                           type="button"
                           onClick={() => setConfirmAction(`del-custom:${item.id}`)}
-                          aria-label={`Удалить ${item.title}`}
+                          aria-label={t('Удалить {}', t(item.title))}
                           className="w-9 h-9 rounded-lg grid place-items-center text-zinc-400 hover:text-red-500 cursor-pointer shrink-0"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1212,7 +1220,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         <>
                           <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 block">
                             <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
-                              Меняли на ({distLabel})
+                              {t('Меняли на ({})', distLabel)}
                             </span>
                             <NumericInput
                               min={0}
@@ -1236,7 +1244,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
                           <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 block">
                             <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
-                              Интервал ({distLabel})
+                              {t('Интервал ({})', distLabel)}
                             </span>
                             <NumericInput
                               min={Math.max(100, Math.round(minIntervalDisplay / 2))}
@@ -1261,7 +1269,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                       {useDays && !useKm && (
                         <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 block">
                           <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
-                            Интервал (дн.)
+                            {t('Интервал (дн.)')}
                           </span>
                           <NumericInput
                             min={1}
@@ -1280,7 +1288,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                       {useDays && (
                         <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 block">
                           <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
-                            Дата замены
+                            {t('Дата замены')}
                           </span>
                           <input
                             type="date"
@@ -1305,20 +1313,20 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
         {/* Журнал обслуживания + Экспорт/Импорт */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
-          <div className="text-sm font-semibold">Журнал обслуживания</div>
+          <div className="text-sm font-semibold">{t('Журнал обслуживания')}</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input
               type="text"
               value={logTitle}
               onChange={(e) => setLogTitle(e.target.value)}
-              placeholder="Работа (напр. Замена свечей и фильтров)"
+              placeholder={t('Работа (напр. Замена свечей и фильтров)')}
               className="min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs focus:outline-none"
             />
             <input
               type="text"
               value={logNote}
               onChange={(e) => setLogNote(e.target.value)}
-              placeholder="Масло/детали/стоимость (необяз.)"
+              placeholder={t('Масло/детали/стоимость (необяз.)')}
               className="min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs focus:outline-none"
             />
           </div>
@@ -1348,7 +1356,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             className="min-h-[40px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            Добавить запись (на {formatDistanceValue(maint.currentOdoKm, vSet.distanceUnit, vSet.speedUnit, lang)})
+            {t('Добавить запись (на {})', formatDistanceValue(maint.currentOdoKm, vSet.distanceUnit, vSet.speedUnit, lang))}
           </button>
 
           {maint.log.length > 0 && (
@@ -1361,7 +1369,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   <div>
                     <div className="font-semibold">{entry.title}</div>
                     <div className="text-zinc-500 dark:text-zinc-400">
-                      {new Date(entry.dateIso).toLocaleDateString('ru-RU')} ·{' '}
+                      {new Date(entry.dateIso).toLocaleDateString(getAppLocale(lang))} ·{' '}
                       {formatDistanceValue(entry.odoKm, vSet.distanceUnit, vSet.speedUnit, lang)}
                       {entry.note ? ` · ${entry.note}` : ''}
                     </div>
@@ -1382,20 +1390,20 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         }}
                         className="min-h-[34px] px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
                       >
-                        Удалить
+                        {t('Удалить')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmAction(null)}
                         className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
                       >
-                        Отмена
+                        {t('Отмена')}
                       </button>
                     </div>
                   ) : (
                     <button
                       type="button"
-                      aria-label="Удалить запись"
+                      aria-label={t('Удалить запись')}
                       onClick={() => setConfirmAction(`del-maint-log:${entry.id}`)}
                       className="w-9 h-9 rounded-lg grid place-items-center text-zinc-400 hover:text-red-500 cursor-pointer shrink-0"
                     >
@@ -1409,9 +1417,9 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
           <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="text-sm font-medium">Резервная копия настроек и истории ТО</div>
+              <div className="text-sm font-medium">{t('Резервная копия настроек и истории ТО')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                Сохраните JSON-файл при смене устройства или браузера
+                {t('Сохраните JSON-файл при смене устройства или браузера')}
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -1421,7 +1429,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                Экспорт
+                {t('Экспорт')}
               </button>
               <button
                 type="button"
@@ -1429,7 +1437,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
-                Импорт
+                {t('Импорт')}
               </button>
             </div>
           </div>
@@ -1455,16 +1463,16 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
       <div className="space-y-6">
         <div>
           <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-            Безопасность
+            {t('Безопасность')}
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Режим вождения, оповещения о скорости и пороговые сигналы OBD
+            {t('Режим вождения, оповещения о скорости и пороговые сигналы OBD')}
           </p>
         </div>
 
         <ToggleCard
-          label="Автоматический режим вождения"
-          hint="Упрощает интерфейс и скрывает сложные разделы на скорости"
+          label={t('Автоматический режим вождения')}
+          hint={t('Упрощает интерфейс и скрывает сложные разделы на скорости')}
           checked={safety.autoDrivingMode}
           onChange={(v) =>
             onUpdateSettings((p) => ({
@@ -1476,13 +1484,13 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            Порог включения по скорости
+            {t('Порог включения по скорости')}
           </div>
           <SegmentedSwitch<20 | 30 | 40>
             value={safety.drivingSpeedThreshold}
             options={([20, 30, 40] as const).map((kmh) => ({
               value: kmh,
-              label: `${kmh} км/ч`,
+              label: t('{} км/ч', kmh),
             }))}
             onChange={(drivingSpeedThreshold) =>
               onUpdateSettings((p) => ({
@@ -1491,17 +1499,17 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               }))
             }
             size="sm"
-            ariaLabel="Порог включения по скорости"
+            ariaLabel={t('Порог включения по скорости')}
           />
         </div>
 
         <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-100/80 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
           <div className="min-w-0">
             <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Проверка режима вождения
+              {t('Проверка режима вождения')}
             </div>
             <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Откроет экран движения; для выхода удерживайте «Снять блок» 1.5 с
+              {t('Откроет экран движения; для выхода удерживайте «Снять блок» 1.5 с')}
             </div>
           </div>
           <button
@@ -1513,12 +1521,12 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               color: 'var(--accent-contrast)',
             }}
           >
-            Проверить
+            {t('Проверить')}
           </button>
         </div>
 
         <ToggleCard
-          label="Оповещение о превышении скорости"
+          label={t('Оповещение о превышении скорости')}
           checked={safety.speedLimitAlert}
           onChange={(v) =>
             onUpdateSettings((p) => ({
@@ -1531,9 +1539,9 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-sm font-medium">Порог скорости для оповещения</div>
+              <div className="text-sm font-medium">{t('Порог скорости для оповещения')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                При превышении этого значения в режиме вождения звучит сигнал
+                {t('При превышении этого значения в режиме вождения звучит сигнал')}
               </div>
             </div>
             <div className="flex items-center gap-1.5">
@@ -1554,17 +1562,17 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 }
                 className="w-20 min-h-[38px] px-2.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs font-semibold text-center"
               />
-              <span className="text-xs text-zinc-500">км/ч</span>
+              <span className="text-xs text-zinc-500">{t('км/ч')}</span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-zinc-500 dark:text-zinc-400">Быстрый выбор порога</span>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">{t('Быстрый выбор порога')}</span>
             <SegmentedSwitch<number>
               value={safety.speedLimitKmh}
               options={[50, 60, 65, 70].map((val) => ({
                 value: val,
-                label: `${val} км/ч`,
+                label: t('{} км/ч', val),
               }))}
               onChange={(speedLimitKmh) =>
                 onUpdateSettings((p) => ({
@@ -1573,13 +1581,13 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 }))
               }
               size="sm"
-              ariaLabel="Быстрый выбор порога скорости"
+              ariaLabel={t('Быстрый выбор порога скорости')}
             />
           </div>
 
           <div className="flex items-center justify-between gap-3 pt-1">
             <span className="text-xs text-zinc-500 dark:text-zinc-400">
-              Проверить громкость и тон сигнала (beep)
+              {t('Проверить громкость и тон сигнала (beep)')}
             </span>
             <button
               type="button"
@@ -1587,7 +1595,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               className="min-h-[36px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Volume2 className="w-3.5 h-3.5" />
-              Проверить сигнал
+              {t('Проверить сигнал')}
             </button>
           </div>
         </div>
@@ -1595,8 +1603,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         {/* Пороги показателей OBD */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <ToggleCard
-            label="Оповещать о показателях"
-            hint="Уведомления, цветовое выделение и запись событий при выходе параметров OBD за пороги"
+            label={t('Оповещать о показателях')}
+            hint={t('Уведомления, цветовое выделение и запись событий при выходе параметров OBD за пороги')}
             checked={safety.obdAlertsEnabled}
             onChange={(v) => {
               if (!v) setEditingThreshold(null);
@@ -1615,7 +1623,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                Когда каждый показатель подаёт сигнал
+                {t('Когда каждый показатель подаёт сигнал')}
               </span>
               {confirmAction === 'reset-thresholds' ? (
                 <div className="flex items-center gap-1.5">
@@ -1638,14 +1646,14 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                       color: 'var(--accent-contrast)',
                     }}
                   >
-                    Подтвердить
+                    {t('Подтвердить')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmAction(null)}
                     className="min-h-[34px] px-2.5 rounded-lg bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
                   >
-                    Отмена
+                    {t('Отмена')}
                   </button>
                 </div>
               ) : (
@@ -1656,7 +1664,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  Сбросить все
+                  {t('Сбросить все')}
                 </button>
               )}
             </div>
@@ -1704,9 +1712,9 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold">{item.label}</div>
+                          <div className="text-xs font-semibold">{t(item.label)}</div>
                           <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                            {item.hint}
+                            {t(item.hint)}
                           </div>
                         </div>
                         <span
@@ -1725,7 +1733,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         role="switch"
                         disabled={!safety.obdAlertsEnabled}
                         aria-checked={cfg.enabled}
-                        aria-label={`Оповещение: ${item.label}`}
+                        aria-label={t('Оповещение: {}', t(item.label))}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (!safety.obdAlertsEnabled) return;
@@ -1748,7 +1756,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         {item.key === 'voltage' && (
                           <>
                             <label className="space-y-1">
-                              <span className="text-zinc-500">Низкое предупреждение ({item.unit})</span>
+                              <span className="text-zinc-500">{t('Низкое предупреждение ({})', item.unit)}</span>
                               <NumericInput
                                 min={item.min}
                                 max={item.max}
@@ -1759,7 +1767,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                               />
                             </label>
                             <label className="space-y-1">
-                              <span className="text-zinc-500">Критически низкое ({item.unit})</span>
+                              <span className="text-zinc-500">{t('Критически низкое ({})', item.unit)}</span>
                               <NumericInput
                                 min={item.min}
                                 max={item.max}
@@ -1774,12 +1782,12 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         <label className="space-y-1">
                           <span className="text-zinc-500">
                             {item.key === 'voltage'
-                              ? `Высокое предупреждение (${item.unit})`
+                              ? t('Высокое предупреждение ({})', item.unit)
                               : item.key === 'fuel'
-                                ? `Предупреждение, ниже (${item.unit})`
+                                ? t('Предупреждение, ниже ({})', item.unit)
                                 : item.key === 'stft' || item.key === 'ltft'
-                                  ? `Предупреждение (±${item.unit})`
-                                  : `Предупреждение (${item.unit})`}
+                                  ? t('Предупреждение (±{})', item.unit)
+                                  : t('Предупреждение ({})', item.unit)}
                           </span>
                           <NumericInput
                             min={item.min}
@@ -1793,12 +1801,12 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         <label className="space-y-1">
                           <span className="text-zinc-500">
                             {item.key === 'voltage'
-                              ? `Критически высокое (${item.unit})`
+                              ? t('Критически высокое ({})', item.unit)
                               : item.key === 'fuel'
-                                ? `Критично, ниже (${item.unit})`
+                                ? t('Критично, ниже ({})', item.unit)
                                 : item.key === 'stft' || item.key === 'ltft'
-                                  ? `Критично (±${item.unit})`
-                                  : `Критично (${item.unit})`}
+                                  ? t('Критично (±{})', item.unit)
+                                  : t('Критично ({})', item.unit)}
                           </span>
                           <NumericInput
                             min={item.min}
@@ -1821,7 +1829,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         {/* Журнал событий */}
         <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold">Журнал событий ({obdEvents.length})</span>
+            <span className="text-sm font-semibold">{t('Журнал событий ({})', obdEvents.length)}</span>
             {confirmAction === 'clear-obd-events' && obdEvents.length > 0 ? (
               <div className="flex items-center gap-1.5">
                 <button
@@ -1832,14 +1840,14 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   }}
                   className="min-h-[34px] px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
                 >
-                  Очистить
+                  {t('Очистить')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmAction(null)}
                   className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
                 >
-                  Отмена
+                  {t('Отмена')}
                 </button>
               </div>
             ) : (
@@ -1849,15 +1857,15 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 disabled={obdEvents.length === 0}
                 className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 disabled:opacity-40 cursor-pointer"
               >
-                Очистить
+                {t('Очистить')}
               </button>
             )}
           </div>
           {obdEvents.length === 0 ? (
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {safety.obdAlertsEnabled
-                ? 'Отклонений параметров OBD пока не зафиксировано.'
-                : 'Запись событий приостановлена — включите «Оповещать о показателях».'}
+                ? t('Отклонений параметров OBD пока не зафиксировано.')
+                : t('Запись событий приостановлена — включите «Оповещать о показателях».')}
             </p>
           ) : (
             <div className="space-y-1.5 max-h-56 overflow-y-auto car-scroll">
@@ -1879,7 +1887,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                     <div className="text-zinc-500 dark:text-zinc-400 truncate">{ev.detail}</div>
                   </div>
                   <span className="font-mono-tabular text-[11px] text-zinc-400 shrink-0">
-                    {new Date(ev.at).toLocaleTimeString('ru-RU', {
+                    {new Date(ev.at).toLocaleTimeString(getAppLocale(), {
                       hour: '2-digit',
                       minute: '2-digit',
                       second: '2-digit',
@@ -1899,10 +1907,10 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
       <div className="space-y-6">
         <div>
           <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-            Система
+            {t('Система')}
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Страна, валюта, язык, беспроводные модули, шина OBD-II / CAN, сетка ГУ и резервное копирование
+            {t('Страна, валюта, язык, беспроводные модули, шина OBD-II / CAN, сетка ГУ и резервное копирование')}
           </p>
         </div>
 
@@ -1913,17 +1921,17 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               htmlFor="sys-country-select"
               className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
             >
-              Страна
+              {t('Страна')}
             </label>
             <div className="min-w-[210px] sm:min-w-[240px]">
               <CustomSelect<TireCountryCode>
                 id="sys-country-select"
                 value={maint.tireCountry}
-                ariaLabel="Страна"
+                ariaLabel={t('Страна')}
                 minMenuWidth={270}
                 options={TIRE_COUNTRY_RULES.map((rule) => ({
                   value: rule.code,
-                  label: rule.name,
+                  label: t(rule.name),
                   meta: rule.defaultCurrency,
                 }))}
                 onChange={(tireCountry) => {
@@ -1946,18 +1954,18 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               htmlFor="sys-currency-select"
               className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
             >
-              Валюта расчётов
+              {t('Валюта расчётов')}
             </label>
             <div className="min-w-[210px] sm:min-w-[240px]">
               <CustomSelect<CurrencyCode>
                 id="sys-currency-select"
                 value={maint.currency}
-                ariaLabel="Валюта расчётов"
+                ariaLabel={t('Валюта расчётов')}
                 minMenuWidth={250}
                 options={CURRENCY_OPTIONS.map((c) => ({
                   value: c.code,
-                  prefix: c.symbol,
-                  label: c.name,
+                  prefix: t(c.symbol),
+                  label: t(c.name),
                   meta: c.code,
                 }))}
                 onChange={(currency) =>
@@ -1978,20 +1986,21 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               htmlFor="sys-language-select"
               className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
             >
-              Язык
+              {t('Язык')}
             </label>
             <div className="min-w-[210px] sm:min-w-[240px]">
               <CustomSelect<LanguageCode>
                 id="sys-language-select"
                 value={sys.language}
-                ariaLabel="Язык"
+                ariaLabel={t('Язык')}
                 minMenuWidth={250}
                 options={LANGUAGE_OPTIONS.map((opt) => {
-                  const supported = opt.code === 'auto' || opt.code === 'ru';
+                  const supported =
+                    opt.code === 'auto' || opt.code === 'ru' || opt.code === 'en' || opt.code === 'kk';
                   return {
                     value: opt.code,
-                    label: opt.label,
-                    meta: supported ? undefined : 'Скоро',
+                    label: opt.code === 'auto' ? t(opt.label) : opt.label,
+                    meta: supported ? undefined : t('Скоро'),
                     disabled: !supported,
                   };
                 })}
@@ -2011,7 +2020,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <Wifi className="w-4 h-4 text-[var(--accent-color)]" />
-              <span>Сеть системы и Wi-Fi</span>
+              <span>{t('Сеть системы и Wi-Fi')}</span>
             </div>
             {isNativeAndroid && !capabilities.canToggleWifi ? (
               <button
@@ -2019,19 +2028,19 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 onClick={() => onToggleHardware('wifiEnabled')}
                 className="min-h-[36px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 cursor-pointer"
               >
-                Настройки Wi-Fi ОС
+                {t('Настройки Wi-Fi ОС')}
               </button>
             ) : (
               <ToggleSwitch
                 checked={settings.hardwareModules.wifiEnabled}
                 onChange={() => onToggleHardware('wifiEnabled')}
-                ariaLabel="Переключить Wi-Fi"
+                ariaLabel={t('Переключить Wi-Fi')}
               />
             )}
           </div>
           {isNativeAndroid && !capabilities.canToggleWifi && (
             <div className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
-              В Android 10+ переключение Wi-Fi выполняется через системную панель или с привилегиями системного приложения.
+              {t('В Android 10+ переключение Wi-Fi выполняется через системную панель или с привилегиями системного приложения.')}
             </div>
           )}
           {hardwareFeedback && hardwareFeedback.outcome !== 'success' && (
@@ -2047,19 +2056,24 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
-              <div className="text-zinc-500 dark:text-zinc-400">Текущий статус сети ОС</div>
+              <div className="text-zinc-500 dark:text-zinc-400">{t('Текущий статус сети ОС')}</div>
               <div className="font-mono-tabular font-semibold text-sm mt-1">
-                {network.online ? 'В сети' : 'Нет подключения'}
+                {network.online ? t('В сети') : t('Нет подключения')}
                 {network.effectiveType ? ` (${network.effectiveType.toUpperCase()})` : ''}
-                {network.downlinkMbps !== null ? ` · ${network.downlinkMbps} Мбит/с` : ''}
+                {network.downlinkMbps !== null && (
+                  <>
+                    {' · '}
+                    {t('{} Мбит/с', network.downlinkMbps)}
+                  </>
+                )}
               </div>
             </div>
             <label className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
-              <span className="text-zinc-500 dark:text-zinc-400 block">Имя сети (SSID)</span>
+              <span className="text-zinc-500 dark:text-zinc-400 block">{t('Имя сети (SSID)')}</span>
               <input
                 type="text"
                 maxLength={48}
-                placeholder="Определяется системой или вручную"
+                placeholder={t('Определяется системой или вручную')}
                 value={settings.hardwareModules.wifiSsid}
                 onChange={(e) =>
                   onUpdateSettings((p) => ({
@@ -2075,7 +2089,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <Bluetooth className="w-4 h-4 text-[var(--accent-color)]" />
-              <span>Bluetooth: разделение состояний</span>
+              <span>{t('Bluetooth: разделение состояний')}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -2083,7 +2097,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 onClick={handleRefreshAndroidBluetooth}
                 className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
               >
-                Обновить из Android
+                {t('Обновить из Android')}
               </button>
               {isNativeAndroid && (
                 <button
@@ -2091,7 +2105,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   onClick={() => getNativeBridge()?.openSystemSettings?.('bluetooth')}
                   className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
                 >
-                  Настройки BT ОС
+                  {t('Настройки BT ОС')}
                 </button>
               )}
               {isNativeAndroid && !capabilities.canToggleBluetooth ? (
@@ -2100,13 +2114,13 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   onClick={() => onToggleHardware('bluetoothEnabled')}
                   className="min-h-[36px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 cursor-pointer"
                 >
-                  Панель BT ОС
+                  {t('Панель BT ОС')}
                 </button>
               ) : (
                 <ToggleSwitch
                   checked={settings.hardwareModules.bluetoothEnabled}
                   onChange={() => onToggleHardware('bluetoothEnabled')}
-                  ariaLabel="Переключить Bluetooth"
+                  ariaLabel={t('Переключить Bluetooth')}
                 />
               )}
             </div>
@@ -2120,7 +2134,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           {/* 1. Фактически подключённые устройства (только из Kotlin Bridge) */}
           <div className="space-y-1.5">
             <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
-              Подключённые сейчас ({connectedBtDevices.length})
+              {t('Подключённые сейчас ({})', connectedBtDevices.length)}
             </div>
             {connectedBtDevices.length > 0 ? (
               connectedBtDevices.map((dev) => (
@@ -2133,7 +2147,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                       {dev.name}
                     </div>
                     <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                      Подключено по Android BT {dev.address ? `· ${dev.address}` : ''}
+                      {t('Подключено по Android BT')} {dev.address ? `· ${dev.address}` : ''}
                     </div>
                   </div>
                   <button
@@ -2141,13 +2155,13 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                     onClick={() => handleBtConnectionClick(dev.name, dev.address || dev.id, false)}
                     className="min-h-[32px] px-3 rounded-lg bg-white dark:bg-[#333742] border border-zinc-200 dark:border-zinc-600 text-zinc-700 dark:text-zinc-200 font-medium cursor-pointer shrink-0"
                   >
-                    Отключить
+                    {t('Отключить')}
                   </button>
                 </div>
               ))
             ) : (
               <div className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500 dark:text-zinc-400">
-                Нет фактически подключённых Bluetooth-устройств
+                {t('Нет фактически подключённых Bluetooth-устройств')}
               </div>
             )}
           </div>
@@ -2155,7 +2169,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           {/* 2. Спаренные в Android ОС (bonded devices) */}
           <div className="space-y-1.5">
             <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
-              Спаренные в Android ({androidPairedDevices.filter((d) => !d.connected).length})
+              {t('Спаренные в Android ({})', androidPairedDevices.filter((d) => !d.connected).length)}
             </div>
             {androidPairedDevices.filter((d) => !d.connected).length > 0 ? (
               androidPairedDevices
@@ -2168,7 +2182,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                     <div className="min-w-0">
                       <div className="font-semibold truncate">{dev.name}</div>
                       <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                        Спарено в Android {dev.address ? `· ${dev.address}` : ''}
+                        {t('Спарено в Android')} {dev.address ? `· ${dev.address}` : ''}
                       </div>
                     </div>
                     <button
@@ -2176,15 +2190,15 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                       onClick={() => handleBtConnectionClick(dev.name, dev.address || dev.id, true)}
                       className="min-h-[32px] px-3 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold cursor-pointer shrink-0"
                     >
-                      Подключить
+                      {t('Подключить')}
                     </button>
                   </div>
                 ))
             ) : (
               <div className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500 dark:text-zinc-400">
                 {isNativeAndroid
-                  ? 'Ожидаются данные BluetoothAdapter.bondedDevices из Kotlin'
-                  : 'Список спаренных устройств доступен только внутри Android APK'}
+                  ? t('Ожидаются данные BluetoothAdapter.bondedDevices из Kotlin')
+                  : t('Список спаренных устройств доступен только внутри Android APK')}
               </div>
             )}
           </div>
@@ -2192,13 +2206,13 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           {/* 3. Локально сохранённые профили (не отражают статус подключения) */}
           <div className="space-y-1.5">
             <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
-              Сохранённые профили ({savedBtDevices.length})
+              {t('Сохранённые профили ({})', savedBtDevices.length)}
             </div>
             <div className="flex items-center gap-2">
               <input
                 type="text"
                 maxLength={40}
-                placeholder="Добавить профиль (напр. ELM327 или Телефон)"
+                placeholder={t('Добавить профиль (напр. ELM327 или Телефон)')}
                 value={savedBtInput}
                 onChange={(e) => setSavedBtInput(e.target.value)}
                 className="flex-1 min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs focus:outline-none"
@@ -2214,7 +2228,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Сохранить</span>
+                <span>{t('Сохранить')}</span>
               </button>
             </div>
             {savedBtDevices.length > 0 && (
@@ -2227,7 +2241,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                     <div className="min-w-0">
                       <div className="font-semibold truncate">{dev.name}</div>
                       <div className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                        Сохранённый профиль · не подключён
+                        {t('Сохранённый профиль · не подключён')}
                       </div>
                     </div>
                     {confirmAction === `del-bt:${dev.id}` ? (
@@ -2240,21 +2254,21 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                           }}
                           className="min-h-[34px] px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
                         >
-                          Удалить
+                          {t('Удалить')}
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmAction(null)}
                           className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
                         >
-                          Отмена
+                          {t('Отмена')}
                         </button>
                       </div>
                     ) : (
                       <button
                         type="button"
                         onClick={() => setConfirmAction(`del-bt:${dev.id}`)}
-                        aria-label={`Удалить профиль ${dev.name}`}
+                        aria-label={t('Удалить профиль {}', dev.name)}
                         className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-700 flex items-center justify-center text-zinc-500 hover:text-red-500 cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -2271,7 +2285,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <Cable className="w-4 h-4 text-[var(--accent-color)]" />
-                <span>Подключение к OBD-II / CAN-шине</span>
+                <span>{t('Подключение к OBD-II / CAN-шине')}</span>
               </div>
               <span
                 className={`text-xs font-mono-tabular font-bold ${
@@ -2279,8 +2293,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 }`}
               >
                 {canStatus.connected
-                  ? `${canStatus.adapterName ?? 'Подключено'} · ${canStatus.protocol ?? 'CAN'}`
-                  : 'Шина не подключена'}
+                  ? [canStatus.adapterName ?? t('Подключено'), canStatus.protocol ?? 'CAN'].join(' · ')
+                  : t('Шина не подключена')}
               </span>
             </div>
             {!canStatus.connected && canStatus.error && (
@@ -2308,7 +2322,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 ) : (
                   <Play className="w-3.5 h-3.5" />
                 )}
-                {canStatus.source === 'demo-emu' ? 'Остановить демо' : 'Демо OBD-II'}
+                {canStatus.source === 'demo-emu' ? t('Остановить демо') : t('Демо OBD-II')}
               </button>
               <button
                 type="button"
@@ -2332,7 +2346,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
-                Консоль OBD-II
+                {t('Консоль OBD-II')}
               </button>
               {canStatus.connected && (
                 <button
@@ -2340,7 +2354,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   onClick={onDisconnectCan}
                   className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-[var(--accent-color)] cursor-pointer"
                 >
-                  Отключить
+                  {t('Отключить')}
                 </button>
               )}
             </div>
@@ -2370,7 +2384,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
                     <Gauge className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
-                    <span>Bluetooth TPMS (датчики шин)</span>
+                    <span>{t('Bluetooth TPMS (датчики шин)')}</span>
                   </div>
                   <div
                     className={`text-[11px] ${
@@ -2383,9 +2397,9 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                       ? tpmsStatus.error
                       : tpmsStatus?.connected
                         ? tpmsStatus.source === 'ble-tpms' || tpmsStatus.source === 'android-bt-tpms'
-                          ? `Подключено: ${tpmsStatus.deviceName || 'Bluetooth TPMS'}`
-                          : 'Данные TPMS поступают через OBD-II / CAN'
-                        : 'Прямое подключение BLE TPMS-приёмника или датчиков шин'}
+                          ? t('Подключено: {}', tpmsStatus.deviceName || 'Bluetooth TPMS')
+                          : t('Данные TPMS поступают через OBD-II / CAN')
+                        : t('Прямое подключение BLE TPMS-приёмника или датчиков шин')}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -2396,7 +2410,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                       className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <Bluetooth className="w-3.5 h-3.5" />
-                      BLE TPMS (шины)
+                      {t('BLE TPMS (шины)')}
                     </button>
                   )}
                   {tpmsStatus?.connected &&
@@ -2407,7 +2421,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         onClick={onDisconnectBleTpms}
                         className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-[var(--accent-color)] cursor-pointer whitespace-nowrap"
                       >
-                        Отключить TPMS
+                        {t('Отключить TPMS')}
                       </button>
                     )}
                 </div>
@@ -2420,12 +2434,12 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-              Профиль разрешения (масштаб сетки)
+              {t('Профиль разрешения (масштаб сетки)')}
             </div>
             <SegmentedSwitch<ResolutionPreset>
               value={settings.launcherLayout.resolutionPreset}
               options={[
-                { id: 'auto', label: 'Авто (100%)' },
+                { id: 'auto', label: t('Авто (100%)') },
                 { id: '1024x600', label: '1024 × 600' },
                 { id: '1280x720', label: '1280 × 720 HD' },
                 { id: '2000x1200', label: '2000 × 1200 2K' },
@@ -2441,20 +2455,20 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               }
               size="sm"
               className="font-mono-tabular"
-              ariaLabel="Профиль разрешения"
+              ariaLabel={t('Профиль разрешения')}
             />
           </div>
         </div>
 
         {/* Резервная копия */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
-          <div className="text-sm font-semibold">Резервная копия</div>
+          <div className="text-sm font-semibold">{t('Резервная копия')}</div>
           <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
             <div className="py-3.5 px-1 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-sm font-medium">Сохранить копию</div>
+                <div className="text-sm font-medium">{t('Сохранить копию')}</div>
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Настройки, обслуживание, пробег и история автомобиля в одном файле.
+                  {t('Настройки, обслуживание, пробег и история автомобиля в одном файле.')}
                 </div>
               </div>
               <button
@@ -2463,15 +2477,15 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                Сохранить
+                {t('Сохранить')}
               </button>
             </div>
 
             <div className="py-3.5 px-1 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-sm font-medium">Восстановить из копии</div>
+                <div className="text-sm font-medium">{t('Восстановить из копии')}</div>
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Восстановите всё после сброса экрана или перенесите на другой экран
+                  {t('Восстановите всё после сброса экрана или перенесите на другой экран')}
                 </div>
               </div>
               <button
@@ -2480,19 +2494,23 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
-                Выбрать файл
+                {t('Выбрать файл')}
               </button>
             </div>
 
             <ToggleCard
               grouped
-              label="Автоматическая копия"
+              label={t('Автоматическая копия')}
               hint={
                 sys.lastBackupAt
-                  ? `При каждом изменении копия обновляется на устройстве · сохранено ${new Date(
-                      sys.lastBackupAt,
-                    ).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
-                  : 'При каждом изменении копия обновляется на устройстве'
+                  ? t(
+                      'При каждом изменении копия обновляется на устройстве · сохранено {}',
+                      new Date(sys.lastBackupAt).toLocaleTimeString(getAppLocale(), {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      }),
+                    )
+                  : t('При каждом изменении копия обновляется на устройстве')
               }
               checked={sys.autoBackup}
               onChange={(v) =>
@@ -2517,14 +2535,14 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-sm font-semibold">Логи и отчёт об ошибках</div>
+              <div className="text-sm font-semibold">{t('Логи и отчёт об ошибках')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                Сохраните файл диагностики (ошибки JS/React, Android Core и OBD-II), чтобы приложить в чат для разбора.
+                {t('Сохраните файл диагностики (ошибки JS/React, Android Core и OBD-II), чтобы приложить в чат для разбора.')}
               </div>
             </div>
             {totalIssueCount > 0 && (
               <span className="px-2.5 py-0.5 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-mono-tabular font-semibold">
-                Ошибок: {totalIssueCount}
+                {t('Ошибок: {}', totalIssueCount)}
               </span>
             )}
           </div>
@@ -2535,7 +2553,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              Скачать лог (.txt)
+              {t('Скачать лог (.txt)')}
             </button>
             <button
               type="button"
@@ -2543,7 +2561,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5" />
-              Поделиться
+              {t('Поделиться')}
             </button>
             <button
               type="button"
@@ -2551,7 +2569,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Copy className="w-3.5 h-3.5" />
-              Копировать
+              {t('Копировать')}
             </button>
             {onOpenApkDiagnostics && (
               <button
@@ -2560,7 +2578,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <FileText className="w-3.5 h-3.5" />
-                Открыть журнал ({appLogs.length + systemEvents.length})
+                {t('Открыть журнал ({})', appLogs.length + systemEvents.length)}
               </button>
             )}
           </div>
@@ -2573,20 +2591,20 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
 
         {/* При включении */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
-          <div className="text-sm font-semibold">При включении</div>
+          <div className="text-sm font-semibold">{t('При включении')}</div>
           <button
             type="button"
             onClick={() => onRequestDefaultLauncher()}
             className="w-full p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-3 text-left cursor-pointer"
           >
             <div>
-              <div className="text-sm font-medium">Лаунчер по умолчанию (HOME)</div>
+              <div className="text-sm font-medium">{t('Лаунчер по умолчанию (HOME)')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
                 {launcherStatus?.isDefaultLauncher
-                  ? 'MoonDrive сейчас назначен главным экраном устройства'
+                  ? t('MoonDrive сейчас назначен главным экраном устройства')
                   : launcherStatus?.currentHomeLabel
-                    ? `Текущий главный экран: ${launcherStatus.currentHomeLabel}`
-                    : 'Тот, что появляется при включении и при нажатии «Домой»'}
+                    ? t('Текущий главный экран: {}', launcherStatus.currentHomeLabel)
+                    : t('Тот, что появляется при включении и при нажатии «Домой»')}
               </div>
             </div>
             <span
@@ -2598,16 +2616,16 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             >
               {isNativeAndroid
                 ? launcherStatus?.isDefaultLauncher
-                  ? 'Активен'
-                  : 'Назначить'
-                : 'Только Android APK'}
+                  ? t('Активен')
+                  : t('Назначить')
+                : t('Только Android APK')}
             </span>
           </button>
 
           {confirmAction === 'reset-defaults' ? (
             <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                Сбросить все локальные настройки лаунчера, ТО и интерфейса к заводским?
+                {t('Сбросить все локальные настройки лаунчера, ТО и интерфейса к заводским?')}
               </div>
               <div className="flex items-center gap-2 ml-auto">
                 <button
@@ -2615,7 +2633,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   onClick={() => setConfirmAction(null)}
                   className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
                 >
-                  Отмена
+                  {t('Отмена')}
                 </button>
                 <button
                   type="button"
@@ -2625,7 +2643,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   }}
                   className="min-h-[42px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
                 >
-                  Сбросить всё
+                  {t('Сбросить всё')}
                 </button>
               </div>
             </div>
@@ -2636,7 +2654,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               className="min-h-[42px] px-4 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              Сбросить локальные настройки
+              {t('Сбросить локальные настройки')}
             </button>
           )}
         </div>
@@ -2649,10 +2667,10 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
     <div className="space-y-6">
       <div>
         <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-          О программе
+          {t('О программе')}
         </h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Сведения о версии, обновления и системные настройки головного устройства
+          {t('Сведения о версии, обновления и системные настройки головного устройства')}
         </p>
       </div>
 
@@ -2665,11 +2683,11 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             </span>
           </div>
           <span className="px-2.5 py-0.5 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-mono-tabular">
-            {getNativeBridge() ? 'Android APK' : 'Веб / PWA'}
+            {getNativeBridge() ? 'Android APK' : t('Веб / PWA')}
           </span>
         </div>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Автомобильный лаунчер с OBD-II телеметрией, навигацией и аудиоплеером
+          {t('Автомобильный лаунчер с OBD-II телеметрией, навигацией и аудиоплеером')}
         </p>
       </div>
 
@@ -2687,33 +2705,38 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium">Обновление с GitHub</span>
+                    <span className="text-sm font-medium">{t('Обновление с GitHub')}</span>
                     {updater.status === 'update-available' && release && (
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
-                        Доступна v{release.version}
+                        {t('Доступна v{}', release.version)}
                       </span>
                     )}
                     {updater.status === 'up-to-date' && (
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
                         <CheckCircle2 className="w-3 h-3" />
-                        Актуально
+                        {t('Актуально')}
                       </span>
                     )}
                     {updater.status === 'checking' && (
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300">
-                        Проверка…
+                        {t('Проверка…')}
                       </span>
                     )}
                     {updater.status === 'error' && (
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-500/15 text-rose-600 dark:text-rose-400 inline-flex items-center gap-1">
                         <AlertCircle className="w-3 h-3" />
-                        Ошибка
+                        {t('Ошибка')}
                       </span>
                     )}
                   </div>
                   <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                     {GITHUB_OWNER}/{GITHUB_REPO}
-                    {updater.checkedAt ? ` · Проверено: ${formatCheckedTimeRu(updater.checkedAt)}` : ''}
+                    {updater.checkedAt && (
+                      <>
+                        {' · '}
+                        {t('Проверено: {}', formatCheckedTimeRu(updater.checkedAt))}
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -2724,7 +2747,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${updater.isChecking ? 'animate-spin' : ''}`} />
-                  {updater.isChecking ? 'Проверка…' : 'Проверить'}
+                  {updater.isChecking ? t('Проверка…') : t('Проверить')}
                 </button>
               </div>
 
@@ -2737,7 +2760,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                     rel="noopener noreferrer"
                     className="font-semibold underline underline-offset-2 inline-flex items-center gap-1 shrink-0"
                   >
-                    Релизы GitHub
+                    {t('Релизы GitHub')}
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 </div>
@@ -2754,7 +2777,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                       <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                        {updater.hasUpdate ? `Новая версия: ${release.name}` : `Последний релиз: ${release.name}`}
+                        {updater.hasUpdate ? t('Новая версия: {}', release.name) : t('Последний релиз: {}', release.name)}
                       </span>
                       <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-[10px] font-mono-tabular text-zinc-600 dark:text-zinc-300">
                         {release.tagName}
@@ -2802,8 +2825,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                           className="text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
                         >
                           {notesExpanded
-                            ? 'Свернуть описание'
-                            : `Показать ещё (${notesLines.length - 4})`}
+                            ? t('Свернуть описание')
+                            : t('Показать ещё ({})', notesLines.length - 4)}
                         </button>
                       )}
                     </div>
@@ -2822,7 +2845,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         }`}
                       >
                         <Download className="w-3.5 h-3.5" />
-                        {updater.hasUpdate ? 'Скачать обновление APK' : 'Скачать APK'}
+                        {updater.hasUpdate ? t('Скачать обновление APK') : t('Скачать APK')}
                         {release.apkAsset.size > 0
                           ? ` (${formatBytesRu(release.apkAsset.size)})`
                           : ''}
@@ -2836,7 +2859,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                       className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
-                      Страница релиза
+                      {t('Страница релиза')}
                     </a>
 
                     {!isNativeAndroid && (
@@ -2846,14 +2869,14 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        Перезагрузить веб
+                        {t('Перезагрузить веб')}
                       </button>
                     )}
                   </div>
 
                   {updater.hasUpdate && isNativeAndroid && (
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      После загрузки откройте скачанный APK в шторке уведомлений или «Загрузках» Android для установки поверх текущей сборки.
+                      {t('После загрузки откройте скачанный APK в шторке уведомлений или «Загрузках» Android для установки поверх текущей сборки.')}
                     </div>
                   )}
                 </div>
@@ -2866,7 +2889,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium">Главный экран Android (HOME Launcher)</span>
+                <span className="text-sm font-medium">{t('Главный экран Android (HOME Launcher)')}</span>
                 {isNativeAndroid && (
                   <span
                     className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
@@ -2875,27 +2898,27 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
                     }`}
                   >
-                    {launcherStatus?.isDefaultLauncher ? 'MoonDrive по умолчанию' : 'Не назначен'}
+                    {launcherStatus?.isDefaultLauncher ? t('MoonDrive по умолчанию') : t('Не назначен')}
                   </span>
                 )}
               </div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                 {isNativeAndroid
                   ? launcherStatus?.isDefaultLauncher
-                    ? 'Кнопка «Домой» и автозапуск оболочки закреплены за MoonDrive'
-                    : `Текущий лаунчер: ${launcherStatus?.currentHomeLabel || launcherStatus?.currentHomePackage || 'не определён'}`
-                  : 'Назначение системным HOME-лаунчером доступно только внутри Android APK'}
+                    ? t('Кнопка «Домой» и автозапуск оболочки закреплены за MoonDrive')
+                    : t('Текущий лаунчер: {}', launcherStatus?.currentHomeLabel || launcherStatus?.currentHomePackage || t('не определён'))
+                  : t('Назначение системным HOME-лаунчером доступно только внутри Android APK')}
               </div>
             </div>
             <button
               type="button"
               onClick={() => {
                 const res = onRequestDefaultLauncher();
-                setApkNotice(res.message || res.reason || `Статус: ${res.status}`);
+                setApkNotice(res.message || res.reason || t('Статус: {}', res.status));
               }}
               className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold cursor-pointer shrink-0"
             >
-              {launcherStatus?.isDefaultLauncher ? 'Проверить / сменить' : 'Назначить главным'}
+              {launcherStatus?.isDefaultLauncher ? t('Проверить / сменить') : t('Назначить главным')}
             </button>
           </div>
           {apkNotice && (
@@ -2908,11 +2931,11 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-sm font-medium">Разрешения Android (PermissionManager)</div>
+              <div className="text-sm font-medium">{t('Разрешения Android (PermissionManager)')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                 {isNativeAndroid && permissionsState?.summary
-                  ? `Выдано ${permissionsState.summary.granted} из ${permissionsState.summary.total} · повторная проверка при возврате из настроек`
-                  : 'Единое управление runtime и специальными разрешениями Android'}
+                  ? t('Выдано {} из {} · повторная проверка при возврате из настроек', permissionsState.summary.granted, permissionsState.summary.total)
+                  : t('Единое управление runtime и специальными разрешениями Android')}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -2922,14 +2945,14 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Проверить
+                {t('Проверить')}
               </button>
               <button
                 type="button"
                 onClick={() => onRequestAllRuntimePermissions()}
                 className="min-h-[36px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
               >
-                Запросить runtime
+                {t('Запросить runtime')}
               </button>
             </div>
           </div>
@@ -2944,12 +2967,12 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             <div className="space-y-2">
               {permissionsState.permissions.map((perm) => {
                 const statusBadge = perm.granted
-                  ? 'Выдано'
+                  ? t('Выдано')
                   : perm.permanentlyDenied
-                    ? 'Отклонено навсегда'
+                    ? t('Отклонено навсегда')
                     : perm.kind === 'special'
-                      ? 'Нужны настройки ОС'
-                      : 'Не выдано';
+                      ? t('Нужны настройки ОС')
+                      : t('Не выдано');
                 return (
                   <div
                     key={perm.key}
@@ -2989,7 +3012,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         }
                         className="min-h-[34px] px-3 rounded-lg bg-zinc-100 dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold shrink-0 cursor-pointer"
                       >
-                        {perm.requiresSystemSettings ? 'Открыть настройки' : 'Запросить'}
+                        {perm.requiresSystemSettings ? t('Открыть настройки') : t('Запросить')}
                       </button>
                     )}
                   </div>
@@ -2999,13 +3022,13 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           ) : (
             <div className="p-3 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-xs font-semibold">Глобальная яркость (WRITE_SETTINGS)</div>
+                <div className="text-xs font-semibold">{t('Глобальная яркость (WRITE_SETTINGS)')}</div>
                 <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                   {isNativeAndroid
                     ? capabilities.canWriteSettings || capabilities.canSetBrightness
-                      ? 'Разрешение выдано — яркость экрана управляется через Settings.System'
-                      : 'Разрешение не выдано — сейчас используется программное затемнение'
-                    : 'Доступно только внутри собранного Android APK'}
+                      ? t('Разрешение выдано — яркость экрана управляется через Settings.System')
+                      : t('Разрешение не выдано — сейчас используется программное затемнение')
+                    : t('Доступно только внутри собранного Android APK')}
                 </div>
               </div>
               <button
@@ -3014,8 +3037,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 className="min-h-[36px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold cursor-pointer"
               >
                 {capabilities.canWriteSettings || capabilities.canSetBrightness
-                  ? 'Разрешение активно'
-                  : 'Выдать WRITE_SETTINGS'}
+                  ? t('Разрешение активно')
+                  : t('Выдать WRITE_SETTINGS')}
               </button>
             </div>
           )}
@@ -3025,11 +3048,11 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-sm font-medium">Диагностика функций устройства</div>
+              <div className="text-sm font-medium">{t('Диагностика функций устройства')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                 {deviceFeatures
                   ? `${deviceFeatures.manufacturer} ${deviceFeatures.model} · Android ${deviceFeatures.androidRelease} (SDK ${deviceFeatures.sdkInt})`
-                  : 'Аппаратные и системные возможности проверяются через Android Core'}
+                  : t('Аппаратные и системные возможности проверяются через Android Core')}
               </div>
             </div>
             <button
@@ -3038,7 +3061,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Обновить
+              {t('Обновить')}
             </button>
           </div>
 
@@ -3046,38 +3069,38 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               {[
                 {
-                  label: 'Wi-Fi / прямое вкл.',
+                  label: t('Wi-Fi / прямое вкл.'),
                   ok: deviceFeatures.wifiHardware,
-                  detail: deviceFeatures.wifiDirectToggle ? 'Прямое API' : 'Через панель ОС',
+                  detail: deviceFeatures.wifiDirectToggle ? t('Прямое API') : t('Через панель ОС'),
                 },
                 {
                   label: 'Bluetooth / BLE',
                   ok: deviceFeatures.bluetoothHardware,
-                  detail: deviceFeatures.bleHardware ? 'Classic + BLE' : 'Без BLE',
+                  detail: deviceFeatures.bleHardware ? 'Classic + BLE' : t('Без BLE'),
                 },
                 {
-                  label: 'GPS-модуль',
+                  label: t('GPS-модуль'),
                   ok: deviceFeatures.gpsHardware,
                   detail:
                     deviceFeatures.gpsProviders.length > 0
                       ? deviceFeatures.gpsProviders.join(', ')
-                      : 'Провайдеры не найдены',
+                      : t('Провайдеры не найдены'),
                 },
                 {
-                  label: 'Датчик освещённости (LUX)',
+                  label: t('Датчик освещённости (LUX)'),
                   ok: deviceFeatures.lightSensor,
-                  detail: deviceFeatures.lightSensor ? 'Доступен' : 'Отсутствует на плате',
+                  detail: deviceFeatures.lightSensor ? t('Доступен') : t('Отсутствует на плате'),
                 },
                 {
                   label: 'USB Host (OTG)',
                   ok: deviceFeatures.usbHostOtg,
-                  detail: deviceFeatures.usbHostOtg ? 'ELM327 USB / CAN' : 'Нет USB Host',
+                  detail: deviceFeatures.usbHostOtg ? 'ELM327 USB / CAN' : t('Нет USB Host'),
                 },
                 {
-                  label: 'Системная громкость',
+                  label: t('Системная громкость'),
                   ok: !deviceFeatures.audioVolumeFixed,
                   detail: deviceFeatures.audioVolumeFixed
-                    ? 'Фиксированная (MCU)'
+                    ? t('Фиксированная (MCU)')
                     : 'AudioManager STREAM_MUSIC',
                 },
               ].map((item) => (
@@ -3098,7 +3121,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-400'
                     }`}
                   >
-                    {item.ok ? 'Есть' : 'Нет'}
+                    {item.ok ? t('Есть') : t('Нет')}
                   </span>
                 </div>
               ))}
@@ -3106,8 +3129,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           ) : (
             <div className="text-xs text-zinc-500 dark:text-zinc-400">
               {isNativeAndroid
-                ? 'Нажмите «Обновить» для опроса модулей устройства'
-                : 'Веб-режим: аппаратная проверка Android недоступна'}
+                ? t('Нажмите «Обновить» для опроса модулей устройства')
+                : t('Веб-режим: аппаратная проверка Android недоступна')}
             </div>
           )}
         </div>
@@ -3117,10 +3140,10 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-sm font-medium">
-                Чтение ошибок и системный лог ({appLogs.length + systemEvents.length})
+                {t('Чтение ошибок и системный лог ({})', appLogs.length + systemEvents.length)}
               </div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                JS/React: {appLogs.length} · Android Core: {systemEvents.length} · Ошибок: {totalIssueCount}
+                {t('JS/React: {} · Android Core: {} · Ошибок: {}', appLogs.length, systemEvents.length, totalIssueCount)}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -3130,7 +3153,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 className="min-h-[34px] px-3 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                Скачать (.txt)
+                {t('Скачать (.txt)')}
               </button>
               <button
                 type="button"
@@ -3138,7 +3161,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5" />
-                Отправить
+                {t('Отправить')}
               </button>
               <button
                 type="button"
@@ -3146,7 +3169,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5" />
-                Копировать
+                {t('Копировать')}
               </button>
               {confirmAction === 'clear-all-logs' &&
               (appLogs.length > 0 || systemEvents.length > 0) ? (
@@ -3159,14 +3182,14 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                     }}
                     className="min-h-[34px] px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
                   >
-                    Подтвердить
+                    {t('Подтвердить')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmAction(null)}
                     className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium cursor-pointer"
                   >
-                    Отмена
+                    {t('Отмена')}
                   </button>
                 </div>
               ) : (
@@ -3176,7 +3199,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                   disabled={appLogs.length === 0 && systemEvents.length === 0}
                   className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-rose-600 dark:text-rose-400 disabled:opacity-40 cursor-pointer"
                 >
-                  Очистить
+                  {t('Очистить')}
                 </button>
               )}
             </div>
@@ -3185,14 +3208,14 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           <SegmentedSwitch<'all' | 'issues' | 'app' | 'android'>
             value={sysLogFilter}
             options={[
-              { value: 'all', label: `Все (${appLogs.length + systemEvents.length})` },
-              { value: 'issues', label: `Ошибки (${totalIssueCount})` },
+              { value: 'all', label: t('Все ({})', appLogs.length + systemEvents.length) },
+              { value: 'issues', label: t('Ошибки ({})', totalIssueCount) },
               { value: 'app', label: `JS / React (${appLogs.length})` },
               { value: 'android', label: `Android (${systemEvents.length})` },
             ]}
             onChange={setSysLogFilter}
             size="sm"
-            ariaLabel="Фильтр журнала ошибок"
+            ariaLabel={t('Фильтр журнала ошибок')}
           />
 
           {diagNotice && (
@@ -3256,8 +3279,8 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               return (
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">
                   {sysLogFilter === 'issues'
-                    ? 'Ошибок и сбоев пока не зафиксировано.'
-                    : 'Журнал пока пуст.'}
+                    ? t('Ошибок и сбоев пока не зафиксировано.')
+                    : t('Журнал пока пуст.')}
                 </div>
               );
             }
@@ -3293,7 +3316,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                         </div>
                       </div>
                       <span className="font-mono-tabular text-[10px] text-zinc-400 shrink-0">
-                        {new Date(ev.timestamp).toLocaleTimeString('ru-RU', {
+                        {new Date(ev.timestamp).toLocaleTimeString(getAppLocale(), {
                           hour: '2-digit',
                           minute: '2-digit',
                           second: '2-digit',
@@ -3319,15 +3342,15 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             if (bridge?.openSystemSettings) {
               bridge.openSystemSettings('main');
             } else {
-              setApkNotice('Доступно только внутри собранного Android APK');
+              setApkNotice(t('Доступно только внутри собранного Android APK'));
             }
           }}
           className="w-full p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-3 text-left cursor-pointer"
         >
           <div>
-            <div className="text-sm font-medium">Системные настройки Android</div>
+            <div className="text-sm font-medium">{t('Системные настройки Android')}</div>
             <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Быстрый переход в Wi-Fi, Bluetooth и параметры головного устройства.
+              {t('Быстрый переход в Wi-Fi, Bluetooth и параметры головного устройства.')}
             </div>
           </div>
           <Sliders className="w-4 h-4 text-zinc-400 shrink-0" />

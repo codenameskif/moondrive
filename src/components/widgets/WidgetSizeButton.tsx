@@ -1,6 +1,7 @@
 import React from 'react';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import type { WidgetSize } from '../../types/launcher';
+import { t, useLang } from '../../utils/i18n';
 
 interface WidgetSizeButtonProps {
   size: WidgetSize;
@@ -8,8 +9,9 @@ interface WidgetSizeButtonProps {
 }
 
 export const WidgetSizeButton: React.FC<WidgetSizeButtonProps> = ({ size, onCycle }) => {
+  useLang();
   const isFull = size === 'full';
-  const label = isFull ? 'Вернуть виджет в сетку' : 'Развернуть виджет на весь экран';
+  const label = isFull ? t('Вернуть виджет в сетку') : t('Развернуть виджет на весь экран');
 
   return (
     <button

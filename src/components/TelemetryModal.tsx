@@ -7,6 +7,7 @@ import type {
   TempUnit,
 } from '../types/launcher';
 import { ObdTelemetryConsole } from './ObdTelemetryConsole';
+import { t, useLang } from '../utils/i18n';
 
 interface TelemetryModalProps {
   open: boolean;
@@ -36,6 +37,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
   onClose,
   ...consoleProps
 }) => {
+  useLang();
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -55,7 +57,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Диагностика OBD-II и телеметрия"
+      aria-label={t('Диагностика OBD-II и телеметрия')}
     >
       <div
         className="w-full h-full bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-3 sm:p-4 lg:p-5 flex flex-col overflow-hidden shadow-2xl"

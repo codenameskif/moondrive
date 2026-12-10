@@ -9,6 +9,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { MAINT_PRESETS } from '../../data/settingsCatalog';
 import type { WeatherData } from '../../hooks/useWeather';
 import type {
   CarTelemetry,
@@ -23,6 +24,7 @@ import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid
 import {
   type MaintenanceUrgencyLevel,
   evaluateTireStatus,
+  isTireLogTitle,
 } from '../../utils/maintenance';
 import {
   convertDistanceValue,
@@ -30,6 +32,7 @@ import {
   formatDistanceValue,
   toCanonicalKm,
 } from '../../utils/units';
+import { getAppLocale, t, useLang } from '../../utils/i18n';
 import { NumericInput } from '../NumericInput';
 
 export type MaintenanceModalTarget =
@@ -55,36 +58,46 @@ interface NearestMaintenanceModalProps {
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
 }
 
-const TIRE_COUNTRY_ADVISORY: Record<string, { title: string; body: string }> = {
-  ru: {
-    title: 'Правила РФ (ТР ТС 018/2011).',
-    body: 'С 1 декабря по 1 марта на легковых автомобилях обязательны зимние шины: шипованные или фрикционные («липучки»).',
-  },
-  kz: {
-    title: 'Правила РК.',
-    body: 'С 1 декабря по 1 марта водители обязаны ездить на зимних шинах: шипованных или фрикционных («липучках»), выбор зависит от региона.',
-  },
-  by: {
-    title: 'ПДД Беларуси.',
-    body: 'С 1 декабря по 1 марта легковые автомобили обязаны быть оборудованы зимними шинами.',
-  },
-  ua: {
-    title: 'Сезонные рекомендации.',
-    body: 'Зимние шины рекомендуется устанавливать с 1 ноября по 1 апреля при понижении среднесуточной температуры.',
-  },
-  eu: {
-    title: 'Правило «O bis O» (ЕС).',
-    body: 'Рекомендуемый зимний период — с октября по апрель и обязательно при гололёде или снеге.',
-  },
-  fi: {
-    title: 'Правила Скандинавии.',
-    body: 'Зимние шины обязательны в зимний период с 1 ноября по 1 апреля при зимних дорожных условиях.',
-  },
-  ca: {
-    title: 'Правила Квебека (CA).',
-    body: 'Обязательные зимние шины с 1 декабря по 15 марта.',
-  },
-};
+function getTireCountryAdvisory(code: string): { title: string; body: string } {
+  switch (code) {
+    case 'ru':
+      return {
+        title: t('Правила РФ (ТР ТС 018/2011).'),
+        body: t('С 1 декабря по 1 марта на легковых автомобилях обязательны зимние шины: шипованные или фрикционные («липучки»).'),
+      };
+    case 'by':
+      return {
+        title: t('ПДД Беларуси.'),
+        body: t('С 1 декабря по 1 марта легковые автомобили обязаны быть оборудованы зимними шинами.'),
+      };
+    case 'ua':
+      return {
+        title: t('Сезонные рекомендации.'),
+        body: t('Зимние шины рекомендуется устанавливать с 1 ноября по 1 апреля при понижении среднесуточной температуры.'),
+      };
+    case 'eu':
+      return {
+        title: t('Правило «O bis O» (ЕС).'),
+        body: t('Рекомендуемый зимний период — с октября по апрель и обязательно при гололёде или снеге.'),
+      };
+    case 'fi':
+      return {
+        title: t('Правила Скандинавии.'),
+        body: t('Зимние шины обязательны в зимний период с 1 ноября по 1 апреля при зимних дорожных условиях.'),
+      };
+    case 'ca':
+      return {
+        title: t('Правила Квебека (CA).'),
+        body: t('Обязательные зимние шины с 1 декабря по 15 марта.'),
+      };
+    case 'kz':
+    default:
+      return {
+        title: t('Правила РК.'),
+        body: t('С 1 декабря по 1 марта водители обязаны ездить на зимних шинах: шипованных или фрикционных («липучках»), выбор зависит от региона.'),
+      };
+  }
+}
 
 function statusBadgeColors(level: MaintenanceUrgencyLevel): string {
   switch (level) {
@@ -127,6 +140,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
   onOpenKit,
   onUpdateSettings,
 }) => {
+  useLang();
   const fmtDist = (km: number) => formatDistanceValue(km, distanceUnit, speedUnit, language);
   const distLabel = distanceUnitLabel(distanceUnit, speedUnit, language);
 
@@ -169,7 +183,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
-  const tryBeginLogAction = (actionKey: string, noticeText = 'Сохранено'): boolean => {
+  const tryBeginLogAction = (actionKey: string, noticeText = t('Сохранено')): boolean => {
     const nowMs = Date.now();
     const prev = lastActionRef.current;
     if (prev && prev.key === actionKey && nowMs - prev.at < ACTION_DEBOUNCE_MS) {
@@ -193,12 +207,11 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
   if (!open || !target) return null;
 
   const odo = telemetry.odometerKm ?? maintenanceSettings.currentOdoKm;
-  const lastTireLog = maintenanceSettings.log.find((l) =>
-    l.title.toLowerCase().includes('резин'),
-  );
+  const lastTireLog = maintenanceSettings.log.find((l) => isTireLogTitle(l.title));
+  const appLocale = getAppLocale(language);
   const lastTireDateStr = lastTireLog
-    ? new Date(lastTireLog.dateIso).toLocaleDateString('ru-RU')
-    : now.toLocaleDateString('ru-RU');
+    ? new Date(lastTireLog.dateIso).toLocaleDateString(appLocale)
+    : now.toLocaleDateString(appLocale);
 
   const renderTiresContent = () => {
     const tireEval = evaluateTireStatus({
@@ -206,17 +219,18 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
       telemetry,
       maintenanceSettings,
       weather,
+      language,
     });
     const advisory =
       tireEval.ruleMode === 'country'
-        ? TIRE_COUNTRY_ADVISORY[tireEval.countryCode] ?? TIRE_COUNTRY_ADVISORY.kz
+        ? getTireCountryAdvisory(tireEval.countryCode)
         : {
-            title: 'Свой график.',
-            body: `Установленный зимний период: ${tireEval.winterPeriodLabel}.`,
+            title: t('Свой график.'),
+            body: t('Установленный зимний период: {}.', tireEval.winterPeriodLabel),
           };
 
     const handleSetTireType = (nextType: 'winter' | 'summer') => {
-      if (!tryBeginLogAction(`tires:${nextType}`, 'Сохранено')) return;
+      if (!tryBeginLogAction(`tires:${nextType}`, t('Сохранено'))) return;
       onUpdateSettings((prev) => ({
         ...prev,
         maintenanceSettings: {
@@ -225,10 +239,13 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
           log: [
             {
               id: `log-${Date.now()}`,
-              title: nextType === 'winter' ? 'Смена резины: зимняя' : 'Смена резины: летняя',
+              title: nextType === 'winter' ? t('Смена резины: зимняя') : t('Смена резины: летняя'),
               note:
                 tireEval.tempC !== null
-                  ? `Температура ${tireEval.tempC > 0 ? '+' : ''}${Math.round(tireEval.tempC)} °C`
+                  ? t(
+                      'Температура {} °C',
+                      `${tireEval.tempC > 0 ? '+' : ''}${Math.round(tireEval.tempC)}`,
+                    )
                   : '',
               odoKm: odo,
               dateIso: new Date().toISOString(),
@@ -240,7 +257,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
     };
 
     const metaWithMark = lastTireLog
-      ? `Отмечено ${lastTireDateStr} · ${tireEval.statusMeta}`
+      ? t('Отмечено {} · {}', lastTireDateStr, tireEval.statusMeta)
       : tireEval.statusMeta;
 
     return (
@@ -276,8 +293,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
             {advisory.body}
           </p>
           <p>
-            Летняя резина твердеет и теряет сцепление уже при +7 °C и ниже, поэтому не тяните:
-            как только температура опускается до +7 °C — пора менять.
+            {t('Летняя резина твердеет и теряет сцепление уже при +7 °C и ниже, поэтому не тяните: как только температура опускается до +7 °C — пора менять.')}
           </p>
         </div>
 
@@ -293,7 +309,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
                 <Snowflake className="w-4 h-4" />
               </span>
               <span className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                Зимняя
+                {t('Зимняя')}
               </span>
             </div>
             {tireEval.tireType === 'winter' && (
@@ -312,7 +328,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
                 <Sun className="w-4 h-4" />
               </span>
               <span className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                Летняя
+                {t('Летняя')}
               </span>
             </div>
             {tireEval.tireType === 'summer' && (
@@ -327,7 +343,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
   const renderOilOrServiceOrCustom = () => {
     if (target.kind === 'oil' || target.kind === 'service') {
       const isOil = target.kind === 'oil';
-      const title = isOil ? 'Замена масла' : 'Плановое ТО';
+      const title = isOil ? t('Замена масла') : t('Плановое ТО');
       const interval = isOil
         ? maintenanceSettings.oilIntervalKm
         : maintenanceSettings.serviceIntervalKm;
@@ -341,7 +357,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
 
       const actionKey = target.kind;
       const handleMarkDone = () => {
-        if (!tryBeginLogAction(actionKey, 'Сохранено')) return;
+        if (!tryBeginLogAction(actionKey, t('Сохранено'))) return;
         onUpdateSettings((prev) => ({
           ...prev,
           maintenanceSettings: {
@@ -351,7 +367,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
               {
                 id: `log-${Date.now()}`,
                 title,
-                note: `Интервал ${interval.toLocaleString('ru-RU')} км`,
+                note: t('Интервал {}', fmtDist(interval)),
                 odoKm: odo,
                 dateIso: new Date().toISOString(),
               },
@@ -371,22 +387,21 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {title} · пробег {fmtDist(odo)}
+                {t('{} · пробег {}', title, fmtDist(odo))}
               </div>
               <div className={`text-xs font-medium mt-0.5 leading-snug ${statusTextColor(level)}`}>
                 {leftKm <= 0
-                  ? `Просрочено на ${fmtDist(Math.abs(leftKm))}`
-                  : `До следующего обслуживания: ${fmtDist(leftKm)}`}
+                  ? t('Просрочено на {}', fmtDist(Math.abs(leftKm)))
+                  : t('До следующего обслуживания: {}', fmtDist(leftKm))}
               </div>
               <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 font-mono-tabular">
-                Последнее на {fmtDist(lastOdo)} · интервал {fmtDist(interval)}
+                {t('Последнее на {} · интервал {}', fmtDist(lastOdo), fmtDist(interval))}
               </div>
             </div>
           </div>
 
           <p className="mt-3 text-xs sm:text-[13px] leading-relaxed text-zinc-600 dark:text-zinc-300">
-            После выполнения работ отметьте обслуживание здесь — отсчёт нового интервала начнётся
-            с текущего пробега и добавится запись в журнал.
+            {t('После выполнения работ отметьте обслуживание здесь — отсчёт нового интервала начнётся с текущего пробега и добавится запись в журнал.')}
           </p>
 
           <div className="mt-3.5 space-y-2.5">
@@ -401,7 +416,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
                   <CheckCircle2 className="w-4 h-4" />
                 </span>
                 <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  {isOil ? 'Замену масла сделал(а)' : 'Плановое ТО прошёл(а)'}
+                  {isOil ? t('Замену масла сделал(а)') : t('Плановое ТО прошёл(а)')}
                 </span>
               </div>
               {alreadyDoneHere && (
@@ -411,7 +426,9 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
 
             <label className="px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#333742]/75 border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-between gap-3">
               <span className="text-xs text-zinc-600 dark:text-zinc-300">
-                {isOil ? `Меняли на пробеге (${distLabel})` : `Последнее ТО на (${distLabel})`}
+                {isOil
+                  ? t('Меняли на пробеге ({})', distLabel)
+                  : t('Последнее ТО на ({})', distLabel)}
               </span>
               <NumericInput
                 min={0}
@@ -462,8 +479,11 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
           : 'ok';
 
     const customActionKey = `custom:${customItem.id}`;
+    const customTitleDisplay = MAINT_PRESETS.some((p) => p.title === customItem.title)
+      ? t(customItem.title)
+      : customItem.title;
     const handleMarkCustomDone = () => {
-      if (!tryBeginLogAction(customActionKey, 'Сохранено')) return;
+      if (!tryBeginLogAction(customActionKey, t('Сохранено'))) return;
       const iso = new Date().toISOString();
       onUpdateSettings((prev) => ({
         ...prev,
@@ -475,8 +495,8 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
           log: [
             {
               id: `log-${Date.now()}`,
-              title: customItem.title,
-              note: 'Отмечено с главного экрана',
+              title: customTitleDisplay,
+              note: t('Отмечено с главного экрана'),
               odoKm: odo,
               dateIso: iso,
             },
@@ -496,23 +516,23 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              {customItem.title}
+              {customTitleDisplay}
             </div>
             <div className={`text-xs font-medium mt-0.5 leading-snug ${statusTextColor(level)}`}>
               {kmLeft !== null
                 ? kmLeft <= 0
-                  ? `Просрочено на ${fmtDist(Math.abs(kmLeft))}`
-                  : `Осталось ${fmtDist(kmLeft)}`
+                  ? t('Просрочено на {}', fmtDist(Math.abs(kmLeft)))
+                  : t('Осталось {}', fmtDist(kmLeft))
                 : daysLeft !== null
                   ? daysLeft <= 0
-                    ? `Просрочено на ${Math.abs(daysLeft)} дн.`
-                    : `Осталось ${daysLeft} дн.`
-                  : 'Отслеживается'}
+                    ? t('Просрочено на {} дн.', Math.abs(daysLeft))
+                    : t('Осталось {} дн.', daysLeft)
+                  : t('Отслеживается')}
             </div>
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 font-mono-tabular">
               {customItem.intervalKm > 0
-                ? `Интервал ${fmtDist(customItem.intervalKm)}`
-                : `Интервал ${customItem.intervalDays} дн.`}
+                ? t('Интервал {}', fmtDist(customItem.intervalKm))
+                : t('Интервал {} дн.', customItem.intervalDays)}
             </div>
           </div>
         </div>
@@ -529,7 +549,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
                 <CheckCircle2 className="w-4 h-4" />
               </span>
               <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                Обслуживание выполнено
+                {t('Обслуживание выполнено')}
               </span>
             </div>
             {cooldownKey === customActionKey && (
@@ -547,7 +567,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
             {customItem.mode !== 'time' && customItem.intervalKm > 0 && (
               <label className="px-3 py-2 rounded-2xl bg-zinc-50 dark:bg-[#333742]/75 border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Меняли на ({distLabel})
+                  {t('Меняли на ({})', distLabel)}
                 </span>
                 <NumericInput
                   min={0}
@@ -576,7 +596,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
 
             {customItem.mode !== 'mileage' && customItem.intervalDays > 0 && (
               <label className="px-3 py-2 rounded-2xl bg-zinc-50 dark:bg-[#333742]/75 border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">Дата замены</span>
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('Дата замены')}</span>
                 <input
                   type="date"
                   value={
@@ -619,19 +639,19 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
           ? 'warn'
           : 'ok';
     const headline = tEval.running
-      ? `Таймер жгута активен (${Math.floor(tEval.elapsedSec / 60)} мин)`
+      ? t('Таймер жгута активен ({} мин)', Math.floor(tEval.elapsedSec / 60))
       : summary.critCount > 0
-        ? `Просрочено позиций: ${summary.critCount}`
+        ? t('Просрочено позиций: {}', summary.critCount)
         : summary.warnCount > 0
-          ? `Истекает в ближайшие 30 дн.: ${summary.warnCount}`
+          ? t('Истекает в ближайшие 30 дн.: {}', summary.warnCount)
           : summary.kitTotalCount === 0
-            ? 'Состав аптечки не заполнен'
+            ? t('Состав аптечки не заполнен')
             : summary.gearMissingCount > 0
-              ? `Не хватает автокомплекта: ${summary.gearMissingCount}`
-              : 'Аптечка и автокомплект в норме';
+              ? t('Не хватает автокомплекта: {}', summary.gearMissingCount)
+              : t('Аптечка и автокомплект в норме');
     const detail = summary.worstItem
       ? `${summary.worstItem.name} · ${summary.worstItem.eval.label}`
-      : 'Проверьте сроки годности и комплектность в разделе «Аптечка и ЧС»';
+      : t('Проверьте сроки годности и комплектность в разделе «Аптечка и ЧС»');
 
     return (
       <>
@@ -647,15 +667,18 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
               {detail}
             </div>
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 font-mono-tabular">
-              В аптечке: {summary.kitTotalCount} поз. · Просрочено: {summary.critCount} · До 30 дн.:{' '}
-              {summary.warnCount}
+              {t(
+                'В аптечке: {} поз. · Просрочено: {} · До 30 дн.: {}',
+                summary.kitTotalCount,
+                summary.critCount,
+                summary.warnCount,
+              )}
             </div>
           </div>
         </div>
 
         <p className="mt-3 text-xs sm:text-[13px] leading-relaxed text-zinc-600 dark:text-zinc-300">
-          Вы можете быстро продлить срок годности на 1–3 года, сверить список со стандартом РК
-          или открыть инструкцию по первой помощи и таймер жгута.
+          {t('Вы можете быстро продлить срок годности на 1–3 года, сверить список со стандартом РК или открыть инструкцию по первой помощи и таймер жгута.')}
         </p>
 
         {onOpenKit && (
@@ -673,7 +696,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
               }}
             >
               <HeartPulse className="w-4 h-4" />
-              Открыть «Аптечка и ЧС»
+              {t('Открыть «Аптечка и ЧС»')}
             </button>
           </div>
         )}
@@ -683,14 +706,14 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
 
   const modalTitle =
     target.kind === 'tires'
-      ? 'Сезонная резина'
+      ? t('Сезонная резина')
       : target.kind === 'oil'
-        ? 'Замена масла'
+        ? t('Замена масла')
         : target.kind === 'service'
-          ? 'Плановое ТО'
+          ? t('Плановое ТО')
           : target.kind === 'kit'
-            ? 'Аптечка и ЧС'
-            : 'Обслуживание';
+            ? t('Аптечка и ЧС')
+            : t('Обслуживание');
 
   return (
     <div
@@ -720,7 +743,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
             <button
               type="button"
               onClick={onClose}
-              aria-label="Закрыть"
+              aria-label={t('Закрыть')}
               className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 flex items-center justify-center shrink-0 car-transition cursor-pointer"
             >
               <X className="w-5 h-5" />

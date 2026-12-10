@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import type { DetectedProblem, ProblemActionTarget } from '../../utils/driverBriefing';
+import { getAppLocale, t, useLang } from '../../utils/i18n';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 
 interface WarningsModalProps {
@@ -79,6 +80,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
   onAction,
   onClearObdEvents,
 }) => {
+  useLang();
   const [confirmClear, setConfirmClear] = useTimedConfirm<boolean>();
 
   useEffect(() => {
@@ -112,7 +114,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
         <div className="flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <h2 id="warnings-modal-title" className="text-lg font-bold tracking-tight truncate">
-              Предупреждения
+              {t('Предупреждения')}
             </h2>
             {problems.length > 0 && (
               <span className="px-2 py-0.5 rounded-full text-xs font-mono-tabular font-semibold bg-zinc-100 dark:bg-[#333742] text-zinc-700 dark:text-zinc-200 shrink-0">
@@ -123,8 +125,8 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть"
-            title="Закрыть"
+            aria-label={t('Закрыть')}
+            title={t('Закрыть')}
             className="min-w-[44px] min-h-[44px] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0 car-transition cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -137,7 +139,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
               hasObdEvents ? 'mb-4' : 'mb-1'
             }`}
           >
-            Предупреждений нет
+            {t('Предупреждений нет')}
           </p>
         ) : (
           <div
@@ -164,7 +166,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
                       </span>
                       {problem.timestamp && (
                         <span className="text-[11px] font-mono-tabular text-zinc-500 dark:text-zinc-400">
-                          {new Date(problem.timestamp).toLocaleTimeString('ru-RU', {
+                          {new Date(problem.timestamp).toLocaleTimeString(getAppLocale(), {
                             hour: '2-digit',
                             minute: '2-digit',
                           })}
@@ -183,7 +185,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
                         onClick={() => onAction(problem.actionTarget!)}
                         className="mt-2 min-h-[36px] px-3 py-1.5 rounded-lg bg-white/80 dark:bg-[#333742]/80 border border-zinc-200/80 dark:border-zinc-600/70 inline-flex items-center text-xs font-semibold text-[var(--accent-color)] hover:underline cursor-pointer"
                       >
-                        Открыть: {problem.actionLabel}
+                        {t('Открыть: {}', problem.actionLabel)}
                       </button>
                     )}
                   </div>
@@ -197,7 +199,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
           (confirmClear ? (
             <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
-                Очистить журнал событий OBD-II?
+                {t('Очистить журнал событий OBD-II?')}
               </span>
               <div className="flex items-center gap-2 ml-auto">
                 <button
@@ -205,7 +207,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
                   onClick={() => setConfirmClear(null)}
                   className="h-11 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-600 bg-white dark:bg-[#333742] text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
                 >
-                  Отмена
+                  {t('Отмена')}
                 </button>
                 <button
                   type="button"
@@ -215,7 +217,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
                   }}
                   className="h-11 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
                 >
-                  Очистить
+                  {t('Очистить')}
                 </button>
               </div>
             </div>
@@ -224,11 +226,11 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmClear(true)}
-                title="Очистить журнал событий OBD-II"
+                title={t('Очистить журнал событий OBD-II')}
                 className="h-11 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-600 bg-zinc-100/70 dark:bg-[#333742]/70 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 car-transition cursor-pointer shrink-0"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Очистить</span>
+                <span>{t('Очистить')}</span>
               </button>
             </div>
           ))}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ThemeSettings } from '../types/launcher';
+import { t, useLang } from '../utils/i18n';
 import { getNativeBridge, subscribeNativeEvent } from '../utils/nativeBridge';
 
 interface AmbientSensorInstance {
@@ -134,16 +135,17 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
   }, []);
 
   const currentLux = hardwareLux;
+  const lang = useLang();
 
   const { isDark, reason } = useMemo(() => {
     const hour = now.getHours();
     const { mode, dayStartHour, nightStartHour, luxThreshold } = themeSettings;
 
     if (mode === 'dark') {
-      return { isDark: true, reason: 'Принудительно ночь' };
+      return { isDark: true, reason: t('Принудительно ночь') };
     }
     if (mode === 'light') {
-      return { isDark: false, reason: 'Принудительно день' };
+      return { isDark: false, reason: t('Принудительно день') };
     }
 
     if (sensorAvailable && currentLux !== null) {
@@ -151,8 +153,8 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
       return {
         isDark: darkByLux,
         reason: darkByLux
-          ? `Датчик света: ${currentLux} лк (< ${luxThreshold} лк)`
-          : `Датчик света: ${currentLux} лк (>= ${luxThreshold} лк)`,
+          ? t('Датчик света: {} лк (< {} лк)', currentLux, luxThreshold)
+          : t('Датчик света: {} лк (>= {} лк)', currentLux, luxThreshold),
       };
     }
 
@@ -164,10 +166,18 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
     return {
       isDark: !isDay,
       reason: isDay
-        ? `Расписание: день (${String(dayStartHour).padStart(2, '0')}:00–${String(nightStartHour).padStart(2, '0')}:00)`
-        : `Расписание: ночь (${String(nightStartHour).padStart(2, '0')}:00–${String(dayStartHour).padStart(2, '0')}:00)`,
+        ? t(
+            'Расписание: день ({}:00–{}:00)',
+            String(dayStartHour).padStart(2, '0'),
+            String(nightStartHour).padStart(2, '0'),
+          )
+        : t(
+            'Расписание: ночь ({}:00–{}:00)',
+            String(nightStartHour).padStart(2, '0'),
+            String(dayStartHour).padStart(2, '0'),
+          ),
     };
-  }, [now, themeSettings, currentLux, sensorAvailable]);
+  }, [now, themeSettings, currentLux, sensorAvailable, lang]);
 
   useEffect(() => {
     const root = document.documentElement;

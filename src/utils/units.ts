@@ -8,7 +8,7 @@ export function resolveSpeedUnit(
   language?: LanguageCode,
 ): 'kmh' | 'mph' {
   if (mode === 'kmh' || mode === 'mph') return mode;
-  if (language === 'ru' || language === 'kk' || language === 'uk') return 'kmh';
+  if (language === 'ru' || language === 'kk') return 'kmh';
   if (typeof navigator !== 'undefined' && navigator.language) {
     if (/-(US|GB|LR|MM)\b/i.test(navigator.language)) {
       return 'mph';

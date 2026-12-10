@@ -9,6 +9,7 @@ import {
   Thermometer,
   X,
 } from 'lucide-react';
+import { DEFAULT_SETTINGS } from '../../data/defaults';
 import type {
   CanBusStatus,
   CarTelemetry,
@@ -26,6 +27,7 @@ import {
   type TireCornerKey,
   type TireSeverity,
 } from '../../utils/tpms';
+import { getAppLocale, t, useLang } from '../../utils/i18n';
 import { CarSchematicSvg } from '../CarSchematicSvg';
 import { SegmentedSwitch } from '../SegmentedSwitch';
 
@@ -45,15 +47,19 @@ interface VehicleTpmsModalProps {
   onOpenTelemetry?: () => void;
 }
 
-const CORNER_META: Record<
-  TireCornerKey,
-  { code: string; title: string; axleLabel: string }
-> = {
-  fl: { code: 'ПЛ', title: 'Переднее левое', axleLabel: 'Передняя ось' },
-  fr: { code: 'ПП', title: 'Переднее правое', axleLabel: 'Передняя ось' },
-  rl: { code: 'ЗЛ', title: 'Заднее левое', axleLabel: 'Задняя ось' },
-  rr: { code: 'ЗП', title: 'Заднее правое', axleLabel: 'Задняя ось' },
-};
+function getCornerMeta(corner: TireCornerKey): { code: string; title: string; axleLabel: string } {
+  switch (corner) {
+    case 'fl':
+      return { code: t('ПЛ'), title: t('Переднее левое'), axleLabel: t('Передняя ось') };
+    case 'fr':
+      return { code: t('ПП'), title: t('Переднее правое'), axleLabel: t('Передняя ось') };
+    case 'rl':
+      return { code: t('ЗЛ'), title: t('Заднее левое'), axleLabel: t('Задняя ось') };
+    case 'rr':
+    default:
+      return { code: t('ЗП'), title: t('Заднее правое'), axleLabel: t('Задняя ось') };
+  }
+}
 
 const SCALE_MIN_BAR = 1.2;
 const SCALE_MAX_BAR = 4.0;
@@ -68,14 +74,14 @@ function getTireStatusLabel(
   tire: CarTelemetry['tiresBar'][TireCornerKey],
   sev: TireSeverity,
 ): string {
-  if (tire.bar === null || !Number.isFinite(tire.bar)) return 'Нет данных';
+  if (tire.bar === null || !Number.isFinite(tire.bar)) return t('Нет данных');
   if (sev === 'crit') {
-    return tire.bar < 1.6 ? 'Критично низкое' : 'Критично высокое';
+    return tire.bar < 1.6 ? t('Критично низкое') : t('Критично высокое');
   }
   if (sev === 'warn') {
-    return tire.bar < 1.9 ? 'Ниже нормы' : 'Выше нормы';
+    return tire.bar < 1.9 ? t('Ниже нормы') : t('Выше нормы');
   }
-  return 'Норма';
+  return t('Норма');
 }
 
 function formatAxleSpread(
@@ -103,18 +109,18 @@ function formatSourceSummary(
     tpmsStatus?.connected &&
     (tpmsStatus.source === 'ble-tpms' || tpmsStatus.source === 'android-bt-tpms');
 
-  let base = 'Ожидание датчиков';
+  let base = t('Ожидание датчиков');
   if (isBt) {
-    base = `Bluetooth TPMS · ${tpmsStatus?.deviceName || 'Датчики шин'}`;
+    base = t('Bluetooth TPMS · {}', tpmsStatus?.deviceName || t('Датчики шин'));
   } else if (canStatus.connected) {
-    base = `OBD-II / CAN · ${canStatus.adapterName || canStatus.protocol || 'Подключено'}`;
+    base = t('OBD-II / CAN · {}', canStatus.adapterName || canStatus.protocol || t('Подключено'));
   } else if (hasData) {
-    base = 'Кэш последних замеров';
+    base = t('Кэш последних замеров');
   }
 
   const ts = tpmsStatus?.lastFrameAt ?? canStatus.lastFrameAt;
   if (ts) {
-    const timeStr = new Date(ts).toLocaleTimeString('ru-RU', {
+    const timeStr = new Date(ts).toLocaleTimeString(getAppLocale(), {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
@@ -158,6 +164,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
   onCalibrateTpms,
   onOpenTelemetry,
 }) => {
+  useLang();
   const [confirmCalibrate, setConfirmCalibrate] = useState(false);
   const [calibrateFeedback, setCalibrateFeedback] = useState<{
     type: 'ok' | 'err';
@@ -208,8 +215,8 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
 
   const thresholdLegend =
     tpmsUnit === 'psi'
-      ? 'Норма: 28–46 psi · Крит.: <23 / >52 psi'
-      : 'Норма: 1.9–3.2 bar · Крит.: <1.6 / >3.6 bar';
+      ? t('Норма: 28–46 psi · Крит.: <23 / >52 psi')
+      : t('Норма: 1.9–3.2 bar · Крит.: <1.6 / >3.6 bar');
 
   const handleCalibrateClick = () => {
     if (!onCalibrateTpms || !canStatus.connected) return;
@@ -222,14 +229,14 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
     setConfirmCalibrate(false);
     setCalibrateFeedback(
       ok
-        ? { type: 'ok', text: 'Команда калибровки TPMS отправлена (норма 2.2 бар)' }
-        : { type: 'err', text: 'Не удалось выполнить калибровку через CAN / OBD-II' },
+        ? { type: 'ok', text: t('Команда калибровки TPMS отправлена (норма 2.2 бар)') }
+        : { type: 'err', text: t('Не удалось выполнить калибровку через CAN / OBD-II') },
     );
   };
 
   const renderWheelCard = (corner: TireCornerKey, position: 'top' | 'bottom') => {
     const tire = tiresBar[corner];
-    const meta = CORNER_META[corner];
+    const meta = getCornerMeta(corner);
     const sev = getTireSeverity(tire.bar);
     const hasBar = tire.bar !== null && Number.isFinite(tire.bar);
     const statusLabel = getTireStatusLabel(tire, sev);
@@ -342,10 +349,13 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
                 id="vehicle-tpms-modal-title"
                 className="font-display text-base sm:text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100 truncate"
               >
-                Давление в шинах (TPMS)
+                {t('Давление в шинах (TPMS)')}
               </h2>
               <p className="text-[11px] sm:text-xs text-zinc-600 dark:text-zinc-400 font-mono-tabular truncate">
-                {vehicleName.trim() || 'Автомобиль'} · {formatSourceSummary(canStatus, tpmsStatus, hasData)}
+                {!vehicleName.trim() || vehicleName.trim() === DEFAULT_SETTINGS.vehicleName
+                  ? t('Автомобиль')
+                  : vehicleName.trim()}{' '}
+                · {formatSourceSummary(canStatus, tpmsStatus, hasData)}
               </p>
             </div>
           </div>
@@ -360,7 +370,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
               onChange={onChangeTpmsUnit}
               size="sm"
               className="font-mono-tabular"
-              ariaLabel="Единицы давления в шинах"
+              ariaLabel={t('Единицы давления в шинах')}
             />
 
             {onOpenTelemetry && (
@@ -377,8 +387,8 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Закрыть окно TPMS"
-              title="Закрыть"
+              aria-label={t('Закрыть окно TPMS')}
+              title={t('Закрыть')}
               className="min-w-[44px] min-h-[44px] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center cursor-pointer shrink-0"
             >
               <X className="w-5 h-5" />
@@ -415,7 +425,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
           {!hasData && (
             <div className="shrink-0 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742]/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600 dark:text-zinc-300">
               <span>
-                Данные от датчиков шин ещё не получены. Подключите Bluetooth TPMS или OBD-II / CAN адаптер.
+                {t('Данные от датчиков шин ещё не получены. Подключите Bluetooth TPMS или OBD-II / CAN адаптер.')}
               </span>
             </div>
           )}
@@ -443,7 +453,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
                 <div className="shrink-0 w-full pt-2 border-t border-zinc-200/80 dark:border-zinc-700/80 grid grid-cols-2 gap-2 text-center">
                   <div>
                     <div className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400">
-                      Разница перед
+                      {t('Разница перед')}
                     </div>
                     <div
                       className={`font-mono-tabular text-xs sm:text-sm font-semibold ${
@@ -457,7 +467,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
                   </div>
                   <div>
                     <div className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400">
-                      Разница зад
+                      {t('Разница зад')}
                     </div>
                     <div
                       className={`font-mono-tabular text-xs sm:text-sm font-semibold ${
@@ -495,7 +505,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
                 className="min-h-[44px] px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-medium text-zinc-900 dark:text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Bluetooth className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                <span>{isBleConnected ? 'Переподкл. BLE TPMS' : 'BLE TPMS (шины)'}</span>
+                <span>{isBleConnected ? t('Переподкл. BLE TPMS') : t('BLE TPMS (шины)')}</span>
               </button>
             )}
 
@@ -505,7 +515,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
                 onClick={onDisconnectBleTpms}
                 className="min-h-[44px] px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-medium text-rose-600 dark:text-rose-400 cursor-pointer whitespace-nowrap"
               >
-                Отключить BLE
+                {t('Отключить BLE')}
               </button>
             )}
 
@@ -517,8 +527,8 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
                   disabled={!canStatus.connected}
                   title={
                     canStatus.connected
-                      ? 'Сбросить базовые значения TPMS через шину CAN / OBD-II'
-                      : 'Калибровка доступна при подключённой шине CAN / OBD-II'
+                      ? t('Сбросить базовые значения TPMS через шину CAN / OBD-II')
+                      : t('Калибровка доступна при подключённой шине CAN / OBD-II')
                   }
                   className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
                     confirmCalibrate
@@ -532,7 +542,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
                   }
                 >
                   <RefreshCw className="w-4 h-4" />
-                  <span>{confirmCalibrate ? 'Подтвердить калибровку' : 'Калибровка TPMS'}</span>
+                  <span>{confirmCalibrate ? t('Подтвердить калибровку') : t('Калибровка TPMS')}</span>
                 </button>
                 {confirmCalibrate && (
                   <button
@@ -540,7 +550,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
                     onClick={() => setConfirmCalibrate(false)}
                     className="min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer whitespace-nowrap"
                   >
-                    Отмена
+                    {t('Отмена')}
                   </button>
                 )}
               </>

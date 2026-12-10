@@ -29,6 +29,7 @@ import type { InstalledAndroidApp } from '../../types/nativeBridge';
 import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
 import { getNavigatorLabel } from '../../utils/navigation';
 import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../../utils/nativeBridge';
+import { t, useLang } from '../../utils/i18n';
 import { ObdTelemetryConsole } from '../ObdTelemetryConsole';
 
 type UtilityPanel = 'none' | 'obd';
@@ -100,6 +101,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
   firstAidSettings,
   onOpenKit,
 }) => {
+  useLang();
   const [internalUtility, setInternalUtility] = useState<UtilityPanel>('none');
   const utility = activeUtility ?? internalUtility;
   const setUtility = (
@@ -142,15 +144,15 @@ export const AppsView: React.FC<AppsViewProps> = ({
     : null;
   const kitSub = kitSummary
     ? tourniquetEval?.running
-      ? 'Жгут наложен · ЧС'
+      ? t('Жгут наложен · ЧС')
       : kitSummary.critCount > 0
-        ? `Просрочено: ${kitSummary.critCount}`
+        ? t('Просрочено: {}', kitSummary.critCount)
         : kitSummary.warnCount > 0
-          ? `До 30 дн.: ${kitSummary.warnCount}`
+          ? t('До 30 дн.: {}', kitSummary.warnCount)
           : kitSummary.kitTotalCount > 0
-            ? `${kitSummary.kitTotalCount} поз. · жгут и ЧС`
-            : 'Аптечка · жгут · 112'
-    : 'Аптечка · жгут · 112';
+            ? t('{} поз. · жгут и ЧС', kitSummary.kitTotalCount)
+            : t('Аптечка · жгут · 112')
+    : t('Аптечка · жгут · 112');
 
   const apps: Array<{
     id: string;
@@ -163,7 +165,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
     {
       id: 'navi',
       dockId: 'navi',
-      label: 'Карты',
+      label: t('Карты'),
       sub: getNavigatorLabel(quickMapApp),
       icon: <MapPinned className="w-5 h-5" />,
       action: onOpenMaps,
@@ -171,16 +173,16 @@ export const AppsView: React.FC<AppsViewProps> = ({
     {
       id: 'media',
       dockId: 'media',
-      label: 'Мультимедиа',
-      sub: 'Плеер и эквалайзер',
+      label: t('Мультимедиа'),
+      sub: t('Плеер и эквалайзер'),
       icon: <Music2 className="w-5 h-5" />,
       action: () => onNavigate('media'),
     },
     {
       id: 'phone',
       dockId: 'phone',
-      label: 'Телефон BT',
-      sub: 'Звонки и контакты',
+      label: t('Телефон BT'),
+      sub: t('Звонки и контакты'),
       icon: <Phone className="w-5 h-5" />,
       action: () => onNavigate('phone'),
     },
@@ -190,25 +192,25 @@ export const AppsView: React.FC<AppsViewProps> = ({
       label: 'OBD-II CAN',
       sub:
         obdState.demo || canStatus.source === 'demo-emu'
-          ? 'Демо активно · ELM327'
+          ? t('Демо активно · ELM327')
           : canStatus.connected
-            ? canStatus.protocol ?? 'Подключено'
-            : 'Демо · USB · BLE',
+            ? canStatus.protocol ?? t('Подключено')
+            : t('Демо · USB · BLE'),
       icon: <Activity className="w-5 h-5" />,
       action: () => setUtility((prev) => (prev === 'obd' ? 'none' : 'obd')),
     },
     {
       id: 'checklist',
       dockId: 'checklist',
-      label: 'В дорогу',
-      sub: 'Чек-лист дальней поездки',
+      label: t('В дорогу'),
+      sub: t('Чек-лист дальней поездки'),
       icon: renderDockIconByKey('road', 'w-5 h-5'),
       action: () => onNavigate('checklist'),
     },
     {
       id: 'kit',
       dockId: 'kit',
-      label: 'Аптечка и ЧС',
+      label: t('Аптечка и ЧС'),
       sub: kitSub,
       icon: <HeartPulse className="w-5 h-5" />,
       action: () => (onOpenKit ? onOpenKit() : onNavigate('settings')),
@@ -216,8 +218,8 @@ export const AppsView: React.FC<AppsViewProps> = ({
     {
       id: 'settings',
       dockId: 'settings',
-      label: 'Настройки',
-      sub: 'Экран · Тема · OBD',
+      label: t('Настройки'),
+      sub: t('Экран · Тема · OBD'),
       icon: <Settings className="w-5 h-5" />,
       action: () => onNavigate('settings'),
     },
@@ -267,12 +269,18 @@ export const AppsView: React.FC<AppsViewProps> = ({
           <Cpu className="w-5 h-5 text-[var(--accent-color)]" />
           <div>
             <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Приложения и модули системы
+              {t('Приложения и модули системы')}
             </div>
             <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono-tabular">
-              Экран: {resolutionPreset === 'auto' ? 'Адаптивный' : resolutionPreset} · ОЗУ:{' '}
-              {ramTotalGb !== null ? `${ramTotalGb} ГБ` : 'Н/Д'}
-              {heapInfo ? ` (JS: ${heapInfo.usedMb}/${heapInfo.limitMb} МБ)` : ''}
+              {t('Экран: {}', resolutionPreset === 'auto' ? t('Адаптивный') : resolutionPreset)} ·{' '}
+              {t('ОЗУ: {}', ramTotalGb !== null ? t('{} ГБ', ramTotalGb) : t('Н/Д'))}
+              {heapInfo && (
+                <>
+                  {' ('}
+                  {t('JS: {}/{} МБ', heapInfo.usedMb, heapInfo.limitMb)}
+                  {')'}
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -283,7 +291,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
           className="min-h-[44px] px-4 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-2 cursor-pointer"
         >
           <RefreshCw className="w-4 h-4" />
-          Обновить телеметрию ОЗУ
+          {t('Обновить телеметрию ОЗУ')}
         </button>
       </div>
 
@@ -322,12 +330,12 @@ export const AppsView: React.FC<AppsViewProps> = ({
                   onClick={() => onTogglePinApp(app.dockId)}
                   title={
                     pinned
-                      ? 'Убрать из дока'
+                      ? t('Убрать из дока')
                       : dockFull
-                        ? `Док заполнен (макс. ${MAX_DOCK_APPS})`
-                        : 'Закрепить в доке'
+                        ? t('Док заполнен (макс. {})', MAX_DOCK_APPS)
+                        : t('Закрепить в доке')
                   }
-                  aria-label={pinned ? 'Убрать из дока' : 'Закрепить в доке'}
+                  aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
                   className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
                     pinned
                       ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
@@ -346,7 +354,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
       {androidApps.length > 0 && (
         <div className="space-y-2.5 pt-2">
           <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400 px-1">
-            Установленные приложения Android ({androidApps.length})
+            {t('Установленные приложения Android ({})', androidApps.length)}
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
             {androidApps.map((nativeApp) => {
@@ -391,12 +399,12 @@ export const AppsView: React.FC<AppsViewProps> = ({
                       onClick={() => onTogglePinApp(dockId)}
                       title={
                         pinned
-                          ? 'Убрать из дока'
+                          ? t('Убрать из дока')
                           : dockFull
-                            ? `Док заполнен (макс. ${MAX_DOCK_APPS})`
-                            : 'Закрепить в доке'
+                            ? t('Док заполнен (макс. {})', MAX_DOCK_APPS)
+                            : t('Закрепить в доке')
                       }
-                      aria-label={pinned ? 'Убрать из дока' : 'Закрепить в доке'}
+                      aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
                       className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
                         pinned
                           ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'

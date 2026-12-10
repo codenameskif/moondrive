@@ -1,6 +1,8 @@
 import React from 'react';
 import { Activity, BatteryCharging, ChevronRight, Gauge } from 'lucide-react';
+import { DEFAULT_SETTINGS } from '../../data/defaults';
 import type { CanBusStatus, CarTelemetry, TempUnit, TpmsUnit, WidgetSize } from '../../types/launcher';
+import { formatNumber, t, useLang } from '../../utils/i18n';
 import { convTemp, tempUnitLabel } from '../../utils/obdDiagnostics';
 import { CarSchematicSvg } from '../CarSchematicSvg';
 import { WidgetSizeButton } from './WidgetSizeButton';
@@ -26,11 +28,15 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
   onOpenVehicleView,
   onCycleSize,
 }) => {
+  useLang();
+  const protocolLabel = canStatus.protocol || t('Подключено');
+  const chargeLabel = t(
+    'Заряд {}',
+    telemetry.batterySoc !== null ? `${telemetry.batterySoc}%` : '—',
+  );
   const statusSubtitle = canStatus.connected
-    ? `CAN: ${canStatus.protocol || 'Подключено'} · Заряд ${
-        telemetry.batterySoc !== null ? `${telemetry.batterySoc}%` : '—'
-      }`
-    : 'CAN / OBD-II не подключен';
+    ? `CAN: ${protocolLabel} · ${chargeLabel}`
+    : t('CAN / OBD-II не подключен');
 
   return (
     <section
@@ -46,7 +52,9 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
               size === 'full' ? 'text-xl' : 'text-sm sm:text-base'
             }`}
           >
-            {vehicleName.trim() || 'Автомобиль'}
+            {!vehicleName.trim() || vehicleName.trim() === DEFAULT_SETTINGS.vehicleName
+              ? t(DEFAULT_SETTINGS.vehicleName)
+              : vehicleName.trim()}
           </h3>
           {size !== 'compact' && (
             <p className="text-[11px] text-zinc-600 dark:text-zinc-400 font-mono-tabular truncate">
@@ -86,7 +94,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
 
           <div className="grid grid-cols-2 gap-1.5 w-full shrink-0">
             <div className="bg-zinc-50 dark:bg-[#333742] rounded-xl p-2 text-left">
-              <div className="text-[11px] text-zinc-600 dark:text-zinc-400">Заряд / Обороты</div>
+              <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Заряд / Обороты')}</div>
               <div className="font-mono-tabular text-xs font-bold text-zinc-900 dark:text-zinc-100">
                 {telemetry.batterySoc !== null
                   ? `${telemetry.batterySoc}%`
@@ -96,22 +104,22 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
               </div>
             </div>
             <div className="bg-zinc-50 dark:bg-[#333742] rounded-xl p-2 text-left">
-              <div className="text-[11px] text-zinc-600 dark:text-zinc-400">Сеть 12V</div>
+              <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Сеть 12V')}</div>
               <div className="font-mono-tabular text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                {telemetry.voltage12v !== null ? `${telemetry.voltage12v.toFixed(1)} В` : '— В'}
+                {telemetry.voltage12v !== null ? t('{} В', telemetry.voltage12v.toFixed(1)) : t('— В')}
               </div>
             </div>
             <div className="col-span-2 bg-zinc-50 dark:bg-[#333742] rounded-xl px-2.5 py-1.5 flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400">
               <span>
-                Двери:{' '}
+                {t('Двери')}:{' '}
                 <strong className="text-zinc-900 dark:text-zinc-100">
-                  {telemetry.doorsLocked === null ? '—' : telemetry.doorsLocked ? 'Закрыты' : 'Открыты'}
+                  {telemetry.doorsLocked === null ? '—' : telemetry.doorsLocked ? t('Закрыты') : t('Открыты')}
                 </strong>
               </span>
               <span>
-                Свет:{' '}
+                {t('Свет')}:{' '}
                 <strong className="text-zinc-900 dark:text-zinc-100">
-                  {telemetry.headlightsOn === null ? '—' : telemetry.headlightsOn ? 'Вкл' : 'Выкл'}
+                  {telemetry.headlightsOn === null ? '—' : telemetry.headlightsOn ? t('Вкл') : t('Выкл')}
                 </strong>
               </span>
             </div>
@@ -126,34 +134,34 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
             <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
               <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
                 <BatteryCharging className="w-4 h-4 text-[var(--accent-color)]" />
-                Батарея / Заряд
+                {t('Батарея / Заряд')}
               </div>
               <div className="font-mono-tabular text-2xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                 {telemetry.batterySoc !== null ? `${telemetry.batterySoc}%` : '—'}
               </div>
               <div className="text-xs text-zinc-600 dark:text-zinc-400">
-                Бортсеть 12V: {telemetry.voltage12v !== null ? `${telemetry.voltage12v.toFixed(1)} В` : '— В'}
+                {t('Бортсеть 12V')}: {telemetry.voltage12v !== null ? t('{} В', telemetry.voltage12v.toFixed(1)) : t('— В')}
               </div>
             </div>
 
             <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
               <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
                 <Activity className="w-4 h-4 text-[var(--accent-color)]" />
-                Шина CAN / OBD-II
+                {t('Шина CAN / OBD-II')}
               </div>
               <div className="font-mono-tabular text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1 truncate">
-                {canStatus.connected ? canStatus.adapterName : 'Не подключено'}
+                {canStatus.connected ? canStatus.adapterName : t('Не подключено')}
               </div>
               <div className="text-xs text-zinc-600 dark:text-zinc-400">
                 DTC:{' '}
                 {canStatus.dtcCount === null
                   ? '—'
                   : canStatus.dtcCount === 0
-                    ? '0 ошибок'
+                    ? t('0 ошибок')
                     : canStatus.dtcCodes.join(', ')}{' '}
-                · Одометр:{' '}
+                · {t('Одометр')}:{' '}
                 {telemetry.odometerKm !== null
-                  ? `${telemetry.odometerKm.toLocaleString('ru-RU')} км`
+                  ? t('{} км', formatNumber(telemetry.odometerKm))
                   : '—'}
               </div>
             </div>
@@ -167,38 +175,38 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
             <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
               <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
                 <Gauge className="w-4 h-4 text-[var(--accent-color)]" />
-                Трансмиссия и температуры
+                {t('Трансмиссия и температуры')}
               </div>
               <div className="font-mono-tabular text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
-                Селектор: {telemetry.gear ?? '—'} ·{' '}
+                {t('Селектор')}: {telemetry.gear ?? '—'} ·{' '}
                 {telemetry.rpm !== null ? `${telemetry.rpm} rpm` : '— rpm'}
               </div>
               <div className="text-xs text-zinc-600 dark:text-zinc-400">
-                ОЖ: {telemetry.coolantTempC !== null ? `${Math.round(convTemp(telemetry.coolantTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'} · Улица:{' '}
-                {telemetry.outsideTempC !== null ? `${Math.round(convTemp(telemetry.outsideTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'} · Салон:{' '}
+                {t('ОЖ')}: {telemetry.coolantTempC !== null ? `${Math.round(convTemp(telemetry.coolantTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'} · {t('Улица')}:{' '}
+                {telemetry.outsideTempC !== null ? `${Math.round(convTemp(telemetry.outsideTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'} · {t('Салон')}:{' '}
                 {telemetry.cabinTempC !== null ? `${Math.round(convTemp(telemetry.cabinTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'}
               </div>
             </div>
 
             <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
-              <div className="text-xs text-zinc-600 dark:text-zinc-400">Периметр и оптика CAN</div>
+              <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Периметр и оптика CAN')}</div>
               <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-1">
-                Двери:{' '}
+                {t('Двери')}:{' '}
                 {telemetry.doorsLocked === null
                   ? '—'
                   : telemetry.doorsLocked
-                    ? 'Закрыты'
-                    : 'Открыты'}{' '}
-                · Багажник:{' '}
-                {telemetry.trunkOpen === null ? '—' : telemetry.trunkOpen ? 'Открыт' : 'Закрыт'}
+                    ? t('Закрыты')
+                    : t('Открыты')}{' '}
+                · {t('Багажник')}:{' '}
+                {telemetry.trunkOpen === null ? '—' : telemetry.trunkOpen ? t('Открыт') : t('Закрыт')}
               </div>
               <div className="text-xs text-zinc-600 dark:text-zinc-400">
-                Фары:{' '}
+                {t('Фары')}:{' '}
                 {telemetry.headlightsOn === null
                   ? '—'
                   : telemetry.headlightsOn
-                    ? 'Включены'
-                    : 'Выключены'}
+                    ? t('Включены')
+                    : t('Выключены')}
               </div>
             </div>
           </div>

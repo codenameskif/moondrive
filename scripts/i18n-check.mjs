@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const ROOT = process.cwd();
 const SRC_DIR = path.join(ROOT, 'src');
-const EN_JSON_PATH = path.join(SRC_DIR, 'i18n', 'en.json');
+const TARGET_LANGS = ['en', 'kk'];
 const CYRILLIC_RE = /[А-Яа-яЁё]/;
 
 function walkFiles(dir, exts, out = []) {
@@ -126,6 +126,67 @@ function tokenize(source) {
       }
       i += 2;
       continue;
+    }
+
+    // Regex literal (avoid misreading quotes/backticks inside /.../ as strings/templates)
+    if (ch === '/' && next !== '/' && next !== '*') {
+      const prev = tokens.length > 0 ? tokens[tokens.length - 1] : null;
+      const prevPrev = tokens.length > 1 ? tokens[tokens.length - 2] : null;
+      const isArrowAfterEqual = prev?.type === 'punct' && prev.value === '>' && prevPrev?.value === '=';
+      const canPrecedeRegex =
+        !prev ||
+        isArrowAfterEqual ||
+        (prev.type === 'ident' &&
+          [
+            'return',
+            'throw',
+            'case',
+            'delete',
+            'void',
+            'typeof',
+            'yield',
+            'await',
+            'in',
+            'instanceof',
+            'of',
+            'else',
+            'do',
+          ].includes(prev.value)) ||
+        (prev.type === 'punct' && !['.', ')', ']', '}', '>'].includes(prev.value));
+      if (canPrecedeRegex) {
+        const start = i;
+        const startLine = line;
+        i++;
+        let inClass = false;
+        let closed = false;
+        while (i < len && source[i] !== '\n') {
+          if (source[i] === '\\') {
+            i += 2;
+            continue;
+          }
+          if (source[i] === '[') inClass = true;
+          else if (source[i] === ']') inClass = false;
+          else if (source[i] === '/' && !inClass) {
+            i++;
+            closed = true;
+            break;
+          }
+          i++;
+        }
+        if (closed) {
+          while (i < len && /[gimsuvy]/.test(source[i])) i++;
+          tokens.push({
+            type: 'regex',
+            value: source.slice(start, i),
+            raw: source.slice(start, i),
+            start,
+            end: i,
+            line: startLine,
+          });
+          continue;
+        }
+        i = start;
+      }
     }
 
     // Single or double quoted string
@@ -411,12 +472,10 @@ function collectCatalogStrings(relPath, tokens, codeKeys) {
     if (tok.line < minLine || tok.line >= maxLine || tok.type !== 'string') continue;
     if (!CYRILLIC_RE.test(tok.value)) continue;
 
-    // Skip language autonyms in LANGUAGE_OPTIONS (Русский, Қазақша, Українська)
+    // Skip language autonyms in LANGUAGE_OPTIONS (Русский, Қазақша)
     if (
       baseName === 'settingsCatalog.ts' &&
-      ['Русский', 'Қазақша', 'Українська', 'Русский интерфейс', 'Қазақша интерфейс', 'Український інтерфейс'].includes(
-        tok.value,
-      )
+      ['Русский', 'Қазақша', 'Русский интерфейс', 'Қазақша интерфейс'].includes(tok.value)
     ) {
       continue;
     }
@@ -554,57 +613,70 @@ function main() {
     }
   }
 
-  let enDict = {};
-  if (fs.existsSync(EN_JSON_PATH)) {
-    try {
-      enDict = JSON.parse(fs.readFileSync(EN_JSON_PATH, 'utf8'));
-    } catch (err) {
-      errors.push(`Ошибка разбора src/i18n/en.json: ${err.message}`);
-    }
-  } else {
-    errors.push('Файл src/i18n/en.json не найден');
-  }
+  const langArg = [...args].find((a) => a.startsWith('--lang='))?.slice('--lang='.length) ?? 'en';
+  const dictsToCheck = args.has('--list-missing') ? [langArg] : TARGET_LANGS;
 
-  // Validate keys in en.json against keys found in code
-  for (const [key, val] of Object.entries(enDict)) {
-    const codeEntry = codeKeys.get(key);
-    if (!codeEntry) {
-      errors.push(`Устаревший ключ в en.json (не найден в коде): "${key}"`);
-      continue;
+  for (const lang of dictsToCheck) {
+    const dictPath = path.join(SRC_DIR, 'i18n', `${lang}.json`);
+    const dictRel = `src/i18n/${lang}.json`;
+    let dict = {};
+    if (fs.existsSync(dictPath)) {
+      try {
+        dict = JSON.parse(fs.readFileSync(dictPath, 'utf8'));
+      } catch (err) {
+        errors.push(`Ошибка разбора ${dictRel}: ${err.message}`);
+      }
+    } else {
+      errors.push(`Файл ${dictRel} не найден`);
     }
 
-    if (codeEntry.kind === 'tp') {
-      if (!Array.isArray(val) || val.length !== 2 || val.some((x) => typeof x !== 'string')) {
-        errors.push(
-          `У ключа tp() "${key}" в en.json должен быть массив ровно из 2 строк [one, other]`,
-        );
-      } else {
-        for (const form of val) {
-          if (!placeholdersMatch(key, form)) {
-            errors.push(
-              `Не совпадают маркеры {} / {1} / {2} у tp() "${key}" -> "${form}"`,
-            );
+    // Validate keys in dictionary against keys found in code
+    for (const [key, val] of Object.entries(dict)) {
+      const codeEntry = codeKeys.get(key);
+      if (!codeEntry) {
+        errors.push(`Устаревший ключ в ${lang}.json (не найден в коде): "${key}"`);
+        continue;
+      }
+
+      if (codeEntry.kind === 'tp') {
+        if (!Array.isArray(val) || val.length !== 2 || val.some((x) => typeof x !== 'string')) {
+          errors.push(
+            `У ключа tp() "${key}" в ${lang}.json должен быть массив ровно из 2 строк [one, other]`,
+          );
+        } else {
+          for (const form of val) {
+            if (!placeholdersMatch(key, form)) {
+              errors.push(
+                `Не совпадают маркеры {} / {1} / {2} у tp() в ${lang}.json "${key}" -> "${form}"`,
+              );
+            }
           }
         }
+      } else if (typeof val !== 'string') {
+        errors.push(`У ключа t() "${key}" в ${lang}.json значение должно быть строкой`);
+      } else if (!placeholdersMatch(key, val)) {
+        errors.push(`Не совпадают маркеры {} / {1} / {2} в ${lang}.json: "${key}" -> "${val}"`);
       }
-    } else if (typeof val !== 'string') {
-      errors.push(`У ключа t() "${key}" в en.json значение должно быть строкой`);
-    } else if (!placeholdersMatch(key, val)) {
-      errors.push(`Не совпадают маркеры {} / {1} / {2}: "${key}" -> "${val}"`);
     }
-  }
 
-  // Count untranslated keys
-  const missingKeys = [];
-  for (const key of codeKeys.keys()) {
-    if (!(key in enDict)) {
-      missingKeys.push(key);
+    const missingKeys = [];
+    for (const key of codeKeys.keys()) {
+      if (!(key in dict)) {
+        missingKeys.push(key);
+      }
     }
-  }
 
-  if (args.has('--list-missing')) {
-    console.log(JSON.stringify(missingKeys, null, 2));
-    return;
+    if (args.has('--list-missing')) {
+      console.log(JSON.stringify(missingKeys, null, 2));
+      return;
+    }
+
+    console.log(
+      `i18n-check [${lang}]: найдено ключей в коде: ${codeKeys.size}, в ${lang}.json: ${Object.keys(dict).length}`,
+    );
+    if (missingKeys.length > 0) {
+      console.warn(`WARN: не переведено ключей в ${lang}.json: ${missingKeys.length}`);
+    }
   }
 
   if (args.has('--list-cyrillic')) {
@@ -614,10 +686,6 @@ function main() {
     return;
   }
 
-  console.log(`i18n-check: найдено ключей в коде: ${codeKeys.size}, в en.json: ${Object.keys(enDict).length}`);
-  if (missingKeys.length > 0) {
-    console.warn(`WARN: не переведено ключей в en.json: ${missingKeys.length}`);
-  }
   if (tsxFilesWithCyrillic.length > 0) {
     console.warn(
       `WARN: файлов src/**/*.tsx с кириллицей вне t()/tp(): ${tsxFilesWithCyrillic.length}`,
