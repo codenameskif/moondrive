@@ -19,6 +19,7 @@ import { describeWmoCode } from '../../hooks/useWeather';
 import type { GpsReading, TempUnit, WidgetSize } from '../../types/launcher';
 import { convTemp, tempUnitLabel } from '../../utils/obdDiagnostics';
 import { WidgetSizeButton } from './WidgetSizeButton';
+import { useNow } from '../../hooks/useNow';
 
 interface ClockWeatherWidgetProps {
   size: WidgetSize;
@@ -77,8 +78,9 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
   onCycleSize,
 }) => {
   const emptyTempWithUnit = `—${tempUnitLabel(tempUnit)}`;
-  const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const secStr = String(now.getSeconds()).padStart(2, '0');
+  const clock = useNow(1000);
+  const timeStr = `${String(clock.getHours()).padStart(2, '0')}:${String(clock.getMinutes()).padStart(2, '0')}`;
+  const secStr = String(clock.getSeconds()).padStart(2, '0');
   const dateStr = now.toLocaleDateString('ru-RU', {
     weekday: 'short',
     day: 'numeric',

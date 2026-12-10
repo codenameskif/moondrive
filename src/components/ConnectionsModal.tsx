@@ -44,6 +44,7 @@ import type {
   NativeWifiStateSnapshot,
   SystemCapabilities,
 } from '../types/nativeBridge';
+import { ToggleSlider } from './ToggleSlider';
 import { getNativeBridge } from '../utils/nativeBridge';
 import { ToggleTrack } from './ToggleSwitch';
 
@@ -114,70 +115,24 @@ const QuickSliderRow: React.FC<QuickSliderRowProps> = ({
   ariaLabel,
   onChange,
 }) => {
-  const trackRef = useRef<HTMLDivElement | null>(null);
-  const [dragValue, setDragValue] = useState<number | null>(null);
-  const activeVal = dragValue ?? value;
-  const clamped = Math.min(max, Math.max(min, activeVal));
-  const pct = ((clamped - min) / Math.max(1, max - min)) * 100;
-
-  const updateFromPointer = (clientX: number) => {
-    const el = trackRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    const next = Math.round(min + ratio * (max - min));
-    setDragValue(next);
-    onChange(next);
-  };
+  const clamped = Math.min(max, Math.max(min, value));
 
   return (
     <div className="flex items-center gap-2.5">
-      <div className="w-20 h-12 shrink-0 flex items-center justify-start gap-2.5 pl-1 text-zinc-900 dark:text-zinc-100">
+      <div className="w-20 h-10 shrink-0 flex items-center justify-start gap-2.5 pl-1 text-zinc-900 dark:text-zinc-100">
         {icon}
         <span className="font-mono-tabular text-base font-semibold">{clamped}</span>
       </div>
 
-      <div
-        ref={trackRef}
-        role="slider"
-        tabIndex={0}
-        aria-label={ariaLabel}
-        aria-valuemin={min}
-        aria-valuemax={max}
-        aria-valuenow={clamped}
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          updateFromPointer(e.clientX);
-        }}
-        onPointerMove={(e) => {
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            updateFromPointer(e.clientX);
-          }
-        }}
-        onPointerUp={(e) => {
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            e.currentTarget.releasePointerCapture(e.pointerId);
-          }
-          setDragValue(null);
-        }}
-        onPointerCancel={() => setDragValue(null)}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-            e.preventDefault();
-            onChange(Math.min(max, clamped + 5));
-          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-            e.preventDefault();
-            onChange(Math.max(min, clamped - 5));
-          }
-        }}
-        className="relative flex-1 h-12 rounded-2xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 overflow-hidden cursor-pointer touch-none select-none focus:outline-none"
-      >
-        <div
-          className="h-full bg-zinc-900 dark:bg-white transition-[width] duration-75"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
+      <ToggleSlider
+        value={clamped}
+        min={min}
+        max={max}
+        ariaLabel={ariaLabel}
+        onChange={onChange}
+        size="md"
+        className="flex-1"
+      />
     </div>
   );
 };
@@ -359,7 +314,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4"
+      className="absolute inset-0 z-50 bg-black/70 flex items-center justify-center p-2.5 sm:p-4"
       onClick={handleClose}
     >
       <div

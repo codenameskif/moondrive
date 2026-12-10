@@ -446,6 +446,7 @@ export interface MoonDriveNativeBridge {
   requestDefaultLauncherAsync?: (requestId: string) => NativeOperationResult | string | null;
   openLauncherChooser?: () => NativeOperationResult | string | void;
   openSystemSettings?: (section?: NativeSystemSettingsSection) => boolean | void;
+  getAppVersion?: () => string | null;
   reboot?: () => void;
   shutdown?: () => void;
 }

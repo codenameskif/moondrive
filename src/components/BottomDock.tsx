@@ -19,6 +19,7 @@ import {
   ALL_DOCK_APP_IDS,
   DOCK_ICON_CHOICES,
   getDockItemMeta,
+  isAndroidDockId,
   MAX_DOCK_APPS,
   renderDockIcon,
   renderDockIconByKey,
@@ -32,6 +33,7 @@ import type {
   PinnedAndroidAppMeta,
 } from '../types/launcher';
 import type { InstalledAndroidApp } from '../types/nativeBridge';
+import { t, useLang } from '../utils/i18n';
 import { useLauncherOverlay } from './LauncherOverlayContext';
 import type { SettingsCategory } from './views/SettingsView';
 
@@ -69,6 +71,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onBackHome,
   onVolumeDelta,
 }) => {
+  useLang();
   const { frameEl, modalHostEl } = useLauncherOverlay();
   const [quickMenu, setQuickMenu] = useState<{
     slot: number;
@@ -333,8 +336,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           <button
             type="button"
             onClick={onBackHome}
-            title="Домой"
-            aria-label="Домой"
+            title={t('Домой')}
+            aria-label={t('Домой')}
             className={`min-w-[40px] sm:min-w-[44px] min-h-[42px] rounded-xl flex items-center justify-center car-transition cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-700 ${
               activeScreen === 'home'
                 ? 'text-zinc-900 dark:text-white'
@@ -353,7 +356,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <button
               type="button"
               onClick={() => onVolumeDelta(-5)}
-              aria-label="Уменьшить громкость"
+              aria-label={t('Уменьшить громкость')}
               className="min-w-[36px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
             >
               <Minus className="w-4 h-4" />
@@ -364,7 +367,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <button
               type="button"
               onClick={() => onVolumeDelta(5)}
-              aria-label="Увеличить громкость"
+              aria-label={t('Увеличить громкость')}
               className="min-w-[36px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -374,15 +377,15 @@ export const BottomDock: React.FC<BottomDockProps> = ({
 
         {/* Right: Clean TRON-style Dock (dashed "+" button on left when < 8 + up to 8 apps) */}
         <nav
-          aria-label="Нижняя панель лаунчера"
+          aria-label={t('Нижняя панель лаунчера')}
           className="flex items-center gap-1 sm:gap-1.5 min-w-0 overflow-x-auto car-scroll"
         >
           {visibleDockApps.length < MAX_DOCK_APPS && (
             <button
               type="button"
               onClick={() => setPickerState({ mode: 'add', slot: 0 })}
-              aria-label="Добавить программу"
-              title={`Добавить программу (${visibleDockApps.length}/${MAX_DOCK_APPS})`}
+              aria-label={t('Добавить программу')}
+              title={t('Добавить программу ({}/{})', visibleDockApps.length, MAX_DOCK_APPS)}
               className="min-w-[40px] sm:min-w-[48px] min-h-[42px] px-2 rounded-xl flex items-center justify-center text-zinc-400 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0"
             >
               <span className="p-1.5 rounded-full border-2 border-dashed border-zinc-300 dark:border-zinc-600">
@@ -395,6 +398,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             const active = isDockItemActive(item);
             const isDragging = draggingId === item;
             const meta = getDockItemMeta(item, androidApps, pinnedAndroidApps);
+            const itemLabel = isAndroidDockId(item) ? meta.label : t(meta.label);
             return (
               <button
                 key={item}
@@ -403,8 +407,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   else itemRefs.current.delete(item);
                 }}
                 type="button"
-                aria-label={meta.label}
-                title={`${meta.label} (удерживайте или перетащите для настройки)`}
+                aria-label={itemLabel}
+                title={t('{} (удерживайте или перетащите для настройки)', itemLabel)}
                 onPointerDown={(e) => {
                   if (e.button > 0) return;
                   if (suppressClickTimerRef.current) {
@@ -481,7 +485,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             >
               <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-700/80 mb-1">
                 <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 truncate">
-                  {getDockItemMeta(quickMenu.appId, androidApps, pinnedAndroidApps).label}
+                  {(() => {
+                    const meta = getDockItemMeta(quickMenu.appId, androidApps, pinnedAndroidApps);
+                    return isAndroidDockId(quickMenu.appId) ? meta.label : t(meta.label);
+                  })()}
                 </span>
                 {visibleDockApps.length > 1 && (
                   <div className="flex items-center gap-1 shrink-0">
@@ -489,8 +496,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                       type="button"
                       disabled={quickMenu.slot <= 0}
                       onClick={() => handleShiftSlot(quickMenu.slot, -1)}
-                      aria-label="Сдвинуть влево"
-                      title="Сдвинуть влево"
+                      aria-label={t('Сдвинуть влево')}
+                      title={t('Сдвинуть влево')}
                       className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
                     >
                       <ChevronLeft className="w-4 h-4" />
@@ -499,8 +506,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                       type="button"
                       disabled={quickMenu.slot >= visibleDockApps.length - 1}
                       onClick={() => handleShiftSlot(quickMenu.slot, 1)}
-                      aria-label="Сдвинуть вправо"
-                      title="Сдвинуть вправо"
+                      aria-label={t('Сдвинуть вправо')}
+                      title={t('Сдвинуть вправо')}
                       className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
                     >
                       <ChevronRight className="w-4 h-4" />
@@ -527,8 +534,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                     <MapIcon className="w-4 h-4 text-[var(--accent-color)]" />
                   )}
                   {quickMenu.appId === 'media'
-                    ? 'Какой плеер открывать'
-                    : 'Какую карту открывать'}
+                    ? t('Какой плеер открывать')
+                    : t('Какую карту открывать')}
                 </button>
               )}
 
@@ -543,7 +550,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-left cursor-pointer"
             >
               <Sliders className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-              Сменить приложение
+              {t('Сменить приложение')}
             </button>
 
             <button
@@ -557,7 +564,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-left cursor-pointer"
             >
               <Palette className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-              Сменить иконку
+              {t('Сменить иконку')}
             </button>
 
             {visibleDockApps.length > 1 && (
@@ -572,7 +579,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-left cursor-pointer"
               >
                 <PinOff className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-                Открепить
+                {t('Открепить')}
               </button>
             )}
           </div>
@@ -595,13 +602,13 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div
               role="dialog"
               aria-modal="true"
-              aria-label="Выбор программы"
+              aria-label={t('Выбор программы')}
               className="w-full max-w-md max-h-full overflow-y-auto car-scroll p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col gap-2"
             >
               <div className="flex items-center justify-between gap-2 mb-1">
                 <div className="flex items-center gap-2 min-w-0">
                   <h4 className="font-display text-lg font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                    {pickerState.mode === 'replace' ? 'Сменить приложение' : 'Добавить программу'}
+                    {pickerState.mode === 'replace' ? t('Сменить приложение') : t('Добавить программу')}
                   </h4>
                   <span className="font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400 shrink-0">
                     {visibleDockApps.length}/{MAX_DOCK_APPS}
@@ -610,8 +617,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 <button
                   type="button"
                   onClick={() => setPickerState(null)}
-                  aria-label="Закрыть"
-                  title="Закрыть"
+                  aria-label={t('Закрыть')}
+                  title={t('Закрыть')}
                   className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
@@ -620,7 +627,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
 
             {totalAvailableForPicker === 0 ? (
               <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400 py-4 text-left">
-                Все доступные программы уже закреплены в доке.
+                {t('Все доступные программы уже закреплены в доке.')}
               </p>
             ) : (
               <>
@@ -648,10 +655,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                       </span>
                       <div className="flex-1 min-w-0">
                         <b className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                          {meta.label}
+                          {t(meta.label)}
                         </b>
                         <small className="block text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                          {meta.sub}
+                          {t(meta.sub)}
                         </small>
                       </div>
                       {cur && <Check className="w-5 h-5 text-[var(--accent-color)] shrink-0" />}
@@ -662,7 +669,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 {availableAndroidForPicker.length > 0 && (
                   <>
                     <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400 px-1 pt-2">
-                      Приложения Android ({availableAndroidForPicker.length})
+                      {t('Приложения Android ({})', availableAndroidForPicker.length)}
                     </div>
                     {availableAndroidForPicker.map((k) => {
                       const cur =
@@ -708,7 +715,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               onClick={() => setPickerState(null)}
               className="mt-2 min-h-[44px] py-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer"
             >
-              Отмена
+              {t('Отмена')}
             </button>
           </div>
         </div>,
@@ -730,16 +737,19 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div
               role="dialog"
               aria-modal="true"
-              aria-label="Сменить иконку"
+              aria-label={t('Сменить иконку')}
               className="w-full max-w-md max-h-full overflow-y-auto car-scroll p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col gap-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h4 className="font-display text-lg font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                    Сменить иконку
+                    {t('Сменить иконку')}
                   </h4>
                   <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
-                    {getDockItemMeta(iconPickerFor, androidApps, pinnedAndroidApps).label}
+                    {(() => {
+                      const meta = getDockItemMeta(iconPickerFor, androidApps, pinnedAndroidApps);
+                      return isAndroidDockId(iconPickerFor) ? meta.label : t(meta.label);
+                    })()}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -750,14 +760,14 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                       className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      Сбросить
+                      {t('Сбросить')}
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setIconPickerFor(null)}
-                    aria-label="Закрыть"
-                    title="Закрыть"
+                    aria-label={t('Закрыть')}
+                    title={t('Закрыть')}
                     className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 flex items-center justify-center shrink-0 cursor-pointer"
                   >
                     <X className="w-5 h-5" />
@@ -773,13 +783,14 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                     dockIconOverrides,
                     getDockItemMeta(iconPickerFor, androidApps, pinnedAndroidApps).category,
                   ) === choice.key;
+                const choiceLabel = t(choice.label);
                 return (
                   <button
                     key={choice.key}
                     type="button"
                     onClick={() => handleSelectIcon(iconPickerFor, choice.key)}
-                    title={choice.label}
-                    aria-label={choice.label}
+                    title={choiceLabel}
+                    aria-label={choiceLabel}
                     className={`h-12 rounded-2xl flex items-center justify-center border car-transition cursor-pointer ${
                       selected
                         ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white ring-2 ring-[var(--accent-color)]'
@@ -797,7 +808,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               onClick={() => setIconPickerFor(null)}
               className="mt-1 min-h-[44px] py-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer"
             >
-              Отмена
+              {t('Отмена')}
             </button>
           </div>
         </div>,

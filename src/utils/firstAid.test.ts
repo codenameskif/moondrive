@@ -67,6 +67,7 @@ describe('firstAid expiry utilities', () => {
 
   it('sorts items by urgency (crit -> warn -> none -> info -> ok) and summarizes gear', () => {
     const settings: FirstAidSettings = {
+      showOnHome: true,
       kitItems: [
         { id: 'ok', name: 'Ножницы', qty: 1, exp: '2029-01' },
         { id: 'warn', name: 'Бинт', qty: 1, exp: '2026-12-20' },
@@ -101,6 +102,7 @@ describe('firstAid expiry utilities', () => {
 
   it('surfaces expiry checks in briefing message and bell problems simultaneously', () => {
     const firstAidSettings: FirstAidSettings = {
+      showOnHome: true,
       kitItems: [
         { id: 'crit', name: 'Перекись водорода 3%', qty: 1, exp: '2026-11' },
         { id: 'warn', name: 'Бинт стерильный', qty: 1, exp: '2026-12-20' },

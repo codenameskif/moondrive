@@ -1,9 +1,10 @@
 import { QUICK_MAP_OPTIONS } from '../data/settingsCatalog';
 import type { QuickMapAppTarget } from '../types/launcher';
 import { getNativeBridge } from './nativeBridge';
+import { t } from './i18n';
 
 export function getNavigatorLabel(target: QuickMapAppTarget): string {
-  return QUICK_MAP_OPTIONS.find((opt) => opt.id === target)?.label ?? 'Карты';
+  return t(QUICK_MAP_OPTIONS.find((opt) => opt.id === target)?.label ?? 'Карты');
 }
 
 export function buildExternalNavigatorUrl(
