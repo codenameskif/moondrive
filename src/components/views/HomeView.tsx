@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { FmPreset } from '../../hooks/useAudioEngine';
 import type { WeatherData } from '../../hooks/useWeather';
 import type {
@@ -14,6 +14,7 @@ import type {
   MediaTrack,
   ObdAlertEvent,
   ObdDiagnosticsState,
+  OsmRoadMatch,
   SafetySettings,
   TempUnit,
   TpmsBridgeStatus,
@@ -46,6 +47,7 @@ interface HomeViewProps {
   obdState?: ObdDiagnosticsState;
   obdEvents: ObdAlertEvent[];
   gps: GpsReading;
+  osmRoadInfo?: OsmRoadMatch;
   vehicleSettings: VehicleSettings;
   audioSettings: AudioSettings;
   maintenanceSettings?: MaintenanceSettings;
@@ -60,7 +62,9 @@ interface HomeViewProps {
   tracks: MediaTrack[];
   currentTrack: MediaTrack | null;
   isPlaying: boolean;
-  elapsedSec: number;
+  elapsedSec?: number;
+  getElapsedSec?: () => number;
+  subscribeElapsed?: (listener: () => void) => () => void;
   externalMedia?: ExternalMediaSessionState | null;
   usingExternalMedia?: boolean;
   activeSource: MediaSource;
@@ -114,7 +118,7 @@ const ROW_SPAN_CLASS: Record<1 | 2, string> = {
   2: 'md:row-span-2',
 };
 
-export const HomeView: React.FC<HomeViewProps> = ({
+export const HomeView = React.memo<HomeViewProps>(({
   now,
   layout,
   driverName,
@@ -125,6 +129,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   obdState,
   obdEvents,
   gps,
+  osmRoadInfo,
   vehicleSettings,
   audioSettings,
   maintenanceSettings,
@@ -139,7 +144,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   tracks,
   currentTrack,
   isPlaying,
-  elapsedSec,
+  elapsedSec = 0,
+  getElapsedSec,
+  subscribeElapsed,
   externalMedia = null,
   usingExternalMedia = false,
   activeSource,
@@ -187,8 +194,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const plan = computeHomeGridPlan(layout.homeWidgets, effectiveSizes, layout.homePreset);
 
+  const cycleHandlers = useMemo<Record<WidgetId, () => void>>(
+    () => ({
+      media: () => onToggleExpandWidget('media'),
+      vehicle_tpms: () => onToggleExpandWidget('vehicle_tpms'),
+      clock_weather: () => onToggleExpandWidget('clock_weather'),
+      speed_trip: () => onToggleExpandWidget('speed_trip'),
+    }),
+    [onToggleExpandWidget],
+  );
+
   const renderWidget = (id: WidgetId, size: WidgetSize) => {
-    const onCycleSize = () => onToggleExpandWidget(id);
+    const onCycleSize = cycleHandlers[id];
 
     switch (id) {
       case 'media':
@@ -199,6 +216,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
             track={currentTrack}
             isPlaying={isPlaying}
             elapsedSec={elapsedSec}
+            getElapsedSec={getElapsedSec}
+            subscribeElapsed={subscribeElapsed}
             externalMedia={externalMedia}
             usingExternalMedia={usingExternalMedia}
             activeSource={activeSource}
@@ -258,6 +277,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             canStatus={canStatus}
             obdState={obdState}
             gps={gps}
+            osmRoadInfo={osmRoadInfo}
             speedUnit={vehicleSettings.speedUnit}
             distanceUnit={vehicleSettings.distanceUnit}
             language={language}
@@ -467,4 +487,5 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </div>
     </div>
   );
-};
+});
+

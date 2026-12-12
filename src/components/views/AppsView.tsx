@@ -53,6 +53,7 @@ interface AppsViewProps {
   onToggleDemoObd: () => void;
   onConnectSerialObd: () => void;
   onConnectBleObd: () => void;
+  onConnectWifiObd?: () => void;
   onDisconnectCan: () => void;
   onReadDtc: () => void;
   onClearDtc: () => void;
@@ -68,7 +69,7 @@ interface AppsViewProps {
   onOpenKit?: () => void;
 }
 
-export const AppsView: React.FC<AppsViewProps> = ({
+export const AppsView = React.memo<AppsViewProps>(({
   resolutionPreset,
   canStatus,
   obdState,
@@ -87,6 +88,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
   onToggleDemoObd,
   onConnectSerialObd,
   onConnectBleObd,
+  onConnectWifiObd,
   onDisconnectCan,
   onReadDtc,
   onClearDtc,
@@ -246,6 +248,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
             onToggleDemo={onToggleDemoObd}
             onConnectSerialObd={onConnectSerialObd}
             onConnectBleObd={onConnectBleObd}
+            onConnectWifiObd={onConnectWifiObd}
             onDisconnectCan={onDisconnectCan}
             onReadDtc={onReadDtc}
             onClearDtc={onClearDtc}
@@ -422,4 +425,4 @@ export const AppsView: React.FC<AppsViewProps> = ({
       )}
     </div>
   );
-};
+});

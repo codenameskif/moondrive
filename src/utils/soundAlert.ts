@@ -88,3 +88,30 @@ export function playObdAlertBeep(severity: 'warn' | 'crit'): void {
     }
   });
 }
+
+export function playHazardAlertBeep(): void {
+  withResumedAlertAudioContext((ctx) => {
+    const now = ctx.currentTime;
+    const notes = [
+      { offset: 0, freq: 1046, dur: 0.085 },
+      { offset: 0.11, freq: 784, dur: 0.12 },
+    ];
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, now + n.offset);
+      gain.gain.setValueAtTime(0.001, now + n.offset);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + n.offset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + n.offset + n.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+      osc.start(now + n.offset);
+      osc.stop(now + n.offset + n.dur + 0.02);
+    }
+  });
+}

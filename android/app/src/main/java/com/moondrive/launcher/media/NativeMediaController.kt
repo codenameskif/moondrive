@@ -65,6 +65,7 @@ class NativeMediaController(
     private val permissionManager: PermissionManager,
     private val eventDispatcher: NativeEventDispatcher,
     private val systemEventLog: SystemEventLog,
+    private val headUnitBtBridge: HeadUnitBtMediaBridge? = null,
 ) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -141,14 +142,21 @@ class NativeMediaController(
         }
     }
 
-    fun bindSessions(component: ComponentName = listenerComponent) {
-        val msm = mediaSessionManager ?: return
-        if (!permissionManager.isNotificationListenerEnabled()) {
-            unregisterActiveController()
-            if (lastSnapshot.optBoolean("active", false)) {
-                lastSnapshot = inactiveJson()
-                eventDispatcher.dispatch("moondrive:media", lastSnapshot)
+    fun refreshFromHeadUnitBt() {
+        mainHandler.post {
+            if (activeController == null) {
+                emitCurrentSnapshot()
             }
+        }
+    }
+
+    fun hasHeadUnitBtSupport(): Boolean = headUnitBtBridge?.isAvailable() == true
+
+    fun bindSessions(component: ComponentName = listenerComponent) {
+        val msm = mediaSessionManager
+        if (msm == null || !permissionManager.isNotificationListenerEnabled()) {
+            unregisterActiveController()
+            emitCurrentSnapshot()
             return
         }
 
@@ -206,19 +214,34 @@ class NativeMediaController(
 
     fun getActiveMediaAppJson(): JSONObject {
         val ctrl = activeController
-        val pkg = ctrl?.packageName ?: return JSONObject()
-        val label = resolveAppLabel(pkg)
-        val icon = resolveAppIconDataUrl(pkg)
-        return JSONObject().apply {
-            put("packageName", pkg)
-            put("name", label)
-            if (icon != null) put("iconDataUrl", icon)
+        val pkg = ctrl?.packageName
+        if (pkg != null) {
+            val label = resolveAppLabel(pkg)
+            val icon = resolveAppIconDataUrl(pkg)
+            return JSONObject().apply {
+                put("packageName", pkg)
+                put("name", label)
+                if (icon != null) put("iconDataUrl", icon)
+            }
         }
+        val bridge = headUnitBtBridge
+        if (bridge != null && bridge.hasActiveTrack()) {
+            val huPkg = bridge.getActivePackageName()
+            return JSONObject().apply {
+                if (huPkg != null) put("packageName", huPkg)
+                put("name", bridge.getActiveAppName())
+                if (huPkg != null) {
+                    resolveAppIconDataUrl(huPkg)?.let { put("iconDataUrl", it) }
+                }
+            }
+        }
+        return JSONObject()
     }
 
     fun openMediaApp(requestedPackage: String?): JSONObject {
         val targetPkg = requestedPackage?.trim()?.takeIf { it.isNotEmpty() }
             ?: activeController?.packageName
+            ?: headUnitBtBridge?.getActivePackageName()
             ?: return BridgeResult.unavailable(
                 operation = "openMediaApp",
                 reason = "Активный аудиоплеер не найден",
@@ -277,6 +300,23 @@ class NativeMediaController(
 
         if (targetController != null) {
             return controlSpecificController(targetController, cleanAction, positionSec)
+        }
+
+        if (cleanAction != "seek" && headUnitBtBridge != null &&
+            (headUnitBtBridge.hasActiveTrack() || headUnitBtBridge.isAvailable())
+        ) {
+            if (headUnitBtBridge.sendMediaCommand(cleanAction)) {
+                mainHandler.postDelayed({ emitCurrentSnapshot() }, 150L)
+                return BridgeResult.success(
+                    operation = "mediaControl:$cleanAction",
+                    message = "Команда $cleanAction передана в Bluetooth-модуль ГУ",
+                    extra = mapOf(
+                        "action" to cleanAction,
+                        "fallback" to "head_unit_bt",
+                        "packageName" to (headUnitBtBridge.getActivePackageName() ?: ""),
+                    ),
+                )
+            }
         }
 
         // Fallback when NotificationListener is not enabled or no MediaSession is exposed:
@@ -502,10 +542,18 @@ class NativeMediaController(
 
     private fun emitCurrentSnapshot() {
         val controller = activeController
-        val snapshot = if (controller == null) {
-            inactiveJson()
-        } else {
-            buildSnapshotJson(controller)
+        val bridge = headUnitBtBridge
+        val snapshot = when {
+            controller != null -> buildSnapshotJson(controller)
+            bridge != null && bridge.hasActiveTrack() -> {
+                val json = bridge.buildSnapshotJson()
+                val pkg = json.optString("packageName", "")
+                if (pkg.isNotEmpty() && !json.has("iconDataUrl")) {
+                    resolveAppIconDataUrl(pkg)?.let { json.put("iconDataUrl", it) }
+                }
+                json
+            }
+            else -> inactiveJson()
         }
         lastSnapshot = snapshot
         eventDispatcher.dispatch("moondrive:media", snapshot)

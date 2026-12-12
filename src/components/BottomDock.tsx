@@ -56,7 +56,7 @@ interface BottomDockProps {
   onVolumeDelta: (delta: number) => void;
 }
 
-export const BottomDock: React.FC<BottomDockProps> = ({
+export const BottomDock = React.memo<BottomDockProps>(({
   activeScreen,
   activeUtility = 'none',
   settingsCategory,
@@ -816,4 +816,4 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       )}
     </>
   );
-};
+});

@@ -128,7 +128,7 @@ const ToggleCard: React.FC<{
   </button>
 );
 
-export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
+export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
   activeTab,
   settings,
   nightReason,
@@ -331,13 +331,8 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
 
         {/* Макет главного экрана */}
         <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-              {t('Макет главного экрана')}
-            </div>
-            <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              {t('Музыка · Погода с часами · Скорость')}
-            </span>
+          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            {t('Макет главного экрана')}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {(
@@ -347,17 +342,20 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                   title: t('Макет 1 · Три виджета внизу'),
                   badge: t('По умолчанию'),
                   desc: t('Компактный ряд внизу экрана, верхняя часть свободна'),
+                  footer: t('Музыка · Погода с часами · Скорость'),
                 },
                 {
                   id: 'three-columns' as HomeLayoutPreset,
                   title: t('Макет 2 · Три блока на экране'),
                   desc: t('Три полноразмерные колонки на всю высоту экрана'),
+                  footer: t('Музыка · Погода с часами · Скорость'),
                 },
               ] as Array<{
                 id: HomeLayoutPreset;
                 title: string;
                 badge?: string;
                 desc: string;
+                footer: string;
               }>
             ).map((preset) => {
               const selected = settings.launcherLayout.homePreset === preset.id;
@@ -372,132 +370,45 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
                       launcherLayout: applyHomeLayoutPreset(p.launcherLayout, preset.id),
                     }))
                   }
-                  className={`p-3.5 rounded-xl border text-left cursor-pointer car-transition space-y-3 ${
+                  className={`p-3.5 rounded-xl border text-left cursor-pointer car-transition space-y-2.5 ${
                     selected
                       ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
                       : 'bg-zinc-50/60 dark:bg-[#333742]/50 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500'
                   }`}
                 >
-                  {/* Mini grid wireframe */}
-                  <div
-                    className="h-16 rounded-lg border border-zinc-200 dark:border-zinc-600 bg-white dark:bg-[#2A2D36] p-1.5 grid grid-cols-3 grid-rows-2 gap-1"
-                    aria-hidden="true"
-                  >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      {preset.title}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {preset.badge && (
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300">
+                          {preset.badge}
+                        </span>
+                      )}
+                      {selected && <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />}
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                    {preset.desc}
+                  </p>
+                  <div className="h-12 rounded-lg border border-zinc-200 dark:border-zinc-600 bg-white dark:bg-[#2A2D36] p-1.5 grid grid-cols-3 grid-rows-2 gap-1">
                     {preset.id === 'bottom-row' ? (
                       <>
-                        <div className="rounded border border-dashed border-zinc-200 dark:border-zinc-700" />
-                        <div className="rounded border border-dashed border-zinc-200 dark:border-zinc-700" />
-                        <div className="rounded border border-dashed border-zinc-200 dark:border-zinc-700" />
-                        <div
-                          className={`rounded border ${
-                            selected ? '' : 'bg-zinc-200 dark:bg-zinc-700 border-zinc-300 dark:border-zinc-600'
-                          }`}
-                          style={
-                            selected
-                              ? {
-                                  backgroundColor: 'var(--accent-color)',
-                                  borderColor: 'var(--accent-color)',
-                                  opacity: 0.9,
-                                }
-                              : undefined
-                          }
-                        />
-                        <div
-                          className={`rounded border ${
-                            selected ? '' : 'bg-zinc-200 dark:bg-zinc-700 border-zinc-300 dark:border-zinc-600'
-                          }`}
-                          style={
-                            selected
-                              ? {
-                                  backgroundColor: 'var(--accent-color)',
-                                  borderColor: 'var(--accent-color)',
-                                  opacity: 0.9,
-                                }
-                              : undefined
-                          }
-                        />
-                        <div
-                          className={`rounded border ${
-                            selected ? '' : 'bg-zinc-200 dark:bg-zinc-700 border-zinc-300 dark:border-zinc-600'
-                          }`}
-                          style={
-                            selected
-                              ? {
-                                  backgroundColor: 'var(--accent-color)',
-                                  borderColor: 'var(--accent-color)',
-                                  opacity: 0.9,
-                                }
-                              : undefined
-                          }
-                        />
+                        <div className="col-start-1 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
+                        <div className="col-start-2 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
+                        <div className="col-start-3 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
                       </>
                     ) : (
                       <>
-                        <div
-                          className={`row-span-2 rounded border ${
-                            selected ? '' : 'bg-zinc-200 dark:bg-zinc-700 border-zinc-300 dark:border-zinc-600'
-                          }`}
-                          style={
-                            selected
-                              ? {
-                                  backgroundColor: 'var(--accent-color)',
-                                  borderColor: 'var(--accent-color)',
-                                  opacity: 0.9,
-                                }
-                              : undefined
-                          }
-                        />
-                        <div
-                          className={`row-span-2 rounded border ${
-                            selected ? '' : 'bg-zinc-200 dark:bg-zinc-700 border-zinc-300 dark:border-zinc-600'
-                          }`}
-                          style={
-                            selected
-                              ? {
-                                  backgroundColor: 'var(--accent-color)',
-                                  borderColor: 'var(--accent-color)',
-                                  opacity: 0.9,
-                                }
-                              : undefined
-                          }
-                        />
-                        <div
-                          className={`row-span-2 rounded border ${
-                            selected ? '' : 'bg-zinc-200 dark:bg-zinc-700 border-zinc-300 dark:border-zinc-600'
-                          }`}
-                          style={
-                            selected
-                              ? {
-                                  backgroundColor: 'var(--accent-color)',
-                                  borderColor: 'var(--accent-color)',
-                                  opacity: 0.9,
-                                }
-                              : undefined
-                          }
-                        />
+                        <div className="col-start-1 row-span-2 rounded bg-zinc-200 dark:bg-zinc-600" />
+                        <div className="col-start-2 row-span-2 rounded bg-zinc-200 dark:bg-zinc-600" />
+                        <div className="col-start-3 row-span-2 rounded bg-zinc-200 dark:bg-zinc-600" />
                       </>
                     )}
                   </div>
-
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                        {preset.title}
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {preset.badge && (
-                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300">
-                            {preset.badge}
-                          </span>
-                        )}
-                        {selected && (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                        )}
-                      </div>
-                    </div>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
-                      {preset.desc}
-                    </p>
+                  <div className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate">
+                    {preset.footer}
                   </div>
                 </button>
               );
@@ -617,6 +528,18 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             ariaLabel={t('Тема оформления')}
           />
         </div>
+
+        <ToggleCard
+          label={t('Ночная тема при включении фар (ILL)')}
+          hint={t('В режиме «Авто» включает тёмную тему по сигналу габаритов или фар на ГУ')}
+          checked={settings.themeSettings.nightOnHeadlights !== false}
+          onChange={(v) =>
+            onUpdateSettings((p) => ({
+              ...p,
+              themeSettings: { ...p.themeSettings, nightOnHeadlights: v },
+            }))
+          }
+        />
 
         {/* Акцентный цвет */}
         <div className="space-y-2">
@@ -1333,6 +1256,17 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
             }))
           }
         />
+        <ToggleCard
+          label={t('Автозагрузка обложек треков')}
+          hint={t('Ищет обложку альбома по названию и исполнителю, если плеер Bluetooth не передал картинку')}
+          checked={settings.mediaSettings.autoFetchCovers !== false}
+          onChange={(v) =>
+            onUpdateSettings((p) => ({
+              ...p,
+              mediaSettings: { ...p.mediaSettings, autoFetchCovers: v },
+            }))
+          }
+        />
         {(() => {
           const notifPerm = permissionsState?.permissions?.find(
             (item) => item.key === 'notification_listener',
@@ -1491,4 +1425,4 @@ export const SettingsPrimaryTabs: React.FC<PrimaryTabsProps> = ({
       </div>
     </div>
   );
-};
+});

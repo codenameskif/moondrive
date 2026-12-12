@@ -101,10 +101,10 @@ export const HomeTpmsWidget: React.FC<HomeTpmsWidgetProps> = ({
       className="inline-flex items-center gap-2.5 max-w-full min-h-[44px] py-1 pr-2 text-left select-none rounded-xl transition-opacity hover:opacity-90 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]/60"
     >
       {/* Borderless enlarged 4-wheel chassis icon */}
-      <div className="w-8 h-8 flex items-center justify-center shrink-0 text-zinc-700/80 dark:text-white/75">
+      <div className="w-10 h-10 flex items-center justify-center shrink-0 text-zinc-700/80 dark:text-white/75">
         <svg
-          viewBox="0 0 24 24"
-          className="w-7 h-7 shrink-0"
+          viewBox="2.5 3.3 19 17.4"
+          className="w-10 h-10 shrink-0"
           fill="none"
           aria-hidden="true"
         >

@@ -23,6 +23,12 @@ import {
   parseHardwareActionResult,
   subscribeNativeEvent,
 } from '../utils/nativeBridge';
+import {
+  BACKUP_RESTORED_EVENT,
+  notifyExtraStoreDirty,
+  sanitizeSavedBtDevices,
+} from '../utils/backup';
+import { safeLocalStorageSet } from '../utils/errorLog';
 import { t } from '../utils/i18n';
 
 const SAVED_BT_STORAGE_KEY = 'moondrive_saved_bt_v1';
@@ -88,9 +94,7 @@ function loadSavedBtDevices(): BluetoothDevice[] {
       localStorage.getItem(LEGACY_SAVED_BT_STORAGE_KEY) ??
       localStorage.getItem(LEGACY_BT_STORAGE_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return (parsed as BluetoothDevice[]).map(normalizeSavedDevice);
+    return sanitizeSavedBtDevices(JSON.parse(raw)).map(normalizeSavedDevice);
   } catch {
     return [];
   }
@@ -180,10 +184,34 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     [],
   );
 
+  const btSkipDirtyRef = useRef<boolean>(true);
+
   useEffect(() => {
-    localStorage.setItem(SAVED_BT_STORAGE_KEY, JSON.stringify(savedBtDevices));
-    localStorage.removeItem(LEGACY_BT_STORAGE_KEY);
+    safeLocalStorageSet(
+      SAVED_BT_STORAGE_KEY,
+      JSON.stringify(savedBtDevices),
+      'SAVED_BT_SAVE_ERROR',
+    );
+    try {
+      localStorage.removeItem(LEGACY_BT_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    if (btSkipDirtyRef.current) {
+      btSkipDirtyRef.current = false;
+      return;
+    }
+    notifyExtraStoreDirty();
   }, [savedBtDevices]);
+
+  useEffect(() => {
+    const onBackupRestored = () => {
+      btSkipDirtyRef.current = true;
+      setSavedBtDevices(loadSavedBtDevices());
+    };
+    window.addEventListener(BACKUP_RESTORED_EVENT, onBackupRestored);
+    return () => window.removeEventListener(BACKUP_RESTORED_EVENT, onBackupRestored);
+  }, []);
 
   // Real Browser / Head-Unit Network Listeners
   useEffect(() => {
@@ -362,33 +390,47 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       return;
     }
 
+    const isSameGpsReading = (a: GpsReading, b: GpsReading): boolean =>
+      a.available === b.available &&
+      a.latitude === b.latitude &&
+      a.longitude === b.longitude &&
+      a.headingDeg === b.headingDeg &&
+      a.altitudeM === b.altitudeM &&
+      a.speedKmh === b.speedKmh &&
+      a.accuracyM === b.accuracyM &&
+      a.satellites === b.satellites &&
+      a.error === b.error;
+
     const applyNativeGps = (patch: Partial<GpsReading> | null) => {
       if (!patch) return false;
       nativeGpsActiveRef.current = true;
-      setGps((prev) => ({
-        available:
-          patch.available ??
-          (typeof patch.latitude === 'number' && typeof patch.longitude === 'number'
-            ? true
-            : prev.available),
-        latitude: typeof patch.latitude === 'number' ? Number(patch.latitude.toFixed(5)) : prev.latitude,
-        longitude: typeof patch.longitude === 'number' ? Number(patch.longitude.toFixed(5)) : prev.longitude,
-        headingDeg:
-          typeof patch.headingDeg === 'number' && !Number.isNaN(patch.headingDeg)
-            ? Math.round(patch.headingDeg)
-            : prev.headingDeg,
-        altitudeM: typeof patch.altitudeM === 'number' ? Math.round(patch.altitudeM) : prev.altitudeM,
-        speedKmh:
-          typeof patch.speedKmh === 'number' && patch.speedKmh >= 0
-            ? Math.round(patch.speedKmh)
-            : prev.speedKmh,
-        accuracyM: typeof patch.accuracyM === 'number' ? Math.round(patch.accuracyM) : prev.accuracyM,
-        satellites:
-          typeof patch.satellites === 'number' && Number.isFinite(patch.satellites)
-            ? Math.max(0, Math.round(patch.satellites))
-            : prev.satellites ?? null,
-        error: patch.error !== undefined ? patch.error : null,
-      }));
+      setGps((prev) => {
+        const next: GpsReading = {
+          available:
+            patch.available ??
+            (typeof patch.latitude === 'number' && typeof patch.longitude === 'number'
+              ? true
+              : prev.available),
+          latitude: typeof patch.latitude === 'number' ? Number(patch.latitude.toFixed(5)) : prev.latitude,
+          longitude: typeof patch.longitude === 'number' ? Number(patch.longitude.toFixed(5)) : prev.longitude,
+          headingDeg:
+            typeof patch.headingDeg === 'number' && !Number.isNaN(patch.headingDeg)
+              ? Math.round(patch.headingDeg)
+              : prev.headingDeg,
+          altitudeM: typeof patch.altitudeM === 'number' ? Math.round(patch.altitudeM) : prev.altitudeM,
+          speedKmh:
+            typeof patch.speedKmh === 'number' && patch.speedKmh >= 0
+              ? Math.round(patch.speedKmh)
+              : prev.speedKmh,
+          accuracyM: typeof patch.accuracyM === 'number' ? Math.round(patch.accuracyM) : prev.accuracyM,
+          satellites:
+            typeof patch.satellites === 'number' && Number.isFinite(patch.satellites)
+              ? Math.max(0, Math.round(patch.satellites))
+              : prev.satellites ?? null,
+          error: patch.error !== undefined ? patch.error : null,
+        };
+        return isSameGpsReading(prev, next) ? prev : next;
+      });
       return true;
     };
 
@@ -411,7 +453,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       watchId = navigator.geolocation.watchPosition(
         (pos) => {
           if (nativeGpsActiveRef.current) return;
-          setGps({
+          const next: GpsReading = {
             available: true,
             latitude: Number(pos.coords.latitude.toFixed(5)),
             longitude: Number(pos.coords.longitude.toFixed(5)),
@@ -428,15 +470,21 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
             accuracyM: Math.round(pos.coords.accuracy),
             satellites: null,
             error: null,
-          });
+          };
+          setGps((prev) => (isSameGpsReading(prev, next) ? prev : next));
         },
         (err) => {
           if (nativeGpsActiveRef.current) return;
-          setGps((prev) => ({
-            ...prev,
-            available: false,
-            error: err.code === 1 ? t('Нет разрешения на GPS') : t('Ожидание сигнала GPS'),
-          }));
+          const errorText = err.code === 1 ? t('Нет разрешения на GPS') : t('Ожидание сигнала GPS');
+          setGps((prev) =>
+            !prev.available && prev.error === errorText
+              ? prev
+              : {
+                  ...prev,
+                  available: false,
+                  error: errorText,
+                },
+          );
         },
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
       );

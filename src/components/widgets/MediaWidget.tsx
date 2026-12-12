@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
@@ -28,7 +28,7 @@ import {
   Usb,
 } from 'lucide-react';
 import { EQ_FREQ_LABELS, EQ_PRESET_BANDS } from '../../data/defaults';
-import type { FmPreset } from '../../hooks/useAudioEngine';
+import { useAudioProgress, type FmPreset } from '../../hooks/useAudioEngine';
 import type {
   ActiveMediaAppInfo,
   ExternalMediaSessionState,
@@ -56,7 +56,9 @@ interface MediaWidgetProps {
   tracks: MediaTrack[];
   track: MediaTrack | null;
   isPlaying: boolean;
-  elapsedSec: number;
+  elapsedSec?: number;
+  getElapsedSec?: () => number;
+  subscribeElapsed?: (listener: () => void) => () => void;
   externalMedia?: ExternalMediaSessionState | null;
   usingExternalMedia?: boolean;
   activeSource: MediaSource;
@@ -154,12 +156,129 @@ function readNativeMediaApp(): ActiveMediaAppInfo | null {
   }
 }
 
-export const MediaWidget: React.FC<MediaWidgetProps> = ({
+const CompactMediaProgress: React.FC<{
+  getElapsedSec?: () => number;
+  subscribeElapsed?: (listener: () => void) => () => void;
+  fallbackSec?: number;
+  isFm: boolean;
+  hasTrack: boolean;
+  durationSec: number;
+  fmPresetCount: number;
+  onSeek: (sec: number) => void;
+}> = React.memo(({
+  getElapsedSec,
+  subscribeElapsed,
+  fallbackSec = 0,
+  isFm,
+  hasTrack,
+  durationSec,
+  fmPresetCount,
+  onSeek,
+}) => {
+  useLang();
+  const elapsedSec = useAudioProgress(getElapsedSec, subscribeElapsed, fallbackSec);
+  const remainingSec = durationSec > 0 ? Math.max(0, durationSec - elapsedSec) : 0;
+
+  return (
+    <div className="shrink-0">
+      <div className="flex items-center justify-between font-mono-tabular text-[11px] leading-none text-zinc-600 dark:text-zinc-400">
+        <span>{isFm ? 'FM RDS' : hasTrack ? formatCompactTime(elapsedSec) : '0:00'}</span>
+        <span>
+          {isFm
+            ? tp(fmPresetCount, ['{} станция', '{} станции', '{} станций'])
+            : hasTrack && durationSec > 0
+              ? `-${formatCompactTime(remainingSec)}`
+              : '—:—'}
+        </span>
+      </div>
+      <ThinProgressBar
+        value={elapsedSec}
+        max={durationSec}
+        onChange={onSeek}
+        disabled={isFm || !hasTrack || durationSec <= 0}
+        showThumb
+        tone="mono"
+        ariaLabel={t('Позиция трека')}
+      />
+    </div>
+  );
+});
+
+const MediaTrackProgress: React.FC<{
+  variant: 'stage' | 'fullscreen';
+  getElapsedSec?: () => number;
+  subscribeElapsed?: (listener: () => void) => () => void;
+  fallbackSec?: number;
+  isFm?: boolean;
+  hasTrack: boolean;
+  durationSec: number;
+  fmPresetCount?: number;
+  onSeek: (sec: number) => void;
+}> = React.memo(({
+  variant,
+  getElapsedSec,
+  subscribeElapsed,
+  fallbackSec = 0,
+  isFm = false,
+  hasTrack,
+  durationSec,
+  fmPresetCount = 0,
+  onSeek,
+}) => {
+  useLang();
+  const elapsedSec = useAudioProgress(getElapsedSec, subscribeElapsed, fallbackSec);
+
+  if (variant === 'fullscreen') {
+    return (
+      <div className="flex-1 min-w-0 flex items-center gap-3">
+        <span className="font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
+          {isFm ? 'FM RDS' : hasTrack ? formatTime(elapsedSec) : '00:00'}
+        </span>
+        <ThinProgressBar
+          value={elapsedSec}
+          max={durationSec}
+          onChange={onSeek}
+          disabled={isFm || !hasTrack || durationSec <= 0}
+          showThumb
+          ariaLabel={t('Позиция трека')}
+        />
+        <span className="font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
+          {isFm
+            ? t('{} ст.', fmPresetCount)
+            : durationSec > 0
+              ? formatTime(durationSec)
+              : '—:—'}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full max-w-md space-y-0.5 shrink-0">
+      <ThinProgressBar
+        value={elapsedSec}
+        max={durationSec}
+        onChange={onSeek}
+        disabled={durationSec <= 0}
+        showThumb
+        ariaLabel={t('Позиция трека')}
+      />
+      <div className="flex items-center justify-between font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400">
+        <span>{formatTime(elapsedSec)}</span>
+        <span>{durationSec > 0 ? formatTime(durationSec) : '—:—'}</span>
+      </div>
+    </div>
+  );
+});
+
+export const MediaWidget = React.memo<MediaWidgetProps>(({
   size,
   tracks,
   track,
   isPlaying,
-  elapsedSec,
+  elapsedSec = 0,
+  getElapsedSec,
+  subscribeElapsed,
   externalMedia = null,
   usingExternalMedia = false,
   activeSource,
@@ -190,13 +309,14 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
   onOpenFullMedia,
   onCycleSize,
 }) => {
-  useLang();
+  const lang = useLang();
   const { modalHostEl } = useLauncherOverlay();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [manualRightView, setManualRightView] = useState<'list' | 'visual' | 'dsp' | null>(null);
   const [isVisualizerFullscreen, setIsVisualizerFullscreen] = useState<boolean>(false);
   const [visualizerMode, setVisualizerMode] = useState<VisualizerMode>(() => loadVisualizerMode());
   const [confirmRemoveFmFreq, setConfirmRemoveFmFreq] = useTimedConfirm<string>();
+  const [artworkError, setArtworkError] = useState<boolean>(false);
   const prevTracksLenRef = useRef<number>(tracks.length);
 
   const handleVisualizerModeChange = (nextMode: VisualizerMode) => {
@@ -248,23 +368,51 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
   const rightView: 'list' | 'visual' | 'dsp' =
     manualRightView ?? (hasListContent ? 'list' : 'visual');
 
-  const canControlNative =
-    typeof getNativeBridge()?.mediaControl === 'function' &&
-    activeSource !== 'fm' &&
-    (tracks.length === 0 || activeSource === 'bluetooth');
+  const canControlNative = useMemo(
+    () =>
+      typeof getNativeBridge()?.mediaControl === 'function' &&
+      activeSource !== 'fm' &&
+      (tracks.length === 0 || activeSource === 'bluetooth'),
+    [activeSource, tracks.length],
+  );
   const canSkipTracks = tracks.length > 0 || usingExternalMedia || canControlNative;
   const canTogglePlayback = Boolean(track) || activeSource === 'fm' || usingExternalMedia || canControlNative;
-  const externalArtwork = usingExternalMedia ? externalMedia?.artworkDataUrl : undefined;
+  const externalArtwork = track?.coverArtUrl || (usingExternalMedia ? externalMedia?.artworkDataUrl : undefined);
+  useEffect(() => {
+    setArtworkError(false);
+  }, [externalArtwork]);
+  const showArtwork = Boolean(externalArtwork && !artworkError);
   const bgSpectrumPlaying = isPlaying && !isVisualizerFullscreen;
 
-  const nativeMediaApp: ActiveMediaAppInfo | null =
-    usingExternalMedia && externalMedia
-      ? {
-          name: externalMedia.appName || externalMedia.packageName,
-          packageName: externalMedia.packageName,
-          iconDataUrl: externalMedia.iconDataUrl,
-        }
-      : readNativeMediaApp();
+  const nativeMediaApp = useMemo<ActiveMediaAppInfo | null>(() => {
+    if (usingExternalMedia && externalMedia) {
+      return {
+        name: externalMedia.appName || externalMedia.packageName,
+        packageName: externalMedia.packageName,
+        iconDataUrl: externalMedia.iconDataUrl,
+      };
+    }
+    return readNativeMediaApp();
+  }, [
+    usingExternalMedia,
+    externalMedia?.appName,
+    externalMedia?.packageName,
+    externalMedia?.iconDataUrl,
+    activeSource,
+  ]);
+
+  const fmStatusText = useMemo(() => {
+    if (activeSource !== 'fm' || size === 'compact') return null;
+    const bridge = getNativeBridge();
+    const fmState = parseBridgePayload<NativeModuleStates>(bridge?.getModuleStates?.())?.fm;
+    return fmState?.connected
+      ? t('Тюнер ГУ подключен')
+      : bridge?.setFmFrequency || fmState?.available
+        ? t('FM-модуль доступен (ожидание тюнера)')
+        : t('Ожидание FM-тюнера ГУ');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSource, size, lang]);
+
   const fallbackApp = getSourceAppInfo(activeSource);
   const SourceAppIcon = fallbackApp.Icon;
   const audioAppTitle = t('Источник звука: {}', nativeMediaApp?.name || fallbackApp.name);
@@ -280,7 +428,6 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
 
   const renderCompactPlayer = () => {
     const isFm = activeSource === 'fm';
-    const remainingSec = durationSec > 0 ? Math.max(0, durationSec - elapsedSec) : 0;
 
     return (
       <div className="flex-1 min-h-0 flex flex-col justify-between gap-1">
@@ -293,10 +440,11 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               aria-label={t('Открыть полноэкранный плеер')}
               className="relative w-10 h-10 rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-600 overflow-hidden cursor-pointer bg-zinc-900"
             >
-              {externalArtwork ? (
+              {showArtwork ? (
                 <img
                   src={externalArtwork}
                   alt={track?.title || t('Обложка')}
+                  onError={() => setArtworkError(true)}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -366,27 +514,16 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
         </div>
 
         {/* Middle Row: Elapsed / Remaining Time + Slim Thumb Progress Bar */}
-        <div className="shrink-0">
-          <div className="flex items-center justify-between font-mono-tabular text-[11px] leading-none text-zinc-600 dark:text-zinc-400">
-            <span>{isFm ? 'FM RDS' : track ? formatCompactTime(elapsedSec) : '0:00'}</span>
-            <span>
-              {isFm
-                ? tp(fmPresets.length, ['{} станция', '{} станции', '{} станций'])
-                : track && durationSec > 0
-                  ? `-${formatCompactTime(remainingSec)}`
-                  : '—:—'}
-            </span>
-          </div>
-          <ThinProgressBar
-            value={elapsedSec}
-            max={durationSec}
-            onChange={onSeek}
-            disabled={isFm || !track || durationSec <= 0}
-            showThumb
-            tone="mono"
-            ariaLabel={t('Позиция трека')}
-          />
-        </div>
+        <CompactMediaProgress
+          getElapsedSec={getElapsedSec}
+          subscribeElapsed={subscribeElapsed}
+          fallbackSec={elapsedSec}
+          isFm={isFm}
+          hasTrack={Boolean(track)}
+          durationSec={durationSec}
+          fmPresetCount={fmPresets.length}
+          onSeek={onSeek}
+        />
 
         {/* Bottom Row: [empty left] | Prev · Play/Pause · Next | [Source App Icon] */}
         <div className="flex items-center justify-between gap-2 shrink-0">
@@ -609,20 +746,11 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               <div className="font-mono-tabular text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100">
                 {t('FM {} МГц', fmFrequency)}
               </div>
-              {size !== 'compact' && (() => {
-                const bridge = getNativeBridge();
-                const fmState = parseBridgePayload<NativeModuleStates>(bridge?.getModuleStates?.())?.fm;
-                const statusText = fmState?.connected
-                  ? t('Тюнер ГУ подключен')
-                  : bridge?.setFmFrequency || fmState?.available
-                    ? t('FM-модуль доступен (ожидание тюнера)')
-                    : t('Ожидание FM-тюнера ГУ');
-                return (
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {statusText}
-                  </div>
-                );
-              })()}
+              {fmStatusText && (
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {fmStatusText}
+                </div>
+              )}
             </div>
           </div>
 
@@ -742,14 +870,25 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
             aria-label={t('Открыть полноэкранный плеер')}
             className="relative w-12 h-12 rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-600 overflow-hidden cursor-pointer bg-zinc-900"
           >
-            <div className="absolute inset-0 dot-matrix-bg text-white/20" />
-            <div
-              className={`relative w-7 h-7 rounded-full bg-zinc-950/85 border border-white/20 flex items-center justify-center text-white ${
-                isPlaying && !reduceMotion ? 'vinyl-spinning' : ''
-              }`}
-            >
-              <Disc3 className="w-3.5 h-3.5" />
-            </div>
+            {showArtwork ? (
+              <img
+                src={externalArtwork}
+                alt={track.title}
+                onError={() => setArtworkError(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <>
+                <div className="absolute inset-0 dot-matrix-bg text-white/20" />
+                <div
+                  className={`relative w-7 h-7 rounded-full bg-zinc-950/85 border border-white/20 flex items-center justify-center text-white ${
+                    isPlaying && !reduceMotion ? 'vinyl-spinning' : ''
+                  }`}
+                >
+                  <Disc3 className="w-3.5 h-3.5" />
+                </div>
+              </>
+            )}
           </button>
 
           <div className="min-w-0 flex-1">
@@ -789,10 +928,11 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
               isFullLeft ? 'w-18 h-18 lg:w-22 lg:h-22 xl:w-24 xl:h-24' : 'w-18 h-18 xl:w-20 xl:h-20'
             } rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-600 overflow-hidden bg-zinc-900`}
           >
-            {externalArtwork ? (
+            {showArtwork ? (
               <img
                 src={externalArtwork}
                 alt={track.title}
+                onError={() => setArtworkError(true)}
                 className="w-full h-full object-cover"
               />
             ) : (
@@ -828,20 +968,15 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
           </p>
         </div>
 
-        <div className="w-full max-w-md space-y-0.5 shrink-0">
-          <ThinProgressBar
-            value={elapsedSec}
-            max={durationSec}
-            onChange={onSeek}
-            disabled={durationSec <= 0}
-            showThumb
-            ariaLabel={t('Позиция трека')}
-          />
-          <div className="flex items-center justify-between font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400">
-            <span>{formatTime(elapsedSec)}</span>
-            <span>{durationSec > 0 ? formatTime(durationSec) : '—:—'}</span>
-          </div>
-        </div>
+        <MediaTrackProgress
+          variant="stage"
+          getElapsedSec={getElapsedSec}
+          subscribeElapsed={subscribeElapsed}
+          fallbackSec={elapsedSec}
+          hasTrack={Boolean(track)}
+          durationSec={durationSec}
+          onSeek={onSeek}
+        />
       </div>
     );
   };
@@ -1272,26 +1407,17 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
 
             {/* Bottom Strip: Progress + Transport Controls */}
             <div className="flex items-center justify-between gap-4 shrink-0 bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl px-4 py-2.5">
-              <div className="flex-1 min-w-0 flex items-center gap-3">
-                <span className="font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
-                  {activeSource === 'fm' ? 'FM RDS' : track ? formatTime(elapsedSec) : '00:00'}
-                </span>
-                <ThinProgressBar
-                  value={elapsedSec}
-                  max={durationSec}
-                  onChange={onSeek}
-                  disabled={activeSource === 'fm' || !track || durationSec <= 0}
-                  showThumb
-                  ariaLabel={t('Позиция трека')}
-                />
-                <span className="font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
-                  {activeSource === 'fm'
-                    ? t('{} ст.', fmPresets.length)
-                    : durationSec > 0
-                      ? formatTime(durationSec)
-                      : '—:—'}
-                </span>
-              </div>
+              <MediaTrackProgress
+                variant="fullscreen"
+                getElapsedSec={getElapsedSec}
+                subscribeElapsed={subscribeElapsed}
+                fallbackSec={elapsedSec}
+                isFm={activeSource === 'fm'}
+                hasTrack={Boolean(track)}
+                durationSec={durationSec}
+                fmPresetCount={fmPresets.length}
+                onSeek={onSeek}
+              />
 
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -1336,4 +1462,5 @@ export const MediaWidget: React.FC<MediaWidgetProps> = ({
         )}
     </section>
   );
-};
+});
+

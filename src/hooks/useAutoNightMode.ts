@@ -22,13 +22,20 @@ export function computeEffectiveBrightness(
   themeSettings: ThemeSettings,
   now: Date,
   currentLux: number | null,
+  headlightsOn: boolean | null = null,
 ): { brightness: number; stage: 'manual' | 'day' | 'evening' | 'night' | 'lux-dark' } {
   const clampedBase = Math.min(100, Math.max(5, Math.round(baseBrightness)));
   if (!themeSettings.autoBrightness) {
     return { brightness: clampedBase, stage: 'manual' };
   }
 
-  const { dayStartHour, nightStartHour, luxThreshold } = themeSettings;
+  const { dayStartHour, nightStartHour, luxThreshold, nightOnHeadlights = true } = themeSettings;
+  if (nightOnHeadlights && headlightsOn === true) {
+    return {
+      brightness: Math.min(clampedBase, Math.max(15, Math.round(clampedBase * 0.45))),
+      stage: 'night',
+    };
+  }
   if (currentLux !== null && currentLux < luxThreshold) {
     return {
       brightness: Math.min(clampedBase, Math.max(15, Math.round(clampedBase * 0.45))),
@@ -63,9 +70,37 @@ export function computeEffectiveBrightness(
 export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
   const [hardwareLux, setHardwareLux] = useState<number | null>(null);
   const [sensorAvailable, setSensorAvailable] = useState<boolean>(false);
+  const [headlightsOn, setHeadlightsOn] = useState<boolean | null>(null);
 
   useEffect(() => {
     const bridge = getNativeBridge();
+    try {
+      const rawHw = bridge?.getActualSystemState?.();
+      if (rawHw) {
+        const parsed = (typeof rawHw === 'string' ? JSON.parse(rawHw) : rawHw) as {
+          headlightsOn?: boolean | null;
+        };
+        if (typeof parsed?.headlightsOn === 'boolean') {
+          setHeadlightsOn(parsed.headlightsOn);
+        }
+      }
+    } catch {
+      // ignore initial parse failure
+    }
+
+    const onHeadlightsPayload = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ headlightsOn?: boolean | null }>).detail;
+      if (detail && 'headlightsOn' in detail) {
+        if (typeof detail.headlightsOn === 'boolean') {
+          setHeadlightsOn(detail.headlightsOn);
+        } else if (detail.headlightsOn === null) {
+          setHeadlightsOn(null);
+        }
+      }
+    };
+    const unsubscribeMcu = subscribeNativeEvent('mcu', onHeadlightsPayload);
+    const unsubscribeHw = subscribeNativeEvent('hardware', onHeadlightsPayload);
+
     const readBridgeLux = () => {
       const bridgeLux = bridge?.getLux?.();
       if (typeof bridgeLux === 'number' && Number.isFinite(bridgeLux)) {
@@ -98,6 +133,8 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
         setSensorAvailable(false);
       }
       return () => {
+        unsubscribeMcu();
+        unsubscribeHw();
         unsubscribeLux();
         if (luxPollId !== null) window.clearInterval(luxPollId);
       };
@@ -121,6 +158,8 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
     }
 
     return () => {
+      unsubscribeMcu();
+      unsubscribeHw();
       unsubscribeLux();
       if (luxPollId !== null) window.clearInterval(luxPollId);
       if (sensor) {
@@ -139,13 +178,23 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
 
   const { isDark, reason } = useMemo(() => {
     const hour = now.getHours();
-    const { mode, dayStartHour, nightStartHour, luxThreshold } = themeSettings;
+    const {
+      mode,
+      dayStartHour,
+      nightStartHour,
+      luxThreshold,
+      nightOnHeadlights = true,
+    } = themeSettings;
 
     if (mode === 'dark') {
       return { isDark: true, reason: t('Принудительно ночь') };
     }
     if (mode === 'light') {
       return { isDark: false, reason: t('Принудительно день') };
+    }
+
+    if (nightOnHeadlights && headlightsOn === true) {
+      return { isDark: true, reason: t('Габариты / фары (ILL)') };
     }
 
     if (sensorAvailable && currentLux !== null) {
@@ -177,7 +226,7 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
             String(dayStartHour).padStart(2, '0'),
           ),
     };
-  }, [now, themeSettings, currentLux, sensorAvailable, lang]);
+  }, [now, themeSettings, currentLux, sensorAvailable, headlightsOn, lang]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -218,5 +267,6 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
     reason,
     currentLux,
     sensorAvailable,
+    headlightsOn,
   };
 }

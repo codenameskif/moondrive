@@ -1,4 +1,5 @@
 import React from 'react';
+import { AlertTriangle, Camera, Navigation } from 'lucide-react';
 import { DEFAULT_OBD_THRESHOLDS } from '../../data/defaults';
 import { CURRENCY_OPTIONS } from '../../data/settingsCatalog';
 import type {
@@ -9,6 +10,8 @@ import type {
   LanguageCode,
   MaintenanceSettings,
   ObdDiagnosticsState,
+  OsmHazardAlert,
+  OsmRoadMatch,
   SafetySettings,
   SpeedUnitMode,
   WidgetSize,
@@ -24,12 +27,24 @@ import {
 } from '../../utils/units';
 import { WidgetSizeButton } from './WidgetSizeButton';
 
+function formatHazardLabel(hz: OsmHazardAlert): string {
+  const distText = hz.distanceM >= 1000 ? `${(hz.distanceM / 1000).toFixed(1)} км` : t('{} м', hz.distanceM);
+  if (hz.kind === 'camera') {
+    return t('Камера · {}', distText);
+  }
+  if (hz.kind === 'crossing') {
+    return t('Переезд · {}', distText);
+  }
+  return t('Тоннель · {}', distText);
+}
+
 interface SpeedTripWidgetProps {
   size: WidgetSize;
   telemetry: CarTelemetry;
   canStatus: CanBusStatus;
   obdState?: ObdDiagnosticsState;
   gps: GpsReading;
+  osmRoadInfo?: OsmRoadMatch;
   maintenanceSettings?: MaintenanceSettings;
   safetySettings?: SafetySettings;
   speedUnit?: SpeedUnitMode;
@@ -44,6 +59,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
   canStatus,
   obdState,
   gps,
+  osmRoadInfo,
   maintenanceSettings,
   safetySettings,
   speedUnit = 'auto',
@@ -58,6 +74,22 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
   const distLabel = distanceUnitLabel(distanceUnit, speedUnit, language);
   const speedSourceLabel =
     telemetry.speedKmh !== null ? 'OBD / CAN' : gps.speedKmh !== null ? 'GPS' : t('Нет связи');
+  const compactSpeedSource =
+    telemetry.speedKmh !== null ? 'OBD' : gps.speedKmh !== null ? 'GPS' : null;
+
+  const roadAssistEnabled = safetySettings?.osmRoadAssistEnabled ?? true;
+  const roadLimitKmh = roadAssistEnabled ? (osmRoadInfo?.speedLimitKmh ?? null) : null;
+  const roadLimitDisplay =
+    roadLimitKmh !== null ? convertSpeedValue(roadLimitKmh, speedUnit, language) : null;
+  const roadStreetName = roadAssistEnabled ? (osmRoadInfo?.streetName ?? null) : null;
+  const roadInTunnel = roadAssistEnabled && Boolean(osmRoadInfo?.inTunnel);
+  const roadHazard =
+    roadAssistEnabled && (safetySettings?.osmHazardAlertsEnabled ?? true)
+      ? (osmRoadInfo?.upcomingHazard ?? null)
+      : null;
+  const speedTolerance = safetySettings?.osmSpeedToleranceKmh ?? 10;
+  const isOverRoadLimit =
+    roadLimitKmh !== null && rawSpeedKmh !== null && rawSpeedKmh > roadLimitKmh + speedTolerance;
 
   const rpmValue =
     telemetry.rpm ??
@@ -125,24 +157,45 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
         <>
           <div className="flex-1 min-h-0 flex items-stretch justify-between gap-2">
             <div className="flex-1 min-w-0 flex items-center overflow-hidden">
-              <div className="flex items-baseline gap-1 min-w-0">
+              <div className="flex items-end gap-1.5 min-w-0">
                 <span
-                  className={`font-mono-tabular font-bold leading-[0.82] tracking-tighter text-zinc-900 dark:text-zinc-100 ${
+                  className={`font-mono-tabular font-bold leading-[0.82] tracking-tighter ${
+                    isOverRoadLimit
+                      ? 'text-red-500 dark:text-red-400'
+                      : 'text-zinc-900 dark:text-zinc-100'
+                  } ${
                     speedValue !== null && String(speedValue).length >= 3
-                      ? 'text-[60px] sm:text-[68px] lg:text-[74px] xl:text-[84px]'
-                      : 'text-[68px] sm:text-[76px] lg:text-[82px] xl:text-[90px]'
+                      ? 'text-[56px] sm:text-[64px] lg:text-[70px] xl:text-[80px]'
+                      : 'text-[64px] sm:text-[72px] lg:text-[78px] xl:text-[86px]'
                   }`}
                 >
                   {speedValue !== null ? speedValue : '—'}
                 </span>
-                <span className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
-                  {speedLabel}
-                </span>
+                <div className="flex flex-col items-start justify-end leading-none pb-0.5 shrink-0">
+                  {compactSpeedSource && (
+                    <span className="font-mono-tabular text-[10px] font-semibold tracking-wider text-zinc-400 dark:text-zinc-400 leading-none mb-1">
+                      {compactSpeedSource}
+                    </span>
+                  )}
+                  <span className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400 leading-none">
+                    {speedLabel}
+                  </span>
+                </div>
               </div>
             </div>
 
             <div className="flex flex-col items-end justify-between shrink-0">
-              <WidgetSizeButton size={size} onCycle={onCycleSize} />
+              <div className="flex items-center gap-1.5">
+                {roadLimitDisplay !== null && (
+                  <span
+                    title={t('Ограничение скорости: {}', roadLimitDisplay)}
+                    className="w-7 h-7 rounded-full bg-white text-zinc-900 border-[2.5px] border-red-600 font-mono-tabular text-[11px] font-bold flex items-center justify-center leading-none shrink-0"
+                  >
+                    {roadLimitDisplay}
+                  </span>
+                )}
+                <WidgetSizeButton size={size} onCycle={onCycleSize} />
+              </div>
 
               <div className="text-right">
                 <div className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-none">
@@ -163,6 +216,36 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
               </div>
             </div>
           </div>
+
+          {(roadHazard || roadInTunnel || roadStreetName) && (
+            <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] leading-none py-0.5 min-w-0 shrink-0">
+              {roadHazard ? (
+                <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
+                  {roadHazard.kind === 'camera' ? (
+                    <Camera className="w-3 h-3 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-3 h-3 shrink-0" />
+                  )}
+                  <span className="truncate">{formatHazardLabel(roadHazard)}</span>
+                </span>
+              ) : roadInTunnel ? (
+                <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
+                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{t('В тоннеле')}</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 truncate">
+                  <Navigation className="w-2.5 h-2.5 shrink-0 opacity-70" />
+                  <span className="truncate">{roadStreetName}</span>
+                </span>
+              )}
+              {(roadHazard || roadInTunnel) && roadStreetName && (
+                <span className="text-zinc-400 dark:text-zinc-500 truncate max-w-[45%]">
+                  {roadStreetName}
+                </span>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-3 gap-2 pt-1 border-t border-zinc-100 dark:border-zinc-700/80 shrink-0">
             <div className="min-w-0">
@@ -199,19 +282,48 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
           <div className="flex items-start justify-between gap-2 shrink-0">
             <div className="flex-1 min-w-0">
               <div className="flex items-baseline gap-2">
-                <span className="font-mono-tabular text-7xl font-bold leading-[0.85] tracking-tighter text-zinc-900 dark:text-zinc-100">
+                <span
+                  className={`font-mono-tabular text-7xl font-bold leading-[0.85] tracking-tighter ${
+                    isOverRoadLimit
+                      ? 'text-red-500 dark:text-red-400'
+                      : 'text-zinc-900 dark:text-zinc-100'
+                  }`}
+                >
                   {speedValue !== null ? speedValue : '—'}
                 </span>
                 <span className="text-xs sm:text-sm font-medium text-zinc-500 dark:text-zinc-400">
                   {speedLabel}
                 </span>
               </div>
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 truncate">
                 {speedSourceLabel}
+                {roadStreetName ? ` · ${roadStreetName}` : ''}
               </div>
+              {(roadHazard || roadInTunnel) && (
+                <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 truncate max-w-full">
+                  {roadHazard?.kind === 'camera' ? (
+                    <Camera className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {roadHazard ? formatHazardLabel(roadHazard) : t('В тоннеле')}
+                  </span>
+                </div>
+              )}
             </div>
 
-            <WidgetSizeButton size={size} onCycle={onCycleSize} />
+            <div className="flex items-center gap-2 shrink-0">
+              {roadLimitDisplay !== null && (
+                <span
+                  title={t('Ограничение скорости: {}', roadLimitDisplay)}
+                  className="w-9 h-9 rounded-full bg-white text-zinc-900 border-[3px] border-red-600 font-mono-tabular text-sm font-bold flex items-center justify-center leading-none shrink-0"
+                >
+                  {roadLimitDisplay}
+                </span>
+              )}
+              <WidgetSizeButton size={size} onCycle={onCycleSize} />
+            </div>
           </div>
 
           <div className="flex-1 min-h-0 flex items-center">
@@ -304,12 +416,42 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
 
           <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[0.85fr_1.35fr] gap-6 items-center">
             <div className="flex flex-col items-center justify-center text-center py-3">
-              <div className="font-mono-tabular text-7xl sm:text-8xl font-bold leading-none tracking-tight text-zinc-900 dark:text-zinc-100">
+              <div
+                className={`font-mono-tabular text-7xl sm:text-8xl font-bold leading-none tracking-tight ${
+                  isOverRoadLimit
+                    ? 'text-red-500 dark:text-red-400'
+                    : 'text-zinc-900 dark:text-zinc-100'
+                }`}
+              >
                 {speedValue !== null ? speedValue : '—'}
               </div>
               <div className="text-sm font-normal text-zinc-600 dark:text-zinc-400 mt-2">
                 {speedLabel} · {speedSourceLabel}
               </div>
+              {(roadLimitDisplay !== null || roadStreetName || roadHazard || roadInTunnel) && (
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2 max-w-full">
+                  {roadLimitDisplay !== null && (
+                    <span className="w-9 h-9 rounded-full bg-white text-zinc-900 border-[3px] border-red-600 font-mono-tabular text-sm font-bold flex items-center justify-center leading-none shrink-0">
+                      {roadLimitDisplay}
+                    </span>
+                  )}
+                  {roadStreetName && (
+                    <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300 truncate max-w-[220px]">
+                      {roadStreetName}
+                    </span>
+                  )}
+                  {(roadHazard || roadInTunnel) && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 text-xs font-semibold">
+                      {roadHazard?.kind === 'camera' ? (
+                        <Camera className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{roadHazard ? formatHazardLabel(roadHazard) : t('В тоннеле')}</span>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-0">

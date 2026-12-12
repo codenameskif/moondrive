@@ -16,6 +16,7 @@ import {
   Terminal,
   Trash2,
   Usb,
+  Wifi,
   Wrench,
   X,
 } from 'lucide-react';
@@ -61,6 +62,7 @@ interface ObdTelemetryConsoleProps {
   onToggleDemo: () => void;
   onConnectSerialObd: () => void;
   onConnectBleObd: () => void;
+  onConnectWifiObd?: () => void;
   onDisconnectCan: () => void;
   onReadDtc: () => void;
   onClearDtc: () => void;
@@ -172,6 +174,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
   onToggleDemo,
   onConnectSerialObd,
   onConnectBleObd,
+  onConnectWifiObd,
   onDisconnectCan,
   onReadDtc,
   onClearDtc,
@@ -446,6 +449,16 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 <Bluetooth className="w-3.5 h-3.5 shrink-0" />
                 BLE
               </button>
+              {onConnectWifiObd && (
+                <button
+                  type="button"
+                  onClick={onConnectWifiObd}
+                  className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Wifi className="w-3.5 h-3.5 shrink-0" />
+                  Wi-Fi
+                </button>
+              )}
             </>
           )}
 

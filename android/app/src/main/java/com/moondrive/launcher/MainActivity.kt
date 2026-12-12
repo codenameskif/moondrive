@@ -15,6 +15,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
@@ -43,10 +45,13 @@ import com.moondrive.launcher.bridge.BridgeResult
 import com.moondrive.launcher.bridge.MoonDriveJsBridge
 import com.moondrive.launcher.bridge.NativeEventDispatcher
 import com.moondrive.launcher.bridge.SystemEventLog
+import com.moondrive.launcher.media.HeadUnitBtMediaBridge
 import com.moondrive.launcher.media.NativeMediaController
 import com.moondrive.launcher.obd.ObdConnectionManager
+import com.moondrive.launcher.system.AnrWatchdog
 import com.moondrive.launcher.system.BluetoothProfileController
 import com.moondrive.launcher.system.DeviceFeatureChecker
+import com.moondrive.launcher.system.HeadUnitMcuMonitor
 import com.moondrive.launcher.system.NativeLocationController
 import com.moondrive.launcher.system.NativePhoneController
 import com.moondrive.launcher.system.PermissionManager
@@ -70,11 +75,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var wakeLockController: WakeLockController
     private lateinit var bluetoothController: BluetoothProfileController
     private lateinit var obdManager: ObdConnectionManager
+    private lateinit var headUnitBtBridge: HeadUnitBtMediaBridge
     private lateinit var mediaController: NativeMediaController
     private lateinit var locationController: NativeLocationController
     private lateinit var phoneController: NativePhoneController
+    private lateinit var mcuMonitor: HeadUnitMcuMonitor
+    private lateinit var anrWatchdog: AnrWatchdog
     private lateinit var capabilitiesProvider: SystemCapabilitiesProvider
     private lateinit var jsBridge: MoonDriveJsBridge
+
+    private val mainUiHandler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var fakeHomeResetPending = false
+
+    private val fakeHomeCleanupRunnable = Runnable {
+        finishFakeHomeReset()
+    }
 
     @Volatile
     private var isTrustedOriginLoaded = false
@@ -181,6 +198,7 @@ class MainActivity : AppCompatActivity() {
     private val homeRoleLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) {
+        finishFakeHomeReset()
         val status = capabilitiesProvider.getLauncherStatusJson()
         val isDefault = status.optBoolean("isDefaultLauncher", false)
         val msg = if (isDefault) {
@@ -313,6 +331,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        FakeHomeActivity.disable(this)
         configureAutomotiveWindow()
 
         val rootContainer = FrameLayout(this).apply {
@@ -341,6 +360,7 @@ class MainActivity : AppCompatActivity() {
         systemEventLog = SystemEventLog(eventDispatcher).also {
             eventDispatcher.attachEventLog(it)
         }
+        anrWatchdog = AnrWatchdog(systemEventLog)
         permissionManager = PermissionManager(this)
         featureChecker = DeviceFeatureChecker(this)
 
@@ -401,11 +421,18 @@ class MainActivity : AppCompatActivity() {
             onStateChanged = { pushHardwareStateSync() },
         )
 
+        headUnitBtBridge = HeadUnitBtMediaBridge(this) {
+            if (::mediaController.isInitialized) {
+                mediaController.refreshFromHeadUnitBt()
+            }
+        }
+
         mediaController = NativeMediaController(
             context = this,
             permissionManager = permissionManager,
             eventDispatcher = eventDispatcher,
             systemEventLog = systemEventLog,
+            headUnitBtBridge = headUnitBtBridge,
         )
 
         locationController = NativeLocationController(
@@ -421,6 +448,13 @@ class MainActivity : AppCompatActivity() {
             systemEventLog = systemEventLog,
         )
 
+        mcuMonitor = HeadUnitMcuMonitor(this) { snapshot ->
+            if (isTrustedOriginLoaded) {
+                eventDispatcher.dispatch("moondrive:mcu", snapshot)
+                pushHardwareStateSync()
+            }
+        }
+
         capabilitiesProvider = SystemCapabilitiesProvider(
             context = this,
             audioController = audioController,
@@ -430,6 +464,8 @@ class MainActivity : AppCompatActivity() {
             wakeLockController = wakeLockController,
             eventLog = systemEventLog,
             btControllerProvider = { bluetoothController },
+            mcuMonitorProvider = { mcuMonitor },
+            btMediaBridgeProvider = { headUnitBtBridge },
             onExternalSystemStateChanged = { pushHardwareStateSync() },
             onWifiStateChanged = { pushWifiStateSync() },
             onLaunchBtEnableDialog = { launchBluetoothEnableDialog() },
@@ -455,6 +491,7 @@ class MainActivity : AppCompatActivity() {
             phoneController = phoneController,
             eventDispatcher = eventDispatcher,
             systemEventLog = systemEventLog,
+            mcuMonitor = mcuMonitor,
             onRequestRuntimePermissions = { keys, reqId -> launchRuntimePermissionsRequest(keys, reqId) },
             onOpenPermissionSettings = { key, reqId -> launchSpecialPermissionSettings(key, reqId) },
             onRequestDefaultLauncher = { reqId -> requestHomeLauncherRoleOrChooser(reqId) },
@@ -465,6 +502,9 @@ class MainActivity : AppCompatActivity() {
 
         obdManager.start()
         bluetoothController.start()
+        headUnitBtBridge.start()
+        mcuMonitor.start()
+        anrWatchdog.start()
         mediaController.start()
         locationController.start()
         phoneController.start()
@@ -505,6 +545,10 @@ class MainActivity : AppCompatActivity() {
         capabilitiesProvider.registerReceivers()
         obdManager.start()
         bluetoothController.start()
+        headUnitBtBridge.start()
+        mcuMonitor.start()
+        anrWatchdog.start()
+        anrWatchdog.setForegroundActive(true)
         locationController.syncRegistration()
         phoneController.start()
         registerPackageReceiver()
@@ -512,6 +556,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        anrWatchdog.setForegroundActive(true)
         wakeLockController.reacquireIfNeeded(window)
         recheckPermissionsAfterSettings()
         mediaController.refreshOnResume()
@@ -521,15 +566,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        anrWatchdog.setForegroundActive(false)
         wakeLockController.releaseOnPauseOrStop(window, isFinishing)
         audioController.unregister()
         brightnessController.unregisterObserver()
         capabilitiesProvider.unregisterReceivers()
+        headUnitBtBridge.stop()
+        mcuMonitor.stop()
         unregisterPackageReceiver()
         super.onStop()
     }
 
     override fun onDestroy() {
+        finishFakeHomeReset()
+        anrWatchdog.release()
         pendingFileChooserCallback?.let { cb ->
             pendingFileChooserCallback = null
             try {
@@ -540,6 +590,8 @@ class MainActivity : AppCompatActivity() {
         wakeLockController.releaseAll(window)
         obdManager.release()
         bluetoothController.release()
+        headUnitBtBridge.release()
+        mcuMonitor.release()
         mediaController.release()
         locationController.stop()
         phoneController.release()
@@ -739,6 +791,36 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                if (FakeHomeActivity.enable(this)) {
+                    try {
+                        fakeHomeResetPending = true
+                        mainUiHandler.removeCallbacks(fakeHomeCleanupRunnable)
+                        mainUiHandler.postDelayed(fakeHomeCleanupRunnable, 4500L)
+                        systemEventLog.record(
+                            level = SystemEventLog.LEVEL_INFO,
+                            category = "launcher",
+                            code = "FAKE_HOME_CHOOSER",
+                            operation = "requestDefaultLauncher",
+                            status = BridgeResult.STATUS_SUCCESS,
+                            message = "Сброс выбора лаунчера через FakeHome (Android ${Build.VERSION.RELEASE})",
+                        )
+                        homeRoleLauncher.launch(FakeHomeActivity.createHomeIntent())
+                        return@runOnUiThread
+                    } catch (ex: Exception) {
+                        finishFakeHomeReset()
+                        systemEventLog.record(
+                            level = SystemEventLog.LEVEL_WARN,
+                            category = "launcher",
+                            code = "FAKE_HOME_FALLBACK",
+                            operation = "requestDefaultLauncher",
+                            status = BridgeResult.STATUS_UNAVAILABLE,
+                            message = ex.message ?: "FakeHome не запустился, переход к системным настройкам",
+                        )
+                    }
+                }
+            }
+
             val candidates = capabilitiesProvider.openLauncherChooserIntents()
             for (candidate in candidates) {
                 try {
@@ -784,6 +866,12 @@ class MainActivity : AppCompatActivity() {
                 extra = mapOf("openedDialog" to true),
             )
         }
+    }
+
+    private fun finishFakeHomeReset() {
+        mainUiHandler.removeCallbacks(fakeHomeCleanupRunnable)
+        fakeHomeResetPending = false
+        FakeHomeActivity.disable(this)
     }
 
     private fun recheckPermissionsAfterSettings() {

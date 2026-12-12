@@ -36,6 +36,9 @@ import org.json.JSONObject
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.SocketTimeoutException
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -475,6 +478,46 @@ class ObdConnectionManager(
                 }
             }
 
+            "tcp", "wifi" -> {
+                val parsedEndpoint = parseTcpHostPort(addressOrPort)
+                if (parsedEndpoint == null) {
+                    val res = BridgeResult.rejected(
+                        operation = "connectObd:tcp",
+                        reason = "Некорректный адрес Wi-Fi ELM327. Укажите IP и порт (например 192.168.0.10:35000).",
+                        code = "INVALID_OBD_TCP_ADDRESS",
+                        requestId = requestId,
+                    )
+                    systemEventLog.recordFromResult("obd", res)
+                    return res
+                }
+                val (host, port) = parsedEndpoint
+                val submitted = submitIo {
+                    connectTcpInternal(host, port, requestId)
+                }
+                if (!submitted) {
+                    return BridgeResult.unavailable(
+                        operation = "connectObd:tcp",
+                        reason = "OBD-II менеджер остановлен",
+                        code = "OBD_MANAGER_RELEASED",
+                        requestId = requestId,
+                    )
+                }
+                return if (!requestId.isNullOrBlank()) {
+                    BridgeResult.pending(
+                        operation = "connectObd:tcp",
+                        requestId = requestId,
+                        message = "Подключение к Wi-Fi ELM327 ($host:$port)...",
+                        extra = mapOf("address" to "$host:$port", "name" to "Wi-Fi ELM327 ($host:$port)"),
+                    )
+                } else {
+                    BridgeResult.success(
+                        operation = "connectObd:tcp",
+                        message = "Подключение к Wi-Fi ELM327 ($host:$port) запущено",
+                        extra = mapOf("address" to "$host:$port", "name" to "Wi-Fi ELM327 ($host:$port)"),
+                    )
+                }
+            }
+
             else -> {
                 return BridgeResult.rejected(
                     operation = "connectObd",
@@ -728,6 +771,60 @@ class ObdConnectionManager(
                 reason = ex.message ?: "Не удалось подключиться по BLE к $devName",
                 code = "OBD_BLE_CONNECT_FAILED",
                 extra = mapOf("address" to device.address, "name" to devName),
+                requestId = requestId,
+            )
+            lastError = res.optString("reason")
+            systemEventLog.recordFromResult("obd", res)
+            eventDispatcher.dispatchOperationResult(res)
+            emitStatusEvent()
+            onStateChanged()
+        }
+    }
+
+    private fun parseTcpHostPort(raw: String?): Pair<String, Int>? {
+        val cleaned = raw?.trim().orEmpty()
+            .removePrefix("tcp://")
+            .removePrefix("tcp:")
+            .trim()
+        if (cleaned.isEmpty() || cleaned.equals("auto", ignoreCase = true)) {
+            return DEFAULT_WIFI_OBD_HOST to DEFAULT_WIFI_OBD_PORT
+        }
+        val colonIdx = cleaned.lastIndexOf(':')
+        val hostPart = if (colonIdx > 0) cleaned.substring(0, colonIdx).trim() else cleaned
+        val portPart = if (colonIdx > 0) cleaned.substring(colonIdx + 1).trim() else ""
+        if (hostPart.isEmpty() || hostPart.length > 128 || hostPart.any { it.isWhitespace() }) {
+            return null
+        }
+        val port = if (portPart.isEmpty()) DEFAULT_WIFI_OBD_PORT else portPart.toIntOrNull() ?: return null
+        if (port !in 1..65535) return null
+        return hostPart to port
+    }
+
+    private fun connectTcpInternal(host: String, port: Int, requestId: String?) {
+        disconnectInternal(emitEvent = false)
+        val endpointLabel = "$host:$port"
+        try {
+            val socket = Socket()
+            socket.tcpNoDelay = true
+            socket.soTimeout = COMMAND_TIMEOUT_MS.toInt()
+            socket.connect(InetSocketAddress(host, port), TCP_CONNECT_TIMEOUT_MS)
+
+            val tcpTransport = TcpSocketTransport(socket)
+            finishConnectionSetup(
+                newTransport = tcpTransport,
+                source = "obd-wifi",
+                address = endpointLabel,
+                name = "Wi-Fi ELM327 ($endpointLabel)",
+                baud = null,
+                requestId = requestId,
+                opName = "connectObd:tcp",
+            )
+        } catch (ex: Exception) {
+            val res = BridgeResult.error(
+                operation = "connectObd:tcp",
+                reason = ex.message ?: "Не удалось подключиться по Wi-Fi TCP к $endpointLabel",
+                code = "OBD_TCP_CONNECT_FAILED",
+                extra = mapOf("address" to endpointLabel, "name" to "Wi-Fi ELM327 ($endpointLabel)"),
                 requestId = requestId,
             )
             lastError = res.optString("reason")
@@ -1247,6 +1344,73 @@ class ObdConnectionManager(
         }
     }
 
+    private class TcpSocketTransport(
+        private val socket: Socket,
+    ) : ElmTransport {
+        private val input: InputStream = socket.getInputStream()
+        private val output: OutputStream = socket.getOutputStream()
+        private val closed = AtomicBoolean(false)
+
+        override fun sendCommand(cmd: String, timeoutMs: Long): ElmCommandOutcome {
+            if (closed.get() || socket.isClosed || !socket.isConnected) {
+                return ElmCommandOutcome.Disconnected("Wi-Fi TCP сокет закрыт", "TCP_DISCONNECTED")
+            }
+            return try {
+                while (input.available() > 0) {
+                    if (input.read() == -1) {
+                        return ElmCommandOutcome.Disconnected("Wi-Fi TCP EOF", "TCP_EOF")
+                    }
+                }
+                output.write("$cmd\r".toByteArray(StandardCharsets.US_ASCII))
+                output.flush()
+
+                socket.soTimeout = timeoutMs.coerceIn(250L, 5000L).toInt()
+                val sb = StringBuilder()
+                val deadline = SystemClock.elapsedRealtime() + timeoutMs
+                val buf = ByteArray(256)
+                while (SystemClock.elapsedRealtime() < deadline) {
+                    if (closed.get() || socket.isClosed || !socket.isConnected) {
+                        return ElmCommandOutcome.Disconnected("Wi-Fi TCP сокет закрыт", "TCP_DISCONNECTED")
+                    }
+                    try {
+                        val count = input.read(buf)
+                        if (count == -1) {
+                            return ElmCommandOutcome.Disconnected("Wi-Fi TCP соединение разорвано", "TCP_EOF")
+                        }
+                        if (count > 0) {
+                            sb.append(String(buf, 0, count, StandardCharsets.US_ASCII))
+                            if (sb.indexOf(">") >= 0) {
+                                return ElmCommandOutcome.Success(sb.toString())
+                            }
+                        }
+                    } catch (_: SocketTimeoutException) {
+                        break
+                    }
+                }
+                ElmCommandOutcome.Timeout(sb.toString())
+            } catch (ex: IOException) {
+                ElmCommandOutcome.Disconnected(ex.message ?: "Разрыв Wi-Fi TCP канала", "TCP_IO_ERROR")
+            }
+        }
+
+        override fun close() {
+            if (closed.compareAndSet(false, true)) {
+                try {
+                    input.close()
+                } catch (_: Exception) {
+                }
+                try {
+                    output.close()
+                } catch (_: Exception) {
+                }
+                try {
+                    socket.close()
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private inner class BleElmTransport(
         private val context: Context,
@@ -1633,6 +1797,9 @@ class ObdConnectionManager(
             UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e"),
         )
         private const val ACTION_USB_PERMISSION = "com.moondrive.launcher.USB_OBD_PERMISSION"
+        private const val DEFAULT_WIFI_OBD_HOST = "192.168.0.10"
+        private const val DEFAULT_WIFI_OBD_PORT = 35000
+        private const val TCP_CONNECT_TIMEOUT_MS = 3500
         private const val DEFAULT_USB_BAUD = 38400
         private const val COMMAND_TIMEOUT_MS = 1400L
         private const val BLE_CONNECT_TIMEOUT_MS = 10_000L

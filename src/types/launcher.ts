@@ -81,6 +81,7 @@ export type CanBusSource =
   | 'android-bridge'
   | 'obd-serial'
   | 'obd-ble'
+  | 'obd-wifi'
   | 'can-ws'
   | 'demo-emu';
 
@@ -207,6 +208,7 @@ export interface MapWeatherSettings {
 
 export interface MediaSettingsConfig {
   interceptExternalMedia: boolean;
+  autoFetchCovers?: boolean;
   quickMusicApp: QuickMusicAppTarget;
   customAppLabel: string;
   customAppPackage: string;
@@ -234,6 +236,8 @@ export interface MaintenanceSettings {
   log: MaintenanceLogEntry[];
 }
 
+export type OsmSpeedToleranceKmh = 0 | 5 | 10 | 15 | 20;
+
 export interface SafetySettings {
   autoDrivingMode: boolean;
   drivingSpeedThreshold: 20 | 30 | 40;
@@ -244,6 +248,10 @@ export interface SafetySettings {
     ObdThresholdKey,
     { enabled: boolean; warn: number; crit: number; lowWarn?: number; lowCrit?: number }
   >;
+  osmRoadAssistEnabled?: boolean;
+  osmUseRoadLimit?: boolean;
+  osmSpeedToleranceKmh?: OsmSpeedToleranceKmh;
+  osmHazardAlertsEnabled?: boolean;
 }
 
 export interface FirstAidKitItem {
@@ -293,6 +301,7 @@ export interface ThemeSettings {
   accentColor: AccentColor;
   reduceMotion: boolean;
   autoBrightness: boolean;
+  nightOnHeadlights?: boolean;
   fontScale: FontScaleIdx;
   fontFamily: FontFamilyKey;
   wakeLock: boolean;
@@ -363,6 +372,7 @@ export interface LauncherSettings {
   vehicleName: string;
   driverName: string;
   canWsUrl: string;
+  obdWifiAddress?: string;
   themeSettings: ThemeSettings;
   hardwareModules: HardwareModules;
   audioSettings: AudioSettings;
@@ -388,6 +398,7 @@ export interface MediaTrack {
   source: MediaSource;
   url?: string;
   coverTint: string;
+  coverArtUrl?: string;
 }
 
 export interface BluetoothDevice {
@@ -462,6 +473,25 @@ export interface GpsReading {
   accuracyM: number | null;
   satellites?: number | null;
   error: string | null;
+}
+
+export type OsmHazardKind = 'camera' | 'crossing' | 'tunnel';
+
+export interface OsmHazardAlert {
+  id: string;
+  kind: OsmHazardKind;
+  distanceM: number;
+  maxspeed: number | null;
+  name: string | null;
+}
+
+export interface OsmRoadMatch {
+  streetName: string | null;
+  speedLimitKmh: number | null;
+  highwayClass: string | null;
+  inTunnel: boolean;
+  upcomingHazard: OsmHazardAlert | null;
+  tileCached: boolean;
 }
 
 export interface NetworkLiveStatus {

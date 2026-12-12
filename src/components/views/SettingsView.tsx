@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Car,
@@ -97,6 +97,7 @@ interface SettingsViewProps {
   ) => void;
   onConnectSerialObd: () => void;
   onConnectBleObd: () => void;
+  onConnectWifiObd?: (addressOrPort?: string) => void;
   onConnectBleTpms?: () => void;
   onDisconnectBleTpms?: () => void;
   onToggleDemoObd: () => void;
@@ -123,7 +124,7 @@ function getSettingsCats(): { id: SettingsCategory; label: string; icon: React.R
   ];
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({
+export const SettingsView = React.memo<SettingsViewProps>(({
   settings,
   isDark,
   nightReason,
@@ -168,6 +169,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToggleHardware,
   onConnectSerialObd,
   onConnectBleObd,
+  onConnectWifiObd,
   onConnectBleTpms,
   onDisconnectBleTpms,
   onToggleDemoObd,
@@ -182,10 +184,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const lang = useLang();
   const [internalTab, setInternalTab] = useState<SettingsCategory>('view');
   const activeTab = activeCategory ?? internalTab;
-  const setActiveTab = (cat: SettingsCategory) => {
-    if (onCategoryChange) onCategoryChange(cat);
-    else setInternalTab(cat);
-  };
+  const setActiveTab = useCallback(
+    (cat: SettingsCategory) => {
+      if (onCategoryChange) onCategoryChange(cat);
+      else setInternalTab(cat);
+    },
+    [onCategoryChange],
+  );
+  const handleOpenApkDiagnostics = useCallback(() => setActiveTab('apk'), [setActiveTab]);
   const detailScrollRef = useRef<HTMLElement | null>(null);
 
   const scrollDetailToTop = () => {
@@ -219,7 +225,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const isPrimaryTab =
     activeTab === 'view' || activeTab === 'bar' || activeTab === 'wx' || activeTab === 'media';
 
-  const settingsCats = getSettingsCats();
+  const settingsCats = useMemo(
+    () => getSettingsCats(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lang],
+  );
 
   return (
     <div className="h-full p-2 overflow-hidden">
@@ -280,7 +290,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               canStatus={canStatus}
               obdState={obdState}
               obdEvents={obdEvents}
-              onOpenApkDiagnostics={() => setActiveTab('apk')}
+              onOpenApkDiagnostics={handleOpenApkDiagnostics}
               savedBtDevices={savedBtDevices}
               androidPairedDevices={androidPairedDevices}
               connectedBtDevices={connectedBtDevices}
@@ -306,6 +316,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onToggleHardware={onToggleHardware}
               onConnectSerialObd={onConnectSerialObd}
               onConnectBleObd={onConnectBleObd}
+              onConnectWifiObd={onConnectWifiObd}
               tpmsStatus={tpmsStatus}
               hasTpmsData={hasTpmsData}
               onConnectBleTpms={onConnectBleTpms}
@@ -325,4 +336,4 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
     </div>
   );
-};
+});

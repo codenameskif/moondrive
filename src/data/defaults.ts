@@ -70,6 +70,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
   vehicleName: 'Автомобиль',
   driverName: '',
   canWsUrl: 'ws://127.0.0.1:8765',
+  obdWifiAddress: '192.168.0.10:35000',
   themeSettings: {
     mode: 'auto-time',
     dayStartHour: 7,
@@ -78,6 +79,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     accentColor: 'nothing-red',
     reduceMotion: false,
     autoBrightness: false,
+    nightOnHeadlights: true,
     fontScale: 1,
     fontFamily: 'dm-sans',
     wakeLock: true,
@@ -163,6 +165,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
   },
   mediaSettings: {
     interceptExternalMedia: true,
+    autoFetchCovers: true,
     quickMusicApp: 'builtin',
     customAppLabel: '',
     customAppPackage: '',
@@ -195,6 +198,10 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     speedLimitKmh: 60,
     obdAlertsEnabled: true,
     obdThresholds: DEFAULT_OBD_THRESHOLDS,
+    osmRoadAssistEnabled: true,
+    osmUseRoadLimit: true,
+    osmSpeedToleranceKmh: 10,
+    osmHazardAlertsEnabled: true,
   },
   firstAidSettings: {
     showOnHome: false,

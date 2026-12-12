@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GpsReading } from '../types/launcher';
+import {
+  BACKUP_RESTORED_EVENT,
+  notifyExtraStoreDirty,
+  sanitizeWeatherLocation,
+} from '../utils/backup';
+import { safeLocalStorageSet } from '../utils/errorLog';
 import { getAppLocale, getLang, t, useLang } from '../utils/i18n';
 
 export interface HourlyWeatherItem {
@@ -60,6 +66,80 @@ const WEATHER_LOC_STORAGE_KEY = 'moondrive_weather_location_v1';
 const LEGACY_WEATHER_LOC_STORAGE_KEY = 'monodrive_weather_location_v1';
 const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15 * 1000;
+export const GPS_WEATHER_REFETCH_DISTANCE_KM = 5;
+export const CITY_GEOCODE_CACHE_DISTANCE_KM = 2;
+export const MIN_GPS_REFETCH_INTERVAL_MS = 3 * 60 * 1000;
+
+export function haversineDistanceKm(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return 6371 * c;
+}
+
+export interface AutoGpsWeatherTriggerParams {
+  online: boolean;
+  hasSavedLocation: boolean;
+  gpsAvailable: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  lastFetchedSource: 'none' | 'ip' | 'gps' | 'saved';
+  lastFetchedCoords: { latitude: number; longitude: number } | null;
+  lastAttemptAtMs: number | null;
+  nowMs?: number;
+  minDistanceKm?: number;
+  minIntervalMs?: number;
+}
+
+export function shouldTriggerAutoGpsWeatherFetch({
+  online,
+  hasSavedLocation,
+  gpsAvailable,
+  latitude,
+  longitude,
+  lastFetchedSource,
+  lastFetchedCoords,
+  lastAttemptAtMs,
+  nowMs = Date.now(),
+  minDistanceKm = GPS_WEATHER_REFETCH_DISTANCE_KM,
+  minIntervalMs = MIN_GPS_REFETCH_INTERVAL_MS,
+}: AutoGpsWeatherTriggerParams): boolean {
+  if (!online || hasSavedLocation) return false;
+  if (!gpsAvailable || latitude === null || longitude === null) return false;
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return false;
+
+  if (lastFetchedSource !== 'gps' || !lastFetchedCoords) {
+    return true;
+  }
+
+  const distKm = haversineDistanceKm(
+    lastFetchedCoords.latitude,
+    lastFetchedCoords.longitude,
+    latitude,
+    longitude,
+  );
+  if (distKm < minDistanceKm) {
+    return false;
+  }
+
+  if (lastAttemptAtMs !== null && nowMs - lastAttemptAtMs < minIntervalMs) {
+    return false;
+  }
+
+  return true;
+}
 
 function loadSavedLocation(): SavedWeatherLocation | null {
   try {
@@ -67,19 +147,7 @@ function loadSavedLocation(): SavedWeatherLocation | null {
       localStorage.getItem(WEATHER_LOC_STORAGE_KEY) ??
       localStorage.getItem(LEGACY_WEATHER_LOC_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SavedWeatherLocation>;
-    if (
-      typeof parsed.name === 'string' &&
-      typeof parsed.latitude === 'number' &&
-      typeof parsed.longitude === 'number'
-    ) {
-      return {
-        name: parsed.name,
-        latitude: parsed.latitude,
-        longitude: parsed.longitude,
-      };
-    }
-    return null;
+    return sanitizeWeatherLocation(JSON.parse(raw));
   } catch {
     return null;
   }
@@ -110,10 +178,10 @@ function formatDayLabel(dateStr: string, index: number): string {
 async function resolveCityNameFromCoords(
   lat: number,
   lon: number,
+  langCode: string,
   signal?: AbortSignal,
 ): Promise<string | null> {
   try {
-    const langCode = getLang();
     const res = await fetch(
       `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
         lat,
@@ -143,6 +211,25 @@ export function useWeather(gps: GpsReading, online: boolean) {
   const [error, setError] = useState<string | null>(null);
   const activeControllerRef = useRef<AbortController | null>(null);
   const searchControllerRef = useRef<AbortController | null>(null);
+  const gpsRef = useRef<GpsReading>(gps);
+  gpsRef.current = gps;
+  const lastFetchedSourceRef = useRef<'none' | 'ip' | 'gps' | 'saved'>('none');
+  const lastFetchedCoordsRef = useRef<{ latitude: number; longitude: number } | null>(null);
+  const lastGpsAttemptAtRef = useRef<number | null>(null);
+  const reverseGeocodeCacheRef = useRef<{
+    latitude: number;
+    longitude: number;
+    lang: string;
+    name: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const onBackupRestored = () => {
+      setSavedLocation(loadSavedLocation());
+    };
+    window.addEventListener(BACKUP_RESTORED_EVENT, onBackupRestored);
+    return () => window.removeEventListener(BACKUP_RESTORED_EVENT, onBackupRestored);
+  }, []);
 
   const fetchForecast = useCallback(
     async (lat: number, lon: number, label: string, signal?: AbortSignal) => {
@@ -264,6 +351,32 @@ export function useWeather(gps: GpsReading, online: boolean) {
     [],
   );
 
+  const resolveCachedCityName = useCallback(
+    async (lat: number, lon: number, signal?: AbortSignal): Promise<string | null> => {
+      const langCode = getLang();
+      const cached = reverseGeocodeCacheRef.current;
+      if (
+        cached &&
+        cached.lang === langCode &&
+        haversineDistanceKm(cached.latitude, cached.longitude, lat, lon) <
+          CITY_GEOCODE_CACHE_DISTANCE_KM
+      ) {
+        return cached.name;
+      }
+      const resolved = await resolveCityNameFromCoords(lat, lon, langCode, signal);
+      if (resolved) {
+        reverseGeocodeCacheRef.current = {
+          latitude: lat,
+          longitude: lon,
+          lang: langCode,
+          name: resolved,
+        };
+      }
+      return resolved;
+    },
+    [],
+  );
+
   const refreshWeather = useCallback(async () => {
     activeControllerRef.current?.abort();
 
@@ -289,6 +402,11 @@ export function useWeather(gps: GpsReading, online: boolean) {
       const { signal } = controller;
 
       if (savedLocation) {
+        lastFetchedSourceRef.current = 'saved';
+        lastFetchedCoordsRef.current = {
+          latitude: savedLocation.latitude,
+          longitude: savedLocation.longitude,
+        };
         await fetchForecast(
           savedLocation.latitude,
           savedLocation.longitude,
@@ -298,13 +416,30 @@ export function useWeather(gps: GpsReading, online: boolean) {
         return;
       }
 
-      if (gps.available && gps.latitude !== null && gps.longitude !== null) {
-        const cityName = await resolveCityNameFromCoords(gps.latitude, gps.longitude, signal);
+      const currentGps = gpsRef.current;
+      if (currentGps.available && currentGps.latitude !== null && currentGps.longitude !== null) {
+        lastFetchedSourceRef.current = 'gps';
+        lastFetchedCoordsRef.current = {
+          latitude: currentGps.latitude,
+          longitude: currentGps.longitude,
+        };
+        lastGpsAttemptAtRef.current = Date.now();
+        const cityName = await resolveCachedCityName(
+          currentGps.latitude,
+          currentGps.longitude,
+          signal,
+        );
         if (signal.aborted) return;
-        await fetchForecast(gps.latitude, gps.longitude, cityName ?? t('По GPS'), signal);
+        await fetchForecast(
+          currentGps.latitude,
+          currentGps.longitude,
+          cityName ?? t('По GPS'),
+          signal,
+        );
         return;
       }
 
+      lastFetchedSourceRef.current = 'ip';
       const ipRes = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal });
       if (!ipRes.ok) {
         throw new Error(t('Включите GPS или укажите город в настройках'));
@@ -319,7 +454,8 @@ export function useWeather(gps: GpsReading, online: boolean) {
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
         throw new Error(t('Укажите город в настройках'));
       }
-      const localizedCity = await resolveCityNameFromCoords(lat, lon, signal);
+      lastFetchedCoordsRef.current = { latitude: lat, longitude: lon };
+      const localizedCity = await resolveCachedCityName(lat, lon, signal);
       if (signal.aborted) return;
       await fetchForecast(lat, lon, localizedCity || ipData.city || t('По сети'), signal);
     } catch (err) {
@@ -339,8 +475,9 @@ export function useWeather(gps: GpsReading, online: boolean) {
         setLoading(false);
       }
     }
-  }, [fetchForecast, gps.available, gps.latitude, gps.longitude, online, savedLocation]);
+  }, [fetchForecast, online, resolveCachedCityName, savedLocation]);
 
+  // Initial fetch, manual city / online status change, and 15-minute periodic refresh
   useEffect(() => {
     void refreshWeather();
 
@@ -354,6 +491,25 @@ export function useWeather(gps: GpsReading, online: boolean) {
       activeControllerRef.current = null;
     };
   }, [refreshWeather]);
+
+  // Auto-GPS updates: only trigger a refetch on initial GPS fix or real movement >= 5 km (with 3 min cooldown).
+  // Completely ignored when a manual city is saved.
+  useEffect(() => {
+    if (
+      shouldTriggerAutoGpsWeatherFetch({
+        online,
+        hasSavedLocation: savedLocation !== null,
+        gpsAvailable: gps.available,
+        latitude: gps.latitude,
+        longitude: gps.longitude,
+        lastFetchedSource: lastFetchedSourceRef.current,
+        lastFetchedCoords: lastFetchedCoordsRef.current,
+        lastAttemptAtMs: lastGpsAttemptAtRef.current,
+      })
+    ) {
+      void refreshWeather();
+    }
+  }, [gps.available, gps.latitude, gps.longitude, online, refreshWeather, savedLocation]);
 
   useEffect(() => {
     return () => {
@@ -392,13 +548,26 @@ export function useWeather(gps: GpsReading, online: boolean) {
       latitude: city.latitude,
       longitude: city.longitude,
     };
-    localStorage.setItem(WEATHER_LOC_STORAGE_KEY, JSON.stringify(saved));
+    safeLocalStorageSet(
+      WEATHER_LOC_STORAGE_KEY,
+      JSON.stringify(saved),
+      'WEATHER_LOC_SAVE_ERROR',
+    );
     setSavedLocation(saved);
+    notifyExtraStoreDirty();
   }, []);
 
   const useAutoLocation = useCallback(() => {
-    localStorage.removeItem(WEATHER_LOC_STORAGE_KEY);
+    try {
+      localStorage.removeItem(WEATHER_LOC_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    lastFetchedSourceRef.current = 'none';
+    lastFetchedCoordsRef.current = null;
+    lastGpsAttemptAtRef.current = null;
     setSavedLocation(null);
+    notifyExtraStoreDirty();
   }, []);
 
   const localizedWeather = useMemo(() => {
@@ -413,13 +582,17 @@ export function useWeather(gps: GpsReading, online: boolean) {
     };
   }, [weather, lang]);
 
+  const manualRefreshWeather = useCallback(() => {
+    void refreshWeather();
+  }, [refreshWeather]);
+
   return {
     weather: localizedWeather,
     loading,
     error,
     savedCityName: savedLocation?.name ?? null,
     isManualLocation: savedLocation !== null,
-    refreshWeather: () => void refreshWeather(),
+    refreshWeather: manualRefreshWeather,
     searchCities,
     selectCity,
     useAutoLocation,

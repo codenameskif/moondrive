@@ -292,6 +292,7 @@ export function sanitizeLauncherSettings(
     vehicleName: safeEditableString(input.vehicleName, 64, defaults.vehicleName),
     driverName: safeEditableString(input.driverName, 32, defaults.driverName),
     canWsUrl: safeBoundedString(input.canWsUrl, 128, defaults.canWsUrl),
+    obdWifiAddress: safeString(input.obdWifiAddress, 64, defaults.obdWifiAddress ?? '192.168.0.10:35000'),
     themeSettings: {
       mode:
         input.themeSettings?.mode && VALID_THEME_MODES.includes(input.themeSettings.mode)
@@ -306,6 +307,9 @@ export function sanitizeLauncherSettings(
           : defaults.themeSettings.accentColor,
       reduceMotion: Boolean(input.themeSettings?.reduceMotion ?? defaults.themeSettings.reduceMotion),
       autoBrightness: Boolean(input.themeSettings?.autoBrightness ?? defaults.themeSettings.autoBrightness),
+      nightOnHeadlights: Boolean(
+        input.themeSettings?.nightOnHeadlights ?? defaults.themeSettings.nightOnHeadlights ?? true,
+      ),
       fontScale:
         input.themeSettings?.fontScale !== undefined && VALID_FONT_SCALES.includes(input.themeSettings.fontScale)
           ? input.themeSettings.fontScale
@@ -527,6 +531,9 @@ export function sanitizeLauncherSettings(
       interceptExternalMedia: Boolean(
         input.mediaSettings?.interceptExternalMedia ?? defaults.mediaSettings.interceptExternalMedia,
       ),
+      autoFetchCovers: Boolean(
+        input.mediaSettings?.autoFetchCovers ?? defaults.mediaSettings.autoFetchCovers ?? true,
+      ),
       quickMusicApp:
         input.mediaSettings?.quickMusicApp && VALID_QUICK_MUSIC.includes(input.mediaSettings.quickMusicApp)
           ? input.mediaSettings.quickMusicApp
@@ -630,10 +637,59 @@ export function sanitizeLauncherSettings(
       ),
       showOnHome: Boolean(input.maintenanceSettings?.showOnHome ?? defaults.maintenanceSettings.showOnHome),
       customItems: Array.isArray(input.maintenanceSettings?.customItems)
-        ? input.maintenanceSettings.customItems.slice(0, 20)
+        ? input.maintenanceSettings.customItems
+            .slice(0, 20)
+            .filter(
+              (item) =>
+                Boolean(item && typeof item === 'object') &&
+                typeof item.title === 'string' &&
+                item.title.trim().length > 0,
+            )
+            .map((item, idx) => {
+              const mode =
+                item.mode === 'mileage' || item.mode === 'time' || item.mode === 'both'
+                  ? item.mode
+                  : 'mileage';
+              const rawDate = typeof item.lastDateIso === 'string' ? item.lastDateIso.trim() : '';
+              const lastDateIso =
+                /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])/.test(rawDate) ||
+                /^\d{4}-(0[1-9]|1[0-2])$/.test(rawDate)
+                  ? rawDate.slice(0, 24)
+                  : new Date().toISOString().slice(0, 10);
+              return {
+                id: safeString(item.id, 64, `maint-item-${idx}`),
+                title: safeString(item.title, 80, t('Обслуживание')),
+                mode,
+                intervalKm: clampInt(item.intervalKm, 0, 500_000, 10_000),
+                lastOdoKm: clampInt(item.lastOdoKm, 0, 2_000_000, 0),
+                intervalDays: clampInt(item.intervalDays, 0, 3650, 365),
+                lastDateIso,
+              };
+            })
         : defaults.maintenanceSettings.customItems,
       log: Array.isArray(input.maintenanceSettings?.log)
-        ? input.maintenanceSettings.log.slice(0, 50)
+        ? input.maintenanceSettings.log
+            .slice(0, 50)
+            .filter(
+              (entry) =>
+                Boolean(entry && typeof entry === 'object') &&
+                typeof entry.title === 'string' &&
+                entry.title.trim().length > 0,
+            )
+            .map((entry, idx) => {
+              const rawDate = typeof entry.dateIso === 'string' ? entry.dateIso.trim() : '';
+              const validDate =
+                rawDate && Number.isFinite(Date.parse(rawDate))
+                  ? rawDate.slice(0, 32)
+                  : new Date().toISOString();
+              return {
+                id: safeString(entry.id, 64, `maint-log-${idx}`),
+                title: safeString(entry.title, 80, t('Запись ТО')),
+                note: safeBoundedString(entry.note, 200, ''),
+                odoKm: clampInt(entry.odoKm, 0, 2_000_000, 0),
+                dateIso: validDate,
+              };
+            })
         : defaults.maintenanceSettings.log,
     },
     safetySettings: {
@@ -650,6 +706,20 @@ export function sanitizeLauncherSettings(
         input.safetySettings?.obdAlertsEnabled ?? defaults.safetySettings.obdAlertsEnabled,
       ),
       obdThresholds,
+      osmRoadAssistEnabled: Boolean(
+        input.safetySettings?.osmRoadAssistEnabled ?? defaults.safetySettings.osmRoadAssistEnabled ?? true,
+      ),
+      osmUseRoadLimit: Boolean(
+        input.safetySettings?.osmUseRoadLimit ?? defaults.safetySettings.osmUseRoadLimit ?? true,
+      ),
+      osmSpeedToleranceKmh: ([0, 5, 10, 15, 20] as const).includes(
+        input.safetySettings?.osmSpeedToleranceKmh as 0 | 5 | 10 | 15 | 20,
+      )
+        ? (input.safetySettings?.osmSpeedToleranceKmh as 0 | 5 | 10 | 15 | 20)
+        : (defaults.safetySettings.osmSpeedToleranceKmh ?? 10),
+      osmHazardAlertsEnabled: Boolean(
+        input.safetySettings?.osmHazardAlertsEnabled ?? defaults.safetySettings.osmHazardAlertsEnabled ?? true,
+      ),
     },
     firstAidSettings: {
       showOnHome: Boolean(

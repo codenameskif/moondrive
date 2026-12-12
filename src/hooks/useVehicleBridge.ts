@@ -929,6 +929,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         !isConnected &&
         (canStatusRef.current.source === 'obd-serial' ||
           canStatusRef.current.source === 'obd-ble' ||
+          canStatusRef.current.source === 'obd-wifi' ||
           canStatusRef.current.source === 'can-ws')
       ) {
         return;
@@ -939,7 +940,10 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         if (prev.source === 'demo-emu') return prev;
         if (
           !isConnected &&
-          (prev.source === 'obd-serial' || prev.source === 'obd-ble' || prev.source === 'can-ws')
+          (prev.source === 'obd-serial' ||
+            prev.source === 'obd-ble' ||
+            prev.source === 'obd-wifi' ||
+            prev.source === 'can-ws')
         ) {
           return prev;
         }
@@ -1051,15 +1055,42 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       }));
     };
 
+    const handleNativeMcuEvent = (ev: Event) => {
+      if (demoActiveRef.current) return;
+      const detail = (ev as CustomEvent<{
+        headlightsOn?: boolean | null;
+        voltage12v?: number | null;
+        outsideTempC?: number | null;
+      }>).detail;
+      if (!detail || typeof detail !== 'object') return;
+      const patch: Partial<CarTelemetry> = {};
+      if (typeof detail.headlightsOn === 'boolean') {
+        patch.headlightsOn = detail.headlightsOn;
+      }
+      if (!canStatusRef.current.connected) {
+        if (typeof detail.voltage12v === 'number' && Number.isFinite(detail.voltage12v)) {
+          patch.voltage12v = detail.voltage12v;
+        }
+        if (typeof detail.outsideTempC === 'number' && Number.isFinite(detail.outsideTempC)) {
+          patch.outsideTempC = detail.outsideTempC;
+        }
+      }
+      if (Object.keys(patch).length > 0) {
+        mergeTelemetry(patch);
+      }
+    };
+
     const unsubTelemetry = subscribeNativeEvent('telemetry', handleNativeEvent);
     const unsubCan = subscribeNativeEvent('can', handleNativeEvent);
     const unsubObd = subscribeNativeEvent('obd', handleNativeObdEvent);
     const unsubTpms = subscribeNativeEvent('tpms', handleNativeTpmsEvent);
+    const unsubMcu = subscribeNativeEvent('mcu', handleNativeMcuEvent);
     return () => {
       unsubTelemetry();
       unsubCan();
       unsubObd();
       unsubTpms();
+      unsubMcu();
     };
   }, [appendLog, mergeTelemetry, recordSamples]);
 
@@ -1151,7 +1182,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   );
 
   const connectNativeObdTransport = useCallback(
-    async (transport: 'bt-spp' | 'ble' | 'usb-serial', addressOrPort = 'auto') => {
+    async (transport: 'bt-spp' | 'ble' | 'usb-serial' | 'tcp', addressOrPort = 'auto') => {
       const bridge = getNativeBridge();
       if (!bridge?.connectObdAsync && !bridge?.connectObd) return false;
       await disconnectCan();
@@ -1160,11 +1191,13 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         'bt-spp': 'OBD-II Bluetooth (ELM327)',
         ble: 'OBD-II BLE (ELM327)',
         'usb-serial': 'OBD-II USB (ELM327)',
+        tcp: 'OBD-II Wi-Fi (ELM327)',
       } as const;
       const sourceMap = {
         'bt-spp': 'android-bridge',
         ble: 'obd-ble',
         'usb-serial': 'obd-serial',
+        tcp: 'obd-wifi',
       } as const;
 
       setCanStatus({
@@ -1227,6 +1260,21 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
       return true;
     },
     [appendLog, disconnectCan, readDtc],
+  );
+
+  const connectWifiObd = useCallback(
+    async (addressOrPort = '192.168.0.10:35000') => {
+      const bridge = getNativeBridge();
+      if (bridge?.connectObdAsync || bridge?.connectObd) {
+        await connectNativeObdTransport('tcp', addressOrPort.trim() || '192.168.0.10:35000');
+        return;
+      }
+      setCanStatus((prev) => ({
+        ...prev,
+        error: t('Wi-Fi ELM327 (TCP) доступен только в Android APK (браузер не поддерживает TCP-сокеты).'),
+      }));
+    },
+    [connectNativeObdTransport],
   );
 
   // Connect via Web Serial ELM327 OBD-II USB Adapter (or Native Android UsbManager inside APK)
@@ -1445,7 +1493,9 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   const connectBleObd = useCallback(async () => {
     const bridge = getNativeBridge();
     if (bridge?.connectObdAsync || bridge?.connectObd) {
-      const adapters = parseBridgePayload<Array<{ transport: 'bt-spp' | 'ble' | 'usb-serial'; addressOrPort: string; obdLikely?: boolean }>>(
+      const adapters = parseBridgePayload<
+        Array<{ transport: 'bt-spp' | 'ble' | 'usb-serial' | 'tcp'; addressOrPort: string; obdLikely?: boolean }>
+      >(
         bridge.getObdAdapters?.(),
       );
       const preferred =
@@ -1955,6 +2005,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     connectWsCan,
     connectSerialObd,
     connectBleObd,
+    connectWifiObd,
     connectBleTpms,
     disconnectBleTpms,
     startDemoObd,

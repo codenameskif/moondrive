@@ -24,6 +24,13 @@ import {
   subscribeNativeEvent,
 } from '../../utils/nativeBridge';
 import { getAppLocale, t, useLang } from '../../utils/i18n';
+import {
+  BACKUP_RESTORED_EVENT,
+  notifyExtraStoreDirty,
+  sanitizeCallLogs,
+  sanitizePhoneContacts,
+} from '../../utils/backup';
+import { safeLocalStorageSet } from '../../utils/errorLog';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 
 interface PhoneViewProps {
@@ -57,8 +64,7 @@ function loadCallLogs(): CallLogItem[] {
   try {
     const raw = localStorage.getItem(CALL_LOGS_KEY) ?? localStorage.getItem(LEGACY_CALL_LOGS_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as CallLogItem[]) : [];
+    return sanitizeCallLogs(JSON.parse(raw));
   } catch {
     return [];
   }
@@ -68,8 +74,7 @@ function loadContacts(): PhoneContact[] {
   try {
     const raw = localStorage.getItem(CONTACTS_KEY) ?? localStorage.getItem(LEGACY_CONTACTS_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as PhoneContact[]) : [];
+    return sanitizePhoneContacts(JSON.parse(raw));
   } catch {
     return [];
   }
@@ -100,6 +105,20 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
   const [confirmDeleteContactId, setConfirmDeleteContactId] = useTimedConfirm<string>();
   const listScrollRef = useRef<HTMLDivElement | null>(null);
 
+  const skipCallLogsDirtyRef = useRef<boolean>(true);
+  const skipContactsDirtyRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    const onBackupRestored = () => {
+      skipCallLogsDirtyRef.current = true;
+      skipContactsDirtyRef.current = true;
+      setCallLogs(loadCallLogs());
+      setContacts(loadContacts());
+    };
+    window.addEventListener(BACKUP_RESTORED_EVENT, onBackupRestored);
+    return () => window.removeEventListener(BACKUP_RESTORED_EVENT, onBackupRestored);
+  }, []);
+
   useEffect(() => {
     setConfirmClearLogs(null);
     setConfirmDeleteContactId(null);
@@ -109,11 +128,21 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
   }, [activeTab, setConfirmClearLogs, setConfirmDeleteContactId]);
 
   useEffect(() => {
-    localStorage.setItem(CALL_LOGS_KEY, JSON.stringify(callLogs));
+    safeLocalStorageSet(CALL_LOGS_KEY, JSON.stringify(callLogs), 'CALL_LOGS_SAVE_ERROR');
+    if (skipCallLogsDirtyRef.current) {
+      skipCallLogsDirtyRef.current = false;
+      return;
+    }
+    notifyExtraStoreDirty();
   }, [callLogs]);
 
   useEffect(() => {
-    localStorage.setItem(CONTACTS_KEY, JSON.stringify(contacts));
+    safeLocalStorageSet(CONTACTS_KEY, JSON.stringify(contacts), 'CONTACTS_SAVE_ERROR');
+    if (skipContactsDirtyRef.current) {
+      skipContactsDirtyRef.current = false;
+      return;
+    }
+    notifyExtraStoreDirty();
   }, [contacts]);
 
   useEffect(() => {

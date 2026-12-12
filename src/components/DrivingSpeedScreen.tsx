@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  Camera,
   Cloud,
   CloudFog,
   CloudLightning,
@@ -9,6 +11,7 @@ import {
   Disc3,
   LockKeyholeOpen,
   Moon,
+  Navigation,
   Radio,
   Sun,
   Volume2,
@@ -22,6 +25,7 @@ import type {
   LanguageCode,
   MediaSource,
   MediaTrack,
+  OsmHazardAlert,
   SpeedUnitMode,
   TempUnit,
   TimeFormatMode,
@@ -40,10 +44,15 @@ interface DrivingSpeedScreenProps {
   weather: WeatherData | null;
   tempUnit?: TempUnit;
   speedKmh: number | null;
+  speedSource?: 'OBD' | 'GPS' | null;
   speedUnit?: SpeedUnitMode;
   language?: LanguageCode;
   speedLimitAlert: boolean;
   speedLimitKmh: number;
+  roadSpeedLimitKmh?: number | null;
+  streetName?: string | null;
+  upcomingHazard?: OsmHazardAlert | null;
+  inTunnel?: boolean;
   obdConnected?: boolean;
   rpm?: number | null;
   rpmWarn?: number;
@@ -82,10 +91,15 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   weather,
   tempUnit = 'c',
   speedKmh,
+  speedSource = null,
   speedUnit = 'auto',
   language = 'auto',
   speedLimitAlert,
   speedLimitKmh,
+  roadSpeedLimitKmh = null,
+  streetName = null,
+  upcomingHazard = null,
+  inTunnel = false,
   obdConnected = false,
   rpm = null,
   rpmWarn = 5200,
@@ -115,6 +129,10 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   const rawSpeedKmh = speedKmh !== null && Number.isFinite(speedKmh) ? Math.max(0, Math.round(speedKmh)) : null;
   const displaySpeed =
     rawSpeedKmh !== null ? (convertSpeedValue(rawSpeedKmh, speedUnit, language) ?? 0) : 0;
+  const displayRoadLimit =
+    roadSpeedLimitKmh !== null
+      ? convertSpeedValue(roadSpeedLimitKmh, speedUnit, language)
+      : null;
   const speedUnitText = speedUnitLabel(speedUnit, language);
   const isOverspeed = open && speedLimitAlert && rawSpeedKmh !== null && rawSpeedKmh > speedLimitKmh;
   const isMuted = volume <= 0;
@@ -143,7 +161,8 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   const thousandsSteps = Math.floor(maxGaugeRpm / 1000);
 
   const isFm = activeSource === 'fm' && !usingExternalMedia;
-  const artworkUrl = usingExternalMedia ? externalMedia?.artworkDataUrl : undefined;
+  const artworkUrl =
+    currentTrack?.coverArtUrl || (usingExternalMedia ? externalMedia?.artworkDataUrl : undefined);
 
   useEffect(() => {
     setArtworkError(false);
@@ -396,8 +415,26 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
         </div>
       </header>
 
-      {/* Center: Speedometer Readout + Optional OBD-II RPM Arc */}
-      <div className="relative z-10 flex-1 flex items-center justify-center px-4 text-center">
+      {/* Center: Speedometer Readout + Optional OBD-II RPM Arc + Road Limit/Street/Hazard */}
+      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 text-center">
+        {(upcomingHazard || inTunnel) && (
+          <div className="mb-2 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-amber-500/18 border border-amber-400/35 text-amber-300 text-xs sm:text-sm font-semibold">
+            {upcomingHazard?.kind === 'camera' ? (
+              <Camera className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            )}
+            <span>
+              {upcomingHazard
+                ? upcomingHazard.kind === 'camera'
+                  ? t('Камера · {}', t('{} м', upcomingHazard.distanceM))
+                  : upcomingHazard.kind === 'crossing'
+                    ? t('Ж/д переезд · {}', t('{} м', upcomingHazard.distanceM))
+                    : t('Тоннель · {}', t('{} м', upcomingHazard.distanceM))
+                : t('В тоннеле')}
+            </span>
+          </div>
+        )}
         <div
           className={`relative flex flex-col items-center justify-center ${
             hasLiveRpm
@@ -493,8 +530,16 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
             >
               {displaySpeed}
             </div>
-            <div className="mt-2.5 text-sm sm:text-base font-normal tracking-wide text-zinc-300">
-              {speedUnitText}
+            <div className="mt-2.5 inline-flex items-baseline justify-center gap-2 leading-none text-sm sm:text-base font-normal tracking-wide text-zinc-300">
+              {speedSource && (
+                <>
+                  <span className="text-xs sm:text-sm font-semibold tracking-wider text-zinc-400 leading-none">
+                    {speedSource}
+                  </span>
+                  <span aria-hidden="true" className="self-center w-px h-3 sm:h-3.5 bg-zinc-600 shrink-0" />
+                </>
+              )}
+              <span className="leading-none">{speedUnitText}</span>
             </div>
             {hasLiveRpm && (
               <div
@@ -511,6 +556,25 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
             )}
           </div>
         </div>
+
+        {(displayRoadLimit !== null || streetName) && (
+          <div className="mt-2 flex items-center justify-center gap-2.5 max-w-[90vw]">
+            {displayRoadLimit !== null && (
+              <span
+                title={t('Ограничение скорости: {}', displayRoadLimit)}
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white text-zinc-900 border-[3.5px] border-red-600 font-mono-tabular text-sm sm:text-base font-bold flex items-center justify-center leading-none shrink-0"
+              >
+                {displayRoadLimit}
+              </span>
+            )}
+            {streetName && (
+              <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-300 truncate max-w-[260px] sm:max-w-[380px]">
+                <Navigation className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
+                <span className="truncate">{streetName}</span>
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Bottom Row: Mute on left, Mini-player centered, Right spacer */}

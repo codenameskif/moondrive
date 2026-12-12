@@ -186,7 +186,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-50 flex items-start justify-center bg-black/70 pt-11 px-2.5 sm:px-4 pb-3"
+      className="absolute inset-0 z-50 flex items-stretch justify-center bg-black/70 p-2 sm:p-3"
       onPointerDown={(e) => {
         backdropPressRef.current = e.target === e.currentTarget;
       }}
@@ -201,7 +201,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
       aria-labelledby="calendar-modal-title"
     >
       <div
-        className="w-full max-w-5xl max-h-full flex flex-col rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-3.5 sm:p-4 shadow-2xl text-zinc-900 dark:text-zinc-100"
+        className="w-full max-w-5xl h-full flex flex-col rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-3.5 sm:p-4 shadow-2xl text-zinc-900 dark:text-zinc-100 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -269,19 +269,19 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
         {/* Scrollable Body: 3-Month Grid + Legend + Selected Day Card */}
         <div
           ref={scrollBodyRef}
-          className="mt-2.5 flex-1 min-h-0 overflow-y-auto overscroll-contain car-scroll space-y-2.5 pr-0.5"
+          className="mt-2.5 flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto overscroll-contain car-scroll pr-0.5"
         >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3 md:flex-1 md:min-h-[276px]">
             {months.map((month) => (
               <div
                 key={`${month.year}-${month.monthIndex}`}
-                className={`rounded-xl border p-2.5 sm:p-3 ${
+                className={`rounded-xl border p-2.5 sm:p-3 flex flex-col ${
                   month.isCurrentMonth
                     ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-300 dark:border-zinc-600'
                     : 'bg-zinc-50/70 dark:bg-[#22252D]/80 border-zinc-200/80 dark:border-zinc-700/80'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-1.5 px-1">
+                <div className="flex items-center justify-between gap-2 mb-1.5 px-1 shrink-0">
                   <span className="font-display text-sm font-bold text-zinc-900 dark:text-zinc-100">
                     {month.title} {month.yearLabel}
                   </span>
@@ -293,7 +293,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                 </div>
 
                 {/* Weekday Headers */}
-                <div className="grid grid-cols-7 gap-1 mb-1">
+                <div className="grid grid-cols-7 gap-1 mb-1 shrink-0">
                   {weekdays.map((wd, idx) => (
                     <div
                       key={wd}
@@ -309,10 +309,10 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                 </div>
 
                 {/* Days Grid */}
-                <div className="grid grid-cols-7 gap-1">
+                <div className="grid grid-cols-7 gap-1 md:flex-1 md:auto-rows-fr">
                   {month.cells.map((cell) => {
                     if (cell.day === null || !cell.dateIso) {
-                      return <div key={cell.key} className="h-8 sm:h-9" aria-hidden="true" />;
+                      return <div key={cell.key} className="min-h-[32px] sm:min-h-[36px] md:h-full" aria-hidden="true" />;
                     }
 
                     const dayEvents = eventsByDate[cell.dateIso] ?? [];
@@ -350,7 +350,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                         onClick={() => handleSelectDate(cell.dateIso!)}
                         aria-current={cell.isToday ? 'date' : undefined}
                         aria-pressed={isSelected}
-                        className={`h-8 sm:h-9 rounded-lg flex flex-col items-center justify-center relative cursor-pointer car-transition ${tireHighlightClass} ${textClass} ${
+                        className={`min-h-[32px] sm:min-h-[36px] md:h-full rounded-lg flex flex-col items-center justify-center relative cursor-pointer car-transition ${tireHighlightClass} ${textClass} ${
                           cell.isToday && isSelected
                             ? 'ring-2 ring-zinc-900 dark:ring-white ring-offset-1 ring-offset-white dark:ring-offset-[#333742]'
                             : ''
@@ -390,7 +390,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
           </div>
 
           {/* Compact Legend */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0">
             <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-sky-500" />
@@ -422,7 +422,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
 
           {/* Selected Date Compact Drawer Card */}
           {selectedDateIso && (
-            <div className="rounded-xl bg-zinc-50 dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 p-3 sm:p-3.5 space-y-2.5">
+            <div className="rounded-xl bg-zinc-50 dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 p-3 sm:p-3.5 space-y-2.5 shrink-0">
               {/* Day Header + Quick Section Links */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">

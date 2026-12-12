@@ -60,7 +60,8 @@ class DeviceFeatureChecker(context: Context) {
 
         val homeSettingsSupported =
             Intent(Settings.ACTION_HOME_SETTINGS).resolveActivity(pm) != null ||
-                isRoleHomeSupported()
+                isRoleHomeSupported() ||
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
 
         val notificationListenerSupported =
             Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).resolveActivity(pm) != null

@@ -148,7 +148,7 @@ function formatDateByMode(now: Date, mode: DateDisplayMode, language?: LanguageC
   return `${capWeekday}, ${datePart}`;
 }
 
-export const TopStatusBar: React.FC<TopStatusBarProps> = ({
+export const TopStatusBar = React.memo<TopStatusBarProps>(({
   now,
   telemetry,
   canStatus,
@@ -743,4 +743,4 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
       </div>
     </header>
   );
-};
+});

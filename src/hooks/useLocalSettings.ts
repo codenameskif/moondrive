@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_SETTINGS } from '../data/defaults';
 import { MAX_DOCK_APPS } from '../data/dockIcons';
 import type { LauncherSettings } from '../types/launcher';
-import { recordAppError } from '../utils/errorLog';
+import {
+  BACKUP_STORE_DIRTY_EVENT,
+  computeAutoBackupFingerprint,
+  getAutoBackupMeta,
+  saveAutoBackupSnapshot,
+} from '../utils/backup';
+import { recordAppError, safeLocalStorageSet } from '../utils/errorLog';
 import { setLanguage, t } from '../utils/i18n';
 import { sanitizeLauncherSettings } from '../utils/validation';
 
@@ -21,11 +27,11 @@ function loadLocalSettings(): LauncherSettings {
       localStorage.getItem(LOCAL_STORAGE_KEY) ??
       localStorage.getItem(LEGACY_LOCAL_STORAGE_KEY);
     if (!raw) {
-      localStorage.setItem(NAVI_DOCK_MIGRATED_KEY, '1');
-      localStorage.setItem(HOME_PRESET_MIGRATED_KEY, '1');
-      localStorage.setItem(CHECKLIST_DOCK_MIGRATED_KEY, '1');
-      localStorage.setItem(KZ_DEFAULT_MIGRATED_KEY, '1');
-      localStorage.setItem(HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY, '1');
+      safeLocalStorageSet(NAVI_DOCK_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
+      safeLocalStorageSet(HOME_PRESET_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
+      safeLocalStorageSet(CHECKLIST_DOCK_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
+      safeLocalStorageSet(KZ_DEFAULT_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
+      safeLocalStorageSet(HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
       return DEFAULT_SETTINGS;
     }
     const parsed = JSON.parse(raw) as Partial<LauncherSettings>;
@@ -35,7 +41,7 @@ function loadLocalSettings(): LauncherSettings {
       !localStorage.getItem(NAVI_DOCK_MIGRATED_KEY) &&
       !localStorage.getItem(LEGACY_NAVI_DOCK_MIGRATED_KEY)
     ) {
-      localStorage.setItem(NAVI_DOCK_MIGRATED_KEY, '1');
+      safeLocalStorageSet(NAVI_DOCK_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
       const apps = sanitized.launcherLayout.dockApps;
       if (!apps.includes('navi') && apps.length < MAX_DOCK_APPS) {
         sanitized = {
@@ -49,7 +55,7 @@ function loadLocalSettings(): LauncherSettings {
     }
 
     if (!localStorage.getItem(HOME_PRESET_MIGRATED_KEY)) {
-      localStorage.setItem(HOME_PRESET_MIGRATED_KEY, '1');
+      safeLocalStorageSet(HOME_PRESET_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
       sanitized = {
         ...sanitized,
         launcherLayout: {
@@ -62,7 +68,7 @@ function loadLocalSettings(): LauncherSettings {
     }
 
     if (!localStorage.getItem(CHECKLIST_DOCK_MIGRATED_KEY)) {
-      localStorage.setItem(CHECKLIST_DOCK_MIGRATED_KEY, '1');
+      safeLocalStorageSet(CHECKLIST_DOCK_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
       const apps = sanitized.launcherLayout.dockApps;
       if (!apps.includes('checklist') && apps.length < MAX_DOCK_APPS) {
         const mediaIdx = apps.indexOf('media');
@@ -79,7 +85,7 @@ function loadLocalSettings(): LauncherSettings {
     }
 
     if (!localStorage.getItem(KZ_DEFAULT_MIGRATED_KEY)) {
-      localStorage.setItem(KZ_DEFAULT_MIGRATED_KEY, '1');
+      safeLocalStorageSet(KZ_DEFAULT_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
       if (
         sanitized.maintenanceSettings.tireCountry === 'ru' &&
         sanitized.maintenanceSettings.currency === 'RUB'
@@ -100,7 +106,7 @@ function loadLocalSettings(): LauncherSettings {
     }
 
     if (!localStorage.getItem(HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY)) {
-      localStorage.setItem(HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY, '1');
+      safeLocalStorageSet(HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
       sanitized = {
         ...sanitized,
         launcherLayout: {
@@ -126,20 +132,58 @@ function loadLocalSettings(): LauncherSettings {
 
 export function useLocalSettings() {
   const [settings, setSettings] = useState<LauncherSettings>(() => loadLocalSettings());
+  const [extraStoreRevision, setExtraStoreRevision] = useState<number>(0);
+  const settingsRef = useRef<LauncherSettings>(settings);
+  settingsRef.current = settings;
+  const lastAutoBackupFingerprintRef = useRef<string | null>(
+    getAutoBackupMeta().exists ? computeAutoBackupFingerprint(settings) : null,
+  );
 
   // Persist immediately to local head-unit storage
   useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(settings));
-    } catch (err) {
-      recordAppError({
-        level: 'warn',
-        source: 'storage',
-        code: 'SETTINGS_SAVE_ERROR',
-        message: err instanceof Error ? err.message : t('Ошибка записи профиля в localStorage'),
-      });
-    }
+    safeLocalStorageSet(LOCAL_STORAGE_KEY, JSON.stringify(settings), 'SETTINGS_SAVE_ERROR');
   }, [settings]);
+
+  // Listen for changes in auxiliary user stores (road checklist, FM presets, contacts, etc.)
+  useEffect(() => {
+    const onDirty = () => setExtraStoreRevision((n) => n + 1);
+    window.addEventListener(BACKUP_STORE_DIRTY_EVENT, onDirty);
+    return () => window.removeEventListener(BACKUP_STORE_DIRTY_EVENT, onDirty);
+  }, []);
+
+  // Debounced on-device rolling auto-backup
+  useEffect(() => {
+    if (!settings.systemSettings.autoBackup) return;
+    const fingerprint = computeAutoBackupFingerprint(settings);
+    if (lastAutoBackupFingerprintRef.current === fingerprint) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      const latestSettings = settingsRef.current;
+      if (!latestSettings.systemSettings.autoBackup) return;
+      const latestFingerprint = computeAutoBackupFingerprint(latestSettings);
+      if (lastAutoBackupFingerprintRef.current === latestFingerprint) return;
+
+      const savedAt = saveAutoBackupSnapshot(latestSettings);
+      if (savedAt !== null) {
+        lastAutoBackupFingerprintRef.current = latestFingerprint;
+        setSettings((prev) =>
+          prev.systemSettings.lastBackupAt === savedAt
+            ? prev
+            : {
+                ...prev,
+                systemSettings: {
+                  ...prev.systemSettings,
+                  lastBackupAt: savedAt,
+                },
+              },
+        );
+      }
+    }, 900);
+
+    return () => window.clearTimeout(timer);
+  }, [settings, extraStoreRevision]);
 
   useEffect(() => {
     void setLanguage(settings.systemSettings.language);

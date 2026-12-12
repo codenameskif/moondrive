@@ -19,6 +19,7 @@ import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import com.moondrive.launcher.bridge.BridgeResult
 import com.moondrive.launcher.bridge.SystemEventLog
+import com.moondrive.launcher.media.HeadUnitBtMediaBridge
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -31,6 +32,8 @@ class SystemCapabilitiesProvider(
     private val wakeLockController: WakeLockController,
     private val eventLog: SystemEventLog? = null,
     private val btControllerProvider: () -> BluetoothProfileController? = { null },
+    private val mcuMonitorProvider: () -> HeadUnitMcuMonitor? = { null },
+    private val btMediaBridgeProvider: () -> HeadUnitBtMediaBridge? = { null },
     private val onExternalSystemStateChanged: () -> Unit = {},
     private val onWifiStateChanged: () -> Unit = {},
     private val onLaunchBtEnableDialog: () -> Boolean = { false },
@@ -139,7 +142,8 @@ class SystemCapabilitiesProvider(
             put(
                 "homeSettingsAvailable",
                 Intent(Settings.ACTION_HOME_SETTINGS).resolveActivity(pm) != null ||
-                    featureChecker.isRoleHomeSupported(),
+                    featureChecker.isRoleHomeSupported() ||
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.Q,
             )
         }
     }
@@ -167,6 +171,9 @@ class SystemCapabilitiesProvider(
             }
         }
         val cellularOperator = readCellularOperatorName()
+        val mcuMonitor = mcuMonitorProvider()
+        val btMediaBridge = btMediaBridgeProvider()
+        val headlightsOn = mcuMonitor?.isHeadlightsOn()
 
         return JSONObject().apply {
             put("wifiEnabled", wifiEnabled)
@@ -183,6 +190,9 @@ class SystemCapabilitiesProvider(
             put("brightness", brightnessController.getBrightnessPercent())
             put("brightnessAutoMode", brightnessController.isAutoBrightnessEnabled())
             put("wakeLockActive", wakeLockController.isActive())
+            put("headlightsOn", headlightsOn ?: JSONObject.NULL)
+            put("fytMcuDetected", mcuMonitor?.isFytDetected() == true)
+            put("topwayBtDetected", btMediaBridge?.isTopwayDetected() == true)
             put("launcher", getLauncherStatusJson())
             put("capabilities", getCapabilitiesJson())
             put("deviceFeatures", featureChecker.getDeviceFeaturesJson())

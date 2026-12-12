@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Bluetooth,
@@ -46,6 +46,7 @@ import type {
   ObdAlertEvent,
   ObdDiagnosticsState,
   ObdThresholdKey,
+  OsmSpeedToleranceKmh,
   ResolutionPreset,
   SpeedUnitMode,
   TireCountryCode,
@@ -69,9 +70,20 @@ import {
   clearAppErrorLog,
   copyDiagnosticText,
   exportDiagnosticReportFile,
+  getSystemEventTone,
+  isSystemEventIssue,
   shareDiagnosticReport,
   useAppErrorLog,
 } from '../../../utils/errorLog';
+import {
+  applyBackupBundle,
+  BACKUP_RESTORED_EVENT,
+  buildBackupPayload,
+  getAutoBackupMeta,
+  parseBackupPayload,
+  restoreFromAutoBackup,
+  type AutoBackupMetadata,
+} from '../../../utils/backup';
 import { getAppLocale, t, useLang } from '../../../utils/i18n';
 import { getNativeBridge, subscribeNativeEvent } from '../../../utils/nativeBridge';
 import {
@@ -96,7 +108,12 @@ import {
   formatReleaseDateRu,
   parseReleaseNotesLines,
 } from '../../../utils/githubUpdater';
-import { playSpeedLimitBeep } from '../../../utils/soundAlert';
+import {
+  clearOsmTileCache,
+  getOsmCacheStats,
+  type OsmCacheStats,
+} from '../../../utils/osmRoadData';
+import { playHazardAlertBeep, playSpeedLimitBeep } from '../../../utils/soundAlert';
 import { FirstAidKitPanel } from './FirstAidKitPanel';
 
 export interface SecondaryTabsProps {
@@ -134,6 +151,7 @@ export interface SecondaryTabsProps {
   ) => void;
   onConnectSerialObd: () => void;
   onConnectBleObd: () => void;
+  onConnectWifiObd?: (addressOrPort?: string) => void;
   tpmsStatus?: TpmsBridgeStatus;
   hasTpmsData?: boolean;
   onConnectBleTpms?: () => void;
@@ -175,7 +193,7 @@ const ToggleCard: React.FC<{
   </button>
 );
 
-export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
+export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
   activeTab,
   settings,
   network,
@@ -208,6 +226,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   onToggleHardware,
   onConnectSerialObd,
   onConnectBleObd,
+  onConnectWifiObd,
   tpmsStatus,
   hasTpmsData = false,
   onConnectBleTpms,
@@ -230,9 +249,15 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   const [logNote, setLogNote] = useState<string>('');
   const [editingThreshold, setEditingThreshold] = useState<ObdThresholdKey | null>(null);
   const [wsUrlInput, setWsUrlInput] = useState<string>(settings.canWsUrl);
+  const [obdWifiInput, setObdWifiInput] = useState<string>(
+    settings.obdWifiAddress ?? '192.168.0.10:35000',
+  );
   const [savedBtInput, setSavedBtInput] = useState<string>('');
   const [btProbeMsg, setBtProbeMsg] = useState<string | null>(null);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const [autoBackupMeta, setAutoBackupMeta] = useState<AutoBackupMetadata>(() =>
+    getAutoBackupMeta(),
+  );
   const [apkNotice, setApkNotice] = useState<string | null>(null);
   const [diagNotice, setDiagNotice] = useState<string | null>(null);
   const [sysLogFilter, setSysLogFilter] = useState<'all' | 'issues' | 'app' | 'android'>('all');
@@ -241,6 +266,29 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
   const [confirmAction, setConfirmAction] = useTimedConfirm<string>();
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const appLogs = useAppErrorLog();
+  const [osmCacheStats, setOsmCacheStats] = useState<OsmCacheStats>(() => getOsmCacheStats());
+
+  useEffect(() => {
+    const syncOsmStats = () => setOsmCacheStats(getOsmCacheStats());
+    window.addEventListener('moondrive:osm-cache-updated', syncOsmStats);
+    return () => window.removeEventListener('moondrive:osm-cache-updated', syncOsmStats);
+  }, []);
+
+  useEffect(() => {
+    setAutoBackupMeta(getAutoBackupMeta());
+  }, [settings.systemSettings.lastBackupAt, settings.systemSettings.autoBackup]);
+
+  useEffect(() => {
+    setObdWifiInput(settings.obdWifiAddress ?? '192.168.0.10:35000');
+  }, [settings.obdWifiAddress]);
+
+  useEffect(() => {
+    const onBackupRestored = () => {
+      setAutoBackupMeta(getAutoBackupMeta());
+    };
+    window.addEventListener(BACKUP_RESTORED_EVENT, onBackupRestored);
+    return () => window.removeEventListener(BACKUP_RESTORED_EVENT, onBackupRestored);
+  }, []);
 
   useEffect(() => {
     return subscribeNativeEvent('operation', (ev: Event) => {
@@ -307,22 +355,69 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
     setDiagNotice(t('Журналы ошибок и событий очищены'));
   };
 
-  const totalIssueCount =
-    appLogs.filter((e) => e.level === 'error' || e.level === 'warn').length +
-    systemEvents.filter((e) => e.status !== 'success' || e.level === 'error').length;
+  const totalIssueCount = useMemo(
+    () =>
+      appLogs.filter((e) => e.level === 'error' || e.level === 'warn').length +
+      systemEvents.filter((e) => isSystemEventIssue(e)).length,
+    [appLogs, systemEvents],
+  );
+
+  type MergedLogItem = {
+    id: string;
+    timestamp: number;
+    origin: 'app' | 'android';
+    badge: string;
+    badgeTone: 'ok' | 'warn' | 'err';
+    meta: string;
+    message: string;
+    stack?: string;
+    count?: number;
+  };
+
+  const mergedLogs = useMemo<MergedLogItem[]>(() => {
+    if (activeTab !== 'apk') return [];
+    return [
+      ...appLogs.map((entry) => ({
+        id: entry.id,
+        timestamp: entry.timestamp,
+        origin: 'app' as const,
+        badge: entry.level,
+        badgeTone: (
+          entry.level === 'error' ? 'err' : entry.level === 'warn' ? 'warn' : 'ok'
+        ) as 'ok' | 'warn' | 'err',
+        meta: `JS/${entry.source} · ${entry.code}${entry.location ? ` · ${entry.location}` : ''}`,
+        message: entry.message,
+        stack: entry.stack || entry.componentStack,
+        count: entry.count,
+      })),
+      ...systemEvents.map((ev) => ({
+        id: ev.id,
+        timestamp: ev.timestamp,
+        origin: 'android' as const,
+        badge: ev.status,
+        badgeTone: getSystemEventTone(ev),
+        meta: `Android/${ev.category} · ${ev.code}`,
+        message: ev.message,
+        stack: typeof ev.details?.stack === 'string' ? ev.details.stack : undefined,
+      })),
+    ].sort((a, b) => b.timestamp - a.timestamp);
+  }, [activeTab, appLogs, systemEvents]);
 
   const exportSettingsJson = () => {
     try {
-      const payload = JSON.stringify(settings, null, 2);
+      const exportedAt = Date.now();
+      const bundle = buildBackupPayload(settings, undefined, exportedAt);
+      const payload = JSON.stringify(bundle, null, 2);
       const res = exportDiagnosticReportFile(
         payload,
-        `moondrive-backup-${new Date().toISOString().slice(0, 10)}.json`,
+        `moondrive-backup-${new Date(exportedAt).toISOString().slice(0, 10)}.json`,
       );
       if (res.ok) {
         onUpdateSettings((p) => ({
           ...p,
-          systemSettings: { ...p.systemSettings, lastBackupAt: Date.now() },
+          systemSettings: { ...p.systemSettings, lastBackupAt: exportedAt },
         }));
+        setAutoBackupMeta(getAutoBackupMeta());
       }
       setBackupMsg(res.message);
     } catch {
@@ -336,15 +431,33 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result)) as Partial<LauncherSettings>;
-        onUpdateSettings((prev) => ({ ...prev, ...parsed }));
-        setBackupMsg(t('Настройки восстановлены из копии'));
-      } catch {
-        setBackupMsg(t('Некорректный JSON-файл копии'));
+      const parsed = parseBackupPayload(String(reader.result ?? ''));
+      if (!parsed.ok) {
+        setBackupMsg(parsed.error);
+        return;
       }
+      applyBackupBundle(parsed, onUpdateSettings);
+      setAutoBackupMeta(getAutoBackupMeta());
+      setBackupMsg(
+        parsed.hasExtras
+          ? t('Полная резервная копия восстановлена (настройки, ТО, контакты, радио, BT и чек-лист)')
+          : t('Настройки восстановлены из копии (формат v1)'),
+      );
+    };
+    reader.onerror = () => {
+      setBackupMsg(t('Не удалось прочитать файл резервной копии'));
     };
     reader.readAsText(file);
+  };
+
+  const handleRestoreAutoBackup = () => {
+    const res = restoreFromAutoBackup(onUpdateSettings);
+    if (!res.ok) {
+      setBackupMsg(res.error);
+      return;
+    }
+    setAutoBackupMeta(getAutoBackupMeta());
+    setBackupMsg(t('Данные восстановлены из автоматической копии устройства'));
   };
 
   const handleRefreshAndroidBluetooth = () => {
@@ -1600,6 +1713,122 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           </div>
         </div>
 
+        {/* Дорожные знаки, улицы и камеры (OpenStreetMap Overpass) */}
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
+          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            {t('Дорожные знаки и камеры (OSM)')}
+          </div>
+
+          <ToggleCard
+            label={t('Лимиты скорости, улицы и камеры по GPS')}
+            hint={t('В фоне загружает компактные дорожные тайлы OpenStreetMap с локальным кэшем')}
+            checked={safety.osmRoadAssistEnabled ?? true}
+            onChange={(v) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                safetySettings: { ...p.safetySettings, osmRoadAssistEnabled: v },
+              }))
+            }
+          />
+
+          <div
+            className={`space-y-3 car-transition ${
+              (safety.osmRoadAssistEnabled ?? true)
+                ? ''
+                : 'opacity-50 pointer-events-none select-none'
+            }`}
+            aria-disabled={!(safety.osmRoadAssistEnabled ?? true)}
+          >
+            <ToggleCard
+              label={t('Автопорог скорости по знаку дороги')}
+              hint={t('При наличии maxspeed на дороге использует его вместо фиксированного порога')}
+              checked={safety.osmUseRoadLimit ?? true}
+              onChange={(v) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  safetySettings: { ...p.safetySettings, osmUseRoadLimit: v },
+                }))
+              }
+            />
+
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-medium">{t('Допуск к ограничению')}</div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {t('Предупреждать о превышении сверх дорожного знака')}
+                </div>
+              </div>
+              <SegmentedSwitch<OsmSpeedToleranceKmh>
+                value={safety.osmSpeedToleranceKmh ?? 10}
+                options={([0, 5, 10, 15, 20] as OsmSpeedToleranceKmh[]).map((val) => ({
+                  value: val,
+                  label: `+${val}`,
+                }))}
+                onChange={(osmSpeedToleranceKmh) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    safetySettings: { ...p.safetySettings, osmSpeedToleranceKmh },
+                  }))
+                }
+                size="sm"
+                ariaLabel={t('Допуск к ограничению скорости')}
+              />
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium">
+                    {t('Камеры, переезды и тоннели')}
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {t('Предупреждение с дистанцией и коротким звуковым сигналом')}
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={safety.osmHazardAlertsEnabled ?? true}
+                  onChange={(v) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      safetySettings: { ...p.safetySettings, osmHazardAlertsEnabled: v },
+                    }))
+                  }
+                  ariaLabel={t('Предупреждать о камерах, переездах и тоннелях')}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {t(
+                    'Локальный кэш дорог: {} зон (~{} КБ)',
+                    osmCacheStats.tileCount,
+                    osmCacheStats.approxKb,
+                  )}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={playHazardAlertBeep}
+                    className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    {t('Тон радара')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={osmCacheStats.tileCount === 0}
+                    onClick={clearOsmTileCache}
+                    className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    {t('Очистить')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* Пороги показателей OBD */}
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <ToggleCard
@@ -2379,6 +2608,30 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 CAN WebSocket
               </button>
             </div>
+            {onConnectWifiObd && (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={obdWifiInput}
+                  onChange={(e) => setObdWifiInput(e.target.value)}
+                  placeholder="192.168.0.10:35000"
+                  aria-label={t('Адрес Wi-Fi ELM327 (host:port)')}
+                  className="flex-1 min-w-[200px] min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const trimmed = obdWifiInput.trim() || '192.168.0.10:35000';
+                    onUpdateSettings((p) => ({ ...p, obdWifiAddress: trimmed }));
+                    onConnectWifiObd(trimmed);
+                  }}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Wifi className="w-3.5 h-3.5" />
+                  OBD-II Wi-Fi (ELM327)
+                </button>
+              </div>
+            )}
             {(onConnectBleTpms || tpmsStatus) && (
               <div className="pt-2 border-t border-zinc-100 dark:border-zinc-700/70 flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -2465,10 +2718,10 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           <div className="text-sm font-semibold">{t('Резервная копия')}</div>
           <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
             <div className="py-3.5 px-1 flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium">{t('Сохранить копию')}</div>
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {t('Настройки, обслуживание, пробег и история автомобиля в одном файле.')}
+                  {t('Все настройки, ТО, пробег, аптечка, напоминания, контакты, FM, Bluetooth, погода и чек-лист.')}
                 </div>
               </div>
               <button
@@ -2482,7 +2735,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
             </div>
 
             <div className="py-3.5 px-1 flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium">{t('Восстановить из копии')}</div>
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">
                   {t('Восстановите всё после сброса экрана или перенесите на другой экран')}
@@ -2502,15 +2755,24 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
               grouped
               label={t('Автоматическая копия')}
               hint={
-                sys.lastBackupAt
+                autoBackupMeta.exists && autoBackupMeta.savedAt
                   ? t(
-                      'При каждом изменении копия обновляется на устройстве · сохранено {}',
-                      new Date(sys.lastBackupAt).toLocaleTimeString(getAppLocale(), {
+                      'Локальный снимок на устройстве · {} · {}',
+                      new Date(autoBackupMeta.savedAt).toLocaleTimeString(getAppLocale(), {
                         hour: '2-digit',
                         minute: '2-digit',
                       }),
+                      formatBytesRu(autoBackupMeta.sizeBytes),
                     )
-                  : t('При каждом изменении копия обновляется на устройстве')
+                  : sys.lastBackupAt
+                    ? t(
+                        'При каждом изменении копия обновляется на устройстве · сохранено {}',
+                        new Date(sys.lastBackupAt).toLocaleTimeString(getAppLocale(), {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }),
+                      )
+                    : t('При каждом изменении копия обновляется на устройстве')
               }
               checked={sys.autoBackup}
               onChange={(v) =>
@@ -2520,6 +2782,58 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
                 }))
               }
             />
+
+            {autoBackupMeta.exists && (
+              <div className="py-3.5 px-1 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium">{t('Восстановить автокопию')}</div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {autoBackupMeta.savedAt
+                      ? t(
+                          'Снимок от {} · {}',
+                          new Date(autoBackupMeta.savedAt).toLocaleString(getAppLocale(), {
+                            day: '2-digit',
+                            month: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          }),
+                          formatBytesRu(autoBackupMeta.sizeBytes),
+                        )
+                      : t('Локальная копия готова к восстановлению')}
+                  </div>
+                </div>
+                {confirmAction === 'restore-auto-backup' ? (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmAction(null);
+                        handleRestoreAutoBackup();
+                      }}
+                      className="min-h-[36px] px-3 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
+                    >
+                      {t('Подтвердить')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmAction(null)}
+                      className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium cursor-pointer"
+                    >
+                      {t('Отмена')}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction('restore-auto-backup')}
+                    className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    {t('Восстановить')}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           {backupMsg && <div className="text-xs text-zinc-500 dark:text-zinc-400">{backupMsg}</div>}
           <input
@@ -2671,23 +2985,6 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
         </h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           {t('Сведения о версии, обновления и системные настройки головного устройства')}
-        </p>
-      </div>
-
-      <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-1.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="font-display text-base font-bold">MoonDrive</span>
-            <span className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-[11px] font-mono-tabular text-zinc-700 dark:text-zinc-200">
-              v{updater.currentVersion}
-            </span>
-          </div>
-          <span className="px-2.5 py-0.5 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-mono-tabular">
-            {getNativeBridge() ? 'Android APK' : t('Веб / PWA')}
-          </span>
-        </div>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          {t('Автомобильный лаунчер с OBD-II телеметрией, навигацией и аудиоплеером')}
         </p>
       </div>
 
@@ -3225,50 +3522,7 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
           )}
 
           {(() => {
-            type MergedLogItem = {
-              id: string;
-              timestamp: number;
-              origin: 'app' | 'android';
-              badge: string;
-              badgeTone: 'ok' | 'warn' | 'err';
-              meta: string;
-              message: string;
-              stack?: string;
-              count?: number;
-            };
-
-            const merged: MergedLogItem[] = [
-              ...appLogs.map((entry) => ({
-                id: entry.id,
-                timestamp: entry.timestamp,
-                origin: 'app' as const,
-                badge: entry.level,
-                badgeTone: (
-                  entry.level === 'error' ? 'err' : entry.level === 'warn' ? 'warn' : 'ok'
-                ) as 'ok' | 'warn' | 'err',
-                meta: `JS/${entry.source} · ${entry.code}${entry.location ? ` · ${entry.location}` : ''}`,
-                message: entry.message,
-                stack: entry.stack || entry.componentStack,
-                count: entry.count,
-              })),
-              ...systemEvents.map((ev) => ({
-                id: ev.id,
-                timestamp: ev.timestamp,
-                origin: 'android' as const,
-                badge: ev.status,
-                badgeTone: (
-                  ev.status === 'success' && ev.level !== 'error'
-                    ? 'ok'
-                    : ev.status === 'unavailable' || ev.level === 'warn'
-                      ? 'warn'
-                      : 'err'
-                ) as 'ok' | 'warn' | 'err',
-                meta: `Android/${ev.category} · ${ev.code}`,
-                message: ev.message,
-              })),
-            ].sort((a, b) => b.timestamp - a.timestamp);
-
-            const visibleEvents = merged.filter((item) => {
+            const visibleEvents = mergedLogs.filter((item) => {
               if (sysLogFilter === 'issues') return item.badgeTone !== 'ok';
               if (sysLogFilter === 'app') return item.origin === 'app';
               if (sysLogFilter === 'android') return item.origin === 'android';
@@ -3362,4 +3616,4 @@ export const SettingsSecondaryTabs: React.FC<SecondaryTabsProps> = ({
       </div>
     </div>
   );
-};
+});

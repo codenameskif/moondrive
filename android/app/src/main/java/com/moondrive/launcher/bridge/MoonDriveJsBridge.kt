@@ -28,6 +28,7 @@ import com.moondrive.launcher.media.NativeMediaController
 import com.moondrive.launcher.obd.ObdConnectionManager
 import com.moondrive.launcher.system.BluetoothProfileController
 import com.moondrive.launcher.system.DeviceFeatureChecker
+import com.moondrive.launcher.system.HeadUnitMcuMonitor
 import com.moondrive.launcher.system.NativeLocationController
 import com.moondrive.launcher.system.NativePhoneController
 import com.moondrive.launcher.system.PermissionManager
@@ -59,6 +60,7 @@ class MoonDriveJsBridge(
     private val phoneController: NativePhoneController,
     private val eventDispatcher: NativeEventDispatcher,
     private val systemEventLog: SystemEventLog,
+    private val mcuMonitor: HeadUnitMcuMonitor? = null,
     private val onRequestRuntimePermissions: (List<String>?, String?) -> Boolean,
     private val onOpenPermissionSettings: (String, String?) -> Boolean,
     private val onRequestDefaultLauncher: (String?) -> JSONObject,
@@ -750,7 +752,20 @@ class MoonDriveJsBridge(
     @JavascriptInterface
     fun getTelemetry(): String {
         if (!isCallerTrusted()) return "{}"
-        return obdManager.getLatestTelemetryJson().toString()
+        val json = obdManager.getLatestTelemetryJson()
+        val mcu = mcuMonitor
+        if (mcu != null) {
+            mcu.isHeadlightsOn()?.let { json.put("headlightsOn", it) }
+            if (!obdManager.isConnected()) {
+                if (!json.has("voltage12v") || json.isNull("voltage12v")) {
+                    mcu.getVoltage12v()?.let { json.put("voltage12v", it) }
+                }
+                if (!json.has("outsideTempC") || json.isNull("outsideTempC")) {
+                    mcu.getOutsideTempC()?.let { json.put("outsideTempC", it) }
+                }
+            }
+        }
+        return json.toString()
     }
 
     @JavascriptInterface
@@ -820,7 +835,12 @@ class MoonDriveJsBridge(
             put("gps", JSONObject().put("available", permissionManager.isGranted(PermissionManager.KEY_LOCATION)).put("connected", locationController.isConnected()))
             put("bluetooth", JSONObject().put("available", permissionManager.isGranted(PermissionManager.KEY_BLUETOOTH)).put("connected", hasBtConnected))
             put("phone", JSONObject().put("available", phoneController.isAvailable()).put("connected", phoneController.isInCall()))
-            put("media", JSONObject().put("available", permissionManager.isNotificationListenerEnabled()).put("connected", mediaController.isConnected()))
+            put(
+                "media",
+                JSONObject()
+                    .put("available", permissionManager.isNotificationListenerEnabled() || mediaController.hasHeadUnitBtSupport())
+                    .put("connected", mediaController.isConnected()),
+            )
             put("fm", JSONObject().put("available", false).put("connected", false))
         }.toString()
     }

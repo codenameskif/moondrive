@@ -12,7 +12,8 @@ import type {
   SystemCapabilities,
   SystemEventLogEntry,
 } from '../types/nativeBridge';
-import { getAppLocale, t } from './i18n';
+import { getAppLocale, getLang, t } from './i18n';
+import { resolveCurrentAppVersion } from './githubUpdater';
 import { getNativeBridge, parseBridgeOperationResult } from './nativeBridge';
 
 export type AppErrorLevel = 'error' | 'warn' | 'info';
@@ -114,6 +115,41 @@ function persistEntries(next: AppErrorLogEntry[]) {
       // Never propagate subscriber failures back into logger
     }
   }
+}
+
+export function safeLocalStorageSet(
+  key: string,
+  value: string,
+  errorCode = 'STORAGE_WRITE_ERROR',
+): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(key, value);
+    return true;
+  } catch (err) {
+    recordAppError({
+      level: 'warn',
+      source: 'storage',
+      code: errorCode,
+      message: err instanceof Error ? err.message : t('Не удалось сохранить данные в localStorage'),
+      location: key,
+    });
+    return false;
+  }
+}
+
+export function getSystemEventTone(ev: Pick<SystemEventLogEntry, 'status' | 'level'>): 'ok' | 'warn' | 'err' {
+  if (ev.status === 'success' && ev.level !== 'error' && ev.level !== 'warn') {
+    return 'ok';
+  }
+  if (ev.status === 'unavailable' || ev.level === 'warn') {
+    return 'warn';
+  }
+  return 'err';
+}
+
+export function isSystemEventIssue(ev: Pick<SystemEventLogEntry, 'status' | 'level'>): boolean {
+  return getSystemEventTone(ev) !== 'ok';
 }
 
 export function getAppErrorLog(): AppErrorLogEntry[] {
@@ -234,7 +270,11 @@ export function installGlobalErrorHandlers(): void {
           level: 'warn',
           source: 'network',
           code: 'RESOURCE_LOAD_ERROR',
-          message: t('Не удалось загрузить ресурс <{}>: {}', target.tagName.toLowerCase(), src),
+          message: t(
+            'Не удалось загрузить ресурс <{}>: {}',
+            target.tagName.toLowerCase(),
+            redactSensitiveText(src),
+          ),
         });
       }
     },
@@ -361,14 +401,26 @@ function redactPhoneTextForLog(text: string): string {
   return text.replace(/\+?[0-9][0-9\s\-()]{4,}[0-9]/g, (match) => maskPhoneInLog(match));
 }
 
-function sanitizePhoneEventDetails(details: Record<string, unknown>): Record<string, unknown> {
+export function redactSensitiveText(text: string): string {
+  return text
+    .replace(
+      /([?&](?:api_?key|key|token|access_token|secret|auth|authorization)=)[^&\s"'`]+/gi,
+      '$1[REDACTED]',
+    )
+    .replace(/(Bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi, '$1[REDACTED]');
+}
+
+function sanitizeDetailsObject(details: Record<string, unknown>, redactPhones = false): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(details)) {
-    if (k === 'contacts' || k === 'callLogs') continue;
-    if ((k === 'number' || k === 'phone') && typeof v === 'string') {
+    if (redactPhones && (k === 'contacts' || k === 'callLogs')) continue;
+    if (/(apiKey|token|secret|password)/i.test(k) && typeof v === 'string' && v) {
+      out[k] = '[REDACTED]';
+    } else if (redactPhones && (k === 'number' || k === 'phone') && typeof v === 'string') {
       out[k] = maskPhoneInLog(v);
     } else if (typeof v === 'string') {
-      out[k] = redactPhoneTextForLog(v);
+      const cleaned = redactSensitiveText(v);
+      out[k] = redactPhones ? redactPhoneTextForLog(cleaned) : cleaned;
     } else {
       out[k] = v;
     }
@@ -376,28 +428,109 @@ function sanitizePhoneEventDetails(details: Record<string, unknown>): Record<str
   return out;
 }
 
+const DIAGNOSTIC_STORAGE_KEYS = [
+  'moondrive_launcher_profile_v1',
+  'moondrive_auto_backup_v1',
+  'moondrive_road_checklist_v1',
+  'moondrive_fm_presets_v1',
+  'moondrive_saved_bt_v1',
+  'moondrive_weather_location_v1',
+  'moondrive_contacts_v1',
+  'moondrive_call_logs_v1',
+  'moondrive_visualizer_mode_v1',
+  'moondrive.runtimeErrorLog.v1',
+  'moondrive_github_update_cache_v1',
+];
+
+function collectStorageDiagnosticsSnapshot(settings?: LauncherSettings): Record<string, unknown> {
+  if (typeof localStorage === 'undefined') {
+    return { available: false };
+  }
+  let totalBytes = 0;
+  const keySizes: Record<string, number> = {};
+  for (const key of DIAGNOSTIC_STORAGE_KEYS) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw !== null) {
+        const len = raw.length * 2;
+        keySizes[key] = len;
+        totalBytes += len;
+      }
+    } catch {
+      keySizes[key] = -1;
+    }
+  }
+
+  let autoBackupSavedAt: string | null = null;
+  try {
+    const rawAuto = localStorage.getItem('moondrive_auto_backup_v1');
+    if (rawAuto) {
+      const parsed = JSON.parse(rawAuto) as { exportedAt?: unknown };
+      if (typeof parsed.exportedAt === 'number' && Number.isFinite(parsed.exportedAt)) {
+        autoBackupSavedAt = new Date(parsed.exportedAt).toISOString();
+      }
+    }
+  } catch {
+    autoBackupSavedAt = 'corrupted';
+  }
+
+  return {
+    available: true,
+    trackedKeysCount: Object.keys(keySizes).length,
+    estimatedTrackedBytes: totalBytes,
+    autoBackupEnabled: settings?.systemSettings.autoBackup ?? null,
+    lastBackupAt:
+      settings?.systemSettings.lastBackupAt && Number.isFinite(settings.systemSettings.lastBackupAt)
+        ? new Date(settings.systemSettings.lastBackupAt).toISOString()
+        : null,
+    autoBackupSnapshotAt: autoBackupSavedAt,
+    keyBytes: keySizes,
+  };
+}
+
+function tryReadFallbackProfileSettings(): LauncherSettings | undefined {
+  try {
+    if (typeof localStorage === 'undefined') return undefined;
+    const raw =
+      localStorage.getItem('moondrive_launcher_profile_v1') ??
+      localStorage.getItem('monodrive_launcher_profile_v1');
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as LauncherSettings) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): string {
   const appLogs = input.appLogs ?? getAppErrorLog();
   const systemEvents = input.systemEvents ?? [];
+  const effectiveSettings = input.settings ?? tryReadFallbackProfileSettings();
   const bridgePresent = Boolean(getNativeBridge());
+  const issueCount =
+    appLogs.filter((e) => e.level === 'error' || e.level === 'warn').length +
+    systemEvents.filter(isSystemEventIssue).length;
   const lines: string[] = [];
 
   lines.push('====================================================================');
   lines.push('MoonDrive Diagnostic & Error Report');
   lines.push('====================================================================');
+  lines.push(`App Version:     ${resolveCurrentAppVersion()}`);
   lines.push(`Generated ISO:   ${new Date().toISOString()}`);
   lines.push(`Local Time:      ${new Date().toLocaleString(getAppLocale())}`);
+  lines.push(`UI Language:     ${getLang()} (${getAppLocale()})`);
   lines.push(`Runtime Mode:    ${input.isNativeAndroid ?? bridgePresent ? 'Android APK WebView' : 'Browser / PWA'}`);
+  lines.push(`Total Issues:    ${issueCount}`);
   if (typeof navigator !== 'undefined') {
     lines.push(`User Agent:      ${navigator.userAgent}`);
-    lines.push(`Language:        ${navigator.language}`);
+    lines.push(`Browser Lang:    ${navigator.language}`);
     lines.push(`Online:          ${String(navigator.onLine)}`);
   }
   if (typeof window !== 'undefined') {
     lines.push(
       `Viewport:        ${window.innerWidth}x${window.innerHeight} (dpr=${window.devicePixelRatio ?? 1})`,
     );
-    lines.push(`Location URL:    ${window.location.href}`);
+    lines.push(`Location URL:    ${redactSensitiveText(window.location.href)}`);
   }
   lines.push('');
 
@@ -408,19 +541,19 @@ export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): st
     for (const item of appLogs) {
       const ts = new Date(item.timestamp).toISOString();
       const countSuffix = item.count && item.count > 1 ? ` (x${item.count})` : '';
-      const loc = item.location ? ` @ ${item.location}` : '';
+      const loc = item.location ? ` @ ${redactSensitiveText(item.location)}` : '';
       lines.push(
-        `[${ts}] [${item.level.toUpperCase()}] [${item.source}] ${item.code}${countSuffix}${loc}: ${item.message}`,
+        `[${ts}] [${item.level.toUpperCase()}] [${item.source}] ${item.code}${countSuffix}${loc}: ${redactSensitiveText(item.message)}`,
       );
       if (item.stack) {
-        lines.push(`  stack: ${item.stack.replace(/\n/g, '\n    ')}`);
+        lines.push(`  stack: ${redactSensitiveText(item.stack).replace(/\n/g, '\n    ')}`);
       }
       if (item.componentStack) {
-        lines.push(`  componentStack: ${item.componentStack.replace(/\n/g, '\n    ')}`);
+        lines.push(`  componentStack: ${redactSensitiveText(item.componentStack).replace(/\n/g, '\n    ')}`);
       }
       if (item.details) {
         try {
-          lines.push(`  details: ${JSON.stringify(item.details)}`);
+          lines.push(`  details: ${JSON.stringify(sanitizeDetailsObject(item.details, false))}`);
         } catch {
           // ignore
         }
@@ -435,14 +568,14 @@ export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): st
   } else {
     for (const ev of systemEvents) {
       const ts = new Date(ev.timestamp).toISOString();
-      const msg = ev.category === 'phone' ? redactPhoneTextForLog(ev.message) : ev.message;
+      const cleanedMsg = redactSensitiveText(ev.message);
+      const msg = ev.category === 'phone' ? redactPhoneTextForLog(cleanedMsg) : cleanedMsg;
       lines.push(
         `[${ts}] [${ev.level.toUpperCase()}] [${ev.status}] ${ev.category}/${ev.operation} (${ev.code}): ${msg}`,
       );
       if (ev.details) {
         try {
-          const safeDetails =
-            ev.category === 'phone' ? sanitizePhoneEventDetails(ev.details) : ev.details;
+          const safeDetails = sanitizeDetailsObject(ev.details, ev.category === 'phone');
           lines.push(`  details: ${JSON.stringify(safeDetails)}`);
         } catch {
           // ignore
@@ -497,9 +630,13 @@ export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): st
     lines.push('');
   }
 
-  if (input.settings) {
-    lines.push('=== [5] SANITIZED LAUNCHER SETTINGS ===');
-    lines.push(JSON.stringify(sanitizeSettingsForReport(input.settings), null, 2));
+  lines.push('=== [5] STORAGE & BACKUP DIAGNOSTICS ===');
+  lines.push(JSON.stringify(collectStorageDiagnosticsSnapshot(effectiveSettings), null, 2));
+  lines.push('');
+
+  if (effectiveSettings) {
+    lines.push('=== [6] SANITIZED LAUNCHER SETTINGS ===');
+    lines.push(JSON.stringify(sanitizeSettingsForReport(effectiveSettings), null, 2));
     lines.push('');
   }
 

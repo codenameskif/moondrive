@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -38,6 +38,12 @@ import { buildRoadSituationSlide } from '../../utils/driverBriefing';
 import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
 import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from '../../utils/obdDiagnostics';
 import { t, useLang } from '../../utils/i18n';
+import {
+  BACKUP_RESTORED_EVENT,
+  notifyExtraStoreDirty,
+  sanitizeChecklistIds,
+} from '../../utils/backup';
+import { safeLocalStorageSet } from '../../utils/errorLog';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 
 interface RoadChecklistViewProps {
@@ -71,10 +77,7 @@ function loadCheckedIds(): string[] {
     const raw = localStorage.getItem(CHECKLIST_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return Array.from(
-      new Set(parsed.filter((id): id is string => typeof id === 'string' && VALID_ITEM_IDS.has(id))),
-    );
+    return sanitizeChecklistIds(parsed).filter((id) => VALID_ITEM_IDS.has(id));
   } catch {
     return [];
   }
@@ -165,6 +168,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
 }) => {
   const lang = useLang();
   const [checkedIds, setCheckedIds] = useState<string[]>(() => loadCheckedIds());
+  const skipDirtyRef = useRef<boolean>(true);
   const [confirmResetChecklist, setConfirmResetChecklist] = useTimedConfirm<boolean>();
 
   const checklistItems = useMemo<ChecklistItemDef[]>(
@@ -195,11 +199,25 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
   );
 
   useEffect(() => {
-    try {
-      localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(checkedIds));
-    } catch {
-      // Ignore storage quota errors on head units
+    const onBackupRestored = () => {
+      skipDirtyRef.current = true;
+      setCheckedIds(loadCheckedIds());
+    };
+    window.addEventListener(BACKUP_RESTORED_EVENT, onBackupRestored);
+    return () => window.removeEventListener(BACKUP_RESTORED_EVENT, onBackupRestored);
+  }, []);
+
+  useEffect(() => {
+    safeLocalStorageSet(
+      CHECKLIST_STORAGE_KEY,
+      JSON.stringify(checkedIds),
+      'CHECKLIST_SAVE_ERROR',
+    );
+    if (skipDirtyRef.current) {
+      skipDirtyRef.current = false;
+      return;
     }
+    notifyExtraStoreDirty();
   }, [checkedIds]);
 
   const checkedSet = useMemo(() => new Set(checkedIds), [checkedIds]);

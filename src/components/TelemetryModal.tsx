@@ -22,6 +22,7 @@ interface TelemetryModalProps {
   onToggleDemo: () => void;
   onConnectSerialObd: () => void;
   onConnectBleObd: () => void;
+  onConnectWifiObd?: () => void;
   onDisconnectCan: () => void;
   onReadDtc: () => void;
   onClearDtc: () => void;

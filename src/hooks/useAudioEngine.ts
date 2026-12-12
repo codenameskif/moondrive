@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { EQ_FREQ_LABELS } from '../data/defaults';
 import type { AudioSettings, MediaSource, MediaTrack } from '../types/launcher';
 import type { ExternalMediaSessionState, NativeMediaControlAction } from '../types/nativeBridge';
-import { recordAppError } from '../utils/errorLog';
+import { BACKUP_RESTORED_EVENT, notifyExtraStoreDirty, sanitizeFmPresets } from '../utils/backup';
+import { buildCoverQueryParts, fetchAlbumCoverArt, getCachedCoverArt } from '../utils/coverArt';
+import { recordAppError, safeLocalStorageSet } from '../utils/errorLog';
 import { t } from '../utils/i18n';
-import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../utils/nativeBridge';
+import { getNativeBridge, parseBridgeOperationResult, parseBridgePayload, subscribeNativeEvent } from '../utils/nativeBridge';
 
 const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000];
 const FM_PRESETS_KEY = 'moondrive_fm_presets_v1';
@@ -21,8 +23,7 @@ function loadFmPresets(): FmPreset[] {
       localStorage.getItem(FM_PRESETS_KEY) ??
       localStorage.getItem(LEGACY_FM_PRESETS_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as FmPreset[]) : [];
+    return sanitizeFmPresets(JSON.parse(raw));
   } catch {
     return [];
   }
@@ -41,15 +42,34 @@ export function computeEffectiveVolume(
   return Math.min(100, Math.round(clampedBase + speedKmh * 0.12));
 }
 
+export function useAudioProgress(
+  getElapsedSec?: () => number,
+  subscribeElapsed?: (listener: () => void) => () => void,
+  fallbackSec = 0,
+): number {
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => {
+      if (!subscribeElapsed) return () => {};
+      return subscribeElapsed(onStoreChange);
+    },
+    [subscribeElapsed],
+  );
+  const getSnapshot = useCallback(
+    () => (getElapsedSec ? getElapsedSec() : fallbackSec),
+    [getElapsedSec, fallbackSec],
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
 export function useAudioEngine(
   audioSettings: AudioSettings,
   speedKmh: number | null,
   interceptExternalMedia = true,
+  autoFetchCovers = true,
 ) {
   const [tracks, setTracks] = useState<MediaTrack[]>([]);
   const [trackIndex, setTrackIndex] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [shuffle, setShuffle] = useState<boolean>(false);
   const [repeat, setRepeat] = useState<boolean>(true);
   const [likedIds, setLikedIds] = useState<string[]>([]);
@@ -57,7 +77,11 @@ export function useAudioEngine(
   const [fmFrequency, setFmFrequencyState] = useState<string>('87.5');
   const [fmPresets, setFmPresets] = useState<FmPreset[]>(() => loadFmPresets());
   const [externalMedia, setExternalMedia] = useState<ExternalMediaSessionState | null>(null);
-  const [externalElapsedSec, setExternalElapsedSec] = useState<number>(0);
+  const [fetchedArtwork, setFetchedArtwork] = useState<{ key: string; url: string } | null>(null);
+
+  const localElapsedRef = useRef<number>(0);
+  const externalElapsedRef = useRef<number>(0);
+  const elapsedListenersRef = useRef<Set<() => void>>(new Set());
 
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -89,23 +113,151 @@ export function useAudioEngine(
       activeSource !== 'fm' &&
       (!localTrack || activeSource === 'bluetooth'));
 
-  const currentTrack: MediaTrack | null = usingExternalMedia && externalMedia
-    ? {
-        id: `ext-${externalMedia.packageName || 'session'}`,
-        title: externalMedia.title || externalMedia.appName || t('Внешний плеер'),
-        artist: externalMedia.artist || externalMedia.appName || 'Android MediaSession',
-        album: externalMedia.album || externalMedia.appName || '',
-        durationSec: externalMedia.durationSec ?? 0,
-        source: 'bluetooth',
-        coverTint: '#18181B',
+  const rawCurrentTrack: MediaTrack | null = useMemo(
+    () =>
+      usingExternalMedia && externalMedia
+        ? {
+            id: `ext-${externalMedia.packageName || 'session'}`,
+            title: externalMedia.title || externalMedia.appName || t('Внешний плеер'),
+            artist: externalMedia.artist || externalMedia.appName || 'Android MediaSession',
+            album: externalMedia.album || externalMedia.appName || '',
+            durationSec: externalMedia.durationSec ?? 0,
+            source: 'bluetooth',
+            coverTint: '#18181B',
+            coverArtUrl: externalMedia.artworkDataUrl,
+          }
+        : localTrack,
+    [usingExternalMedia, externalMedia, localTrack],
+  );
+
+  const hasNativeArtwork = Boolean(usingExternalMedia && externalMedia?.artworkDataUrl);
+  const coverLookupParts = useMemo(() => {
+    if (!autoFetchCovers || activeSource === 'fm' || hasNativeArtwork || !rawCurrentTrack) {
+      return null;
+    }
+    return buildCoverQueryParts(rawCurrentTrack.artist, rawCurrentTrack.title);
+  }, [
+    autoFetchCovers,
+    activeSource,
+    hasNativeArtwork,
+    rawCurrentTrack?.artist,
+    rawCurrentTrack?.title,
+  ]);
+
+  useEffect(() => {
+    if (!coverLookupParts) {
+      setFetchedArtwork(null);
+      return;
+    }
+    const cached = getCachedCoverArt(coverLookupParts.artist, coverLookupParts.title);
+    if (typeof cached === 'string') {
+      setFetchedArtwork({ key: coverLookupParts.cacheKey, url: cached });
+      return;
+    }
+    if (cached === null) {
+      setFetchedArtwork(null);
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setFetchedArtwork(null);
+      return;
+    }
+
+    setFetchedArtwork(null);
+    const controller = new AbortController();
+    void fetchAlbumCoverArt(
+      coverLookupParts.artist,
+      coverLookupParts.title,
+      controller.signal,
+    ).then((url) => {
+      if (!controller.signal.aborted && url) {
+        setFetchedArtwork({ key: coverLookupParts.cacheKey, url });
       }
-    : localTrack;
+    });
+    return () => controller.abort();
+  }, [coverLookupParts]);
+
+  const resolvedCoverArt = hasNativeArtwork
+    ? externalMedia?.artworkDataUrl
+    : coverLookupParts && fetchedArtwork?.key === coverLookupParts.cacheKey
+      ? fetchedArtwork.url
+      : undefined;
+
+  const currentTrack: MediaTrack | null = useMemo(
+    () =>
+      rawCurrentTrack
+        ? resolvedCoverArt && rawCurrentTrack.coverArtUrl !== resolvedCoverArt
+          ? { ...rawCurrentTrack, coverArtUrl: resolvedCoverArt }
+          : rawCurrentTrack
+        : null,
+    [rawCurrentTrack, resolvedCoverArt],
+  );
+
+  const resolvedExternalMedia: ExternalMediaSessionState | null = useMemo(
+    () =>
+      externalMedia &&
+      usingExternalMedia &&
+      !externalMedia.artworkDataUrl &&
+      resolvedCoverArt
+        ? { ...externalMedia, artworkDataUrl: resolvedCoverArt }
+        : externalMedia,
+    [externalMedia, usingExternalMedia, resolvedCoverArt],
+  );
 
   const effectiveIsPlaying = usingExternalMedia
     ? Boolean(externalMedia?.isPlaying)
     : isPlaying;
 
-  const effectiveElapsedSec = usingExternalMedia ? externalElapsedSec : elapsedSec;
+  const usingExternalMediaRef = useRef<boolean>(usingExternalMedia);
+  usingExternalMediaRef.current = usingExternalMedia;
+
+  const emitElapsed = useCallback(() => {
+    for (const listener of elapsedListenersRef.current) {
+      try {
+        listener();
+      } catch {
+        // ignore subscriber errors
+      }
+    }
+  }, []);
+
+  const updateLocalElapsed = useCallback(
+    (nextSec: number) => {
+      if (localElapsedRef.current === nextSec) return;
+      localElapsedRef.current = nextSec;
+      if (!usingExternalMediaRef.current) {
+        emitElapsed();
+      }
+    },
+    [emitElapsed],
+  );
+
+  const updateExternalElapsed = useCallback(
+    (nextSec: number) => {
+      if (externalElapsedRef.current === nextSec) return;
+      externalElapsedRef.current = nextSec;
+      if (usingExternalMediaRef.current) {
+        emitElapsed();
+      }
+    },
+    [emitElapsed],
+  );
+
+  useEffect(() => {
+    emitElapsed();
+  }, [usingExternalMedia, emitElapsed]);
+
+  const getElapsedSec = useCallback(
+    () => (usingExternalMediaRef.current ? externalElapsedRef.current : localElapsedRef.current),
+    [],
+  );
+
+  const subscribeElapsed = useCallback((listener: () => void) => {
+    elapsedListenersRef.current.add(listener);
+    return () => {
+      elapsedListenersRef.current.delete(listener);
+    };
+  }, []);
 
   const effectiveVolume = computeEffectiveVolume(
     audioSettings.volume,
@@ -113,9 +265,30 @@ export function useAudioEngine(
     speedKmh,
   );
 
+  const fmSkipDirtyRef = useRef<boolean>(true);
+
   useEffect(() => {
-    localStorage.setItem(FM_PRESETS_KEY, JSON.stringify(fmPresets));
+    safeLocalStorageSet(FM_PRESETS_KEY, JSON.stringify(fmPresets), 'FM_PRESETS_SAVE_ERROR');
+    try {
+      localStorage.removeItem(LEGACY_FM_PRESETS_KEY);
+    } catch {
+      // ignore
+    }
+    if (fmSkipDirtyRef.current) {
+      fmSkipDirtyRef.current = false;
+      return;
+    }
+    notifyExtraStoreDirty();
   }, [fmPresets]);
+
+  useEffect(() => {
+    const onBackupRestored = () => {
+      fmSkipDirtyRef.current = true;
+      setFmPresets(loadFmPresets());
+    };
+    window.addEventListener(BACKUP_RESTORED_EVENT, onBackupRestored);
+    return () => window.removeEventListener(BACKUP_RESTORED_EVENT, onBackupRestored);
+  }, []);
 
   // Listen to Android MediaSession bridge events
   useEffect(() => {
@@ -127,7 +300,7 @@ export function useAudioEngine(
         externalSeekTimerRef.current = null;
       }
       setExternalMedia(null);
-      setExternalElapsedSec(0);
+      updateExternalElapsed(0);
       return;
     }
 
@@ -136,7 +309,7 @@ export function useAudioEngine(
         prevExternalMediaRef.current = null;
         lastExternalSeekRef.current = null;
         setExternalMedia(null);
-        setExternalElapsedSec(0);
+        updateExternalElapsed(0);
         return;
       }
       const prev = prevExternalMediaRef.current;
@@ -160,14 +333,14 @@ export function useAudioEngine(
         if (!trackChanged && recentSeek && Date.now() - recentSeek.at < 1500) {
           if (Math.abs(nextPos - recentSeek.targetSec) <= 3) {
             lastExternalSeekRef.current = null;
-            setExternalElapsedSec(nextPos);
+            updateExternalElapsed(nextPos);
           }
         } else {
           lastExternalSeekRef.current = null;
-          setExternalElapsedSec(nextPos);
+          updateExternalElapsed(nextPos);
         }
       } else if (trackChanged) {
-        setExternalElapsedSec(0);
+        updateExternalElapsed(0);
       }
     };
 
@@ -184,20 +357,39 @@ export function useAudioEngine(
       }
     };
     return subscribeNativeEvent('media', onMediaEvent);
-  }, [interceptExternalMedia]);
+  }, [interceptExternalMedia, updateExternalElapsed]);
 
   // Smooth local progress ticker for active external Android MediaSession
   useEffect(() => {
     if (!usingExternalMedia || !externalMedia?.isPlaying) return;
+    const dur = externalMedia.durationSec ?? 0;
     const id = window.setInterval(() => {
-      setExternalElapsedSec((prev) => {
-        const dur = externalMedia.durationSec ?? 0;
-        if (dur > 0 && prev >= dur) return dur;
-        return prev + 1;
-      });
+      const prev = externalElapsedRef.current;
+      const next = dur > 0 && prev >= dur ? dur : prev + 1;
+      updateExternalElapsed(next);
     }, 1000);
     return () => window.clearInterval(id);
-  }, [usingExternalMedia, externalMedia?.isPlaying, externalMedia?.durationSec]);
+  }, [usingExternalMedia, externalMedia?.isPlaying, externalMedia?.durationSec, updateExternalElapsed]);
+
+  const graphParamsRef = useRef({
+    eqBands: audioSettings.eqBands,
+    balanceX: audioSettings.balanceX,
+    effectiveVolume,
+  });
+  graphParamsRef.current = {
+    eqBands: audioSettings.eqBands,
+    balanceX: audioSettings.balanceX,
+    effectiveVolume,
+  };
+
+  const trackIndexRef = useRef<number>(trackIndex);
+  trackIndexRef.current = trackIndex;
+  const shuffleRef = useRef<boolean>(shuffle);
+  shuffleRef.current = shuffle;
+  const repeatRef = useRef<boolean>(repeat);
+  repeatRef.current = repeat;
+  const isPlayingRef = useRef<boolean>(isPlaying);
+  isPlayingRef.current = isPlaying;
 
   const ensureAudioGraph = useCallback(() => {
     if (!audioElRef.current) {
@@ -215,13 +407,14 @@ export function useAudioEngine(
         const ctx = new Ctx();
         audioCtxRef.current = ctx;
 
+        const params = graphParamsRef.current;
         const srcNode = ctx.createMediaElementSource(el);
         const filters = EQ_FREQUENCIES.map((hz, i) => {
           const bq = ctx.createBiquadFilter();
           bq.type = i === 0 ? 'lowshelf' : i === EQ_FREQUENCIES.length - 1 ? 'highshelf' : 'peaking';
           bq.frequency.value = hz;
           bq.Q.value = 1.0;
-          bq.gain.value = audioSettings.eqBands[i] ?? 0;
+          bq.gain.value = params.eqBands[i] ?? 0;
           return bq;
         });
 
@@ -230,10 +423,10 @@ export function useAudioEngine(
         }
 
         const panner = ctx.createStereoPanner();
-        panner.pan.value = audioSettings.balanceX / 10;
+        panner.pan.value = params.balanceX / 10;
 
         const gain = ctx.createGain();
-        gain.gain.value = effectiveVolume / 100;
+        gain.gain.value = params.effectiveVolume / 100;
 
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
@@ -259,7 +452,7 @@ export function useAudioEngine(
     if (audioCtxRef.current?.state === 'suspended') {
       void audioCtxRef.current.resume();
     }
-  }, [audioSettings.balanceX, audioSettings.eqBands, effectiveVolume]);
+  }, []);
 
   // Apply volume, EQ, and balance updates to real audio graph
   useEffect(() => {
@@ -298,13 +491,14 @@ export function useAudioEngine(
     audioElRef.current = el;
 
     const onTimeUpdate = () => {
-      setElapsedSec(Math.floor(el.currentTime));
+      updateLocalElapsed(Math.floor(el.currentTime));
     };
     const onLoadedMetadata = () => {
       const dur = Number.isFinite(el.duration) ? Math.round(el.duration) : 0;
+      const curIdx = trackIndexRef.current;
       if (dur > 0) {
         setTracks((prev) =>
-          prev.map((t, idx) => (idx === trackIndex ? { ...t, durationSec: dur } : t)),
+          prev.map((t, idx) => (idx === curIdx ? { ...t, durationSec: dur } : t)),
         );
       }
     };
@@ -314,16 +508,16 @@ export function useAudioEngine(
         setIsPlaying(false);
         return;
       }
-      if (repeat && list.length === 1) {
+      if (repeatRef.current && list.length === 1) {
         el.currentTime = 0;
         void el.play();
         return;
       }
-      const nextIdx = shuffle
+      const nextIdx = shuffleRef.current
         ? Math.floor(Math.random() * list.length)
-        : (trackIndex + 1) % list.length;
+        : (trackIndexRef.current + 1) % list.length;
       setTrackIndex(nextIdx);
-      setElapsedSec(0);
+      updateLocalElapsed(0);
     };
 
     el.addEventListener('timeupdate', onTimeUpdate);
@@ -335,38 +529,51 @@ export function useAudioEngine(
       el.removeEventListener('loadedmetadata', onLoadedMetadata);
       el.removeEventListener('ended', onEnded);
     };
-  }, [repeat, shuffle, trackIndex]);
+  }, [updateLocalElapsed]);
 
   // Load localTrack URL into HTMLAudioElement when track changes
+  const localTrackUrl = localTrack?.url ?? null;
   useEffect(() => {
     const el = audioElRef.current;
     if (!el) return;
-    if (!localTrack?.url) {
+    if (!localTrackUrl) {
       el.pause();
       el.removeAttribute('src');
-      setElapsedSec(0);
+      updateLocalElapsed(0);
       setIsPlaying(false);
       return;
     }
 
-    if (el.src !== localTrack.url) {
-      el.src = localTrack.url;
+    if (el.src !== localTrackUrl) {
+      el.src = localTrackUrl;
       el.load();
-      setElapsedSec(0);
-      if (isPlaying) {
+      updateLocalElapsed(0);
+      if (isPlayingRef.current) {
         ensureAudioGraph();
         void el.play().catch(() => setIsPlaying(false));
       }
     }
+  }, [localTrackUrl, ensureAudioGraph, updateLocalElapsed]);
 
-    if ('mediaSession' in navigator) {
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: localTrack.title,
-        artist: localTrack.artist,
-        album: localTrack.album,
-      });
+  // Update browser MediaSession metadata only when track identity fields change
+  const localTrackId = localTrack?.id ?? null;
+  const localTrackTitle = localTrack?.title ?? '';
+  const localTrackArtist = localTrack?.artist ?? '';
+  const localTrackAlbum = localTrack?.album ?? '';
+  useEffect(() => {
+    if (!localTrackId) return;
+    if ('mediaSession' in navigator && typeof MediaMetadata === 'function') {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: localTrackTitle,
+          artist: localTrackArtist,
+          album: localTrackAlbum,
+        });
+      } catch {
+        // Ignore MediaMetadata errors on older Android WebViews
+      }
     }
-  }, [localTrack, ensureAudioGraph, isPlaying]);
+  }, [localTrackId, localTrackTitle, localTrackArtist, localTrackAlbum]);
 
   // Revoke object URLs on unmount
   useEffect(() => {
@@ -504,17 +711,29 @@ export function useAudioEngine(
       const targetSec = dur > 0 ? Math.min(dur, safeRaw) : safeRaw;
 
       if (usingExternalMedia) {
-        setExternalElapsedSec(targetSec);
+        updateExternalElapsed(targetSec);
         lastExternalSeekRef.current = { targetSec, at: Date.now() };
         dispatchExternalSeek(targetSec);
         return;
       }
-      setElapsedSec(targetSec);
+      updateLocalElapsed(targetSec);
       if (audioElRef.current && Number.isFinite(targetSec)) {
-        audioElRef.current.currentTime = targetSec;
+        try {
+          if (audioElRef.current.readyState > 0) {
+            audioElRef.current.currentTime = targetSec;
+          }
+        } catch {
+          // Ignore InvalidStateError when media metadata is not ready yet
+        }
       }
     },
-    [usingExternalMedia, currentTrack?.durationSec, dispatchExternalSeek],
+    [
+      usingExternalMedia,
+      currentTrack?.durationSec,
+      dispatchExternalSeek,
+      updateExternalElapsed,
+      updateLocalElapsed,
+    ],
   );
 
   const togglePlay = useCallback(() => {
@@ -560,8 +779,8 @@ export function useAudioEngine(
     setTrackIndex((prev) =>
       shuffle ? Math.floor(Math.random() * tracks.length) : (prev + 1) % tracks.length,
     );
-    setElapsedSec(0);
-  }, [canControlExternalMedia, invokeMediaControl, shuffle, tracks.length]);
+    updateLocalElapsed(0);
+  }, [canControlExternalMedia, invokeMediaControl, shuffle, tracks.length, updateLocalElapsed]);
 
   const prevTrack = useCallback(() => {
     if (canControlExternalMedia) {
@@ -570,18 +789,18 @@ export function useAudioEngine(
     }
     if (tracks.length === 0) return;
     setTrackIndex((prev) => (prev - 1 + tracks.length) % tracks.length);
-    setElapsedSec(0);
-  }, [canControlExternalMedia, invokeMediaControl, tracks.length]);
+    updateLocalElapsed(0);
+  }, [canControlExternalMedia, invokeMediaControl, tracks.length, updateLocalElapsed]);
 
   const selectTrack = useCallback(
     (index: number) => {
       if (!tracks[index]) return;
       setTrackIndex(index);
-      setElapsedSec(0);
+      updateLocalElapsed(0);
       ensureAudioGraph();
       setIsPlaying(true);
     },
-    [ensureAudioGraph, tracks],
+    [ensureAudioGraph, tracks, updateLocalElapsed],
   );
 
   const toggleLike = useCallback((id: string) => {
@@ -623,8 +842,9 @@ export function useAudioEngine(
     currentTrack,
     trackIndex,
     isPlaying: effectiveIsPlaying,
-    elapsedSec: effectiveElapsedSec,
-    externalMedia,
+    getElapsedSec,
+    subscribeElapsed,
+    externalMedia: resolvedExternalMedia,
     usingExternalMedia,
     setElapsedSec: seekTo,
     shuffle,

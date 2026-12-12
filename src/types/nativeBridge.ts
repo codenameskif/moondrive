@@ -54,7 +54,7 @@ export interface NativeObdEventPayload {
 }
 
 export interface NativeObdAdapterInfo {
-  transport: 'bt-spp' | 'ble' | 'usb-serial';
+  transport: 'bt-spp' | 'ble' | 'usb-serial' | 'tcp';
   addressOrPort: string;
   name: string;
   hasPermission: boolean;
@@ -309,6 +309,9 @@ export interface NativeHardwareEventPayload extends Partial<HardwareModules> {
   brightness?: number;
   brightnessAutoMode?: boolean;
   wakeLockActive?: boolean;
+  headlightsOn?: boolean | null;
+  fytMcuDetected?: boolean;
+  topwayBtDetected?: boolean;
 }
 
 export type NativeMediaControlAction = 'play' | 'pause' | 'toggle' | 'next' | 'prev' | 'seek';
@@ -332,11 +335,11 @@ export interface MoonDriveNativeBridge {
   getModuleStates?: () => NativeModuleStates | string | null;
   sendCommand?: (command: string, payload?: unknown) => boolean | void;
   connectObd?: (
-    transport: 'bt-spp' | 'ble' | 'usb-serial' | 'can',
+    transport: 'bt-spp' | 'ble' | 'usb-serial' | 'tcp' | 'can',
     addressOrPort?: string,
   ) => boolean | NativeOperationResult | string | void;
   connectObdAsync?: (
-    transport: 'bt-spp' | 'ble' | 'usb-serial' | 'can',
+    transport: 'bt-spp' | 'ble' | 'usb-serial' | 'tcp' | 'can',
     addressOrPort: string,
     requestId: string,
   ) => NativeOperationResult | string | null;

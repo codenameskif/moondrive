@@ -27,6 +27,7 @@ import { computeEffectiveBrightness, useAutoNightMode } from './hooks/useAutoNig
 import { useHeadUnitHardware } from './hooks/useHeadUnitHardware';
 import { useLocalSettings } from './hooks/useLocalSettings';
 import { useNow } from './hooks/useNow';
+import { useOsmRoadData } from './hooks/useOsmRoadData';
 import { useVehicleBridge } from './hooks/useVehicleBridge';
 import { useWeather } from './hooks/useWeather';
 import {
@@ -56,6 +57,8 @@ import type {
 } from './types/nativeBridge';
 import type {
   ActiveScreen,
+  AudioSettings,
+  CustomPidDef,
   DockIconKey,
   DockItemId,
   HardwareModules,
@@ -94,6 +97,7 @@ export default function App() {
     return Array.isArray(list) ? list : [];
   });
   const lastNonZeroVolumeRef = useRef<number>(40);
+  const nativeHwReadyRef = useRef<boolean>(!Boolean(getNativeBridge()));
   const lastNativeVolumeRef = useRef<number | null>(null);
   const lastNativeBrightnessRef = useRef<number | null>(null);
   const lastVolumeUiEditAtRef = useRef<number>(0);
@@ -133,6 +137,7 @@ export default function App() {
     connectWsCan,
     connectSerialObd,
     connectBleObd,
+    connectWifiObd,
     connectBleTpms,
     disconnectBleTpms,
     startDemoObd,
@@ -195,7 +200,7 @@ export default function App() {
     profile.hardwareModules.airplaneMode,
   );
 
-  const { isDark, reason, currentLux } = useAutoNightMode(
+  const { isDark, reason, currentLux, headlightsOn } = useAutoNightMode(
     profile.themeSettings,
     now,
   );
@@ -207,8 +212,9 @@ export default function App() {
         profile.themeSettings,
         now,
         currentLux,
+        headlightsOn,
       ).brightness,
-    [profile.audioSettings.brightness, profile.themeSettings, now, currentLux],
+    [profile.audioSettings.brightness, profile.themeSettings, now, currentLux, headlightsOn],
   );
   const autoBrightnessActiveRef = useRef<boolean>(profile.themeSettings.autoBrightness);
   autoBrightnessActiveRef.current = profile.themeSettings.autoBrightness;
@@ -227,11 +233,45 @@ export default function App() {
   const weatherState = useWeather(correctedGps, network.online && !profile.hardwareModules.airplaneMode);
 
   const liveSpeedKmh = telemetry.speedKmh ?? correctedGps.speedKmh;
+  const liveSpeedSource: 'OBD' | 'GPS' | null =
+    telemetry.speedKmh !== null && Number.isFinite(telemetry.speedKmh)
+      ? 'OBD'
+      : correctedGps.speedKmh !== null && Number.isFinite(correctedGps.speedKmh)
+        ? 'GPS'
+        : null;
+
+  const { roadInfo: osmRoadInfo } = useOsmRoadData({
+    gps: correctedGps,
+    speedKmh: liveSpeedKmh,
+    enabled:
+      (profile.safetySettings.osmRoadAssistEnabled ?? true) &&
+      profile.hardwareModules.gpsEnabled,
+    online: network.online && !profile.hardwareModules.airplaneMode,
+    hazardAlertsEnabled: profile.safetySettings.osmHazardAlertsEnabled ?? true,
+  });
+
+  const effectiveSpeedLimitKmh = useMemo(() => {
+    if (
+      (profile.safetySettings.osmRoadAssistEnabled ?? true) &&
+      (profile.safetySettings.osmUseRoadLimit ?? true) &&
+      osmRoadInfo.speedLimitKmh !== null
+    ) {
+      return osmRoadInfo.speedLimitKmh + (profile.safetySettings.osmSpeedToleranceKmh ?? 10);
+    }
+    return profile.safetySettings.speedLimitKmh;
+  }, [
+    osmRoadInfo.speedLimitKmh,
+    profile.safetySettings.osmRoadAssistEnabled,
+    profile.safetySettings.osmSpeedToleranceKmh,
+    profile.safetySettings.osmUseRoadLimit,
+    profile.safetySettings.speedLimitKmh,
+  ]);
 
   const audio = useAudioEngine(
     profile.audioSettings,
     liveSpeedKmh,
     profile.mediaSettings.interceptExternalMedia,
+    profile.mediaSettings.autoFetchCovers ?? true,
   );
   const speedVolumeOffsetRef = useRef<number>(0);
   speedVolumeOffsetRef.current =
@@ -272,9 +312,11 @@ export default function App() {
     if (profile.audioSettings.volume > 0) {
       lastNonZeroVolumeRef.current = profile.audioSettings.volume;
     }
+    if (!nativeHwReadyRef.current) return;
     const targetVolume = audio.effectiveVolume;
-    if (lastNativeVolumeRef.current === targetVolume) {
-      lastNativeVolumeRef.current = null;
+    const skippedNativeVol = lastNativeVolumeRef.current;
+    lastNativeVolumeRef.current = null;
+    if (skippedNativeVol === targetVolume) {
       return;
     }
     const nowMs = Date.now();
@@ -318,11 +360,13 @@ export default function App() {
   }, [profile.audioSettings.volume, audio.effectiveVolume]);
 
   useEffect(() => {
-    if (lastNativeBrightnessRef.current === effectiveBrightness) {
-      lastNativeBrightnessRef.current = null;
+    if (!nativeHwReadyRef.current) return;
+    const targetBrightness = effectiveBrightness;
+    const skippedNativeBri = lastNativeBrightnessRef.current;
+    lastNativeBrightnessRef.current = null;
+    if (skippedNativeBri === targetBrightness) {
       return;
     }
-    const targetBrightness = effectiveBrightness;
     const nowMs = Date.now();
     lastBrightnessUiEditAtRef.current = nowMs;
     pendingBrightnessRef.current = targetBrightness;
@@ -363,6 +407,11 @@ export default function App() {
     }
   }, [effectiveBrightness]);
 
+  const latestEffectiveVolumeRef = useRef<number>(audio.effectiveVolume);
+  latestEffectiveVolumeRef.current = audio.effectiveVolume;
+  const latestEffectiveBrightnessRef = useRef<number>(effectiveBrightness);
+  latestEffectiveBrightnessRef.current = effectiveBrightness;
+
   // Listen to native hardware state changes and HOME launcher events pushed from Android Core
   useEffect(() => {
     const bridge = getNativeBridge();
@@ -386,12 +435,20 @@ export default function App() {
           ? nativeBri
           : null;
 
+    nativeHwReadyRef.current = true;
+
     if (initialHw || resolvedInitVol !== null || resolvedInitBri !== null) {
       if (resolvedInitVol !== null) {
-        lastNativeVolumeRef.current = Math.min(100, Math.max(0, resolvedInitVol));
+        const clampedInitVol = Math.min(100, Math.max(0, resolvedInitVol));
+        if (clampedInitVol !== latestEffectiveVolumeRef.current) {
+          lastNativeVolumeRef.current = clampedInitVol;
+        }
       }
       if (resolvedInitBri !== null) {
-        lastNativeBrightnessRef.current = Math.min(100, Math.max(5, resolvedInitBri));
+        const clampedInitBri = Math.min(100, Math.max(5, resolvedInitBri));
+        if (clampedInitBri !== latestEffectiveBrightnessRef.current) {
+          lastNativeBrightnessRef.current = clampedInitBri;
+        }
       }
       updateProfile((p) => ({
         ...p,
@@ -1052,6 +1109,100 @@ export default function App() {
       />
     ) : null;
 
+  const handleOpenConnectionsFromBar = useCallback(
+    (tab?: 'bluetooth' | 'wifi' | 'vehicle' | 'system') =>
+      openConnectionsModal(tab ?? 'bluetooth'),
+    [openConnectionsModal],
+  );
+  const handleOpenTelemetryModal = useCallback(() => setTelemetryModalOpen(true), []);
+  const handleOpenWarningsModal = useCallback(() => setWarningsModalOpen(true), []);
+  const handleOpenTpmsModal = useCallback(() => setTpmsModalOpen(true), []);
+  const handleOpenMaintenanceSettings = useCallback(() => {
+    setSettingsCategory('maint');
+    setActiveScreen('settings');
+  }, []);
+  const handleOpenKitSettings = useCallback(() => {
+    setSettingsCategory('kit');
+    setActiveScreen('settings');
+  }, []);
+  const handleOpenWeatherSettings = useCallback(() => {
+    setSettingsCategory('wx');
+    setActiveScreen('settings');
+  }, []);
+  const handleToggleCalendarModal = useCallback(
+    () => setCalendarModalOpen((prev) => !prev),
+    [],
+  );
+  const handleOpenFullMedia = useCallback(() => setActiveScreen('media'), []);
+  const handleBackHome = useCallback(() => {
+    setExpandedWidget(null);
+    setActiveScreen('home');
+  }, []);
+  const handleAudioChange = useCallback(
+    (patch: Partial<AudioSettings>) =>
+      updateProfile((p) => ({
+        ...p,
+        audioSettings: { ...p.audioSettings, ...patch },
+      })),
+    [updateProfile],
+  );
+  const currentTrackId = audio.currentTrack?.id ?? null;
+  const { toggleLike, setShuffle, setRepeat } = audio;
+  const handleToggleLikeCurrent = useCallback(() => {
+    if (currentTrackId) toggleLike(currentTrackId);
+  }, [currentTrackId, toggleLike]);
+  const handleToggleShuffle = useCallback(() => setShuffle((s) => !s), [setShuffle]);
+  const handleToggleRepeat = useCallback(() => setRepeat((r) => !r), [setRepeat]);
+  const handleToggleExpandWidget = useCallback(
+    (id: WidgetId) => setExpandedWidget((prev) => (prev === id ? null : id)),
+    [],
+  );
+  const handleUpdateCustomPids = useCallback(
+    (updater: (prev: CustomPidDef[]) => CustomPidDef[]) =>
+      updateProfile((p) => ({
+        ...p,
+        customPids: updater(p.customPids),
+      })),
+    [updateProfile],
+  );
+  const handleNavigateFromApps = useCallback((screen: ActiveScreen) => {
+    if (screen !== 'apps') setAppsUtility('none');
+    setActiveScreen(screen);
+  }, []);
+  const handleOpenMapsFromApps = useCallback(
+    () =>
+      launchExternalNavigator(
+        profile.mapWeatherSettings.quickMapApp,
+        gps.latitude,
+        gps.longitude,
+      ),
+    [profile.mapWeatherSettings.quickMapApp, gps.latitude, gps.longitude],
+  );
+  const handleTestDrivingMode = useCallback(() => setDrivingScreenMode('test'), []);
+  const handleChangeDock = useCallback(
+    (
+      nextApps: DockItemId[],
+      nextOverrides?: Partial<Record<DockItemId, DockIconKey>>,
+    ) =>
+      updateProfile((p) => ({
+        ...p,
+        launcherLayout: {
+          ...p.launcherLayout,
+          dockApps: nextApps,
+          pinnedAndroidApps: buildPinnedAndroidAppsMap(
+            nextApps,
+            p.launcherLayout.pinnedAndroidApps,
+          ),
+          ...(nextOverrides !== undefined ? { dockIconOverrides: nextOverrides } : {}),
+        },
+      })),
+    [buildPinnedAndroidAppsMap, updateProfile],
+  );
+  const handleConfigureQuickLaunch = useCallback((target: 'navi' | 'media') => {
+    setSettingsCategory(target === 'media' ? 'media' : 'wx');
+    setActiveScreen('settings');
+  }, []);
+
   const overlayContextValue = useMemo(
     () => ({ frameEl, modalHostEl, dropdownHostEl }),
     [frameEl, modalHostEl, dropdownHostEl],
@@ -1089,22 +1240,16 @@ export default function App() {
           tempUnit={profile.mapWeatherSettings.tempUnit}
           speedUnit={profile.vehicleSettings.speedUnit}
           distanceUnit={profile.vehicleSettings.distanceUnit}
-          onOpenConnections={(tab) => openConnectionsModal(tab ?? 'bluetooth')}
+          onOpenConnections={handleOpenConnectionsFromBar}
           onQuickToggleNight={handleQuickToggleNight}
-          onOpenTelemetry={() => setTelemetryModalOpen(true)}
-          onOpenWarnings={() => setWarningsModalOpen(true)}
-          onOpenMaintenance={() => {
-            setSettingsCategory('maint');
-            setActiveScreen('settings');
-          }}
-          onOpenWeatherSettings={() => {
-            setSettingsCategory('wx');
-            setActiveScreen('settings');
-          }}
+          onOpenTelemetry={handleOpenTelemetryModal}
+          onOpenWarnings={handleOpenWarningsModal}
+          onOpenMaintenance={handleOpenMaintenanceSettings}
+          onOpenWeatherSettings={handleOpenWeatherSettings}
           calendarOpen={calendarModalOpen}
           onOpenCalendar={
             profile.statusBarSettings.openCalendarOnClockClick
-              ? () => setCalendarModalOpen((prev) => !prev)
+              ? handleToggleCalendarModal
               : undefined
           }
         />
@@ -1122,6 +1267,7 @@ export default function App() {
               obdState={obdState}
               obdEvents={obdEvents}
               gps={correctedGps}
+              osmRoadInfo={osmRoadInfo}
               vehicleSettings={profile.vehicleSettings}
               audioSettings={profile.audioSettings}
               maintenanceSettings={profile.maintenanceSettings}
@@ -1136,7 +1282,8 @@ export default function App() {
               tracks={audio.tracks}
               currentTrack={audio.currentTrack}
               isPlaying={audio.isPlaying}
-              elapsedSec={audio.elapsedSec}
+              getElapsedSec={audio.getElapsedSec}
+              subscribeElapsed={audio.subscribeElapsed}
               externalMedia={audio.externalMedia}
               usingExternalMedia={audio.usingExternalMedia}
               activeSource={audio.activeSource}
@@ -1151,37 +1298,22 @@ export default function App() {
               onPrevTrack={audio.prevTrack}
               onNextTrack={audio.nextTrack}
               onSeekTrack={audio.setElapsedSec}
-              onToggleLike={() => {
-                if (audio.currentTrack) audio.toggleLike(audio.currentTrack.id);
-              }}
+              onToggleLike={handleToggleLikeCurrent}
               onSourceChange={audio.setActiveSource}
               onSelectTrack={audio.selectTrack}
               onAddAudioFiles={audio.addAudioFiles}
-              onAudioChange={(patch) =>
-                updateProfile((p) => ({
-                  ...p,
-                  audioSettings: { ...p.audioSettings, ...patch },
-                }))
-              }
+              onAudioChange={handleAudioChange}
               readSpectrum={audio.readSpectrum}
               readWaveform={audio.readWaveform}
-              onOpenFullMedia={() => setActiveScreen('media')}
-              onOpenVehicleView={() => setTelemetryModalOpen(true)}
-              onOpenTpmsView={() => setTpmsModalOpen(true)}
-              onOpenMaintenance={() => {
-                setSettingsCategory('maint');
-                setActiveScreen('settings');
-              }}
-              onOpenKit={() => {
-                setSettingsCategory('kit');
-                setActiveScreen('settings');
-              }}
-              onOpenMaintenanceTarget={(target) => setMaintModalTarget(target)}
-              onOpenWarnings={() => setWarningsModalOpen(true)}
+              onOpenFullMedia={handleOpenFullMedia}
+              onOpenVehicleView={handleOpenTelemetryModal}
+              onOpenTpmsView={handleOpenTpmsModal}
+              onOpenMaintenance={handleOpenMaintenanceSettings}
+              onOpenKit={handleOpenKitSettings}
+              onOpenMaintenanceTarget={setMaintModalTarget}
+              onOpenWarnings={handleOpenWarningsModal}
               expandedWidget={expandedWidget}
-              onToggleExpandWidget={(id: WidgetId) =>
-                setExpandedWidget((prev) => (prev === id ? null : id))
-              }
+              onToggleExpandWidget={handleToggleExpandWidget}
             />
           )}
 
@@ -1193,7 +1325,8 @@ export default function App() {
                 tracks={audio.tracks}
                 track={audio.currentTrack}
                 isPlaying={audio.isPlaying}
-                elapsedSec={audio.elapsedSec}
+                getElapsedSec={audio.getElapsedSec}
+                subscribeElapsed={audio.subscribeElapsed}
                 externalMedia={audio.externalMedia}
                 usingExternalMedia={audio.usingExternalMedia}
                 activeSource={audio.activeSource}
@@ -1204,31 +1337,24 @@ export default function App() {
                 reduceMotion={profile.themeSettings.reduceMotion}
                 shuffle={audio.shuffle}
                 repeat={audio.repeat}
-                onToggleShuffle={() => audio.setShuffle((s) => !s)}
-                onToggleRepeat={() => audio.setRepeat((r) => !r)}
+                onToggleShuffle={handleToggleShuffle}
+                onToggleRepeat={handleToggleRepeat}
                 onTogglePlay={audio.togglePlay}
                 onPrev={audio.prevTrack}
                 onNext={audio.nextTrack}
                 onSeek={audio.setElapsedSec}
-                onToggleLike={() => {
-                  if (audio.currentTrack) audio.toggleLike(audio.currentTrack.id);
-                }}
+                onToggleLike={handleToggleLikeCurrent}
                 onSourceChange={audio.setActiveSource}
                 onSelectTrack={audio.selectTrack}
                 onAddAudioFiles={audio.addAudioFiles}
                 onFmChange={audio.setFmFrequency}
                 onSaveFmPreset={audio.saveFmPreset}
                 onRemoveFmPreset={audio.removeFmPreset}
-                onAudioChange={(patch) =>
-                  updateProfile((p) => ({
-                    ...p,
-                    audioSettings: { ...p.audioSettings, ...patch },
-                  }))
-                }
+                onAudioChange={handleAudioChange}
                 readSpectrum={audio.readSpectrum}
                 readWaveform={audio.readWaveform}
-                onOpenFullMedia={() => setActiveScreen('media')}
-                onCycleSize={() => setActiveScreen('home')}
+                onOpenFullMedia={handleOpenFullMedia}
+                onCycleSize={handleBackHome}
               />
             </div>
           )}
@@ -1288,6 +1414,7 @@ export default function App() {
               onToggleDemoObd={toggleDemoObd}
               onConnectSerialObd={connectSerialObd}
               onConnectBleObd={connectBleObd}
+              onConnectWifiObd={() => connectWifiObd(profile.obdWifiAddress)}
               onDisconnectCan={disconnectCan}
               onReadDtc={readDtc}
               onClearDtc={clearDtc}
@@ -1295,29 +1422,12 @@ export default function App() {
               onSendRawCommand={sendRawObdCommand}
               onClearObdLog={clearObdLog}
               onToggleShowPoll={toggleShowPoll}
-              onUpdateCustomPids={(updater) =>
-                updateProfile((p) => ({
-                  ...p,
-                  customPids: updater(p.customPids),
-                }))
-              }
-              onNavigate={(screen) => {
-                if (screen !== 'apps') setAppsUtility('none');
-                setActiveScreen(screen);
-              }}
+              onUpdateCustomPids={handleUpdateCustomPids}
+              onNavigate={handleNavigateFromApps}
               quickMapApp={profile.mapWeatherSettings.quickMapApp}
-              onOpenMaps={() =>
-                launchExternalNavigator(
-                  profile.mapWeatherSettings.quickMapApp,
-                  gps.latitude,
-                  gps.longitude,
-                )
-              }
+              onOpenMaps={handleOpenMapsFromApps}
               firstAidSettings={profile.firstAidSettings}
-              onOpenKit={() => {
-                setSettingsCategory('kit');
-                setActiveScreen('settings');
-              }}
+              onOpenKit={handleOpenKitSettings}
             />
           )}
 
@@ -1367,16 +1477,17 @@ export default function App() {
               onToggleHardware={handleToggleHardware}
               onConnectSerialObd={connectSerialObd}
               onConnectBleObd={connectBleObd}
+              onConnectWifiObd={connectWifiObd}
               onConnectBleTpms={connectBleTpms}
               onDisconnectBleTpms={disconnectBleTpms}
               onToggleDemoObd={toggleDemoObd}
-              onOpenTelemetryModal={() => setTelemetryModalOpen(true)}
+              onOpenTelemetryModal={handleOpenTelemetryModal}
               onConnectWsCan={connectWsCan}
               onDisconnectCan={disconnectCan}
               onClearObdEvents={clearObdEvents}
               onUpdateSettings={updateProfile}
               onResetDefaults={resetDefaults}
-              onTestDrivingMode={() => setDrivingScreenMode('test')}
+              onTestDrivingMode={handleTestDrivingMode}
             />
           )}
         </main>
@@ -1391,31 +1502,9 @@ export default function App() {
           androidApps={androidApps}
           volume={profile.audioSettings.volume}
           onDockAction={handleDockAction}
-          onChangeDock={(
-            nextApps: DockItemId[],
-            nextOverrides?: Partial<Record<DockItemId, DockIconKey>>,
-          ) =>
-            updateProfile((p) => ({
-              ...p,
-              launcherLayout: {
-                ...p.launcherLayout,
-                dockApps: nextApps,
-                pinnedAndroidApps: buildPinnedAndroidAppsMap(
-                  nextApps,
-                  p.launcherLayout.pinnedAndroidApps,
-                ),
-                ...(nextOverrides !== undefined ? { dockIconOverrides: nextOverrides } : {}),
-              },
-            }))
-          }
-          onConfigureQuickLaunch={(target) => {
-            setSettingsCategory(target === 'media' ? 'media' : 'wx');
-            setActiveScreen('settings');
-          }}
-          onBackHome={() => {
-            setExpandedWidget(null);
-            setActiveScreen('home');
-          }}
+          onChangeDock={handleChangeDock}
+          onConfigureQuickLaunch={handleConfigureQuickLaunch}
+          onBackHome={handleBackHome}
           onVolumeDelta={handleVolumeDelta}
         />
 
@@ -1428,10 +1517,19 @@ export default function App() {
           weather={weatherState.weather}
           tempUnit={profile.mapWeatherSettings.tempUnit}
           speedKmh={liveSpeedKmh}
+          speedSource={liveSpeedSource}
           speedUnit={profile.vehicleSettings.speedUnit}
           language={profile.systemSettings.language}
           speedLimitAlert={profile.safetySettings.speedLimitAlert}
-          speedLimitKmh={profile.safetySettings.speedLimitKmh}
+          speedLimitKmh={effectiveSpeedLimitKmh}
+          roadSpeedLimitKmh={osmRoadInfo.speedLimitKmh}
+          streetName={osmRoadInfo.streetName}
+          upcomingHazard={
+            (profile.safetySettings.osmHazardAlertsEnabled ?? true)
+              ? osmRoadInfo.upcomingHazard
+              : null
+          }
+          inTunnel={osmRoadInfo.inTunnel}
           obdConnected={obdConnected}
           rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
           rpmWarn={profile.safetySettings.obdThresholds.rpm.warn}
@@ -1535,6 +1633,7 @@ export default function App() {
           onToggleDemo={toggleDemoObd}
           onConnectSerialObd={connectSerialObd}
           onConnectBleObd={connectBleObd}
+          onConnectWifiObd={() => connectWifiObd(profile.obdWifiAddress)}
           onDisconnectCan={disconnectCan}
           onReadDtc={readDtc}
           onClearDtc={clearDtc}
