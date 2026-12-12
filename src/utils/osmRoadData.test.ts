@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  buildOverpassQuery,
   clearOsmTileCache,
   getCachedOsmTile,
   getOsmCacheStats,
@@ -33,6 +34,14 @@ describe('osmRoadData', () => {
     const lookahead = getRelevantTileKeys(51.179, 71.45, 0);
     expect(lookahead).toContain('51.16:71.44');
     expect(lookahead).toContain('51.18:71.44');
+  });
+
+  it('builds compact Overpass query filtering unnamed service alleys', () => {
+    const query = buildOverpassQuery('51.16:71.44');
+    expect(query).toContain('way["highway"="service"]["name"]');
+    expect(query).toContain('way["highway"="service"]["maxspeed"]');
+    expect(query).toContain('node["highway"="speed_camera"]');
+    expect(query).toContain('node["railway"="level_crossing"]');
   });
 
   it('parses numeric, regional zone, and mph maxspeed tags accurately', () => {
@@ -98,6 +107,94 @@ describe('osmRoadData', () => {
     expect(eastMatch.streetName).toBe('ул. Достык');
     expect(eastMatch.speedLimitKmh).toBe(40);
     expect(eastMatch.upcomingHazard).toBeNull();
+  });
+
+  it('handles directional maxspeed:forward/backward, oneway=-1, and rejects opposite oneway carriageway', () => {
+    const tile = parseOverpassResponseToTile('51.16:71.44', {
+      elements: [
+        {
+          type: 'way',
+          id: 401,
+          tags: {
+            highway: 'primary',
+            name: 'пр. Кабанбай Батыра',
+            'maxspeed:forward': '60',
+            'maxspeed:backward': '40',
+          },
+          geometry: [
+            { lat: 51.164, lon: 71.442 },
+            { lat: 51.168, lon: 71.442 },
+          ],
+        },
+        {
+          type: 'way',
+          id: 402,
+          tags: {
+            highway: 'trunk',
+            name: 'Встречная полоса',
+            oneway: '-1',
+            maxspeed: '80',
+          },
+          geometry: [
+            { lat: 51.164, lon: 71.45 },
+            { lat: 51.168, lon: 71.45 },
+          ],
+        },
+        {
+          type: 'way',
+          id: 403,
+          tags: {
+            highway: 'trunk',
+            name: 'Попутная полоса',
+            oneway: 'yes',
+            maxspeed: '80',
+          },
+          geometry: [
+            { lat: 51.164, lon: 71.45035 },
+            { lat: 51.168, lon: 71.45035 },
+          ],
+        },
+      ],
+    });
+
+    const fwd = matchRoadAndHazards(51.166, 71.442, 0, 50, [tile]);
+    expect(fwd.streetName).toBe('пр. Кабанбай Батыра');
+    expect(fwd.speedLimitKmh).toBe(60);
+
+    const bwd = matchRoadAndHazards(51.166, 71.442, 180, 35, [tile]);
+    expect(bwd.streetName).toBe('пр. Кабанбай Батыра');
+    expect(bwd.speedLimitKmh).toBe(40);
+
+    // Closer to opposite carriageway (lon 71.45) but heading north (0 deg) -> chooses Попутная полоса
+    const dual = matchRoadAndHazards(51.166, 71.45005, 0, 70, [tile]);
+    expect(dual.streetName).toBe('Попутная полоса');
+  });
+
+  it('filters out off-corridor lateral cameras on parallel streets and keeps held heading when stopped', () => {
+    const tile = parseOverpassResponseToTile('51.16:71.44', {
+      elements: [
+        {
+          type: 'way',
+          id: 501,
+          tags: { highway: 'primary', name: 'ул. Кунаева', maxspeed: '60' },
+          geometry: [
+            { lat: 51.164, lon: 71.445 },
+            { lat: 51.169, lon: 71.445 },
+          ],
+        },
+        {
+          type: 'node',
+          id: 502,
+          lat: 51.167,
+          lon: 71.446, // ~70m east on a parallel street
+          tags: { highway: 'speed_camera', maxspeed: '40' },
+        },
+      ],
+    });
+
+    // Parallel camera >40m laterally is ignored
+    const parallelIgnored = matchRoadAndHazards(51.166, 71.445, 0, 50, [tile], true);
+    expect(parallelIgnored.upcomingHazard).toBeNull();
   });
 
   it('persists tiles in cache, reports stats, and clears cleanly', () => {

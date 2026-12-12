@@ -49,7 +49,10 @@ interface DrivingSpeedScreenProps {
   language?: LanguageCode;
   speedLimitAlert: boolean;
   speedLimitKmh: number;
+  manualSpeedLimitKmh?: number;
+  roadAssistEnabled?: boolean;
   roadSpeedLimitKmh?: number | null;
+  lastKnownRoadLimitKmh?: number | null;
   streetName?: string | null;
   upcomingHazard?: OsmHazardAlert | null;
   inTunnel?: boolean;
@@ -96,7 +99,10 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   language = 'auto',
   speedLimitAlert,
   speedLimitKmh,
+  manualSpeedLimitKmh,
+  roadAssistEnabled = true,
   roadSpeedLimitKmh = null,
+  lastKnownRoadLimitKmh = null,
   streetName = null,
   upcomingHazard = null,
   inTunnel = false,
@@ -129,10 +135,40 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   const rawSpeedKmh = speedKmh !== null && Number.isFinite(speedKmh) ? Math.max(0, Math.round(speedKmh)) : null;
   const displaySpeed =
     rawSpeedKmh !== null ? (convertSpeedValue(rawSpeedKmh, speedUnit, language) ?? 0) : 0;
-  const displayRoadLimit =
+  const manualFallbackLimit =
+    roadAssistEnabled && speedLimitAlert ? (manualSpeedLimitKmh ?? speedLimitKmh) : null;
+  const limitSource: 'osm' | 'last' | 'manual' | null =
     roadSpeedLimitKmh !== null
-      ? convertSpeedValue(roadSpeedLimitKmh, speedUnit, language)
+      ? 'osm'
+      : lastKnownRoadLimitKmh !== null
+        ? 'last'
+        : manualFallbackLimit !== null
+          ? 'manual'
+          : null;
+  const resolvedLimitKmh =
+    limitSource === 'osm'
+      ? roadSpeedLimitKmh
+      : limitSource === 'last'
+        ? lastKnownRoadLimitKmh
+        : manualFallbackLimit;
+  const displayRoadLimit =
+    resolvedLimitKmh !== null
+      ? convertSpeedValue(resolvedLimitKmh, speedUnit, language)
       : null;
+  const roadLimitTitle =
+    displayRoadLimit === null
+      ? undefined
+      : limitSource === 'osm'
+        ? t('Ограничение скорости: {}', displayRoadLimit)
+        : limitSource === 'last'
+          ? t('Последний известный лимит: {}', displayRoadLimit)
+          : t('Заданный вручную лимит: {}', displayRoadLimit);
+  const roadLimitRingClass =
+    limitSource === 'osm'
+      ? 'border-red-600 bg-white text-zinc-900'
+      : limitSource === 'last'
+        ? 'border-red-500/75 bg-white/95 text-zinc-800'
+        : 'border-red-500/60 border-dashed bg-white/90 text-zinc-700';
   const speedUnitText = speedUnitLabel(speedUnit, language);
   const isOverspeed = open && speedLimitAlert && rawSpeedKmh !== null && rawSpeedKmh > speedLimitKmh;
   const isMuted = volume <= 0;
@@ -184,7 +220,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
 
   // Audible speed warning beep while in Driving Mode when speed exceeds configured limit
   useEffect(() => {
-    if (!open || !speedLimitAlert || rawSpeedKmh === null) {
+    if (!open || !speedLimitAlert || isMuted || rawSpeedKmh === null) {
       wasOverLimitRef.current = false;
       return;
     }
@@ -211,7 +247,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       }
     }, 5000);
     return () => window.clearInterval(id);
-  }, [open, speedLimitAlert, isOverspeed, rawSpeedKmh, speedLimitKmh]);
+  }, [open, speedLimitAlert, isMuted, isOverspeed, rawSpeedKmh, speedLimitKmh]);
 
   const cancelHold = useCallback(() => {
     if (holdRafRef.current !== null) {
@@ -320,7 +356,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       </svg>
 
       {/* Top Row: Time + Weather on left, Exit test + Hold-to-unlock on right */}
-      <header className="relative z-10 flex items-start justify-between gap-4 px-5 sm:px-7 pt-5 sm:pt-6">
+      <header className="relative z-10 shrink-0 flex items-start justify-between gap-4 px-5 sm:px-7 pt-3.5 sm:pt-5">
         <div className="inline-flex flex-col items-start min-w-0 max-w-[260px] sm:max-w-[360px]">
           <div className="font-mono-tabular text-xl sm:text-2xl font-bold tracking-tight text-white leading-none">
             {timeStr}
@@ -384,7 +420,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
             }}
             title={t('Удерживайте 1.5 секунды для снятия блокировки')}
             aria-label={t('Снять блок, удерживайте полторы секунды')}
-            className={`relative w-[54px] h-[54px] rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 touch-none ${
+            className={`relative w-[50px] h-[50px] sm:w-[54px] sm:h-[54px] rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 touch-none ${
               isHolding
                 ? 'bg-white/[0.14] text-white'
                 : 'bg-white/[0.08] hover:bg-white/[0.14] text-zinc-200'
@@ -416,9 +452,9 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       </header>
 
       {/* Center: Speedometer Readout + Optional OBD-II RPM Arc + Road Limit/Street/Hazard */}
-      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 text-center">
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center px-4 text-center overflow-hidden">
         {(upcomingHazard || inTunnel) && (
-          <div className="mb-2 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-amber-500/18 border border-amber-400/35 text-amber-300 text-xs sm:text-sm font-semibold">
+          <div className="mb-1.5 shrink-0 inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-amber-500/18 border border-amber-400/35 text-amber-300 text-xs sm:text-sm font-semibold">
             {upcomingHazard?.kind === 'camera' ? (
               <Camera className="w-4 h-4 shrink-0" />
             ) : (
@@ -427,7 +463,9 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
             <span>
               {upcomingHazard
                 ? upcomingHazard.kind === 'camera'
-                  ? t('Камера · {}', t('{} м', upcomingHazard.distanceM))
+                  ? upcomingHazard.maxspeed
+                    ? t('Камера {} · {}', upcomingHazard.maxspeed, t('{} м', upcomingHazard.distanceM))
+                    : t('Камера · {}', t('{} м', upcomingHazard.distanceM))
                   : upcomingHazard.kind === 'crossing'
                     ? t('Ж/д переезд · {}', t('{} м', upcomingHazard.distanceM))
                     : t('Тоннель · {}', t('{} м', upcomingHazard.distanceM))
@@ -436,9 +474,9 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
           </div>
         )}
         <div
-          className={`relative flex flex-col items-center justify-center ${
+          className={`relative flex flex-col items-center justify-center shrink-0 ${
             hasLiveRpm
-              ? 'w-[min(430px,68vh,90vw)] h-[min(430px,68vh,90vw)]'
+              ? 'w-[min(390px,60vh,86vw)] h-[min(390px,60vh,86vw)]'
               : ''
           }`}
         >
@@ -520,17 +558,21 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
             </svg>
           )}
 
-          <div className="relative z-10 flex flex-col items-center justify-center translate-y-2">
+          <div
+            className={`relative z-10 flex flex-col items-center justify-center ${
+              hasLiveRpm ? '-translate-y-3' : ''
+            }`}
+          >
             <div
               className={`font-mono-tabular font-bold leading-none tracking-tight car-transition ${
                 hasLiveRpm
-                  ? 'text-[5rem] sm:text-[6.25rem] lg:text-[7rem]'
-                  : 'text-[7.5rem] sm:text-[9.5rem] lg:text-[10.5rem]'
+                  ? 'text-[clamp(3.5rem,13vh,6.25rem)]'
+                  : 'text-[clamp(4.75rem,21vh,10rem)]'
               } ${isOverspeed ? 'text-red-400' : 'text-white'}`}
             >
               {displaySpeed}
             </div>
-            <div className="mt-2.5 inline-flex items-baseline justify-center gap-2 leading-none text-sm sm:text-base font-normal tracking-wide text-zinc-300">
+            <div className="mt-2 inline-flex items-baseline justify-center gap-2 leading-none text-sm sm:text-base font-normal tracking-wide text-zinc-300">
               {speedSource && (
                 <>
                   <span className="text-xs sm:text-sm font-semibold tracking-wider text-zinc-400 leading-none">
@@ -543,7 +585,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
             </div>
             {hasLiveRpm && (
               <div
-                className={`mt-2 font-mono-tabular text-xs sm:text-sm font-semibold tracking-wide transition-colors duration-200 ${
+                className={`mt-1.5 font-mono-tabular text-xs sm:text-sm font-semibold tracking-wide transition-colors duration-200 ${
                   rpmZone === 'crit'
                     ? 'text-red-400'
                     : rpmZone === 'warn'
@@ -555,14 +597,33 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
               </div>
             )}
           </div>
+
+          {hasLiveRpm && (displayRoadLimit !== null || streetName) && (
+            <div className="absolute bottom-[4%] left-1/2 -translate-x-1/2 z-10 w-[82%] flex items-center justify-center gap-2">
+              {displayRoadLimit !== null && (
+                <span
+                  title={roadLimitTitle}
+                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full border-[3px] font-mono-tabular text-xs sm:text-sm font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
+                >
+                  {displayRoadLimit}
+                </span>
+              )}
+              {streetName && (
+                <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-zinc-300 truncate min-w-0">
+                  <Navigation className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
+                  <span className="truncate">{streetName}</span>
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
-        {(displayRoadLimit !== null || streetName) && (
-          <div className="mt-2 flex items-center justify-center gap-2.5 max-w-[90vw]">
+        {!hasLiveRpm && (displayRoadLimit !== null || streetName) && (
+          <div className="mt-3 shrink-0 flex items-center justify-center gap-2.5 max-w-[90vw]">
             {displayRoadLimit !== null && (
               <span
-                title={t('Ограничение скорости: {}', displayRoadLimit)}
-                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white text-zinc-900 border-[3.5px] border-red-600 font-mono-tabular text-sm sm:text-base font-bold flex items-center justify-center leading-none shrink-0"
+                title={roadLimitTitle}
+                className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border-[3.5px] font-mono-tabular text-sm sm:text-base font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
               >
                 {displayRoadLimit}
               </span>
@@ -578,7 +639,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       </div>
 
       {/* Bottom Row: Mute on left, Mini-player centered, Right spacer */}
-      <footer className="relative z-10 flex items-center justify-between gap-3 sm:gap-4 px-5 sm:px-7 pb-5 sm:pb-6">
+      <footer className="relative z-10 shrink-0 flex items-center justify-between gap-3 sm:gap-4 px-5 sm:px-7 pb-3.5 sm:pb-5">
         <button
           type="button"
           onClick={() => {
@@ -600,7 +661,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
                 ? t('Включить звук')
                 : t('Выключить звук')
           }
-          className={`w-[54px] h-[54px] rounded-full flex items-center justify-center car-transition shrink-0 disabled:opacity-35 disabled:cursor-not-allowed disabled:pointer-events-none ${
+          className={`w-[50px] h-[50px] sm:w-[54px] sm:h-[54px] rounded-full flex items-center justify-center car-transition shrink-0 disabled:opacity-35 disabled:cursor-not-allowed disabled:pointer-events-none ${
             isMuted && isPlaying
               ? 'bg-red-500/25 text-red-300 cursor-pointer'
               : 'bg-white/[0.08] hover:bg-white/[0.14] text-zinc-200 cursor-pointer'

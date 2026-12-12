@@ -7,14 +7,19 @@ import {
   Copy,
   Download,
   FlaskConical,
+  Minus,
+  OctagonAlert,
   Play,
   Plus,
   RefreshCw,
+  Search,
   Send,
   ShieldAlert,
   Square,
   Terminal,
   Trash2,
+  TrendingDown,
+  TrendingUp,
   Usb,
   Wifi,
   Wrench,
@@ -24,6 +29,7 @@ import { DEFAULT_CUSTOM_PID_PRESETS } from '../data/settingsCatalog';
 import type {
   CanBusStatus,
   CustomPidDef,
+  ObdDemoScenario,
   ObdDiagnosticsState,
   ObdThresholdKey,
   SafetySettings,
@@ -31,9 +37,6 @@ import type {
 } from '../types/launcher';
 import {
   convTemp,
-  dtcSubsystem,
-  dtcText,
-  dtcUrgency,
   evalPidFormula,
   evaluateObdMetricLevel,
   exportObdReport,
@@ -41,8 +44,13 @@ import {
   OBD_PID_BY_KEY,
   OBD_PIDS,
   tempUnitLabel,
-  URGENCY_LABELS,
 } from '../utils/obdDiagnostics';
+import {
+  analyzeDtcSet,
+  analyzeTelemetryDrift,
+  type DtcDetailedGuide,
+  getDtcDetailedGuide,
+} from '../utils/obdSmartDiagnostics';
 import { copyDiagnosticText, exportDiagnosticReportFile } from '../utils/errorLog';
 import { formatNumber, t, useLang } from '../utils/i18n';
 import { formatCodeCountRu } from '../utils/units';
@@ -58,6 +66,9 @@ interface ObdTelemetryConsoleProps {
   tempUnit: TempUnit;
   thresholds: SafetySettings['obdThresholds'];
   obdAlertsEnabled: boolean;
+  initialTab?: ObdConsoleTab;
+  demoScenario?: ObdDemoScenario;
+  onChangeDemoScenario?: (scenario: ObdDemoScenario) => void;
   onStartDemo: () => void;
   onToggleDemo: () => void;
   onConnectSerialObd: () => void;
@@ -170,6 +181,9 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
   tempUnit,
   thresholds,
   obdAlertsEnabled,
+  initialTab,
+  demoScenario = 'normal',
+  onChangeDemoScenario,
   onStartDemo,
   onToggleDemo,
   onConnectSerialObd,
@@ -186,13 +200,20 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
   onClose,
 }) => {
   useLang();
-  const [tab, setTab] = useState<ObdConsoleTab>('live');
+  const [tab, setTab] = useState<ObdConsoleTab>(initialTab ?? 'live');
   const [confirmClearDtc, setConfirmClearDtc] = useTimedConfirm<boolean>();
   const [confirmClearLog, setConfirmClearLog] = useTimedConfirm<boolean>();
   const [confirmDeletePidId, setConfirmDeletePidId] = useTimedConfirm<string>();
   const [rawInput, setRawInput] = useState('');
+  const [manualDtcQuery, setManualDtcQuery] = useState('P0300');
   const [copiedReport, setCopiedReport] = useState(false);
   const tabBodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (initialTab) {
+      setTab(initialTab);
+    }
+  }, [initialTab]);
 
   useEffect(() => {
     if (tabBodyRef.current) {
@@ -212,12 +233,43 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
 
   const isDemo = obdState.demo || canStatus.source === 'demo-emu';
   const isConnected = canStatus.connected || isDemo;
+  const activeDtcCodes = useMemo(() => {
+    if (obdState.dtc) {
+      return Array.from(new Set([...obdState.dtc.st, ...obdState.dtc.pe, ...obdState.dtc.pm]));
+    }
+    return canStatus.dtcCodes;
+  }, [canStatus.dtcCodes, obdState.dtc]);
+
   const totalDtcCount = useMemo(() => {
     if (obdState.dtc) {
       return obdState.dtc.st.length + obdState.dtc.pe.length + obdState.dtc.pm.length;
     }
-    return canStatus.dtcCount ?? 0;
-  }, [canStatus.dtcCount, obdState.dtc]);
+    return canStatus.dtcCount ?? canStatus.dtcCodes.length;
+  }, [canStatus.dtcCodes.length, canStatus.dtcCount, obdState.dtc]);
+
+  const driftReport = useMemo(
+    () =>
+      analyzeTelemetryDrift({
+        values: obdState.values,
+        history: obdState.history,
+        driftHistory: obdState.driftHistory,
+        thresholds,
+        alertsEnabled: obdAlertsEnabled,
+        tempUnit,
+      }),
+    [obdAlertsEnabled, obdState.driftHistory, obdState.history, obdState.values, tempUnit, thresholds],
+  );
+
+  const dtcBundle = useMemo(
+    () => analyzeDtcSet(activeDtcCodes, obdState.values),
+    [activeDtcCodes, obdState.values],
+  );
+
+  const manualDtcNormalized = manualDtcQuery.trim().toUpperCase();
+  const manualDtcGuide = useMemo<DtcDetailedGuide | null>(() => {
+    if (!/^[PCBU][0-9A-F]{4}$/.test(manualDtcNormalized)) return null;
+    return getDtcDetailedGuide(manualDtcNormalized);
+  }, [manualDtcNormalized]);
 
   const visibleLog = useMemo(() => {
     const filtered = obdState.showPoll
@@ -334,6 +386,94 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
     ]);
   };
 
+  const renderDtcGuideCard = (guide: DtcDetailedGuide, keyPrefix: string) => {
+    const cardTone =
+      guide.driveVerdict === 'stop' || guide.urgencyLevel >= 3
+        ? 'border-red-500/40 bg-red-500/5'
+        : guide.driveVerdict === 'caution' || guide.urgencyLevel === 2
+          ? 'border-amber-500/40 bg-amber-500/5'
+          : 'border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742]';
+    const verdictColor =
+      guide.driveVerdict === 'stop'
+        ? 'text-red-600 dark:text-red-400'
+        : guide.driveVerdict === 'caution'
+          ? 'text-amber-600 dark:text-amber-400'
+          : 'text-emerald-600 dark:text-emerald-400';
+    const urgColor =
+      guide.urgencyLevel >= 3
+        ? 'text-red-600 dark:text-red-400'
+        : guide.urgencyLevel === 2
+          ? 'text-amber-600 dark:text-amber-400'
+          : 'text-zinc-600 dark:text-zinc-400';
+
+    return (
+      <div key={`${keyPrefix}-${guide.code}`} className={`p-3.5 rounded-xl border ${cardTone} space-y-2.5`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100">
+              {guide.code}
+            </span>
+            <span className="text-zinc-400 dark:text-zinc-500">·</span>
+            <span className="text-zinc-600 dark:text-zinc-300 font-medium">{guide.subsystem}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <span className={`font-semibold inline-flex items-center gap-1 ${urgColor}`}>
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              {guide.urgencyLabel}
+            </span>
+            <span className="text-zinc-400 dark:text-zinc-500">·</span>
+            <span className={`font-semibold inline-flex items-center gap-1 ${verdictColor}`}>
+              {guide.driveVerdict === 'stop' ? (
+                <OctagonAlert className="w-3.5 h-3.5 shrink-0" />
+              ) : guide.driveVerdict === 'can_drive' ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              )}
+              {guide.driveVerdictLabel}
+            </span>
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 leading-snug">
+            {guide.title}
+          </div>
+          <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+            {guide.plainExplanation}
+          </p>
+        </div>
+
+        <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-700/60 space-y-2 text-xs">
+          <div>
+            <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+              {t('Можно ли ехать:')}{' '}
+            </span>
+            <span className="text-zinc-600 dark:text-zinc-300">{guide.drivingAdvice}</span>
+          </div>
+
+          {guide.whatToCheck.length > 0 && (
+            <div className="space-y-1">
+              <div className="font-semibold text-zinc-800 dark:text-zinc-200">
+                {t('Что проверить:')}
+              </div>
+              <ol className="space-y-1 text-zinc-600 dark:text-zinc-300">
+                {guide.whatToCheck.map((step, idx) => (
+                  <li key={`${keyPrefix}-${guide.code}-s-${idx}`} className="flex items-start gap-2">
+                    <span className="font-mono-tabular text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 shrink-0 mt-0.5">
+                      {idx + 1}.
+                    </span>
+                    <span className="leading-snug">{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const renderDtcGroup = (title: string, modeHint: string, codes: string[]) => {
     if (!codes.length) return null;
     return (
@@ -345,44 +485,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
           </span>
         </div>
         <div className="space-y-2">
-          {codes.map((code) => {
-            const [urgIdx, advice] = dtcUrgency(code);
-            const urgColor =
-              urgIdx >= 3
-                ? 'border-red-500/40 bg-red-500/5'
-                : urgIdx === 2
-                  ? 'border-amber-500/40 bg-amber-500/5'
-                  : 'border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742]';
-            const urgTextColor =
-              urgIdx >= 3
-                ? 'text-red-600 dark:text-red-400'
-                : urgIdx === 2
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-zinc-600 dark:text-zinc-400';
-
-            return (
-              <div key={`${title}-${code}`} className={`p-3.5 rounded-xl border ${urgColor} space-y-1.5`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                      {code}
-                    </span>
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                      {dtcSubsystem(code)}
-                    </span>
-                  </div>
-                  <span className={`text-xs font-semibold inline-flex items-center gap-1 ${urgTextColor}`}>
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    {t(URGENCY_LABELS[urgIdx])}
-                  </span>
-                </div>
-                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                  {dtcText(code)}
-                </div>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">{advice}</p>
-              </div>
-            );
-          })}
+          {codes.map((code) => renderDtcGuideCard(getDtcDetailedGuide(code), title))}
         </div>
       </div>
     );
@@ -627,6 +730,140 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 <div className="text-sm font-semibold mt-1 text-zinc-900 dark:text-zinc-100">
                   {obdState.values.oilp != null ? t('{} бар', obdState.values.oilp.toFixed(2)) : '—'}
                 </div>
+              </div>
+            </div>
+
+            {/* Early Parameter Drift Monitoring (Pre-Check Engine) */}
+            <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    {t('Ранний контроль дрейфа (до Check Engine)')}
+                  </div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                    {t('Отслеживает скрытую просадку бортсети и рост температуры после прогрева ещё до пороговых тревог.')}
+                  </p>
+                </div>
+
+                {isDemo && onChangeDemoScenario && (
+                  <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700">
+                    {(
+                      [
+                        { id: 'normal', label: t('Норма') },
+                        { id: 'voltage-drop', label: t('Просадка АКБ') },
+                        { id: 'coolant-rise', label: t('Рост ОЖ') },
+                      ] as Array<{ id: ObdDemoScenario; label: string }>
+                    ).map((item) => {
+                      const active = demoScenario === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => onChangeDemoScenario(item.id)}
+                          className={`min-h-[36px] px-2.5 rounded-lg text-[11px] font-semibold car-transition cursor-pointer ${
+                            active
+                              ? 'text-white'
+                              : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100'
+                          }`}
+                          style={
+                            active
+                              ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }
+                              : undefined
+                          }
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {driftReport.activeFindings.length > 0 && (
+                <div className="space-y-2">
+                  {driftReport.activeFindings.map((finding) => (
+                    <div
+                      key={finding.id}
+                      className={`p-3 rounded-xl border space-y-1 ${
+                        finding.severity === 'crit'
+                          ? 'border-red-500/40 bg-red-500/8'
+                          : 'border-amber-500/40 bg-amber-500/8'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`text-xs font-semibold inline-flex items-center gap-1.5 ${
+                            finding.severity === 'crit'
+                              ? 'text-red-600 dark:text-red-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          {finding.title}
+                        </span>
+                        <span className="font-mono-tabular text-[11px] text-zinc-600 dark:text-zinc-300">
+                          {[finding.deltaText, finding.slopeText].filter(Boolean).join(' · ')}
+                        </span>
+                      </div>
+                      <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-snug">
+                        {finding.detail}
+                      </p>
+                      <div className="text-[11px] text-zinc-600 dark:text-zinc-300">
+                        <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+                          {t('Что проверить:')}{' '}
+                        </span>
+                        {finding.actionHint}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                {driftReport.channels.map((ch) => {
+                  const statusTone =
+                    ch.status === 'crit' || ch.status === 'threshold'
+                      ? 'text-red-600 dark:text-red-400'
+                      : ch.status === 'warn'
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-emerald-600 dark:text-emerald-400';
+                  const cellBorder =
+                    ch.status === 'crit' || ch.status === 'threshold'
+                      ? 'border-red-500/40'
+                      : ch.status === 'warn'
+                        ? 'border-amber-500/40'
+                        : 'border-zinc-200 dark:border-zinc-700';
+
+                  return (
+                    <div
+                      key={ch.channel}
+                      title={ch.detail}
+                      className={`p-2.5 rounded-xl bg-white dark:bg-[#2A2D36] border ${cellBorder} space-y-1`}
+                    >
+                      <div className="flex items-center justify-between gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <span className="truncate">{ch.label}</span>
+                        {ch.direction === 'rising' ? (
+                          <TrendingUp className={`w-3.5 h-3.5 shrink-0 ${statusTone}`} />
+                        ) : ch.direction === 'falling' ? (
+                          <TrendingDown className={`w-3.5 h-3.5 shrink-0 ${statusTone}`} />
+                        ) : (
+                          <Minus className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
+                        )}
+                      </div>
+                      <div className="flex items-baseline justify-between gap-1 font-mono-tabular">
+                        <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                          {ch.currentFormatted}
+                        </span>
+                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          {ch.deltaFormatted}
+                        </span>
+                      </div>
+                      <div className={`text-[11px] font-semibold ${ch.available ? statusTone : 'text-zinc-400'}`}>
+                        {ch.statusText}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -885,11 +1122,82 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                   </div>
                 )}
 
+                {/* Combined Drive Verdict & Correlated Root Cause */}
+                {dtcBundle.codes.length > 0 && (
+                  <div
+                    className={`p-4 rounded-2xl border space-y-2.5 ${
+                      dtcBundle.driveVerdict === 'stop'
+                        ? 'border-red-500/40 bg-red-500/8'
+                        : dtcBundle.driveVerdict === 'caution'
+                          ? 'border-amber-500/40 bg-amber-500/8'
+                          : 'border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div
+                        className={`text-sm font-bold inline-flex items-center gap-2 ${
+                          dtcBundle.driveVerdict === 'stop'
+                            ? 'text-red-600 dark:text-red-400'
+                            : dtcBundle.driveVerdict === 'caution'
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-emerald-600 dark:text-emerald-400'
+                        }`}
+                      >
+                        {dtcBundle.driveVerdict === 'stop' ? (
+                          <OctagonAlert className="w-4 h-4 shrink-0" />
+                        ) : dtcBundle.driveVerdict === 'can_drive' ? (
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 shrink-0" />
+                        )}
+                        {dtcBundle.driveVerdictLabel}
+                      </div>
+                      <span className="font-mono-tabular text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+                        {dtcBundle.codes.join(', ')}
+                      </span>
+                    </div>
+
+                    <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                      {dtcBundle.headline}
+                    </div>
+                    <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                      {dtcBundle.summary}
+                    </p>
+
+                    {dtcBundle.correlatedFindings.length > 0 && (
+                      <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-700/60 space-y-1.5 text-xs">
+                        {dtcBundle.correlatedFindings.map((corr) => (
+                          <div key={corr.id} className="space-y-0.5">
+                            <div className="font-semibold text-zinc-900 dark:text-zinc-100">
+                              {t('С чего начать ({}):', corr.codes.join(' + '))}{' '}
+                              <span className="font-normal text-zinc-700 dark:text-zinc-300">
+                                {corr.priorityCheck}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {dtcBundle.liveCorroboration && (
+                      <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200 pt-1">
+                        {dtcBundle.liveCorroboration}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {obdState.dtc && (
                   <div className="space-y-4">
                     {renderDtcGroup(t('Подтверждённые ошибки'), 'Mode 03', obdState.dtc.st)}
                     {renderDtcGroup(t('Ожидающие (Pending)'), 'Mode 07', obdState.dtc.pe)}
                     {renderDtcGroup(t('Постоянные (Permanent)'), 'Mode 0A', obdState.dtc.pm)}
+                  </div>
+                )}
+
+                {!obdState.dtc && canStatus.dtcCodes.length > 0 && (
+                  <div className="space-y-4">
+                    {renderDtcGroup(t('Активные коды ЭБУ'), 'OBD-II', canStatus.dtcCodes)}
                   </div>
                 )}
 
@@ -954,6 +1262,56 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 )}
               </>
             )}
+
+            {/* Offline Smart DTC Lookup */}
+            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+              <div className="space-y-0.5">
+                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  {t('Справочник и расшифровка кода DTC (офлайн)')}
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {t('Введите любой код OBD-II, чтобы узнать срочность, можно ли ехать и с чего начать проверку.')}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[180px]">
+                  <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={manualDtcQuery}
+                    onChange={(e) => setManualDtcQuery(e.target.value.toUpperCase())}
+                    maxLength={6}
+                    placeholder={t('Код ошибки (напр. P0300, P0171)')}
+                    className="w-full min-h-[42px] pl-9 pr-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs font-semibold uppercase focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {['P0300', 'P0171', 'P0420', 'P0562', 'P0217', 'U0100'].map((sample) => (
+                    <button
+                      key={sample}
+                      type="button"
+                      onClick={() => setManualDtcQuery(sample)}
+                      className={`min-h-[38px] px-2.5 rounded-lg border font-mono-tabular text-xs font-semibold cursor-pointer car-transition ${
+                        manualDtcNormalized === sample
+                          ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
+                          : 'bg-white dark:bg-[#2A2D36] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
+                      }`}
+                    >
+                      {sample}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {manualDtcGuide ? (
+                renderDtcGuideCard(manualDtcGuide, 'lookup')
+              ) : manualDtcNormalized.length > 0 ? (
+                <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {t('Укажите 5-символьный код формата P0300, C0035, B0001 или U0100.')}
+                </div>
+              ) : null}
+            </div>
           </div>
         )}
 

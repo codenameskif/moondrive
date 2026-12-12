@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BatteryWarning,
   CheckCircle2,
+  ChevronRight,
   CloudLightning,
   CloudOff,
   CloudRain,
@@ -28,7 +29,7 @@ interface WarningsModalProps {
   problems: DetectedProblem[];
   hasObdEvents: boolean;
   onClose: () => void;
-  onAction: (target: ProblemActionTarget) => void;
+  onAction: (target: ProblemActionTarget, opts?: { telemetryTab?: 'live' | 'dtc' }) => void;
   onClearObdEvents: () => void;
 }
 
@@ -149,15 +150,17 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
           >
             {problems.map((problem) => {
               const isCrit = problem.level === 'crit';
-              return (
-                <div
-                  key={problem.id}
-                  className={`rounded-xl border p-3 flex items-start gap-3 ${
-                    isCrit
-                      ? 'bg-red-500/8 border-red-500/30'
-                      : 'bg-amber-500/8 border-amber-500/25'
-                  }`}
-                >
+              const isClickable = Boolean(problem.actionTarget);
+              const baseTone = isCrit
+                ? isClickable
+                  ? 'bg-red-500/8 hover:bg-red-500/14 border-red-500/30 hover:border-red-500/45'
+                  : 'bg-red-500/8 border-red-500/30'
+                : isClickable
+                  ? 'bg-amber-500/8 hover:bg-amber-500/14 border-amber-500/25 hover:border-amber-500/40'
+                  : 'bg-amber-500/8 border-amber-500/25';
+
+              const content = (
+                <>
                   <div className="mt-0.5">{renderProblemIcon(problem.icon, problem.level)}</div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
@@ -179,16 +182,48 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
                     <div className="text-xs text-zinc-600 dark:text-zinc-300 leading-snug mt-0.5">
                       {problem.detail}
                     </div>
-                    {problem.actionTarget && problem.actionLabel && (
-                      <button
-                        type="button"
-                        onClick={() => onAction(problem.actionTarget!)}
-                        className="mt-2 min-h-[36px] px-3 py-1.5 rounded-lg bg-white/80 dark:bg-[#333742]/80 border border-zinc-200/80 dark:border-zinc-600/70 inline-flex items-center text-xs font-semibold text-[var(--accent-color)] hover:underline cursor-pointer"
-                      >
-                        {t('Открыть: {}', problem.actionLabel)}
-                      </button>
+                    {problem.highlights && problem.highlights.length > 0 && (
+                      <ul className="mt-1.5 pt-1.5 border-t border-zinc-200/70 dark:border-zinc-700/60 space-y-1">
+                        {problem.highlights.map((item, idx) => (
+                          <li
+                            key={`${problem.id}-h-${idx}`}
+                            className="text-[11px] leading-snug text-zinc-700 dark:text-zinc-300"
+                          >
+                            {item}
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
+                  {isClickable && (
+                    <ChevronRight className="w-4 h-4 shrink-0 self-center text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 car-transition" />
+                  )}
+                </>
+              );
+
+              const actionText = problem.actionLabel
+                ? t('Открыть: {}', problem.actionLabel)
+                : '';
+
+              return isClickable ? (
+                <button
+                  key={problem.id}
+                  type="button"
+                  onClick={() =>
+                    onAction(problem.actionTarget!, { telemetryTab: problem.telemetryTab })
+                  }
+                  title={actionText || undefined}
+                  aria-label={actionText ? `${problem.title} — ${actionText}` : problem.title}
+                  className={`group w-full text-left rounded-xl border p-3 flex items-start gap-3 car-transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)] ${baseTone}`}
+                >
+                  {content}
+                </button>
+              ) : (
+                <div
+                  key={problem.id}
+                  className={`rounded-xl border p-3 flex items-start gap-3 ${baseTone}`}
+                >
+                  {content}
                 </div>
               );
             })}

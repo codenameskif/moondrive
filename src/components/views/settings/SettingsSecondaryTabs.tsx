@@ -1797,6 +1797,27 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
                 />
               </div>
 
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium">
+                    {t('Звуковой сигнал приближения')}
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {t('Короткий сигнал при приближении к камере, переезду или тоннелю')}
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={safety.osmHazardSoundEnabled ?? true}
+                  onChange={(v) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      safetySettings: { ...p.safetySettings, osmHazardSoundEnabled: v },
+                    }))
+                  }
+                  ariaLabel={t('Звуковой сигнал при приближении к камере или переезду')}
+                />
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70">
                 <span className="text-xs text-zinc-500 dark:text-zinc-400">
                   {t(

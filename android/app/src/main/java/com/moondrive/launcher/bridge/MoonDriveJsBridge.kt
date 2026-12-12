@@ -29,6 +29,7 @@ import com.moondrive.launcher.obd.ObdConnectionManager
 import com.moondrive.launcher.system.BluetoothProfileController
 import com.moondrive.launcher.system.DeviceFeatureChecker
 import com.moondrive.launcher.system.HeadUnitMcuMonitor
+import com.moondrive.launcher.system.NativeLightSensorController
 import com.moondrive.launcher.system.NativeLocationController
 import com.moondrive.launcher.system.NativePhoneController
 import com.moondrive.launcher.system.PermissionManager
@@ -61,6 +62,7 @@ class MoonDriveJsBridge(
     private val eventDispatcher: NativeEventDispatcher,
     private val systemEventLog: SystemEventLog,
     private val mcuMonitor: HeadUnitMcuMonitor? = null,
+    private val lightSensorController: NativeLightSensorController? = null,
     private val onRequestRuntimePermissions: (List<String>?, String?) -> Boolean,
     private val onOpenPermissionSettings: (String, String?) -> Boolean,
     private val onRequestDefaultLauncher: (String?) -> JSONObject,
@@ -737,6 +739,22 @@ class MoonDriveJsBridge(
     fun setGpsEnabled(enabled: Boolean): String {
         if (!isCallerTrusted()) return untrustedResult("setGpsEnabled")
         return locationController.setGpsTrackingEnabled(enabled).toString()
+    }
+
+    // =========================================================================
+    // Ambient Light Sensor (Sensor.TYPE_LIGHT)
+    // =========================================================================
+
+    @JavascriptInterface
+    fun getLux(): Double {
+        if (!isCallerTrusted()) return -1.0
+        return lightSensorController?.getLuxOrNegative() ?: -1.0
+    }
+
+    @JavascriptInterface
+    fun isLightSensorAvailable(): Boolean {
+        if (!isCallerTrusted()) return false
+        return lightSensorController?.isSensorAvailable() == true
     }
 
     // =========================================================================

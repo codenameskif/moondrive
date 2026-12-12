@@ -16,6 +16,7 @@ export const OVERPASS_ENDPOINTS = [
 export interface OsmRoadSegment {
   name: string | null;
   maxspeed: number | null;
+  maxspeedBackward?: number | null;
   highway: string;
   tunnel: boolean;
   oneway: boolean;
@@ -42,6 +43,7 @@ export interface OsmRoadTile {
 export interface OsmTileIndexEntry {
   key: string;
   fetchedAt: number;
+  lastUsedAt?: number;
   bytes: number;
 }
 
@@ -195,19 +197,10 @@ const ZONE_MAXSPEED_MAP: Record<string, number> = {
   'de:living_street': 10,
 };
 
-export function parseMaxspeedTag(tags?: Record<string, string>): number | null {
-  if (!tags) return null;
-  const raw =
-    tags.maxspeed ||
-    tags['maxspeed:forward'] ||
-    tags['maxspeed:backward'] ||
-    tags['source:maxspeed'] ||
-    tags['zone:maxspeed'] ||
-    '';
-
+function parseMaxspeedString(raw: string, highway?: string): number | null {
   const first = raw.split(/[;|]/)[0]?.trim();
   if (!first) {
-    if (tags.highway === 'living_street') return 20;
+    if (highway === 'living_street') return 20;
     return null;
   }
 
@@ -238,6 +231,18 @@ export function parseMaxspeedTag(tags?: Record<string, string>): number | null {
   return null;
 }
 
+export function parseMaxspeedTag(tags?: Record<string, string>): number | null {
+  if (!tags) return null;
+  const raw =
+    tags.maxspeed ||
+    tags['maxspeed:forward'] ||
+    tags['maxspeed:backward'] ||
+    tags['source:maxspeed'] ||
+    tags['zone:maxspeed'] ||
+    '';
+  return parseMaxspeedString(raw, tags.highway);
+}
+
 export function buildOverpassQuery(key: string): string | null {
   const b = parseOsmTileBounds(key);
   if (!b) return null;
@@ -245,7 +250,10 @@ export function buildOverpassQuery(key: string): string | null {
   return [
     '[out:json][timeout:12];',
     '(',
-    `way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"](${bbox});`,
+    `way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"](${bbox});`,
+    `way["highway"="service"]["name"](${bbox});`,
+    `way["highway"="service"]["maxspeed"](${bbox});`,
+    `way["highway"="service"]["tunnel"](${bbox});`,
     `node["highway"="speed_camera"](${bbox});`,
     `node["enforcement"="maxspeed"](${bbox});`,
     `node["railway"="level_crossing"](${bbox});`,
@@ -312,13 +320,41 @@ export function parseOverpassResponseToTile(
       const tunnel = Boolean(
         tags.tunnel && tags.tunnel !== 'no' && tags.tunnel !== 'false',
       );
-      const oneway = tags.oneway === 'yes' || tags.oneway === '1' || tags.highway === 'motorway';
+      const isReverseOneway = tags.oneway === '-1';
+      if (isReverseOneway) {
+        const reversed: number[] = [];
+        for (let i = pts.length - 2; i >= 0; i -= 2) {
+          reversed.push(pts[i], pts[i + 1]);
+        }
+        pts.splice(0, pts.length, ...reversed);
+      }
+
+      const oneway =
+        isReverseOneway ||
+        tags.oneway === 'yes' ||
+        tags.oneway === '1' ||
+        tags.junction === 'roundabout' ||
+        tags.highway === 'motorway';
       const name = tags.name?.trim() || tags.ref?.trim() || null;
-      const maxspeed = parseMaxspeedTag(tags);
+
+      const baseMaxspeed = parseMaxspeedTag(tags);
+      const fwdParsed = tags['maxspeed:forward']
+        ? parseMaxspeedString(tags['maxspeed:forward'], tags.highway)
+        : null;
+      const bwdParsed = tags['maxspeed:backward']
+        ? parseMaxspeedString(tags['maxspeed:backward'], tags.highway)
+        : null;
+
+      const maxspeed = isReverseOneway
+        ? (bwdParsed ?? baseMaxspeed)
+        : (fwdParsed ?? baseMaxspeed);
+      const maxspeedBackward =
+        !oneway && bwdParsed !== null && bwdParsed !== maxspeed ? bwdParsed : undefined;
 
       ways.push({
         name,
         maxspeed,
+        ...(maxspeedBackward !== undefined ? { maxspeedBackward } : {}),
         highway: tags.highway,
         tunnel,
         oneway,
@@ -424,12 +460,13 @@ export function saveOsmTileToCache(tile: OsmRoadTile): void {
   const storage = getStorage();
   if (!storage) return;
 
+  const nowTs = Date.now();
   try {
     const serialized = JSON.stringify(tile);
     const entryBytes = serialized.length * 2;
     let index = readTileIndex().filter((item) => item.key !== tile.key);
-    index.push({ key: tile.key, fetchedAt: tile.fetchedAt, bytes: entryBytes });
-    index.sort((a, b) => a.fetchedAt - b.fetchedAt);
+    index.push({ key: tile.key, fetchedAt: tile.fetchedAt, lastUsedAt: nowTs, bytes: entryBytes });
+    index.sort((a, b) => (a.lastUsedAt ?? a.fetchedAt) - (b.lastUsedAt ?? b.fetchedAt));
 
     let totalBytes = index.reduce((sum, item) => sum + (item.bytes || 0), 0);
     while (
@@ -449,7 +486,9 @@ export function saveOsmTileToCache(tile: OsmRoadTile): void {
   } catch {
     // If localStorage quota is tight, prune half of cached tiles and retry once
     try {
-      let index = readTileIndex().sort((a, b) => a.fetchedAt - b.fetchedAt);
+      const index = readTileIndex().sort(
+        (a, b) => (a.lastUsedAt ?? a.fetchedAt) - (b.lastUsedAt ?? b.fetchedAt),
+      );
       const dropCount = Math.max(1, Math.ceil(index.length / 2));
       for (let i = 0; i < dropCount; i++) {
         const dropped = index.shift();
@@ -460,7 +499,12 @@ export function saveOsmTileToCache(tile: OsmRoadTile): void {
       }
       const serialized = JSON.stringify(tile);
       storage.setItem(`${OSM_TILE_KEY_PREFIX}${tile.key}`, serialized);
-      index.push({ key: tile.key, fetchedAt: tile.fetchedAt, bytes: serialized.length * 2 });
+      index.push({
+        key: tile.key,
+        fetchedAt: tile.fetchedAt,
+        lastUsedAt: nowTs,
+        bytes: serialized.length * 2,
+      });
       writeTileIndex(index);
       notifyOsmCacheUpdated();
     } catch {
@@ -635,6 +679,7 @@ export function matchRoadAndHazards(
   headingDeg: number | null,
   speedKmh: number | null,
   tiles: OsmRoadTile[],
+  forceHeadingReliable: boolean = false,
 ): OsmRoadMatch {
   if (tiles.length === 0) {
     return {
@@ -650,16 +695,17 @@ export function matchRoadAndHazards(
   const hasReliableHeading =
     headingDeg !== null &&
     Number.isFinite(headingDeg) &&
-    (speedKmh === null || speedKmh >= 6);
+    (forceHeadingReliable || speedKmh === null || speedKmh >= 6);
 
   let bestWay: OsmRoadSegment | null = null;
+  let bestWayReverse = false;
   let bestScore = Infinity;
 
   for (const tile of tiles) {
     for (const way of tile.ways) {
       const pts = way.pts;
-      let minDist = Infinity;
-      let segBearing = 0;
+      let bestSegScore = Infinity;
+      let bestSegReverse = false;
 
       for (let i = 0; i <= pts.length - 4; i += 2) {
         const res = pointToSegmentDistanceMeters(
@@ -670,38 +716,55 @@ export function matchRoadAndHazards(
           pts[i + 2],
           pts[i + 3],
         );
-        if (res.distM < minDist) {
-          minDist = res.distM;
-          segBearing = res.bearingDeg;
+        if (res.distM > 45) continue;
+
+        let segHeadingPenalty = 0;
+        let segReverse = false;
+        if (hasReliableHeading && headingDeg !== null) {
+          const diffFwd = normalizeAngleDiff(headingDeg, res.bearingDeg);
+          const diffRev = way.oneway
+            ? diffFwd
+            : normalizeAngleDiff(headingDeg, (res.bearingDeg + 180) % 360);
+          segReverse = !way.oneway && diffRev < diffFwd;
+          const minAngle = Math.min(diffFwd, diffRev);
+
+          if (way.oneway && diffFwd > 110) {
+            segHeadingPenalty = 80;
+          } else if (minAngle > 60) {
+            segHeadingPenalty = 45;
+          } else if (minAngle > 28) {
+            segHeadingPenalty = 12;
+          }
+        }
+
+        const segScore = res.distM + segHeadingPenalty;
+        if (segScore < bestSegScore) {
+          bestSegScore = segScore;
+          bestSegReverse = segReverse;
         }
       }
 
-      if (minDist > 45) continue;
-
-      let headingPenalty = 0;
-      if (hasReliableHeading && headingDeg !== null) {
-        const diffFwd = normalizeAngleDiff(headingDeg, segBearing);
-        const diffRev = way.oneway ? diffFwd : normalizeAngleDiff(headingDeg, (segBearing + 180) % 360);
-        const minAngle = Math.min(diffFwd, diffRev);
-        if (minAngle > 55) {
-          headingPenalty = 32;
-        } else if (minAngle > 28) {
-          headingPenalty = 10;
-        }
-      }
+      if (!Number.isFinite(bestSegScore)) continue;
 
       const priorityBonus = (HIGHWAY_PRIORITY[way.highway] ?? 0) * 1.4;
       const metadataBonus = (way.name ? 2.5 : 0) + (way.maxspeed ? 2.0 : 0);
-      const score = minDist + headingPenalty - priorityBonus - metadataBonus;
+      const score = bestSegScore - priorityBonus - metadataBonus;
 
       if (score < bestScore) {
         bestScore = score;
         bestWay = way;
+        bestWayReverse = bestSegReverse;
       }
     }
   }
 
   const inTunnel = Boolean(bestWay?.tunnel);
+  const resolvedSpeedLimit = bestWay
+    ? bestWayReverse && bestWay.maxspeedBackward != null
+      ? bestWay.maxspeedBackward
+      : bestWay.maxspeed
+    : null;
+
   let upcomingHazard: OsmHazardAlert | null = null;
   let bestHazardDist = Infinity;
   const seenHazards = new Set<string>();
@@ -719,9 +782,9 @@ export function matchRoadAndHazards(
       if (hasReliableHeading && headingDeg !== null) {
         const bearing = computeBearingDeg(lat, lon, hz.lat, hz.lon);
         const angleOff = normalizeAngleDiff(headingDeg, bearing);
-        if (angleOff > 52) continue;
+        if (angleOff > 48) continue;
         const lateralM = distM * Math.sin((angleOff * Math.PI) / 180);
-        if (lateralM > 75 && distM > 45) continue;
+        if (lateralM > 40 && distM > 45) continue;
       } else if (distM > 220) {
         // Without movement/heading, only show nearby hazards
         continue;
@@ -742,7 +805,7 @@ export function matchRoadAndHazards(
 
   return {
     streetName: bestWay?.name ?? null,
-    speedLimitKmh: bestWay?.maxspeed ?? null,
+    speedLimitKmh: resolvedSpeedLimit,
     highwayClass: bestWay?.highway ?? null,
     inTunnel,
     upcomingHazard,

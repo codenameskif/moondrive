@@ -1,5 +1,6 @@
 import type {
   CarTelemetry,
+  ObdDemoScenario,
   ObdDiagnosticsState,
   ObdThresholdKey,
   SafetySettings,
@@ -565,16 +566,30 @@ export class Elm327DemoEmulator {
   private t = 40;
   private dtc: string[] = ['P0300', 'P0171'];
   private mil = true;
+  private scenario: ObdDemoScenario = 'normal';
+  private scenarioStartT = 40;
 
   public reset(): void {
     this.t = 40;
     this.dtc = ['P0300', 'P0171'];
     this.mil = true;
+    this.scenario = 'normal';
+    this.scenarioStartT = 40;
+  }
+
+  public setScenario(next: ObdDemoScenario): void {
+    this.scenario = next;
+    this.scenarioStartT = this.t;
+  }
+
+  public getScenario(): ObdDemoScenario {
+    return this.scenario;
   }
 
   public sampleValues() {
     this.t += 0.35;
     const t = this.t;
+    const scenarioElapsed = Math.max(0, t - this.scenarioStartT);
     const spd = Math.round(Math.max(0, 68 + 60 * Math.sin(t * 0.085)));
     const gearIdx = [0, 9, 22, 38, 58, 86].filter((x) => spd >= x).length - 1;
     const ratios = [58, 33, 22, 16.5, 13, 10.8];
@@ -592,11 +607,23 @@ export class Elm327DemoEmulator {
     const cons =
       spd >= 5 ? Number((((maf * 3600) / (14.7 * 745) / spd) * 100).toFixed(1)) : null;
 
+    let tmp = Math.round(55 + warm * 37);
+    let volt = Number((14.1 + Math.sin(t * 0.3) * 0.15).toFixed(1));
+    if (this.scenario === 'voltage-drop') {
+      // Simulate alternator voltage gradually sagging from 14.1V to 13.0V before hitting hard 12.6V threshold
+      const dropProgress = Math.min(1, scenarioElapsed / 6.5);
+      volt = Number((14.1 - dropProgress * 1.1).toFixed(1));
+    } else if (this.scenario === 'coolant-rise') {
+      // Simulate post-warmup coolant creeping from 90°C to 99°C before hitting 100°C warn threshold
+      const riseProgress = Math.min(1, scenarioElapsed / 6.5);
+      tmp = Math.round(90 + riseProgress * 9);
+    }
+
     return {
       spd,
       rpm,
-      tmp: Math.round(55 + warm * 37),
-      volt: Number((14.1 + Math.sin(t * 0.3) * 0.15).toFixed(1)),
+      tmp,
+      volt,
       load: Math.round(ld),
       thr: Math.round(Math.max(0, ld * 0.55 - 4)),
       ped: Math.round(Math.max(0, ld * 0.5 - 3)),
@@ -769,6 +796,7 @@ export function createInitialObdState(): ObdDiagnosticsState {
     ffBusy: false,
     values: {},
     history: Object.fromEntries(OBD_PIDS.map((p) => [p.k, []])),
+    driftHistory: {},
     minMax: {},
     log: [],
     showPoll: false,

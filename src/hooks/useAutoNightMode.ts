@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ThemeSettings } from '../types/launcher';
 import { t, useLang } from '../utils/i18n';
 import { getNativeBridge, subscribeNativeEvent } from '../utils/nativeBridge';
@@ -17,12 +17,33 @@ declare global {
   }
 }
 
+export const THEME_TRANSITION_DURATION_MS = 520;
+
+export function getLuxHysteresisExitThreshold(luxThreshold: number): number {
+  return luxThreshold + Math.max(15, Math.round(luxThreshold * 0.15));
+}
+
+export function resolveLuxNightState(
+  currentLux: number,
+  luxThreshold: number,
+  prevDarkByLux: boolean | null,
+): boolean {
+  if (currentLux < luxThreshold) {
+    return true;
+  }
+  if (prevDarkByLux === true) {
+    return currentLux < getLuxHysteresisExitThreshold(luxThreshold);
+  }
+  return false;
+}
+
 export function computeEffectiveBrightness(
   baseBrightness: number,
   themeSettings: ThemeSettings,
   now: Date,
   currentLux: number | null,
   headlightsOn: boolean | null = null,
+  darkByLuxOverride?: boolean | null,
 ): { brightness: number; stage: 'manual' | 'day' | 'evening' | 'night' | 'lux-dark' } {
   const clampedBase = Math.min(100, Math.max(5, Math.round(baseBrightness)));
   if (!themeSettings.autoBrightness) {
@@ -36,7 +57,11 @@ export function computeEffectiveBrightness(
       stage: 'night',
     };
   }
-  if (currentLux !== null && currentLux < luxThreshold) {
+  const isDarkByLux =
+    darkByLuxOverride !== undefined && darkByLuxOverride !== null
+      ? darkByLuxOverride
+      : currentLux !== null && currentLux < luxThreshold;
+  if (isDarkByLux) {
     return {
       brightness: Math.min(clampedBase, Math.max(15, Math.round(clampedBase * 0.45))),
       stage: 'lux-dark',
@@ -71,6 +96,10 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
   const [hardwareLux, setHardwareLux] = useState<number | null>(null);
   const [sensorAvailable, setSensorAvailable] = useState<boolean>(false);
   const [headlightsOn, setHeadlightsOn] = useState<boolean | null>(null);
+  const prevLuxDarkRef = useRef<boolean | null>(null);
+  const prevIsDarkRef = useRef<boolean | null>(null);
+  const transitionRafRef = useRef<number | null>(null);
+  const transitionTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const bridge = getNativeBridge();
@@ -103,7 +132,7 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
 
     const readBridgeLux = () => {
       const bridgeLux = bridge?.getLux?.();
-      if (typeof bridgeLux === 'number' && Number.isFinite(bridgeLux)) {
+      if (typeof bridgeLux === 'number' && Number.isFinite(bridgeLux) && bridgeLux >= 0) {
         setHardwareLux(Math.round(bridgeLux));
         setSensorAvailable(true);
         return true;
@@ -113,9 +142,13 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
 
     const hasBridgeLux = readBridgeLux();
     const onNativeLux = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ lux?: number } | number>).detail;
+      const detail = (ev as CustomEvent<{ lux?: number | null; available?: boolean } | number>).detail;
+      if (detail && typeof detail === 'object' && detail.available === false) {
+        setSensorAvailable(false);
+        return;
+      }
       const val = typeof detail === 'number' ? detail : detail?.lux;
-      if (typeof val === 'number' && Number.isFinite(val)) {
+      if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
         setHardwareLux(Math.round(val));
         setSensorAvailable(true);
       }
@@ -142,7 +175,7 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
 
     let sensor: AmbientSensorInstance | null = null;
     const handleReading = () => {
-      if (sensor && typeof sensor.illuminance === 'number') {
+      if (sensor && typeof sensor.illuminance === 'number' && sensor.illuminance >= 0) {
         setHardwareLux(Math.round(sensor.illuminance));
         setSensorAvailable(true);
       }
@@ -176,7 +209,7 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
   const currentLux = hardwareLux;
   const lang = useLang();
 
-  const { isDark, reason } = useMemo(() => {
+  const { isDark, reason, darkByLux } = useMemo(() => {
     const hour = now.getHours();
     const {
       mode,
@@ -187,23 +220,32 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
     } = themeSettings;
 
     if (mode === 'dark') {
-      return { isDark: true, reason: t('Принудительно ночь') };
+      return { isDark: true, reason: t('Принудительно ночь'), darkByLux: null as boolean | null };
     }
     if (mode === 'light') {
-      return { isDark: false, reason: t('Принудительно день') };
+      return { isDark: false, reason: t('Принудительно день'), darkByLux: null as boolean | null };
     }
 
     if (nightOnHeadlights && headlightsOn === true) {
-      return { isDark: true, reason: t('Габариты / фары (ILL)') };
+      return {
+        isDark: true,
+        reason: t('Габариты / фары (ILL)'),
+        darkByLux: null as boolean | null,
+      };
     }
 
     if (sensorAvailable && currentLux !== null) {
-      const darkByLux = currentLux < luxThreshold;
+      const nextDarkByLux = resolveLuxNightState(currentLux, luxThreshold, prevLuxDarkRef.current);
+      const effectiveThreshold =
+        nextDarkByLux && currentLux >= luxThreshold
+          ? getLuxHysteresisExitThreshold(luxThreshold)
+          : luxThreshold;
       return {
-        isDark: darkByLux,
-        reason: darkByLux
-          ? t('Датчик света: {} лк (< {} лк)', currentLux, luxThreshold)
+        isDark: nextDarkByLux,
+        reason: nextDarkByLux
+          ? t('Датчик света: {} лк (< {} лк)', currentLux, effectiveThreshold)
           : t('Датчик света: {} лк (>= {} лк)', currentLux, luxThreshold),
+        darkByLux: nextDarkByLux,
       };
     }
 
@@ -225,21 +267,83 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
             String(nightStartHour).padStart(2, '0'),
             String(dayStartHour).padStart(2, '0'),
           ),
+      darkByLux: null as boolean | null,
     };
   }, [now, themeSettings, currentLux, sensorAvailable, headlightsOn, lang]);
 
   useEffect(() => {
+    prevLuxDarkRef.current = darkByLux;
+  }, [darkByLux]);
+
+  useEffect(() => {
+    return () => {
+      if (transitionRafRef.current !== null) {
+        window.cancelAnimationFrame(transitionRafRef.current);
+        transitionRafRef.current = null;
+      }
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+        transitionTimerRef.current = null;
+      }
+      document.documentElement.classList.remove('theme-transitioning');
+    };
+  }, []);
+
+  useEffect(() => {
     const root = document.documentElement;
-    if (isDark) {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
     root.setAttribute('data-accent', themeSettings.accentColor);
+    const isReducedMotion =
+      themeSettings.reduceMotion ||
+      themeSettings.effectsMode === 'off' ||
+      (typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
     if (themeSettings.reduceMotion || themeSettings.effectsMode === 'off') {
       root.classList.add('reduce-motion');
     } else {
       root.classList.remove('reduce-motion');
+    }
+
+    const wasDark = prevIsDarkRef.current;
+    prevIsDarkRef.current = isDark;
+
+    if (transitionRafRef.current !== null) {
+      window.cancelAnimationFrame(transitionRafRef.current);
+      transitionRafRef.current = null;
+    }
+
+    const applyDarkClass = (dark: boolean) => {
+      if (dark) {
+        root.classList.add('dark');
+      } else {
+        root.classList.remove('dark');
+      }
+    };
+
+    if (wasDark !== null && wasDark !== isDark && !isReducedMotion) {
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+        transitionTimerRef.current = null;
+      }
+      root.classList.add('theme-transitioning');
+      transitionRafRef.current = window.requestAnimationFrame(() => {
+        transitionRafRef.current = null;
+        applyDarkClass(isDark);
+      });
+      transitionTimerRef.current = window.setTimeout(() => {
+        transitionTimerRef.current = null;
+        root.classList.remove('theme-transitioning');
+      }, THEME_TRANSITION_DURATION_MS + 60);
+    } else {
+      if (isReducedMotion) {
+        if (transitionTimerRef.current !== null) {
+          window.clearTimeout(transitionTimerRef.current);
+          transitionTimerRef.current = null;
+        }
+        root.classList.remove('theme-transitioning');
+      }
+      applyDarkClass(isDark);
     }
 
     const scaleValues = [0.85, 1, 1.15, 1.28];
@@ -268,5 +372,6 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
     currentLux,
     sensorAvailable,
     headlightsOn,
+    darkByLux,
   };
 }

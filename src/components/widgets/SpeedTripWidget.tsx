@@ -28,9 +28,14 @@ import {
 import { WidgetSizeButton } from './WidgetSizeButton';
 
 function formatHazardLabel(hz: OsmHazardAlert): string {
-  const distText = hz.distanceM >= 1000 ? `${(hz.distanceM / 1000).toFixed(1)} км` : t('{} м', hz.distanceM);
+  const distText =
+    hz.distanceM >= 1000
+      ? t('{} км', (hz.distanceM / 1000).toFixed(1))
+      : t('{} м', hz.distanceM);
   if (hz.kind === 'camera') {
-    return t('Камера · {}', distText);
+    return hz.maxspeed
+      ? t('Камера {} · {}', hz.maxspeed, distText)
+      : t('Камера · {}', distText);
   }
   if (hz.kind === 'crossing') {
     return t('Переезд · {}', distText);
@@ -78,9 +83,46 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
     telemetry.speedKmh !== null ? 'OBD' : gps.speedKmh !== null ? 'GPS' : null;
 
   const roadAssistEnabled = safetySettings?.osmRoadAssistEnabled ?? true;
-  const roadLimitKmh = roadAssistEnabled ? (osmRoadInfo?.speedLimitKmh ?? null) : null;
+  const useRoadLimit = safetySettings?.osmUseRoadLimit ?? true;
+  const speedLimitAlert = safetySettings?.speedLimitAlert ?? true;
+  const liveRoadLimitKmh = roadAssistEnabled ? (osmRoadInfo?.speedLimitKmh ?? null) : null;
+  const lastKnownLimitKmh = roadAssistEnabled
+    ? (osmRoadInfo?.lastKnownSpeedLimitKmh ?? null)
+    : null;
+  const manualLimitKmh =
+    roadAssistEnabled && speedLimitAlert ? (safetySettings?.speedLimitKmh ?? null) : null;
+
+  const limitSource: 'osm' | 'last' | 'manual' | null =
+    liveRoadLimitKmh !== null
+      ? 'osm'
+      : lastKnownLimitKmh !== null
+        ? 'last'
+        : manualLimitKmh !== null
+          ? 'manual'
+          : null;
+  const activeRoadLimitKmh =
+    limitSource === 'osm'
+      ? liveRoadLimitKmh
+      : limitSource === 'last'
+        ? lastKnownLimitKmh
+        : manualLimitKmh;
   const roadLimitDisplay =
-    roadLimitKmh !== null ? convertSpeedValue(roadLimitKmh, speedUnit, language) : null;
+    activeRoadLimitKmh !== null ? convertSpeedValue(activeRoadLimitKmh, speedUnit, language) : null;
+  const roadLimitTitle =
+    roadLimitDisplay === null
+      ? undefined
+      : limitSource === 'osm'
+        ? t('Ограничение скорости: {}', roadLimitDisplay)
+        : limitSource === 'last'
+          ? t('Последний известный лимит: {}', roadLimitDisplay)
+          : t('Заданный вручную лимит: {}', roadLimitDisplay);
+  const roadLimitRingClass =
+    limitSource === 'osm'
+      ? 'border-red-600 bg-white text-zinc-900'
+      : limitSource === 'last'
+        ? 'border-red-500/75 bg-white/95 text-zinc-800'
+        : 'border-red-500/60 border-dashed bg-white/90 text-zinc-700';
+
   const roadStreetName = roadAssistEnabled ? (osmRoadInfo?.streetName ?? null) : null;
   const roadInTunnel = roadAssistEnabled && Boolean(osmRoadInfo?.inTunnel);
   const roadHazard =
@@ -88,8 +130,16 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
       ? (osmRoadInfo?.upcomingHazard ?? null)
       : null;
   const speedTolerance = safetySettings?.osmSpeedToleranceKmh ?? 10;
+  const effectiveThresholdKmh =
+    roadAssistEnabled && useRoadLimit && (liveRoadLimitKmh ?? lastKnownLimitKmh) !== null
+      ? (liveRoadLimitKmh ?? lastKnownLimitKmh)! + speedTolerance
+      : speedLimitAlert && safetySettings?.speedLimitKmh
+        ? safetySettings.speedLimitKmh
+        : null;
   const isOverRoadLimit =
-    roadLimitKmh !== null && rawSpeedKmh !== null && rawSpeedKmh > roadLimitKmh + speedTolerance;
+    effectiveThresholdKmh !== null &&
+    rawSpeedKmh !== null &&
+    rawSpeedKmh > effectiveThresholdKmh;
 
   const rpmValue =
     telemetry.rpm ??
@@ -188,8 +238,8 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
               <div className="flex items-center gap-1.5">
                 {roadLimitDisplay !== null && (
                   <span
-                    title={t('Ограничение скорости: {}', roadLimitDisplay)}
-                    className="w-7 h-7 rounded-full bg-white text-zinc-900 border-[2.5px] border-red-600 font-mono-tabular text-[11px] font-bold flex items-center justify-center leading-none shrink-0"
+                    title={roadLimitTitle}
+                    className={`w-7 h-7 rounded-full border-[2.5px] font-mono-tabular text-[11px] font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
                   >
                     {roadLimitDisplay}
                   </span>
@@ -316,8 +366,8 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
             <div className="flex items-center gap-2 shrink-0">
               {roadLimitDisplay !== null && (
                 <span
-                  title={t('Ограничение скорости: {}', roadLimitDisplay)}
-                  className="w-9 h-9 rounded-full bg-white text-zinc-900 border-[3px] border-red-600 font-mono-tabular text-sm font-bold flex items-center justify-center leading-none shrink-0"
+                  title={roadLimitTitle}
+                  className={`w-9 h-9 rounded-full border-[3px] font-mono-tabular text-sm font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
                 >
                   {roadLimitDisplay}
                 </span>
@@ -431,7 +481,10 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
               {(roadLimitDisplay !== null || roadStreetName || roadHazard || roadInTunnel) && (
                 <div className="mt-3 flex flex-wrap items-center justify-center gap-2 max-w-full">
                   {roadLimitDisplay !== null && (
-                    <span className="w-9 h-9 rounded-full bg-white text-zinc-900 border-[3px] border-red-600 font-mono-tabular text-sm font-bold flex items-center justify-center leading-none shrink-0">
+                    <span
+                      title={roadLimitTitle}
+                      className={`w-9 h-9 rounded-full border-[3px] font-mono-tabular text-sm font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
+                    >
                       {roadLimitDisplay}
                     </span>
                   )}

@@ -75,6 +75,7 @@ export default function App() {
   const [connectionsModalOpen, setConnectionsModalOpen] = useState<boolean>(false);
   const [connectionsModalTab, setConnectionsModalTab] = useState<ConnectionsModalTab>('bluetooth');
   const [telemetryModalOpen, setTelemetryModalOpen] = useState<boolean>(false);
+  const [telemetryInitialTab, setTelemetryInitialTab] = useState<'live' | 'dtc'>('live');
   const [tpmsModalOpen, setTpmsModalOpen] = useState<boolean>(false);
   const [warningsModalOpen, setWarningsModalOpen] = useState<boolean>(false);
   const [calendarModalOpen, setCalendarModalOpen] = useState<boolean>(false);
@@ -85,6 +86,7 @@ export default function App() {
   const [drivingScreenMode, setDrivingScreenMode] = useState<'closed' | 'test' | 'auto'>('closed');
   const [drivingBypassed, setDrivingBypassed] = useState<boolean>(false);
   const [startupBriefingDone, setStartupBriefingDone] = useState<boolean>(false);
+  const [homeLaunchIntroDone, setHomeLaunchIntroDone] = useState<boolean>(false);
   const [warmupPhase, setWarmupPhase] = useState<'idle' | 'heating' | 'ready' | 'done'>('idle');
   const warmupBaseTempRef = useRef<number | null>(null);
   const [hardwareFeedback, setHardwareFeedback] = useState<HardwareActionFeedback | null>(null);
@@ -134,6 +136,8 @@ export default function App() {
     tpmsStatus,
     obdState,
     obdEvents,
+    demoScenario,
+    setDemoScenario,
     connectWsCan,
     connectSerialObd,
     connectBleObd,
@@ -200,7 +204,7 @@ export default function App() {
     profile.hardwareModules.airplaneMode,
   );
 
-  const { isDark, reason, currentLux, headlightsOn } = useAutoNightMode(
+  const { isDark, reason, currentLux, headlightsOn, darkByLux } = useAutoNightMode(
     profile.themeSettings,
     now,
   );
@@ -213,8 +217,9 @@ export default function App() {
         now,
         currentLux,
         headlightsOn,
+        darkByLux,
       ).brightness,
-    [profile.audioSettings.brightness, profile.themeSettings, now, currentLux, headlightsOn],
+    [profile.audioSettings.brightness, profile.themeSettings, now, currentLux, headlightsOn, darkByLux],
   );
   const autoBrightnessActiveRef = useRef<boolean>(profile.themeSettings.autoBrightness);
   autoBrightnessActiveRef.current = profile.themeSettings.autoBrightness;
@@ -248,19 +253,25 @@ export default function App() {
       profile.hardwareModules.gpsEnabled,
     online: network.online && !profile.hardwareModules.airplaneMode,
     hazardAlertsEnabled: profile.safetySettings.osmHazardAlertsEnabled ?? true,
+    soundEnabled:
+      (profile.safetySettings.osmHazardSoundEnabled ?? true) &&
+      profile.audioSettings.volume > 0,
   });
+
+  const resolvedOsmLimitKmh =
+    osmRoadInfo.speedLimitKmh ?? osmRoadInfo.lastKnownSpeedLimitKmh ?? null;
 
   const effectiveSpeedLimitKmh = useMemo(() => {
     if (
       (profile.safetySettings.osmRoadAssistEnabled ?? true) &&
       (profile.safetySettings.osmUseRoadLimit ?? true) &&
-      osmRoadInfo.speedLimitKmh !== null
+      resolvedOsmLimitKmh !== null
     ) {
-      return osmRoadInfo.speedLimitKmh + (profile.safetySettings.osmSpeedToleranceKmh ?? 10);
+      return resolvedOsmLimitKmh + (profile.safetySettings.osmSpeedToleranceKmh ?? 10);
     }
     return profile.safetySettings.speedLimitKmh;
   }, [
-    osmRoadInfo.speedLimitKmh,
+    resolvedOsmLimitKmh,
     profile.safetySettings.osmRoadAssistEnabled,
     profile.safetySettings.osmSpeedToleranceKmh,
     profile.safetySettings.osmUseRoadLimit,
@@ -1114,7 +1125,10 @@ export default function App() {
       openConnectionsModal(tab ?? 'bluetooth'),
     [openConnectionsModal],
   );
-  const handleOpenTelemetryModal = useCallback(() => setTelemetryModalOpen(true), []);
+  const handleOpenTelemetryModal = useCallback(() => {
+    setTelemetryInitialTab('live');
+    setTelemetryModalOpen(true);
+  }, []);
   const handleOpenWarningsModal = useCallback(() => setWarningsModalOpen(true), []);
   const handleOpenTpmsModal = useCallback(() => setTpmsModalOpen(true), []);
   const handleOpenMaintenanceSettings = useCallback(() => {
@@ -1179,6 +1193,7 @@ export default function App() {
     [profile.mapWeatherSettings.quickMapApp, gps.latitude, gps.longitude],
   );
   const handleTestDrivingMode = useCallback(() => setDrivingScreenMode('test'), []);
+  const handleHomeLaunchIntroDone = useCallback(() => setHomeLaunchIntroDone(true), []);
   const handleChangeDock = useCallback(
     (
       nextApps: DockItemId[],
@@ -1276,6 +1291,8 @@ export default function App() {
               language={profile.systemSettings.language}
               tempUnit={profile.mapWeatherSettings.tempUnit}
               reduceMotion={profile.themeSettings.reduceMotion}
+              playLaunchAnimation={!homeLaunchIntroDone && profile.themeSettings.effectsMode !== 'off'}
+              onLaunchAnimationDone={handleHomeLaunchIntroDone}
               startupBriefingDone={startupBriefingDone}
               onStartupBriefingDone={handleStartupBriefingDone}
               warmupWidget={warmupWidgetNode}
@@ -1399,6 +1416,8 @@ export default function App() {
               resolutionPreset={profile.launcherLayout.resolutionPreset}
               canStatus={canStatus}
               obdState={obdState}
+              demoScenario={demoScenario}
+              onChangeDemoScenario={setDemoScenario}
               customPids={profile.customPids}
               tempUnit={profile.mapWeatherSettings.tempUnit}
               thresholds={profile.safetySettings.obdThresholds}
@@ -1522,14 +1541,27 @@ export default function App() {
           language={profile.systemSettings.language}
           speedLimitAlert={profile.safetySettings.speedLimitAlert}
           speedLimitKmh={effectiveSpeedLimitKmh}
+          manualSpeedLimitKmh={profile.safetySettings.speedLimitKmh}
+          roadAssistEnabled={
+            (profile.safetySettings.osmRoadAssistEnabled ?? true) &&
+            profile.hardwareModules.gpsEnabled
+          }
           roadSpeedLimitKmh={osmRoadInfo.speedLimitKmh}
-          streetName={osmRoadInfo.streetName}
+          lastKnownRoadLimitKmh={osmRoadInfo.lastKnownSpeedLimitKmh ?? null}
+          streetName={
+            (profile.safetySettings.osmRoadAssistEnabled ?? true)
+              ? osmRoadInfo.streetName
+              : null
+          }
           upcomingHazard={
+            (profile.safetySettings.osmRoadAssistEnabled ?? true) &&
             (profile.safetySettings.osmHazardAlertsEnabled ?? true)
               ? osmRoadInfo.upcomingHazard
               : null
           }
-          inTunnel={osmRoadInfo.inTunnel}
+          inTunnel={
+            (profile.safetySettings.osmRoadAssistEnabled ?? true) && osmRoadInfo.inTunnel
+          }
           obdConnected={obdConnected}
           rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
           rpmWarn={profile.safetySettings.obdThresholds.rpm.warn}
@@ -1625,6 +1657,9 @@ export default function App() {
           onClose={() => setTelemetryModalOpen(false)}
           canStatus={canStatus}
           obdState={obdState}
+          initialTab={telemetryInitialTab}
+          demoScenario={demoScenario}
+          onChangeDemoScenario={setDemoScenario}
           customPids={profile.customPids}
           tempUnit={profile.mapWeatherSettings.tempUnit}
           thresholds={profile.safetySettings.obdThresholds}
@@ -1670,6 +1705,7 @@ export default function App() {
           onCalibrateTpms={() => sendCanCommand('calibrate_tpms')}
           onOpenTelemetry={() => {
             setTpmsModalOpen(false);
+            setTelemetryInitialTab('live');
             setTelemetryModalOpen(true);
           }}
         />
@@ -1681,9 +1717,10 @@ export default function App() {
           hasObdEvents={obdEvents.length > 0}
           onClose={() => setWarningsModalOpen(false)}
           onClearObdEvents={clearObdEvents}
-          onAction={(target) => {
+          onAction={(target, opts) => {
             setWarningsModalOpen(false);
             if (target === 'telemetry') {
+              setTelemetryInitialTab(opts?.telemetryTab ?? 'live');
               setTelemetryModalOpen(true);
             } else if (target === 'tpms') {
               setTpmsModalOpen(true);
@@ -1775,10 +1812,10 @@ export default function App() {
         />
 
         {/* Software Brightness Dimmer Overlay (active whenever global Settings.System brightness is unavailable) */}
-        {!capabilities.canSetBrightness && brightnessOverlayOpacity > 0 && (
+        {!capabilities.canSetBrightness && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-black z-[90]"
+            className="pointer-events-none absolute inset-0 bg-black z-[90] transition-opacity duration-500 ease-out"
             style={{ opacity: brightnessOverlayOpacity }}
           />
         )}

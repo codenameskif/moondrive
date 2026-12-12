@@ -2,11 +2,12 @@ import React, { useEffect } from 'react';
 import type {
   CanBusStatus,
   CustomPidDef,
+  ObdDemoScenario,
   ObdDiagnosticsState,
   SafetySettings,
   TempUnit,
 } from '../types/launcher';
-import { ObdTelemetryConsole } from './ObdTelemetryConsole';
+import { type ObdConsoleTab, ObdTelemetryConsole } from './ObdTelemetryConsole';
 import { t, useLang } from '../utils/i18n';
 
 interface TelemetryModalProps {
@@ -18,6 +19,9 @@ interface TelemetryModalProps {
   tempUnit: TempUnit;
   thresholds: SafetySettings['obdThresholds'];
   obdAlertsEnabled: boolean;
+  initialTab?: ObdConsoleTab;
+  demoScenario?: ObdDemoScenario;
+  onChangeDemoScenario?: (scenario: ObdDemoScenario) => void;
   onStartDemo: () => void;
   onToggleDemo: () => void;
   onConnectSerialObd: () => void;

@@ -5,7 +5,9 @@ import type {
   CarTelemetry,
   CustomPidDef,
   ObdAlertEvent,
+  ObdDemoScenario,
   ObdDiagnosticsState,
+  ObdDriftSample,
   ObdLogEntry,
   ObdThresholdKey,
   SafetySettings,
@@ -34,6 +36,7 @@ import {
   parseVinFromRaw,
   tempUnitLabel,
 } from '../utils/obdDiagnostics';
+import { analyzeTelemetryDrift, appendDriftSample } from '../utils/obdSmartDiagnostics';
 import { playObdAlertBeep } from '../utils/soundAlert';
 
 import type {
@@ -168,6 +171,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   const [tpmsStatus, setTpmsStatus] = useState<TpmsBridgeStatus>(INITIAL_TPMS_STATUS);
   const [obdState, setObdState] = useState<ObdDiagnosticsState>(() => createInitialObdState());
   const [obdEvents, setObdEvents] = useState<ObdAlertEvent[]>([]);
+  const [demoScenario, setDemoScenarioState] = useState<ObdDemoScenario>('normal');
 
   const optionsRef = useRef<UseVehicleBridgeOptions>(options);
   optionsRef.current = options;
@@ -185,6 +189,9 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   const demoActiveRef = useRef<boolean>(false);
   const demoEmuRef = useRef<Elm327DemoEmulator>(new Elm327DemoEmulator());
   const lastAlertAtRef = useRef<Record<string, { at: number; severity: 'warn' | 'crit' }>>({});
+  const obdValuesRef = useRef<Record<string, number | null>>({});
+  const obdHistoryRef = useRef<Record<string, number[]>>({});
+  const obdDriftHistoryRef = useRef<Record<string, ObdDriftSample[]>>({});
   const tripTrackerRef = useRef<{
     startMs: number | null;
     speedSum: number;
@@ -279,6 +286,54 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     }
   }, []);
 
+  const evaluateDriftAlerts = useCallback(
+    (
+      values: Record<string, number | null>,
+      history: Record<string, number[]>,
+      driftHistory: Record<string, ObdDriftSample[]>,
+    ) => {
+      const { thresholds, obdAlertsEnabled, tempUnit } = optionsRef.current;
+      if (!obdAlertsEnabled) return;
+
+      const report = analyzeTelemetryDrift({
+        values,
+        history,
+        driftHistory,
+        thresholds,
+        alertsEnabled: true,
+        tempUnit,
+      });
+
+      if (report.activeFindings.length === 0) return;
+
+      const nowMs = Date.now();
+      const newEvents: ObdAlertEvent[] = [];
+
+      for (const finding of report.activeFindings) {
+        const alertKey = `drift:${finding.channel}`;
+        const prevAlert = lastAlertAtRef.current[alertKey];
+        if (!prevAlert || nowMs - prevAlert.at > 90_000 || (prevAlert.severity === 'warn' && finding.severity === 'crit')) {
+          lastAlertAtRef.current[alertKey] = { at: nowMs, severity: finding.severity };
+          newEvents.push({
+            id: `drift-${finding.channel}-${nowMs}`,
+            at: nowMs,
+            severity: finding.severity,
+            metricKey: finding.channel === 'fuelTrim' ? 'ltft' : finding.channel,
+            kind: 'drift',
+            title: finding.title,
+            detail: `${finding.detail} ${finding.actionHint}`.trim(),
+          });
+        }
+      }
+
+      if (newEvents.length > 0) {
+        setObdEvents((prev) => [...newEvents, ...prev].slice(0, 60));
+        playObdAlertBeep(newEvents.some((ev) => ev.severity === 'crit') ? 'crit' : 'warn');
+      }
+    },
+    [],
+  );
+
   const recordSamples = useCallback(
     (samples: Record<string, number | null>) => {
       if (typeof samples.maf === 'number' && Number.isFinite(samples.maf)) {
@@ -288,16 +343,32 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         tripTrackerRef.current.lastConsL100 = samples.cons;
       }
 
-      setObdState((prev) => {
-        const nextValues = { ...prev.values };
-        const nextHistory = { ...prev.history };
-        const nextMinMax = { ...prev.minMax };
+      const nowMs = Date.now();
+      const minIntervalMs = demoActiveRef.current ? 1200 : 5000;
+      const DRIFT_KEYS = new Set(['volt', 'tmp', 'oil', 'ltft', 'oilp']);
 
+      const nextValues = { ...obdValuesRef.current };
+      const nextHistory = { ...obdHistoryRef.current };
+      const nextDriftHistory = { ...obdDriftHistoryRef.current };
+
+      for (const [k, rawVal] of Object.entries(samples)) {
+        nextValues[k] = rawVal;
+        if (rawVal !== null && Number.isFinite(rawVal)) {
+          nextHistory[k] = [...(nextHistory[k] ?? []), rawVal].slice(-60);
+          if (DRIFT_KEYS.has(k)) {
+            nextDriftHistory[k] = appendDriftSample(nextDriftHistory, k, rawVal, nowMs, minIntervalMs);
+          }
+        }
+      }
+
+      obdValuesRef.current = nextValues;
+      obdHistoryRef.current = nextHistory;
+      obdDriftHistoryRef.current = nextDriftHistory;
+
+      setObdState((prev) => {
+        const nextMinMax = { ...prev.minMax };
         for (const [k, rawVal] of Object.entries(samples)) {
-          nextValues[k] = rawVal;
           if (rawVal !== null && Number.isFinite(rawVal)) {
-            const arr = [...(nextHistory[k] ?? []), rawVal].slice(-60);
-            nextHistory[k] = arr;
             const curMM = nextMinMax[k];
             nextMinMax[k] = curMM
               ? { min: Math.min(curMM.min, rawVal), max: Math.max(curMM.max, rawVal) }
@@ -309,17 +380,19 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
           ...prev,
           values: nextValues,
           history: nextHistory,
+          driftHistory: nextDriftHistory,
           minMax: nextMinMax,
         };
       });
 
       evaluateThresholdAlerts(samples);
+      evaluateDriftAlerts(nextValues, nextHistory, nextDriftHistory);
     },
-    [evaluateThresholdAlerts],
+    [evaluateDriftAlerts, evaluateThresholdAlerts],
   );
 
   const mergeTelemetry = useCallback(
-    (patch: Partial<CarTelemetry>) => {
+    (patch: Partial<CarTelemetry>, opts?: { skipObdSync?: boolean }) => {
       setTelemetry((prev) => {
         const next: CarTelemetry = {
           ...prev,
@@ -397,7 +470,11 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         bridgeSamples.fuel = patch.fuelLevelPct;
       }
       if (Object.keys(bridgeSamples).length > 0) {
-        evaluateThresholdAlerts(bridgeSamples);
+        if (!opts?.skipObdSync && !demoActiveRef.current && !transportRef.current) {
+          recordSamples(bridgeSamples);
+        } else {
+          evaluateThresholdAlerts(bridgeSamples);
+        }
       }
 
       setCanStatus((prev) => ({
@@ -424,7 +501,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         }
       }
     },
-    [evaluateThresholdAlerts],
+    [evaluateThresholdAlerts, recordSamples],
   );
 
   const execObdCommand = useCallback(
@@ -528,6 +605,10 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     if (!keepBtTpms) {
       setTpmsStatus(INITIAL_TPMS_STATUS);
     }
+    obdValuesRef.current = {};
+    obdHistoryRef.current = {};
+    obdDriftHistoryRef.current = {};
+    setDemoScenarioState('normal');
     setObdState((prev) => ({
       ...createInitialObdState(),
       showPoll: prev.showPoll,
@@ -725,10 +806,47 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     [appendLog, execObdCommand],
   );
 
+  const setDemoScenario = useCallback((next: ObdDemoScenario) => {
+    demoEmuRef.current.setScenario(next);
+    setDemoScenarioState(next);
+    if (next === 'normal') {
+      obdDriftHistoryRef.current = {};
+      setObdState((prev) => ({ ...prev, driftHistory: {} }));
+    } else {
+      delete lastAlertAtRef.current['drift:voltage'];
+      delete lastAlertAtRef.current['drift:coolant'];
+      const nowMs = Date.now();
+      if (next === 'voltage-drop') {
+        const baseSeed: ObdDriftSample[] = [
+          { t: nowMs - 4000, v: 14.1 },
+          { t: nowMs - 2000, v: 14.1 },
+        ];
+        obdDriftHistoryRef.current = {
+          ...obdDriftHistoryRef.current,
+          volt: baseSeed,
+        };
+      } else if (next === 'coolant-rise') {
+        const baseSeed: ObdDriftSample[] = [
+          { t: nowMs - 4000, v: 90 },
+          { t: nowMs - 2000, v: 91 },
+        ];
+        obdDriftHistoryRef.current = {
+          ...obdDriftHistoryRef.current,
+          tmp: baseSeed,
+        };
+      }
+      setObdState((prev) => ({
+        ...prev,
+        driftHistory: { ...obdDriftHistoryRef.current },
+      }));
+    }
+  }, []);
+
   // Start interactive ELM327 Demo Emulator
   const startDemoObd = useCallback(async () => {
     await disconnectCan();
     demoEmuRef.current.reset();
+    setDemoScenarioState('normal');
     demoActiveRef.current = true;
 
     setCanStatus({
@@ -825,7 +943,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         );
 
         recordSamples(samples);
-        mergeTelemetry(demoEmuRef.current.toTelemetryPatch(v));
+        mergeTelemetry(demoEmuRef.current.toTelemetryPatch(v), { skipObdSync: true });
       } finally {
         pollInFlightRef.current = false;
       }
@@ -1001,7 +1119,9 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
         }
       }
       if (Object.keys(telemetryPatch).length > 0) {
-        mergeTelemetry(telemetryPatch);
+        mergeTelemetry(telemetryPatch, {
+          skipObdSync: Boolean(detail.pids && Object.keys(detail.pids).length > 0),
+        });
       }
 
       const hasPayloadSignal =
@@ -1461,7 +1581,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
 
           if (pollEpochRef.current !== serialEpoch) return;
           if (Object.keys(samples).length > 0) recordSamples(samples);
-          if (Object.keys(patch).length > 0) mergeTelemetry(patch);
+          if (Object.keys(patch).length > 0) mergeTelemetry(patch, { skipObdSync: true });
         } catch {
           if (pollEpochRef.current === serialEpoch) {
             setCanStatus((prev) => ({
@@ -1716,7 +1836,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
           }
 
           if (Object.keys(samples).length > 0) recordSamples(samples);
-          if (Object.keys(patch).length > 0) mergeTelemetry(patch);
+          if (Object.keys(patch).length > 0) mergeTelemetry(patch, { skipObdSync: true });
         } finally {
           pollInFlightRef.current = false;
         }
@@ -2002,6 +2122,8 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
     tpmsStatus,
     obdState,
     obdEvents,
+    demoScenario,
+    setDemoScenario,
     connectWsCan,
     connectSerialObd,
     connectBleObd,

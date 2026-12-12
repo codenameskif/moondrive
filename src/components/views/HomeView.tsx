@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { FmPreset } from '../../hooks/useAudioEngine';
 import type { WeatherData } from '../../hooks/useWeather';
 import type {
@@ -56,6 +56,8 @@ interface HomeViewProps {
   language?: LanguageCode;
   tempUnit?: TempUnit;
   reduceMotion: boolean;
+  playLaunchAnimation?: boolean;
+  onLaunchAnimationDone?: () => void;
   startupBriefingDone?: boolean;
   onStartupBriefingDone?: () => void;
   warmupWidget?: React.ReactNode;
@@ -138,6 +140,8 @@ export const HomeView = React.memo<HomeViewProps>(({
   language = 'auto',
   tempUnit = 'c',
   reduceMotion,
+  playLaunchAnimation = false,
+  onLaunchAnimationDone,
   startupBriefingDone = false,
   onStartupBriefingDone,
   warmupWidget = null,
@@ -178,6 +182,30 @@ export const HomeView = React.memo<HomeViewProps>(({
   expandedWidget,
   onToggleExpandWidget,
 }) => {
+  const [animateLaunchOnMount] = useState<boolean>(() => {
+    if (!playLaunchAnimation || reduceMotion) return false;
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return false;
+    }
+    return true;
+  });
+  const [launchSettled, setLaunchSettled] = useState<boolean>(() => !animateLaunchOnMount);
+
+  useEffect(() => {
+    if (!animateLaunchOnMount) return;
+    onLaunchAnimationDone?.();
+    const timer = window.setTimeout(() => {
+      setLaunchSettled(true);
+    }, 950);
+    return () => window.clearTimeout(timer);
+  }, [animateLaunchOnMount, onLaunchAnimationDone]);
+
+  const launchActive = animateLaunchOnMount && !launchSettled && !reduceMotion;
+
   const defaultPresetSize: WidgetSize =
     layout.homePreset === 'three-columns' ? 'column' : 'compact';
   const baseSizes = (Object.keys(layout.widgetSizes) as WidgetId[]).reduce(
@@ -300,7 +328,9 @@ export const HomeView = React.memo<HomeViewProps>(({
       {/* Subtle Automotive Abstract Background (parallel speed ribbons, telemetry arcs & dot grid) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden select-none text-zinc-900 dark:text-zinc-100"
+        className={`pointer-events-none absolute inset-0 overflow-hidden select-none text-zinc-900 dark:text-zinc-100 ${
+          launchActive ? 'home-bg-launch-in' : ''
+        }`}
       >
         <svg
           viewBox="0 0 1280 720"
@@ -417,7 +447,12 @@ export const HomeView = React.memo<HomeViewProps>(({
         {isBottomCompactBarOnly && (
           <div className="md:col-start-1 md:col-span-3 md:row-start-1 flex flex-col justify-between gap-2 px-1.5 sm:px-2 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2.5 min-w-0">
             <div className="flex items-start justify-between gap-3 min-w-0">
-              <div className="min-w-0 flex flex-col items-start gap-1">
+              <div
+                className={`min-w-0 flex flex-col items-start gap-1 ${
+                  launchActive ? 'widget-launch-in' : ''
+                }`}
+                style={launchActive ? { animationDelay: '40ms' } : undefined}
+              >
                 {layout.showHomeCompass && (
                   <HomeCompassWidget gps={gps} reduceMotion={reduceMotion} />
                 )}
@@ -430,7 +465,12 @@ export const HomeView = React.memo<HomeViewProps>(({
                   />
                 )}
               </div>
-              <div className="flex flex-col items-end gap-1 min-w-0 shrink-0">
+              <div
+                className={`flex flex-col items-end gap-1 min-w-0 shrink-0 ${
+                  launchActive ? 'widget-launch-in' : ''
+                }`}
+                style={launchActive ? { animationDelay: '90ms' } : undefined}
+              >
                 <NearestMaintenanceWidget
                   now={now}
                   telemetry={telemetry}
@@ -451,7 +491,10 @@ export const HomeView = React.memo<HomeViewProps>(({
                 />
               </div>
             </div>
-            <div className="flex items-end min-w-0">
+            <div
+              className={`flex items-end min-w-0 ${launchActive ? 'widget-launch-in' : ''}`}
+              style={launchActive ? { animationDelay: '130ms' } : undefined}
+            >
               <DriverBriefingBanner
                 now={now}
                 driverName={driverName}
@@ -476,10 +519,17 @@ export const HomeView = React.memo<HomeViewProps>(({
           </div>
         )}
 
-        {plan.placed.map((item) => (
+        {plan.placed.map((item, idx) => (
           <div
             key={item.id}
-            className={`min-h-0 min-w-0 h-full ${COL_START_CLASS[item.colStart]} ${COL_SPAN_CLASS[item.colSpan]} ${ROW_START_CLASS[item.rowStart]} ${ROW_SPAN_CLASS[item.rowSpan]}`}
+            className={`min-h-0 min-w-0 h-full ${COL_START_CLASS[item.colStart]} ${COL_SPAN_CLASS[item.colSpan]} ${ROW_START_CLASS[item.rowStart]} ${ROW_SPAN_CLASS[item.rowSpan]} ${
+              launchActive ? 'widget-launch-in' : ''
+            }`}
+            style={
+              launchActive
+                ? { animationDelay: `${(isBottomCompactBarOnly ? 160 : 60) + idx * 75}ms` }
+                : undefined
+            }
           >
             {renderWidget(item.id, item.size)}
           </div>

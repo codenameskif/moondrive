@@ -202,6 +202,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     osmUseRoadLimit: true,
     osmSpeedToleranceKmh: 10,
     osmHazardAlertsEnabled: true,
+    osmHazardSoundEnabled: true,
   },
   firstAidSettings: {
     showOnHome: false,

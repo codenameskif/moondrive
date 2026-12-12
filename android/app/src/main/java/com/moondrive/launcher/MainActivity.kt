@@ -52,6 +52,7 @@ import com.moondrive.launcher.system.AnrWatchdog
 import com.moondrive.launcher.system.BluetoothProfileController
 import com.moondrive.launcher.system.DeviceFeatureChecker
 import com.moondrive.launcher.system.HeadUnitMcuMonitor
+import com.moondrive.launcher.system.NativeLightSensorController
 import com.moondrive.launcher.system.NativeLocationController
 import com.moondrive.launcher.system.NativePhoneController
 import com.moondrive.launcher.system.PermissionManager
@@ -78,6 +79,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var headUnitBtBridge: HeadUnitBtMediaBridge
     private lateinit var mediaController: NativeMediaController
     private lateinit var locationController: NativeLocationController
+    private lateinit var lightSensorController: NativeLightSensorController
     private lateinit var phoneController: NativePhoneController
     private lateinit var mcuMonitor: HeadUnitMcuMonitor
     private lateinit var anrWatchdog: AnrWatchdog
@@ -441,6 +443,11 @@ class MainActivity : AppCompatActivity() {
             eventDispatcher = eventDispatcher,
         )
 
+        lightSensorController = NativeLightSensorController(
+            context = this,
+            eventDispatcher = eventDispatcher,
+        )
+
         phoneController = NativePhoneController(
             context = this,
             permissionManager = permissionManager,
@@ -492,6 +499,7 @@ class MainActivity : AppCompatActivity() {
             eventDispatcher = eventDispatcher,
             systemEventLog = systemEventLog,
             mcuMonitor = mcuMonitor,
+            lightSensorController = lightSensorController,
             onRequestRuntimePermissions = { keys, reqId -> launchRuntimePermissionsRequest(keys, reqId) },
             onOpenPermissionSettings = { key, reqId -> launchSpecialPermissionSettings(key, reqId) },
             onRequestDefaultLauncher = { reqId -> requestHomeLauncherRoleOrChooser(reqId) },
@@ -507,6 +515,7 @@ class MainActivity : AppCompatActivity() {
         anrWatchdog.start()
         mediaController.start()
         locationController.start()
+        lightSensorController.start()
         phoneController.start()
 
         systemEventLog.record(
@@ -550,6 +559,7 @@ class MainActivity : AppCompatActivity() {
         anrWatchdog.start()
         anrWatchdog.setForegroundActive(true)
         locationController.syncRegistration()
+        lightSensorController.start()
         phoneController.start()
         registerPackageReceiver()
     }
@@ -561,6 +571,8 @@ class MainActivity : AppCompatActivity() {
         recheckPermissionsAfterSettings()
         mediaController.refreshOnResume()
         locationController.syncRegistration()
+        lightSensorController.start()
+        lightSensorController.pushCurrentState()
         phoneController.refreshOnResume()
         pushHardwareStateSync()
     }
@@ -573,6 +585,7 @@ class MainActivity : AppCompatActivity() {
         capabilitiesProvider.unregisterReceivers()
         headUnitBtBridge.stop()
         mcuMonitor.stop()
+        lightSensorController.stop()
         unregisterPackageReceiver()
         super.onStop()
     }
@@ -594,6 +607,7 @@ class MainActivity : AppCompatActivity() {
         mcuMonitor.release()
         mediaController.release()
         locationController.stop()
+        lightSensorController.release()
         phoneController.release()
         if (::webView.isInitialized) {
             revokeBridgeTrust(webView)
@@ -1209,6 +1223,7 @@ class MainActivity : AppCompatActivity() {
                     eventDispatcher.flushPending()
                     pushPermissionsSync()
                     pushHardwareStateSync()
+                    lightSensorController.pushCurrentState()
                     maybeAutoRequestRuntimePermissions()
                 }
             }

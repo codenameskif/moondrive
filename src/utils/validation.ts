@@ -720,6 +720,9 @@ export function sanitizeLauncherSettings(
       osmHazardAlertsEnabled: Boolean(
         input.safetySettings?.osmHazardAlertsEnabled ?? defaults.safetySettings.osmHazardAlertsEnabled ?? true,
       ),
+      osmHazardSoundEnabled: Boolean(
+        input.safetySettings?.osmHazardSoundEnabled ?? defaults.safetySettings.osmHazardSoundEnabled ?? true,
+      ),
     },
     firstAidSettings: {
       showOnHome: Boolean(

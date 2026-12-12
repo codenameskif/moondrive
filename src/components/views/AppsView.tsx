@@ -19,6 +19,7 @@ import type {
   CustomPidDef,
   DockItemId,
   FirstAidSettings,
+  ObdDemoScenario,
   ObdDiagnosticsState,
   QuickMapAppTarget,
   ResolutionPreset,
@@ -38,6 +39,8 @@ interface AppsViewProps {
   resolutionPreset: ResolutionPreset;
   canStatus: CanBusStatus;
   obdState: ObdDiagnosticsState;
+  demoScenario?: ObdDemoScenario;
+  onChangeDemoScenario?: (scenario: ObdDemoScenario) => void;
   customPids: CustomPidDef[];
   tempUnit: TempUnit;
   thresholds: SafetySettings['obdThresholds'];
@@ -73,6 +76,8 @@ export const AppsView = React.memo<AppsViewProps>(({
   resolutionPreset,
   canStatus,
   obdState,
+  demoScenario,
+  onChangeDemoScenario,
   customPids,
   tempUnit,
   thresholds,
@@ -240,6 +245,8 @@ export const AppsView = React.memo<AppsViewProps>(({
           <ObdTelemetryConsole
             canStatus={canStatus}
             obdState={obdState}
+            demoScenario={demoScenario}
+            onChangeDemoScenario={onChangeDemoScenario}
             customPids={customPids}
             tempUnit={tempUnit}
             thresholds={thresholds}

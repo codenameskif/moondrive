@@ -252,6 +252,7 @@ export interface SafetySettings {
   osmUseRoadLimit?: boolean;
   osmSpeedToleranceKmh?: OsmSpeedToleranceKmh;
   osmHazardAlertsEnabled?: boolean;
+  osmHazardSoundEnabled?: boolean;
 }
 
 export interface FirstAidKitItem {
@@ -488,6 +489,7 @@ export interface OsmHazardAlert {
 export interface OsmRoadMatch {
   streetName: string | null;
   speedLimitKmh: number | null;
+  lastKnownSpeedLimitKmh?: number | null;
   highwayClass: string | null;
   inTunnel: boolean;
   upcomingHazard: OsmHazardAlert | null;
@@ -538,6 +540,13 @@ export interface ObdReadinessMonitor {
   ready: boolean;
 }
 
+export type ObdDemoScenario = 'normal' | 'voltage-drop' | 'coolant-rise';
+
+export interface ObdDriftSample {
+  t: number;
+  v: number;
+}
+
 export interface ObdDiagnosticsState {
   demo: boolean;
   vin: string;
@@ -549,6 +558,7 @@ export interface ObdDiagnosticsState {
   ffBusy: boolean;
   values: Record<string, number | null>;
   history: Record<string, number[]>;
+  driftHistory?: Record<string, ObdDriftSample[]>;
   minMax: Record<string, { min: number; max: number }>;
   log: ObdLogEntry[];
   showPoll: boolean;
@@ -564,6 +574,7 @@ export interface ObdAlertEvent {
   at: number;
   severity: 'warn' | 'crit';
   metricKey: ObdThresholdKey | 'oilp' | 'dtc';
+  kind?: 'threshold' | 'drift';
   title: string;
   detail: string;
 }

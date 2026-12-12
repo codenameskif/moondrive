@@ -19,6 +19,7 @@ import {
 } from './firstAid';
 import { getAppLocale, t } from './i18n';
 import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from './obdDiagnostics';
+import { analyzeDtcSet, analyzeTelemetryDrift } from './obdSmartDiagnostics';
 
 export type BriefingCategory = 'greeting' | 'systems' | 'params' | 'warmup' | 'road';
 export type BriefingLevel = 'ok' | 'info' | 'warn' | 'crit';
@@ -378,15 +379,24 @@ export function buildSystemsCheckSlide(input: {
   const issues: Array<{ level: BriefingLevel; icon: BriefingSlide['icon']; title: string; detail: string }> = [];
 
   // 1. Engine DTC / MIL check
-  const dtcCount = canStatus.dtcCount ?? obdState?.mil?.n ?? 0;
+  const dtcCodeList = Array.from(
+    new Set([
+      ...canStatus.dtcCodes,
+      ...(obdState?.dtc?.st ?? []),
+      ...(obdState?.dtc?.pe ?? []),
+      ...(obdState?.dtc?.pm ?? []),
+    ]),
+  );
+  const dtcCount = Math.max(canStatus.dtcCount ?? obdState?.mil?.n ?? 0, dtcCodeList.length);
   const milOn = Boolean(obdState?.mil?.on) || dtcCount > 0;
   if (milOn) {
+    const dtcAnalysis = dtcCodeList.length > 0 ? analyzeDtcSet(dtcCodeList, obdState?.values) : null;
     issues.push({
-      level: 'crit',
+      level: dtcAnalysis?.driveVerdict === 'can_drive' ? 'warn' : 'crit',
       icon: 'alert',
       title: dtcCount > 0 ? t('Ошибки ЭБУ: {}', dtcCount) : t('Горит Check Engine'),
-      detail: canStatus.dtcCodes.length
-        ? t('Коды: {}', canStatus.dtcCodes.slice(0, 3).join(', '))
+      detail: dtcAnalysis
+        ? `${dtcCodeList.slice(0, 3).join(', ')} · ${dtcAnalysis.driveVerdictLabel}`
         : t('Проверьте диагностику двигателя в разделе «Авто»'),
     });
   }
@@ -551,6 +561,39 @@ export function buildSystemsCheckSlide(input: {
         detail: kitSummary.worstItem
           ? `${kitSummary.worstItem.name} · ${kitSummary.worstItem.eval.label}`
           : t('В ближайшие 30 дн. — проверьте «Аптечка и ЧС»'),
+      });
+    }
+  }
+
+  // 6b-pre: Early parameter drift warning in systems check if no hard threshold issue already found
+  if (alertsEnabled && obdState && issues.length === 0) {
+    const driftMergedValues: Record<string, number | null | undefined> = {
+      ...obdState.values,
+      volt: volt ?? obdState.values.volt,
+      tmp: coolant ?? obdState.values.tmp,
+      rpm: rpm ?? obdState.values.rpm,
+    };
+    const driftReport = analyzeTelemetryDrift({
+      values: driftMergedValues,
+      history: obdState.history,
+      driftHistory: obdState.driftHistory,
+      thresholds,
+      alertsEnabled: true,
+    });
+    const topDrift = driftReport.activeFindings[0];
+    if (topDrift) {
+      issues.push({
+        level: topDrift.severity === 'crit' ? 'crit' : 'warn',
+        icon:
+          topDrift.channel === 'voltage'
+            ? 'battery'
+            : topDrift.channel === 'coolant' || topDrift.channel === 'oil'
+              ? 'thermometer'
+              : topDrift.channel === 'oilp'
+                ? 'alert'
+                : 'gauge',
+        title: topDrift.title,
+        detail: topDrift.actionHint,
       });
     }
   }
@@ -720,6 +763,38 @@ export function buildTrackedParamsSlide(input: {
       }
     }
 
+    // Early drift check (pre-Check Engine / pre-threshold)
+    if (obdState) {
+      const driftReport = analyzeTelemetryDrift({
+        values: {
+          ...obdState.values,
+          volt: volt ?? obdState.values.volt,
+          tmp: coolant ?? obdState.values.tmp,
+          rpm: rpm ?? obdState.values.rpm,
+        },
+        history: obdState.history,
+        driftHistory: obdState.driftHistory,
+        thresholds,
+        alertsEnabled: true,
+      });
+      const topDrift = driftReport.activeFindings[0];
+      if (topDrift) {
+        return {
+          id: 'params',
+          categoryLabel: t('Ранний контроль дрейфа'),
+          level: topDrift.severity === 'crit' ? 'crit' : 'warn',
+          icon:
+            topDrift.channel === 'voltage'
+              ? 'battery'
+              : topDrift.channel === 'coolant' || topDrift.channel === 'oil'
+                ? 'thermometer'
+                : 'gauge',
+          title: topDrift.title,
+          subtitle: `${topDrift.detail} ${topDrift.actionHint}`.trim(),
+        };
+      }
+    }
+
     const latestAlert = obdEvents.find((ev) => {
       if (ev.metricKey === 'dtc' || ev.metricKey === 'oilp') return true;
       return thresholds[ev.metricKey]?.enabled !== false;
@@ -822,9 +897,11 @@ export interface DetectedProblem {
   icon: BriefingSlide['icon'] | 'wrench';
   title: string;
   detail: string;
+  highlights?: string[];
   timestamp?: number;
   actionTarget?: ProblemActionTarget;
   actionLabel?: string;
+  telemetryTab?: 'live' | 'dtc';
 }
 
 export function collectDetectedProblems(input: {
@@ -856,21 +933,46 @@ export function collectDetectedProblems(input: {
   const liveProblemKeys = new Set<ObdThresholdKey | 'dtc' | 'oilp'>();
 
   // 1. ECU DTC / MIL
-  const dtcCount = canStatus.dtcCount ?? obdState?.mil?.n ?? 0;
+  const dtcCodeList = Array.from(
+    new Set([
+      ...canStatus.dtcCodes,
+      ...(obdState?.dtc?.st ?? []),
+      ...(obdState?.dtc?.pe ?? []),
+      ...(obdState?.dtc?.pm ?? []),
+    ]),
+  );
+  const dtcCount = Math.max(canStatus.dtcCount ?? obdState?.mil?.n ?? 0, dtcCodeList.length);
   const milOn = Boolean(obdState?.mil?.on) || dtcCount > 0;
   if (milOn) {
     liveProblemKeys.add('dtc');
+    const dtcAnalysis = dtcCodeList.length > 0 ? analyzeDtcSet(dtcCodeList, obdState?.values) : null;
+    const dtcDetail = dtcAnalysis
+      ? [
+          dtcAnalysis.driveVerdictLabel,
+          dtcAnalysis.correlatedFindings[0]?.title ?? dtcAnalysis.guides[0]?.drivingAdvice,
+          dtcAnalysis.liveCorroboration,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : t('Выполните чтение ошибок в разделе диагностики OBD-II');
+
+    const dtcHighlights = dtcAnalysis
+      ? dtcAnalysis.guides.slice(0, 3).map((guide) =>
+          t('{} — {} · Проверить: {}', guide.code, guide.title, guide.whatToCheck[0] ?? guide.drivingAdvice),
+        )
+      : undefined;
+
     problems.push({
       id: 'ecu-dtc',
       category: t('Диагностика ЭБУ'),
-      level: 'crit',
+      level: dtcAnalysis?.driveVerdict === 'can_drive' ? 'warn' : 'crit',
       icon: 'alert',
-      title: dtcCount > 0 ? t('Ошибки ЭБУ: {}', dtcCount) : t('Активен индикатор Check Engine'),
-      detail: canStatus.dtcCodes.length
-        ? t('Коды неисправности: {}', canStatus.dtcCodes.slice(0, 5).join(', '))
-        : t('Выполните чтение ошибок в разделе диагностики OBD-II'),
+      title: dtcCount > 0 ? t('Ошибки ЭБУ: {} ({})', dtcCount, dtcCodeList.slice(0, 3).join(', ')) : t('Активен индикатор Check Engine'),
+      detail: dtcDetail,
+      highlights: dtcHighlights,
       actionTarget: 'telemetry',
       actionLabel: t('Диагностика'),
+      telemetryTab: 'dtc',
     });
   }
 
@@ -1084,7 +1186,50 @@ export function collectDetectedProblems(input: {
       ),
       actionTarget: 'telemetry',
       actionLabel: t('Телеметрия'),
+      telemetryTab: 'live',
     });
+  }
+
+  // 5b. Early parameter drift monitoring (pre-Check Engine / pre-threshold)
+  const activeDriftMetrics = new Set<ObdThresholdKey | 'dtc' | 'oilp'>();
+  if (alertsEnabled && obdState) {
+    const driftReport = analyzeTelemetryDrift({
+      values: {
+        ...obdState.values,
+        volt: volt ?? obdState.values.volt,
+        tmp: coolant ?? obdState.values.tmp,
+        rpm: rpm ?? obdState.values.rpm,
+      },
+      history: obdState.history,
+      driftHistory: obdState.driftHistory,
+      thresholds,
+      alertsEnabled: true,
+    });
+    for (const finding of driftReport.activeFindings) {
+      const metricKey: ObdThresholdKey | 'oilp' =
+        finding.channel === 'fuelTrim' ? 'ltft' : finding.channel;
+      if (liveProblemKeys.has(metricKey)) continue;
+      activeDriftMetrics.add(metricKey);
+      problems.push({
+        id: finding.id,
+        category: t('Ранний дрейф · {}', finding.label),
+        level: finding.severity === 'crit' ? 'crit' : 'warn',
+        icon:
+          finding.channel === 'voltage'
+            ? 'battery'
+            : finding.channel === 'coolant' || finding.channel === 'oil'
+              ? 'thermometer'
+              : finding.channel === 'oilp'
+                ? 'alert'
+                : 'gauge',
+        title: finding.title,
+        detail: finding.detail,
+        highlights: [finding.actionHint],
+        actionTarget: 'telemetry',
+        actionLabel: t('Телеметрия'),
+        telemetryTab: 'live',
+      });
+    }
   }
 
   // 6. Maintenance due/overdue
@@ -1228,12 +1373,13 @@ export function collectDetectedProblems(input: {
     }
   }
 
-  // 8. Logged OBD alert events (avoid obvious duplicate if same live metric is already shown)
+  // 8. Logged OBD alert events (avoid obvious duplicate if same live metric or live drift is already shown)
   for (const ev of obdEvents) {
     if (liveProblemKeys.has(ev.metricKey)) continue;
+    if (ev.kind === 'drift' && activeDriftMetrics.has(ev.metricKey)) continue;
     problems.push({
       id: `obd-ev-${ev.id}`,
-      category: t('Событие OBD-II'),
+      category: ev.kind === 'drift' ? t('Событие дрейфа OBD-II') : t('Событие OBD-II'),
       level: ev.severity === 'crit' ? 'crit' : 'warn',
       icon: 'gauge',
       title: ev.title,
@@ -1241,6 +1387,7 @@ export function collectDetectedProblems(input: {
       timestamp: ev.at,
       actionTarget: 'telemetry',
       actionLabel: t('Телеметрия'),
+      telemetryTab: 'live',
     });
   }
 
