@@ -406,7 +406,7 @@ class HeadUnitMcuMonitor(
     private fun registerFytCode(module: IBinder?, callback: IBinder, code: Int) {
         if (module == null) return
         val data = Parcel.obtain()
-        return try {
+        try {
             data.writeInterfaceToken(DESCRIPTOR_MODULE)
             data.writeStrongBinder(callback)
             data.writeInt(code)
@@ -421,7 +421,7 @@ class HeadUnitMcuMonitor(
     private fun unregisterFytCode(module: IBinder?, callback: IBinder, code: Int) {
         if (module == null) return
         val data = Parcel.obtain()
-        return try {
+        try {
             data.writeInterfaceToken(DESCRIPTOR_MODULE)
             data.writeStrongBinder(callback)
             data.writeInt(code)
