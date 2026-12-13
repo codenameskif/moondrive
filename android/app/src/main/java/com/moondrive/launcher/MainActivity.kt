@@ -1552,7 +1552,9 @@ class MainActivity : AppCompatActivity() {
                 if (eventDispatcher.isTrustedUri(uri)) {
                     return false
                 }
-                if (request.isForMainFrame && !request.isRedirect) {
+                // isRedirect есть только с Android 7 (API 24); на более старых считаем переход обычным
+                val isRedirect = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.isRedirect
+                if (request.isForMainFrame && !isRedirect) {
                     openExternalUriSafely(uri)
                 } else {
                     systemEventLog.record(
