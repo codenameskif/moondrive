@@ -23,6 +23,7 @@ import com.moondrive.launcher.bridge.NativeEventDispatcher
 import com.moondrive.launcher.bridge.SystemEventLog
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -59,7 +60,7 @@ class BluetoothProfileController(
     @Volatile
     private var isDiscovering = false
 
-    private val aclConnectedAddresses = ConcurrentHashMap.newKeySet<String>()
+    private val aclConnectedAddresses = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val discoveredDevices = ConcurrentHashMap<String, DiscoveredBtDevice>()
 
     private data class DiscoveredBtDevice(
