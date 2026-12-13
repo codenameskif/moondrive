@@ -377,7 +377,7 @@ export function computeNearestMaintenanceItem(input: {
       candidates.push({
         id: `custom-${item.id}`,
         categoryLabel: t('Ближайший параметр'),
-        title: item.title,
+        title: t(item.title),
         detail: formatKmLeft(kmLeft, distanceUnit, speedUnit, language),
         level: kmLeft <= 0 ? 'crit' : kmRatio <= 0.1 ? 'warn' : kmRatio <= 0.25 ? 'info' : 'ok',
         urgencyRatio: kmRatio,
@@ -388,7 +388,7 @@ export function computeNearestMaintenanceItem(input: {
       candidates.push({
         id: `custom-${item.id}`,
         categoryLabel: t('Ближайший параметр'),
-        title: item.title,
+        title: t(item.title),
         detail: formatDaysLeft(daysLeft),
         level: daysLeft <= 0 ? 'crit' : daysLeft <= 14 ? 'warn' : dayRatio <= 0.25 ? 'info' : 'ok',
         urgencyRatio: dayRatio,

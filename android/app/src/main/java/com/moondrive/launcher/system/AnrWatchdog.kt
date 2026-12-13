@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import com.moondrive.launcher.bridge.BridgeResult
+import com.moondrive.launcher.bridge.NativeEventDispatcher
 import com.moondrive.launcher.bridge.SystemEventLog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,11 +18,16 @@ import java.util.concurrent.atomic.AtomicLong
  * Watchdog главного (UI) потока для диагностики фризов и ANR на слабых ГУ:
  * - периодически отправляет лёгкий ping на Main Looper;
  * - если поток не отвечает дольше stallThresholdMs (по умолчанию 2.5 с) на активном экране,
- *   снимает stack trace главного потока и записывает событие в SystemEventLog;
+ *   снимает stack trace главного потока, записывает событие в SystemEventLog
+ *   и сохраняет отчёт в AnrTelemetryStore для экспорта/отправки;
  * - при восстановлении отклика фиксирует фактическую длительность подвисания.
  */
 class AnrWatchdog(
     private val systemEventLog: SystemEventLog,
+    private val telemetryStore: AnrTelemetryStore? = null,
+    private val eventDispatcher: NativeEventDispatcher? = null,
+    private val deviceInfoProvider: (() -> JSONObject)? = null,
+    private val onStallRecorded: ((JSONObject) -> Unit)? = null,
     private val stallThresholdMs: Long = DEFAULT_STALL_THRESHOLD_MS,
     private val checkIntervalMs: Long = DEFAULT_CHECK_INTERVAL_MS,
     private val minReportCooldownMs: Long = DEFAULT_COOLDOWN_MS,
@@ -47,6 +53,7 @@ class AnrWatchdog(
         pingPending.set(false)
         if (stallReported.getAndSet(false)) {
             updateMaxStall(elapsed)
+            telemetryStore?.recordRecovery(elapsed)
             systemEventLog.record(
                 level = SystemEventLog.LEVEL_INFO,
                 category = CATEGORY_WATCHDOG,
@@ -59,6 +66,7 @@ class AnrWatchdog(
                     put("totalStalls", totalStalls.get())
                 },
             )
+            eventDispatcher?.dispatch(EVENT_ANR_TELEMETRY, getTelemetryJson())
         }
     }
 
@@ -106,8 +114,35 @@ class AnrWatchdog(
     fun getStatsJson(): JSONObject = JSONObject().apply {
         put("active", running.get() && foregroundActive.get())
         put("thresholdMs", stallThresholdMs)
+        put("checkIntervalMs", checkIntervalMs)
         put("totalStalls", totalStalls.get())
         put("maxStallMs", maxStallMs.get())
+    }
+
+    fun getTelemetryJson(
+        endpointUrl: String? = null,
+        autoUpload: Boolean = false,
+    ): JSONObject {
+        val stats = getStatsJson()
+        val store = telemetryStore
+        if (store != null) {
+            val meta = store.getMetadataSnapshot()
+            val keys = meta.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                stats.put(key, meta.opt(key))
+            }
+            stats.put("reports", store.getReportsJsonArray())
+        } else {
+            stats.put("persistedCount", 0)
+            stats.put("reports", JSONArray())
+        }
+        if (endpointUrl != null) {
+            stats.put("endpointUrl", endpointUrl)
+            stats.put("endpointConfigured", AnrTelemetryStore.isValidHttpsEndpoint(endpointUrl))
+        }
+        stats.put("autoUpload", autoUpload)
+        return stats
     }
 
     private fun runLoop() {
@@ -180,6 +215,26 @@ class AnrWatchdog(
             put("frames", framesJson)
         }
 
+        val wallClockTs = System.currentTimeMillis()
+        val telemetryReport = JSONObject().apply {
+            put("timestamp", wallClockTs)
+            put("isoTime", AnrTelemetryStore.formatIsoUtc(wallClockTs))
+            put("type", "stall")
+            put("stallMs", stallDurationMs)
+            put("thresholdMs", stallThresholdMs)
+            put("threadState", threadState)
+            put("topFrame", summaryFrame)
+            put("stack", stackText)
+            put("frames", framesJson)
+            put("totalStallsSession", totalStalls.get())
+            put("maxStallMsSession", maxStallMs.get())
+            val dev = deviceInfoProvider?.invoke()
+            if (dev != null) {
+                put("device", dev)
+            }
+        }
+        val persisted = telemetryStore?.recordStall(telemetryReport) ?: telemetryReport
+
         systemEventLog.record(
             level = SystemEventLog.LEVEL_ERROR,
             category = CATEGORY_WATCHDOG,
@@ -189,6 +244,8 @@ class AnrWatchdog(
             message = "Обнаружено зависание UI-потока (${stallDurationMs} мс, $threadState): $summaryFrame",
             details = details,
         )
+        eventDispatcher?.dispatch(EVENT_ANR_TELEMETRY, getTelemetryJson())
+        onStallRecorded?.invoke(persisted)
     }
 
     private fun updateMaxStall(durationMs: Long) {
@@ -212,6 +269,8 @@ class AnrWatchdog(
     }
 
     companion object {
+        const val EVENT_ANR_TELEMETRY = "moondrive:anr"
+
         private const val DEFAULT_STALL_THRESHOLD_MS = 2500L
         private const val DEFAULT_CHECK_INTERVAL_MS = 1500L
         private const val DEFAULT_COOLDOWN_MS = 15000L

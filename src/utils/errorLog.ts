@@ -6,6 +6,8 @@ import type {
   ObdDiagnosticsState,
 } from '../types/launcher';
 import type {
+  AnrReportEntry,
+  AnrTelemetrySnapshot,
   DeviceFeaturesSnapshot,
   LauncherStatusSnapshot,
   NativePermissionsSnapshot,
@@ -14,7 +16,11 @@ import type {
 } from '../types/nativeBridge';
 import { getAppLocale, getLang, t } from './i18n';
 import { resolveCurrentAppVersion } from './githubUpdater';
-import { getNativeBridge, parseBridgeOperationResult } from './nativeBridge';
+import {
+  awaitNativeOperation,
+  getNativeBridge,
+  parseBridgeOperationResult,
+} from './nativeBridge';
 
 export type AppErrorLevel = 'error' | 'warn' | 'info';
 export type AppErrorSource =
@@ -330,6 +336,7 @@ export function installGlobalErrorHandlers(): void {
 export interface DiagnosticReportInput {
   appLogs?: AppErrorLogEntry[];
   systemEvents?: SystemEventLogEntry[];
+  anrTelemetry?: AnrTelemetrySnapshot | null;
   settings?: LauncherSettings;
   canStatus?: CanBusStatus;
   obdState?: ObdDiagnosticsState;
@@ -355,6 +362,12 @@ function sanitizeSettingsForReport(settings?: LauncherSettings): unknown {
   }
   return {
     ...settings,
+    systemSettings: {
+      ...settings.systemSettings,
+      anrTelemetryEndpoint: settings.systemSettings.anrTelemetryEndpoint
+        ? redactSensitiveText(settings.systemSettings.anrTelemetryEndpoint)
+        : '',
+    },
     mapWeatherSettings: {
       ...settings.mapWeatherSettings,
       tileApiKey: settings.mapWeatherSettings.tileApiKey ? '[REDACTED]' : '',
@@ -373,6 +386,24 @@ export function buildDiagnosticFilename(ext: 'txt' | 'json' = 'txt'): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
   return `moondrive-diagnostic-${stamp}.${ext}`;
+}
+
+export function buildAnrFilename(ext: 'json' | 'txt' = 'json'): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+  return `moondrive-anr-${stamp}.${ext}`;
+}
+
+export function isValidHttpsTelemetryUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 512) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
 }
 
 function maskPhoneInLog(raw: string): string {
@@ -586,6 +617,35 @@ export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): st
   lines.push('');
 
   lines.push('=== [3] DEVICE, CAPABILITIES, LAUNCHER & PERMISSIONS ===');
+  if (input.anrTelemetry) {
+    const anrSummary = {
+      active: input.anrTelemetry.active,
+      thresholdMs: input.anrTelemetry.thresholdMs,
+      totalStalls: input.anrTelemetry.totalStalls,
+      maxStallMs: input.anrTelemetry.maxStallMs,
+      persistedCount: input.anrTelemetry.persistedCount,
+      lastStallAt: input.anrTelemetry.lastStallAt ?? null,
+      lastStallMs: input.anrTelemetry.lastStallMs ?? null,
+      lastTopFrame: input.anrTelemetry.lastTopFrame ?? null,
+      lastUploadAt: input.anrTelemetry.lastUploadAt ?? null,
+      lastUploadOk: input.anrTelemetry.lastUploadOk ?? null,
+    };
+    lines.push(`anrWatchdog: ${JSON.stringify(anrSummary)}`);
+    if (input.anrTelemetry.reports.length > 0) {
+      lines.push(`anrPersistedReports (${input.anrTelemetry.reports.length}):`);
+      for (const r of input.anrTelemetry.reports.slice(0, 20)) {
+        const ts = r.isoTime || new Date(r.timestamp).toISOString();
+        lines.push(
+          `  [${ts}] stall=${r.stallMs}ms state=${r.threadState || '-'} top=${r.topFrame || '-'}${
+            r.recoveredDurationMs ? ` recovered=${r.recoveredDurationMs}ms` : ''
+          }`,
+        );
+        if (r.stack) {
+          lines.push(`    stack: ${r.stack.replace(/\n/g, '\n      ')}`);
+        }
+      }
+    }
+  }
   if (input.deviceFeatures) {
     lines.push(`deviceFeatures: ${JSON.stringify(input.deviceFeatures, null, 2)}`);
   }
@@ -756,4 +816,223 @@ export async function shareDiagnosticReport(
   }
 
   return exportDiagnosticReportFile(content, filename);
+}
+
+export interface AnrExportInput {
+  anrTelemetry?: AnrTelemetrySnapshot | null;
+  systemEvents?: SystemEventLogEntry[];
+  appLogs?: AppErrorLogEntry[];
+  deviceFeatures?: DeviceFeaturesSnapshot | null;
+  isNativeAndroid?: boolean;
+}
+
+export function buildAnrReportBundle(input: AnrExportInput = {}) {
+  const systemEvents = input.systemEvents ?? [];
+  const watchdogEvents = systemEvents.filter(
+    (ev) => ev.category === 'watchdog' || ev.category === 'webview',
+  );
+  const anr = input.anrTelemetry;
+  const fallbackReports: AnrReportEntry[] =
+    anr?.reports && anr.reports.length > 0
+      ? anr.reports
+      : watchdogEvents
+          .filter((ev) => ev.code === 'MAIN_THREAD_STALL')
+          .map((ev) => ({
+            id: ev.id,
+            timestamp: ev.timestamp,
+            isoTime: new Date(ev.timestamp).toISOString(),
+            type: 'stall' as const,
+            stallMs: typeof ev.details?.stallMs === 'number' ? ev.details.stallMs : 0,
+            thresholdMs: typeof ev.details?.thresholdMs === 'number' ? ev.details.thresholdMs : 2500,
+            threadState: typeof ev.details?.threadState === 'string' ? ev.details.threadState : undefined,
+            topFrame: typeof ev.details?.topFrame === 'string' ? ev.details.topFrame : undefined,
+            stack: typeof ev.details?.stack === 'string' ? ev.details.stack : undefined,
+          }));
+
+  return {
+    format: 'moondrive-anr-telemetry',
+    schemaVersion: 1,
+    generatedAt: Date.now(),
+    generatedIso: new Date().toISOString(),
+    appVersion: resolveCurrentAppVersion(),
+    runtimeMode: input.isNativeAndroid ?? Boolean(getNativeBridge()) ? 'Android APK WebView' : 'Browser / PWA',
+    device: input.deviceFeatures ?? {
+      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown',
+    },
+    watchdog: {
+      active: anr?.active ?? false,
+      thresholdMs: anr?.thresholdMs ?? 2500,
+      totalStalls: anr?.totalStalls ?? fallbackReports.length,
+      maxStallMs: anr?.maxStallMs ?? 0,
+      persistedCount: anr?.persistedCount ?? fallbackReports.length,
+      lastStallAt: anr?.lastStallAt ?? fallbackReports[0]?.timestamp ?? null,
+      lastStallMs: anr?.lastStallMs ?? fallbackReports[0]?.stallMs ?? null,
+      lastTopFrame: anr?.lastTopFrame ?? fallbackReports[0]?.topFrame ?? null,
+    },
+    reports: fallbackReports,
+    relatedSystemEvents: watchdogEvents.slice(0, 40),
+    recentAppErrors: (input.appLogs ?? []).slice(0, 20).map((e) => ({
+      id: e.id,
+      timestamp: e.timestamp,
+      level: e.level,
+      source: e.source,
+      code: e.code,
+      message: redactSensitiveText(e.message),
+      location: e.location ? redactSensitiveText(e.location) : undefined,
+    })),
+  };
+}
+
+export function buildAnrReportText(input: AnrExportInput = {}): string {
+  const bundle = buildAnrReportBundle(input);
+  const lines: string[] = [
+    '====================================================================',
+    'MoonDrive ANRWatchdog Telemetry Report',
+    '====================================================================',
+    `Generated ISO:   ${bundle.generatedIso}`,
+    `App Version:     ${bundle.appVersion}`,
+    `Runtime Mode:    ${bundle.runtimeMode}`,
+    `Watchdog Active: ${String(bundle.watchdog.active)}`,
+    `Threshold (ms):  ${bundle.watchdog.thresholdMs}`,
+    `Session Stalls:  ${bundle.watchdog.totalStalls}`,
+    `Max Stall (ms):  ${bundle.watchdog.maxStallMs}`,
+    `Saved Reports:   ${bundle.reports.length}`,
+    '',
+    `=== PERSISTED ANR REPORTS (${bundle.reports.length}) ===`,
+  ];
+
+  if (bundle.reports.length === 0) {
+    lines.push('(no UI thread stalls recorded)');
+  } else {
+    for (const r of bundle.reports) {
+      const ts = r.isoTime || new Date(r.timestamp).toISOString();
+      lines.push(
+        `[${ts}] stall=${r.stallMs}ms state=${r.threadState || '-'} top=${r.topFrame || '-'}${
+          r.recoveredDurationMs ? ` (recovered=${r.recoveredDurationMs}ms)` : ''
+        }`,
+      );
+      if (r.stack) {
+        for (const frame of r.stack.split('\n')) {
+          lines.push(`  at ${frame}`);
+        }
+      }
+      lines.push('');
+    }
+  }
+
+  if (bundle.relatedSystemEvents.length > 0) {
+    lines.push(`=== WATCHDOG & WEBVIEW EVENTS (${bundle.relatedSystemEvents.length}) ===`);
+    for (const ev of bundle.relatedSystemEvents) {
+      lines.push(
+        `[${new Date(ev.timestamp).toISOString()}] [${ev.level.toUpperCase()}] ${ev.category}/${ev.code}: ${redactSensitiveText(ev.message)}`,
+      );
+    }
+  }
+
+  return lines.join('\n');
+}
+
+export function exportAnrReport(
+  input: AnrExportInput,
+  format: 'json' | 'txt' = 'json',
+): DiagnosticExportResult {
+  const bridge = getNativeBridge();
+  if (bridge?.exportAnrReportFile) {
+    const res = parseBridgeOperationResult(bridge.exportAnrReportFile(format));
+    if (res.status === 'success') {
+      return {
+        ok: true,
+        message: res.message || t('Отчёт ANR сохранён'),
+      };
+    }
+    return {
+      ok: false,
+      message: res.reason || res.message || t('Не удалось сохранить отчёт ANR'),
+    };
+  }
+
+  const content =
+    format === 'txt' ? buildAnrReportText(input) : JSON.stringify(buildAnrReportBundle(input), null, 2);
+  return exportDiagnosticReportFile(content, buildAnrFilename(format));
+}
+
+export async function shareAnrReport(
+  input: AnrExportInput,
+  format: 'json' | 'txt' = 'json',
+): Promise<DiagnosticExportResult> {
+  const bridge = getNativeBridge();
+  if (bridge?.shareAnrReport) {
+    const res = parseBridgeOperationResult(bridge.shareAnrReport(format));
+    if (res.status === 'success') {
+      return {
+        ok: true,
+        message: res.message || t('Открыто меню отправки отчёта ANR'),
+      };
+    }
+    return {
+      ok: false,
+      message: res.reason || res.message || t('Не удалось отправить отчёт ANR'),
+    };
+  }
+
+  const content =
+    format === 'txt' ? buildAnrReportText(input) : JSON.stringify(buildAnrReportBundle(input), null, 2);
+  return shareDiagnosticReport('MoonDrive ANR Report', content, buildAnrFilename(format));
+}
+
+export async function uploadAnrTelemetry(
+  endpointUrl: string,
+  input: AnrExportInput,
+): Promise<DiagnosticExportResult> {
+  const cleanUrl = endpointUrl.trim();
+  if (!isValidHttpsTelemetryUrl(cleanUrl)) {
+    return {
+      ok: false,
+      message: t('Укажите корректный HTTPS URL endpoint'),
+    };
+  }
+
+  const bridge = getNativeBridge();
+  if (bridge?.uploadAnrTelemetryAsync) {
+    const res = await awaitNativeOperation((requestId) =>
+      bridge.uploadAnrTelemetryAsync!(cleanUrl, requestId),
+    );
+    if (res.status === 'success') {
+      return {
+        ok: true,
+        message: res.message || t('Телеметрия ANR отправлена на endpoint'),
+      };
+    }
+    return {
+      ok: false,
+      message: res.reason || res.message || t('Не удалось отправить телеметрию ANR'),
+    };
+  }
+
+  try {
+    const payload = buildAnrReportBundle(input);
+    const resp = await fetch(cleanUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!resp.ok) {
+      return {
+        ok: false,
+        message: t('Endpoint ответил ошибкой HTTP {}', resp.status),
+      };
+    }
+    return {
+      ok: true,
+      message: t('Телеметрия ANR отправлена (HTTP {})', resp.status),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : t('Ошибка сети при отправке телеметрии ANR'),
+    };
+  }
 }

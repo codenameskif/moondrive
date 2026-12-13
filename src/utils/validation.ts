@@ -824,6 +824,23 @@ export function sanitizeLauncherSettings(
         Number.isFinite(input.systemSettings.lastBackupAt)
           ? input.systemSettings.lastBackupAt
           : defaults.systemSettings.lastBackupAt,
+      anrTelemetryEndpoint: (() => {
+        const raw = safeBoundedString(
+          input.systemSettings?.anrTelemetryEndpoint,
+          512,
+          defaults.systemSettings.anrTelemetryEndpoint ?? '',
+        );
+        if (!raw) return '';
+        try {
+          const parsed = new URL(raw);
+          return parsed.protocol === 'https:' ? raw : '';
+        } catch {
+          return '';
+        }
+      })(),
+      anrAutoUpload: Boolean(
+        input.systemSettings?.anrAutoUpload ?? defaults.systemSettings.anrAutoUpload ?? false,
+      ),
     },
     customPids: Array.isArray(input.customPids)
       ? input.customPids

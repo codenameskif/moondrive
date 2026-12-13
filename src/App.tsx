@@ -46,6 +46,9 @@ const NearestMaintenanceModal = lazy(() =>
 const CalendarModal = lazy(() =>
   import('./components/modals/CalendarModal').then((m) => ({ default: m.CalendarModal })),
 );
+const BleObdPickerModal = lazy(() =>
+  import('./components/modals/BleObdPickerModal').then((m) => ({ default: m.BleObdPickerModal })),
+);
 import { getAndroidPackageFromDockId, MAX_DOCK_APPS } from './data/dockIcons';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { computeEffectiveBrightness, useAutoNightMode } from './hooks/useAutoNightMode';
@@ -171,6 +174,16 @@ export default function App() {
     obdEvents,
     demoScenario,
     setDemoScenario,
+    blePickerOpen,
+    bleScanState,
+    bleConnectingAddress,
+    blePickerError,
+    closeBlePicker,
+    rescanBleObd,
+    stopBleScanObd,
+    selectBleObdDevice,
+    requestBleScanPermission,
+    openBleBluetoothSettings,
     connectWsCan,
     connectSerialObd,
     connectBleObd,
@@ -217,8 +230,11 @@ export default function App() {
     deviceFeatures,
     launcherStatus,
     systemEvents,
+    anrTelemetry,
     appendSystemEvent,
     clearSystemEvents,
+    clearAnrReports,
+    syncAnrTelemetryConfig,
     refreshSystemDiagnostics,
     requestDefaultLauncher,
     permissionsState,
@@ -356,6 +372,28 @@ export default function App() {
     };
     return subscribeNativeEvent('apps', onAppsEvent);
   }, []);
+
+  // Keep native ANR telemetry endpoint & auto-upload config synchronized
+  useEffect(() => {
+    const endpoint = (profile.systemSettings.anrTelemetryEndpoint ?? '').trim();
+    const autoUpload = Boolean(profile.systemSettings.anrAutoUpload);
+    if (!endpoint) {
+      syncAnrTelemetryConfig('', false);
+      return;
+    }
+    try {
+      const parsed = new URL(endpoint);
+      if (parsed.protocol === 'https:') {
+        syncAnrTelemetryConfig(endpoint, autoUpload);
+      }
+    } catch {
+      // ignore partial/invalid input until valid HTTPS URL
+    }
+  }, [
+    profile.systemSettings.anrTelemetryEndpoint,
+    profile.systemSettings.anrAutoUpload,
+    syncAnrTelemetryConfig,
+  ]);
 
   // Cleanup pending throttle timers on unmount
   useEffect(() => {
@@ -1613,7 +1651,9 @@ export default function App() {
                   deviceFeatures={deviceFeatures}
                   launcherStatus={launcherStatus}
                   systemEvents={systemEvents}
+                  anrTelemetry={anrTelemetry}
                   onClearSystemEvents={clearSystemEvents}
+                  onClearAnrReports={clearAnrReports}
                   onRefreshSystemDiagnostics={refreshSystemDiagnostics}
                   onRequestDefaultLauncher={requestDefaultLauncher}
                   permissionsState={permissionsState}
@@ -1994,6 +2034,24 @@ export default function App() {
                 setActiveScreen('settings');
               }}
               onClose={() => setCalendarModalOpen(false)}
+            />
+          </Suspense>
+        )}
+
+        {/* Native Android BLE ELM327 Scanner Picker Modal */}
+        {blePickerOpen && (
+          <Suspense fallback={null}>
+            <BleObdPickerModal
+              open
+              scanState={bleScanState}
+              connectingAddress={bleConnectingAddress}
+              errorMessage={blePickerError}
+              onClose={closeBlePicker}
+              onRescan={rescanBleObd}
+              onStopScan={stopBleScanObd}
+              onSelectDevice={selectBleObdDevice}
+              onRequestPermission={requestBleScanPermission}
+              onOpenBluetoothSettings={openBleBluetoothSettings}
             />
           </Suspense>
         )}

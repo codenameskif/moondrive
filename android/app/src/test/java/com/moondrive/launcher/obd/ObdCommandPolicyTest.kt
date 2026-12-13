@@ -26,11 +26,17 @@ class ObdCommandPolicyTest {
             "ATSH750",
             "ATSH7E4",
             "ATSH7DF",
+            "ATSH18DA10F1",
+            "ATFCSH7E1",
+            "ATFCSH7E0",
+            "ATFCSH7DF",
+            "ATFCSH18DA10F1",
         )
         for (cmd in allowedAt) {
             assertTrue("Expected AT command allowed: $cmd", ObdCommandPolicy.isAllowed(cmd))
         }
         assertEquals("ATSH7E1", ObdCommandPolicy.normalizeAllowed(" at sh 7e1 "))
+        assertEquals("ATFCSH7E1", ObdCommandPolicy.normalizeAllowed(" at fc sh 7e1 "))
     }
 
     @Test
@@ -70,6 +76,16 @@ class ObdCommandPolicyTest {
             "ATPPFF",
             "ATBR1",
             "ATBRD23",
+            "ATSH",
+            "ATSH7E",
+            "ATSH1234",
+            "ATSHXYZ",
+            "ATSH@",
+            "ATFCSH",
+            "ATFCSH7E",
+            "ATFCSH1234",
+            "ATFCSHXYZ",
+            "ATFCSH@",
             "0100\r2701",
             "ATZ\nATD",
             "0100\t03",

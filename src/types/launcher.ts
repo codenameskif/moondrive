@@ -342,6 +342,8 @@ export interface SystemSettings {
   language: LanguageCode;
   autoBackup: boolean;
   lastBackupAt: number | null;
+  anrTelemetryEndpoint?: string;
+  anrAutoUpload?: boolean;
 }
 
 export interface ThemeSettings {

@@ -224,6 +224,8 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     language: 'auto',
     autoBackup: true,
     lastBackupAt: null,
+    anrTelemetryEndpoint: '',
+    anrAutoUpload: false,
   },
   customPids: [],
   calendarReminders: [],

@@ -21,11 +21,16 @@ import android.util.Base64
 import android.view.Window
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.moondrive.launcher.media.NativeMediaController
 import com.moondrive.launcher.obd.ObdConnectionManager
+import com.moondrive.launcher.system.AnrTelemetryStore
+import com.moondrive.launcher.system.AnrWatchdog
 import com.moondrive.launcher.system.BluetoothProfileController
 import com.moondrive.launcher.system.DeviceFeatureChecker
 import com.moondrive.launcher.system.HeadUnitMcuMonitor
@@ -63,6 +68,11 @@ class MoonDriveJsBridge(
     private val systemEventLog: SystemEventLog,
     private val mcuMonitor: HeadUnitMcuMonitor? = null,
     private val lightSensorController: NativeLightSensorController? = null,
+    private val anrWatchdog: AnrWatchdog? = null,
+    private val anrTelemetryStore: AnrTelemetryStore? = null,
+    private val anrConfigProvider: (() -> Pair<String, Boolean>)? = null,
+    private val onSetAnrTelemetryConfig: ((String, Boolean) -> Unit)? = null,
+    private val onUploadAnrTelemetry: ((String?, String?) -> JSONObject)? = null,
     private val onRequestRuntimePermissions: (List<String>?, String?) -> Boolean,
     private val onOpenPermissionSettings: (String, String?) -> Boolean,
     private val onRequestDefaultLauncher: (String?) -> JSONObject,
@@ -70,7 +80,7 @@ class MoonDriveJsBridge(
     private val appContext = context.applicationContext
     private val webViewRef = WeakReference(webView)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val appIconCache = ConcurrentHashMap<String, String>()
+    private val appIconCache = AppIconLruCache(APP_ICON_CACHE_MAX_ENTRIES)
 
     private fun isCallerTrusted(): Boolean {
         if (!trustedOriginFlag()) return false
@@ -256,6 +266,147 @@ class MoonDriveJsBridge(
                 code = "SHARE_UNAVAILABLE",
             ).toString()
         }
+    }
+
+    // =========================================================================
+    // ANRWatchdog Telemetry, Export & Endpoint Upload
+    // =========================================================================
+
+    private fun buildDeviceInfoSnapshot(): JSONObject = JSONObject().apply {
+        put("appVersion", getAppVersion())
+        put("packageName", appContext.packageName)
+        put("manufacturer", Build.MANUFACTURER ?: "")
+        put("model", Build.MODEL ?: "")
+        put("androidRelease", Build.VERSION.RELEASE ?: "")
+        put("sdkInt", Build.VERSION.SDK_INT)
+    }
+
+    private fun buildAnrReportContent(format: String?): Pair<String, String> {
+        val ext = if (format?.trim().equals("txt", ignoreCase = true)) "txt" else "json"
+        val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
+        val filename = "moondrive-anr-$stamp.$ext"
+        val stats = anrWatchdog?.getStatsJson() ?: JSONObject()
+        val deviceInfo = buildDeviceInfoSnapshot()
+        val events = systemEventLog.getAllJsonArray()
+        val store = anrTelemetryStore
+        val content = if (ext == "txt") {
+            store?.buildExportReportText(stats, deviceInfo, events)
+                ?: "MoonDrive ANRWatchdog Telemetry Report\n${stats.toString(2)}"
+        } else {
+            (store?.buildExportBundleJson(stats, deviceInfo, events) ?: JSONObject().apply {
+                put("format", "moondrive-anr-telemetry")
+                put("schemaVersion", 1)
+                put("device", deviceInfo)
+                put("watchdog", stats)
+                put("reports", JSONArray())
+            }).toString(2)
+        }
+        return filename to content
+    }
+
+    @JavascriptInterface
+    fun getAnrTelemetry(): String {
+        if (!isCallerTrusted()) return "{}"
+        val cfg = anrConfigProvider?.invoke()
+        return anrWatchdog?.getTelemetryJson(
+            endpointUrl = cfg?.first,
+            autoUpload = cfg?.second ?: false,
+        )?.toString() ?: "{}"
+    }
+
+    @JavascriptInterface
+    fun exportAnrReportFile(format: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("exportAnrReportFile")
+        val (filename, content) = buildAnrReportContent(format)
+        return saveDiagnosticFile(filename, content)
+    }
+
+    @JavascriptInterface
+    fun shareAnrReport(format: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("shareAnrReport")
+        val (filename, content) = buildAnrReportContent(format)
+        val mimeType = if (filename.endsWith(".json")) "application/json" else "text/plain"
+        return try {
+            val shareDir = File(appContext.cacheDir, "anr_share")
+            if (!shareDir.exists()) shareDir.mkdirs()
+            // Keep share cache clean (retain only the latest file)
+            shareDir.listFiles()?.forEach { old ->
+                if (old.name != filename) old.delete()
+            }
+            val outFile = File(shareDir, filename)
+            outFile.writeText(content, Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(
+                appContext,
+                "${appContext.packageName}.fileprovider",
+                outFile,
+            )
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_SUBJECT, "MoonDrive ANR Report ($filename)")
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(sendIntent, "Отправить отчёт ANR").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            appContext.startActivity(chooser)
+            BridgeResult.success(
+                operation = "shareAnrReport",
+                message = "Открыто окно отправки файла $filename",
+                extra = mapOf("filename" to filename),
+            ).toString()
+        } catch (_: Exception) {
+            shareDiagnosticText("MoonDrive ANR Report", content)
+        }
+    }
+
+    @JavascriptInterface
+    fun setAnrTelemetryConfig(endpointUrl: String?, autoUpload: Boolean): String {
+        if (!isCallerTrusted()) return untrustedResult("setAnrTelemetryConfig")
+        val trimmed = endpointUrl?.trim().orEmpty()
+        if (trimmed.isNotEmpty() && !AnrTelemetryStore.isValidHttpsEndpoint(trimmed)) {
+            return BridgeResult.rejected(
+                operation = "setAnrTelemetryConfig",
+                reason = "Укажите корректный HTTPS URL endpoint",
+                code = "INVALID_ENDPOINT_URL",
+            ).toString()
+        }
+        onSetAnrTelemetryConfig?.invoke(trimmed, autoUpload)
+        return BridgeResult.success(
+            operation = "setAnrTelemetryConfig",
+            message = "Настройки телеметрии ANR сохранены",
+            extra = mapOf("endpointConfigured" to trimmed.isNotEmpty(), "autoUpload" to autoUpload),
+        ).toString()
+    }
+
+    @JavascriptInterface
+    fun uploadAnrTelemetryAsync(endpointUrl: String?, requestId: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("uploadAnrTelemetry", requestId)
+        val cleanReqId = requestId?.trim()?.takeIf { it.isNotEmpty() }
+        val handler = onUploadAnrTelemetry
+            ?: return BridgeResult.unavailable(
+                operation = "uploadAnrTelemetry",
+                reason = "Сервис отправки телеметрии недоступен",
+                code = "TELEMETRY_UPLOAD_UNAVAILABLE",
+                requestId = cleanReqId,
+            ).toString()
+        return handler(endpointUrl, cleanReqId).toString()
+    }
+
+    @JavascriptInterface
+    fun clearAnrReports(): String {
+        if (!isCallerTrusted()) return untrustedResult("clearAnrReports")
+        anrTelemetryStore?.clear()
+        val cfg = anrConfigProvider?.invoke()
+        val snapshot = anrWatchdog?.getTelemetryJson(
+            endpointUrl = cfg?.first,
+            autoUpload = cfg?.second ?: false,
+        )
+        if (snapshot != null) {
+            eventDispatcher.dispatch(AnrWatchdog.EVENT_ANR_TELEMETRY, snapshot)
+        }
+        return BridgeResult.success("clearAnrReports", "История отчётов ANRWatchdog очищена").toString()
     }
 
     // =========================================================================
@@ -793,6 +944,24 @@ class MoonDriveJsBridge(
     }
 
     @JavascriptInterface
+    fun getObdBleScanState(): String {
+        if (!isCallerTrusted()) return "{}"
+        return obdManager.getObdBleScanStateJson().toString()
+    }
+
+    @JavascriptInterface
+    fun startObdBleScan(): String {
+        if (!isCallerTrusted()) return untrustedResult("startObdBleScan")
+        return obdManager.startObdBleScan().toString()
+    }
+
+    @JavascriptInterface
+    fun stopObdBleScan(): String {
+        if (!isCallerTrusted()) return untrustedResult("stopObdBleScan")
+        return obdManager.stopObdBleScan().toString()
+    }
+
+    @JavascriptInterface
     fun connectObd(transport: String?, addressOrPort: String?): String =
         connectObdAsync(transport, addressOrPort, null)
 
@@ -1010,24 +1179,55 @@ class MoonDriveJsBridge(
         }
     }
 
+    fun invalidateAppIcon(packageName: String?) {
+        val pkg = packageName?.trim().orEmpty()
+        if (pkg.isNotEmpty()) {
+            appIconCache.remove(pkg)
+        }
+    }
+
+    fun clearAppIconCache(): Int = appIconCache.clear()
+
+    fun trimAppIconCache(targetMaxEntries: Int = APP_ICON_CACHE_TRIM_SIZE): Int =
+        appIconCache.trimToSize(targetMaxEntries)
+
+    fun getAppIconCacheStatsJson(): JSONObject {
+        val s = appIconCache.stats()
+        return JSONObject().apply {
+            put("size", s.size)
+            put("maxEntries", s.maxEntries)
+            put("hits", s.hits)
+            put("misses", s.misses)
+            put("evictions", s.evictions)
+        }
+    }
+
     private fun resolveAppIconDataUrl(pm: PackageManager, info: ResolveInfo, pkg: String): String? {
         appIconCache[pkg]?.let { return it }
         return try {
             val drawable = info.loadIcon(pm) ?: pm.getApplicationIcon(pkg)
             val size = 72
+            var tempBitmap: Bitmap? = null
             val bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
                 val src = drawable.bitmap
-                if (src.width == size && src.height == size) src
-                else Bitmap.createScaledBitmap(src, size, size, true)
+                if (src.width == size && src.height == size) {
+                    src
+                } else {
+                    Bitmap.createScaledBitmap(src, size, size, true).also { scaled ->
+                        if (scaled !== src) tempBitmap = scaled
+                    }
+                }
             } else {
-                val created = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(created)
-                drawable.setBounds(0, 0, canvas.width, canvas.height)
-                drawable.draw(canvas)
-                created
+                Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { created ->
+                    tempBitmap = created
+                    val canvas = Canvas(created)
+                    drawable.setBounds(0, 0, canvas.width, canvas.height)
+                    drawable.draw(canvas)
+                }
             }
             val out = ByteArrayOutputStream()
             bitmap.compress(Bitmap.CompressFormat.PNG, 90, out)
+            tempBitmap?.recycle()
             val dataUrl = "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
             appIconCache[pkg] = dataUrl
             dataUrl
@@ -1198,6 +1398,8 @@ class MoonDriveJsBridge(
 
     companion object {
         const val BRIDGE_NAME = "MoonDriveBridge"
+        const val APP_ICON_CACHE_MAX_ENTRIES = AppIconLruCache.DEFAULT_MAX_ENTRIES
+        const val APP_ICON_CACHE_TRIM_SIZE = AppIconLruCache.LOW_MEMORY_TRIM_ENTRIES
         private val PACKAGE_NAME_REGEX = Regex("^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+$")
         private val ALLOWED_PERMISSION_KEYS = setOf(
             PermissionManager.KEY_LOCATION,

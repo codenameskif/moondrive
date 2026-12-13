@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BluetoothDevice, GpsReading, NetworkLiveStatus } from '../types/launcher';
 import type {
+  AnrTelemetrySnapshot,
   DeviceFeaturesSnapshot,
   LauncherStatusSnapshot,
   NativeBtScanStateSnapshot,
@@ -157,6 +158,9 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     const raw = parseBridgePayload<SystemEventLogEntry[]>(getNativeBridge()?.getSystemEvents?.());
     return Array.isArray(raw) ? raw : [];
   });
+  const [anrTelemetry, setAnrTelemetry] = useState<AnrTelemetrySnapshot | null>(() =>
+    parseBridgePayload<AnrTelemetrySnapshot>(getNativeBridge()?.getAnrTelemetry?.()),
+  );
   const [wifiState, setWifiState] = useState<NativeWifiStateSnapshot | null>(() =>
     parseBridgePayload<NativeWifiStateSnapshot>(getNativeBridge()?.getWifiState?.()),
   );
@@ -350,24 +354,33 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
   };
   const unsubWifi = subscribeNativeEvent('wifi', onWifiEvent);
 
-  const onBtScanEvent = (ev: Event) => {
-    const detail = (ev as CustomEvent<NativeBtScanStateSnapshot>).detail;
-    if (detail && typeof detail === 'object') {
-      setBtScanState(detail);
-    }
-  };
-  const unsubBtScan = subscribeNativeEvent('bluetoothScan', onBtScanEvent);
+    const onBtScanEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<NativeBtScanStateSnapshot>).detail;
+      if (detail && typeof detail === 'object') {
+        setBtScanState(detail);
+      }
+    };
+    const unsubBtScan = subscribeNativeEvent('bluetoothScan', onBtScanEvent);
 
-  return () => {
-    unsubHw();
-    unsubPerms();
-    unsubSystem();
-    unsubLauncher();
-    unsubOperation();
-    unsubWifi();
-    unsubBtScan();
-  };
-}, []);
+    const onAnrEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<AnrTelemetrySnapshot>).detail;
+      if (detail && typeof detail === 'object') {
+        setAnrTelemetry(detail);
+      }
+    };
+    const unsubAnr = subscribeNativeEvent('anr', onAnrEvent);
+
+    return () => {
+      unsubHw();
+      unsubPerms();
+      unsubSystem();
+      unsubLauncher();
+      unsubOperation();
+      unsubWifi();
+      unsubBtScan();
+      unsubAnr();
+    };
+  }, []);
 
   // Native Android Location API + Browser Geolocation Fallback
   useEffect(() => {
@@ -754,12 +767,44 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     if (launcher) setLauncherStatus(launcher);
     const events = parseBridgePayload<SystemEventLogEntry[]>(bridge.getSystemEvents?.());
     if (Array.isArray(events)) setSystemEvents(events);
+    const anr = parseBridgePayload<AnrTelemetrySnapshot>(bridge.getAnrTelemetry?.());
+    if (anr) setAnrTelemetry(anr);
   }, []);
 
   const clearSystemEvents = useCallback(() => {
     const bridge = getNativeBridge();
     bridge?.clearSystemEvents?.();
     setSystemEvents([]);
+  }, []);
+
+  const clearAnrReports = useCallback(() => {
+    const bridge = getNativeBridge();
+    bridge?.clearAnrReports?.();
+    const fresh = parseBridgePayload<AnrTelemetrySnapshot>(bridge?.getAnrTelemetry?.());
+    if (fresh) {
+      setAnrTelemetry(fresh);
+    } else {
+      setAnrTelemetry((prev) =>
+        prev
+          ? {
+              ...prev,
+              persistedCount: 0,
+              lastStallAt: undefined,
+              lastStallMs: undefined,
+              lastTopFrame: undefined,
+              reports: [],
+            }
+          : null,
+      );
+    }
+  }, []);
+
+  const syncAnrTelemetryConfig = useCallback((endpointUrl: string, autoUpload: boolean) => {
+    const bridge = getNativeBridge();
+    if (!bridge?.setAnrTelemetryConfig) return;
+    bridge.setAnrTelemetryConfig(endpointUrl, autoUpload);
+    const fresh = parseBridgePayload<AnrTelemetrySnapshot>(bridge.getAnrTelemetry?.());
+    if (fresh) setAnrTelemetry(fresh);
   }, []);
 
   const refreshWifiState = useCallback((): NativeWifiStateSnapshot | null => {
@@ -861,8 +906,11 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     deviceFeatures,
     launcherStatus,
     systemEvents,
+    anrTelemetry,
     appendSystemEvent,
     clearSystemEvents,
+    clearAnrReports,
+    syncAnrTelemetryConfig,
     refreshSystemDiagnostics,
     requestDefaultLauncher,
     permissionsState,

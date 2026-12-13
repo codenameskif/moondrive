@@ -18,12 +18,14 @@ export const NATIVE_EVENTS = {
   mcu: 'moondrive:mcu',
   permissions: 'moondrive:permissions',
   system: 'moondrive:system',
+  anr: 'moondrive:anr',
   launcher: 'moondrive:launcher',
   operation: 'moondrive:operation',
   phone: 'moondrive:phone',
   apps: 'moondrive:apps',
   wifi: 'moondrive:wifi',
   bluetoothScan: 'moondrive:bluetooth_scan',
+  obdBleScan: 'moondrive:obd_ble_scan',
 } as const;
 
 export const LEGACY_NATIVE_EVENTS: Record<keyof typeof NATIVE_EVENTS, string> = {
@@ -38,12 +40,14 @@ export const LEGACY_NATIVE_EVENTS: Record<keyof typeof NATIVE_EVENTS, string> = 
   mcu: 'monodrive:mcu',
   permissions: 'monodrive:permissions',
   system: 'monodrive:system',
+  anr: 'monodrive:anr',
   launcher: 'monodrive:launcher',
   operation: 'monodrive:operation',
   phone: 'monodrive:phone',
   apps: 'monodrive:apps',
   wifi: 'monodrive:wifi',
   bluetoothScan: 'monodrive:bluetooth_scan',
+  obdBleScan: 'monodrive:obd_ble_scan',
 };
 
 let opCounter = 0;

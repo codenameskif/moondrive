@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS } from '../data/defaults';
+import { DEFAULT_SETTINGS, EMPTY_TELEMETRY } from '../data/defaults';
+import { setLanguage } from './i18n';
+import { computeNearestMaintenanceItem } from './maintenance';
 import {
   addMonthsToYearMonth,
   buildCalendarMonthGrid,
@@ -145,5 +147,58 @@ describe('calendar utilities', () => {
     expect(events['2027-02-15']?.some((e) => e.kind === 'gear')).toBe(true);
     expect(events['2027-01-20']?.some((e) => e.kind === 'reminder' && e.title === 'Страховка')).toBe(true);
     expect(events['2026-12-22']?.some((e) => e.kind === 'reminder' && e.title === 'Мойка')).toBe(true);
+  });
+
+  it('localizes calendar first-aid titles and custom maintenance preset titles in English', async () => {
+    try {
+      await setLanguage('en');
+      const today = new Date(2026, 11, 10);
+      const months = buildThreeMonthWindow(today, 0, 'en');
+      const events = collectCalendarEventsForMonths(months, {
+        maintenanceSettings: DEFAULT_SETTINGS.maintenanceSettings,
+        firstAidSettings: {
+          ...DEFAULT_SETTINGS.firstAidSettings,
+          kitItems: [
+            {
+              id: 'k1',
+              name: 'Бинт марлевый стерильный 5 м × 10 см',
+              qty: 1,
+              exp: '2027-01',
+            },
+          ],
+          gearItems: [],
+        },
+        calendarReminders: [],
+      });
+      const aidEvent = events['2027-01-31']?.find((e) => e.kind === 'first-aid');
+      expect(aidEvent?.title).toBe('First aid: Sterile gauze bandage 5 m × 10 cm');
+
+      const nearest = computeNearestMaintenanceItem({
+        now: today,
+        telemetry: { ...EMPTY_TELEMETRY, odometerKm: 50000 },
+        distanceUnit: 'km',
+        speedUnit: 'auto',
+        language: 'en',
+        maintenanceSettings: {
+          ...DEFAULT_SETTINGS.maintenanceSettings,
+          oilLastOdoKm: 50000,
+          serviceLastOdoKm: 50000,
+          customItems: [
+            {
+              id: 'm1',
+              title: 'Замена масла ДВС',
+              mode: 'mileage',
+              intervalKm: 8000,
+              lastOdoKm: 42500,
+              intervalDays: 0,
+              lastDateIso: '',
+            },
+          ],
+        },
+      });
+      expect(nearest?.title).toBe('Engine oil change');
+    } finally {
+      await setLanguage('ru');
+    }
   });
 });

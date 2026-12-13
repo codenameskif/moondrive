@@ -794,11 +794,28 @@ export function useAudioEngine(
 
   const selectTrack = useCallback(
     (index: number) => {
-      if (!tracks[index]) return;
+      const target = tracks[index];
+      if (!target) return;
+      const isSameIndex = index === trackIndexRef.current;
       setTrackIndex(index);
       updateLocalElapsed(0);
       ensureAudioGraph();
       setIsPlaying(true);
+
+      const el = audioElRef.current;
+      if (isSameIndex && el && target.url) {
+        if (el.src !== target.url) {
+          el.src = target.url;
+          el.load();
+        } else {
+          try {
+            if (el.readyState > 0) el.currentTime = 0;
+          } catch {
+            // Ignore InvalidStateError when metadata is not ready yet
+          }
+        }
+        void el.play().catch(() => setIsPlaying(false));
+      }
     },
     [ensureAudioGraph, tracks, updateLocalElapsed],
   );

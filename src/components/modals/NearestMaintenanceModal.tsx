@@ -650,7 +650,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
               ? t('Не хватает автокомплекта: {}', summary.gearMissingCount)
               : t('Аптечка и автокомплект в норме');
     const detail = summary.worstItem
-      ? `${summary.worstItem.name} · ${summary.worstItem.eval.label}`
+      ? `${t(summary.worstItem.name)} · ${summary.worstItem.eval.label}`
       : t('Проверьте сроки годности и комплектность в разделе «Аптечка и ЧС»');
 
     return (

@@ -342,7 +342,7 @@ export function collectCalendarEventsForMonths(
         dateIso: iso,
         kind: 'first-aid',
         tone: 'rose',
-        title: t('Аптечка: {}', item.name),
+        title: t('Аптечка: {}', t(item.name)),
         detail:
           item.qty > 1
             ? t('Истекает срок годности · {} шт.', item.qty)

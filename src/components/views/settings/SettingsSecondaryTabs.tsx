@@ -56,6 +56,7 @@ import type {
   TpmsBridgeStatus,
 } from '../../../types/launcher';
 import type {
+  AnrTelemetrySnapshot,
   DeviceFeaturesSnapshot,
   HardwareActionFeedback,
   LauncherStatusSnapshot,
@@ -72,10 +73,14 @@ import {
   buildDiagnosticReportText,
   clearAppErrorLog,
   copyDiagnosticText,
+  exportAnrReport,
   exportDiagnosticReportFile,
   getSystemEventTone,
   isSystemEventIssue,
+  isValidHttpsTelemetryUrl,
+  shareAnrReport,
   shareDiagnosticReport,
+  uploadAnrTelemetry,
   useAppErrorLog,
 } from '../../../utils/errorLog';
 import {
@@ -141,7 +146,9 @@ export interface SecondaryTabsProps {
   deviceFeatures: DeviceFeaturesSnapshot | null;
   launcherStatus: LauncherStatusSnapshot | null;
   systemEvents: SystemEventLogEntry[];
+  anrTelemetry?: AnrTelemetrySnapshot | null;
   onClearSystemEvents: () => void;
+  onClearAnrReports?: () => void;
   onRefreshSystemDiagnostics: () => void;
   onRequestDefaultLauncher: () => NativeOperationResult;
   permissionsState: NativePermissionsSnapshot | null;
@@ -218,7 +225,9 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
   deviceFeatures,
   launcherStatus,
   systemEvents,
+  anrTelemetry,
   onClearSystemEvents,
+  onClearAnrReports,
   onRefreshSystemDiagnostics,
   onRequestDefaultLauncher,
   permissionsState,
@@ -270,6 +279,11 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
   );
   const [apkNotice, setApkNotice] = useState<string | null>(null);
   const [diagNotice, setDiagNotice] = useState<string | null>(null);
+  const [anrEndpointInput, setAnrEndpointInput] = useState<string>(
+    settings.systemSettings.anrTelemetryEndpoint ?? '',
+  );
+  const [anrNotice, setAnrNotice] = useState<string | null>(null);
+  const [anrUploading, setAnrUploading] = useState<boolean>(false);
   const [sysLogFilter, setSysLogFilter] = useState<'all' | 'issues' | 'app' | 'android'>('all');
   const [maintPickerOpen, setMaintPickerOpen] = useState<boolean>(false);
   const [editingSpeedOffset, setEditingSpeedOffset] = useState<boolean>(false);
@@ -291,6 +305,10 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
   useEffect(() => {
     setObdWifiInput(settings.obdWifiAddress ?? '192.168.0.10:35000');
   }, [settings.obdWifiAddress]);
+
+  useEffect(() => {
+    setAnrEndpointInput(settings.systemSettings.anrTelemetryEndpoint ?? '');
+  }, [settings.systemSettings.anrTelemetryEndpoint]);
 
   useEffect(() => {
     const onBackupRestored = () => {
@@ -326,6 +344,7 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
     buildDiagnosticReportText({
       appLogs,
       systemEvents,
+      anrTelemetry,
       settings,
       canStatus,
       obdState,
@@ -363,6 +382,72 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
     clearAppErrorLog();
     onClearSystemEvents();
     setDiagNotice(t('Журналы ошибок и событий очищены'));
+  };
+
+  const anrInput = {
+    anrTelemetry,
+    systemEvents,
+    appLogs,
+    deviceFeatures,
+    isNativeAndroid,
+  };
+
+  const handleExportAnr = (format: 'json' | 'txt') => {
+    const res = exportAnrReport(anrInput, format);
+    setAnrNotice(res.message);
+  };
+
+  const handleShareAnr = async (format: 'json' | 'txt') => {
+    const res = await shareAnrReport(anrInput, format);
+    setAnrNotice(res.message);
+  };
+
+  const handleSaveAnrEndpoint = () => {
+    const trimmed = anrEndpointInput.trim();
+    if (trimmed && !isValidHttpsTelemetryUrl(trimmed)) {
+      setAnrNotice(t('Укажите корректный HTTPS URL endpoint'));
+      return;
+    }
+    onUpdateSettings((p) => ({
+      ...p,
+      systemSettings: {
+        ...p.systemSettings,
+        anrTelemetryEndpoint: trimmed,
+        ...(trimmed ? {} : { anrAutoUpload: false }),
+      },
+    }));
+    setAnrNotice(
+      trimmed
+        ? t('Endpoint телеметрии ANR сохранён')
+        : t('Endpoint телеметрии ANR очищен'),
+    );
+  };
+
+  const handleUploadAnrNow = async () => {
+    const target = anrEndpointInput.trim() || (settings.systemSettings.anrTelemetryEndpoint ?? '').trim();
+    if (!isValidHttpsTelemetryUrl(target)) {
+      setAnrNotice(t('Укажите корректный HTTPS URL endpoint'));
+      return;
+    }
+    if (target !== (settings.systemSettings.anrTelemetryEndpoint ?? '')) {
+      onUpdateSettings((p) => ({
+        ...p,
+        systemSettings: { ...p.systemSettings, anrTelemetryEndpoint: target },
+      }));
+    }
+    setAnrUploading(true);
+    try {
+      const res = await uploadAnrTelemetry(target, anrInput);
+      setAnrNotice(res.message);
+      onRefreshSystemDiagnostics();
+    } finally {
+      setAnrUploading(false);
+    }
+  };
+
+  const handleClearAnr = () => {
+    onClearAnrReports?.();
+    setAnrNotice(t('История отчётов ANRWatchdog очищена'));
   };
 
   const totalIssueCount = useMemo(
@@ -3799,6 +3884,188 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
               </div>
             );
           })()}
+        </div>
+
+        {/* Телеметрия ANRWatchdog: сохранение отчёта в файл и отправка на свой HTTPS endpoint */}
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-medium">{t('Телеметрия ANRWatchdog')}</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                {anrTelemetry
+                  ? t(
+                      'Порог: {} мс · Зависаний в сессии: {} · Макс.: {} мс · Сохранено: {}',
+                      anrTelemetry.thresholdMs,
+                      anrTelemetry.totalStalls,
+                      anrTelemetry.maxStallMs,
+                      anrTelemetry.persistedCount,
+                    )
+                  : isNativeAndroid
+                    ? t('Watchdog отслеживает зависания UI-потока и сохраняет stack trace на диск')
+                    : t('Веб-режим: нативный ANRWatchdog работает в Android APK (доступен экспорт событий)')}
+              </div>
+            </div>
+            <span
+              className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                anrTelemetry?.active
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                  : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'
+              }`}
+            >
+              {anrTelemetry?.active ? t('Активен') : isNativeAndroid ? t('Пауза') : t('Веб-режим')}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleExportAnr('json')}
+              className="min-h-[34px] px-3 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {t('Скачать ANR (.json)')}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExportAnr('txt')}
+              className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              {t('Скачать ANR (.txt)')}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleShareAnr('json')}
+              className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              {t('Отправить файл')}
+            </button>
+            {confirmAction === 'clear-anr-reports' && (anrTelemetry?.persistedCount ?? 0) > 0 ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmAction(null);
+                    handleClearAnr();
+                  }}
+                  className="min-h-[34px] px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  {t('Подтвердить')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction(null)}
+                  className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium cursor-pointer"
+                >
+                  {t('Отмена')}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmAction('clear-anr-reports')}
+                disabled={(anrTelemetry?.persistedCount ?? 0) === 0}
+                className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-rose-600 dark:text-rose-400 disabled:opacity-40 cursor-pointer"
+              >
+                {t('Очистить ANR')}
+              </button>
+            )}
+          </div>
+
+          <div className="p-3 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
+            <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+              {t('Свой HTTPS endpoint для отправки отчётов ANR')}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="url"
+                value={anrEndpointInput}
+                onChange={(e) => setAnrEndpointInput(e.target.value)}
+                onBlur={handleSaveAnrEndpoint}
+                placeholder="https://telemetry.example.com/api/anr"
+                className="flex-1 min-w-[200px] min-h-[36px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-mono-tabular focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500"
+              />
+              <button
+                type="button"
+                onClick={handleSaveAnrEndpoint}
+                className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium cursor-pointer"
+              >
+                {t('Сохранить')}
+              </button>
+              <button
+                type="button"
+                disabled={anrUploading || !anrEndpointInput.trim()}
+                onClick={() => void handleUploadAnrNow()}
+                className="min-h-[36px] px-3 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {anrUploading ? t('Отправка…') : t('Отправить на endpoint')}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                {t('Автоотправка при обнаружении нового зависания (если задан HTTPS endpoint)')}
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(settings.systemSettings.anrAutoUpload)}
+                disabled={!isValidHttpsTelemetryUrl(anrEndpointInput)}
+                onClick={() =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    systemSettings: {
+                      ...p.systemSettings,
+                      anrAutoUpload: !p.systemSettings.anrAutoUpload,
+                    },
+                  }))
+                }
+                className="disabled:opacity-40 cursor-pointer shrink-0"
+              >
+                <ToggleTrack checked={Boolean(settings.systemSettings.anrAutoUpload)} />
+              </button>
+            </div>
+
+            {anrTelemetry?.lastUploadMessage && (
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                {t('Последняя отправка: {}', anrTelemetry.lastUploadMessage)}
+              </div>
+            )}
+          </div>
+
+          {anrNotice && (
+            <div className="text-xs text-zinc-700 dark:text-zinc-300 bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 break-all">
+              {anrNotice}
+            </div>
+          )}
+
+          {anrTelemetry && anrTelemetry.reports.length > 0 && (
+            <div className="space-y-1.5 max-h-56 overflow-y-auto car-scroll">
+              {anrTelemetry.reports.slice(0, 10).map((rep) => (
+                <div
+                  key={rep.id}
+                  className="p-2.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 space-y-1 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-tabular font-semibold text-rose-600 dark:text-rose-400">
+                      {t('Зависание {} мс', rep.stallMs)}
+                      {rep.topFrame ? ` · ${rep.topFrame}` : ''}
+                    </span>
+                    <span className="font-mono-tabular text-[10px] text-zinc-400 shrink-0">
+                      {new Date(rep.timestamp).toLocaleString(getAppLocale())}
+                    </span>
+                  </div>
+                  {rep.stack && (
+                    <pre className="text-[10px] font-mono-tabular text-zinc-500 dark:text-zinc-400 bg-zinc-50 dark:bg-[#333742] rounded-lg p-2 max-h-24 overflow-auto whitespace-pre-wrap break-all">
+                      {rep.stack}
+                    </pre>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <button

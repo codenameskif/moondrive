@@ -59,6 +59,28 @@ export interface NativeObdAdapterInfo {
   name: string;
   hasPermission: boolean;
   obdLikely?: boolean;
+  rssi?: number;
+  bonded?: boolean;
+}
+
+export interface NativeObdBleScanDevice {
+  address: string;
+  name: string;
+  rssi: number;
+  obdLikely?: boolean;
+  bonded?: boolean;
+  deviceType?: number;
+  recommendedTransport?: 'ble' | 'bt-spp';
+  serviceUuids?: string[];
+}
+
+export interface NativeObdBleScanState {
+  scanning: boolean;
+  devices: NativeObdBleScanDevice[];
+  permissionGranted?: boolean;
+  btEnabled?: boolean;
+  bleHardware?: boolean;
+  error?: string | null;
 }
 
 export interface NativeModuleStatus {
@@ -229,6 +251,42 @@ export interface SystemEventLogEntry {
   details?: Record<string, unknown>;
 }
 
+export interface AnrReportEntry {
+  id: string;
+  timestamp: number;
+  isoTime?: string;
+  type?: 'stall' | 'recovered';
+  stallMs: number;
+  thresholdMs?: number;
+  threadState?: string;
+  topFrame?: string;
+  stack?: string;
+  frames?: string[];
+  recoveredDurationMs?: number;
+  recoveredAt?: number;
+  totalStallsSession?: number;
+  maxStallMsSession?: number;
+}
+
+export interface AnrTelemetrySnapshot {
+  active: boolean;
+  thresholdMs: number;
+  checkIntervalMs?: number;
+  totalStalls: number;
+  maxStallMs: number;
+  persistedCount: number;
+  lastStallAt?: number;
+  lastStallMs?: number;
+  lastTopFrame?: string;
+  endpointUrl?: string;
+  endpointConfigured?: boolean;
+  autoUpload?: boolean;
+  lastUploadAt?: number;
+  lastUploadOk?: boolean;
+  lastUploadMessage?: string;
+  reports: AnrReportEntry[];
+}
+
 export interface NativeLauncherEventPayload {
   action: 'home_pressed' | 'role_result';
   launcher?: LauncherStatusSnapshot;
@@ -331,6 +389,9 @@ export interface MoonDriveNativeBridge {
   getTelemetry?: () => (Partial<CarTelemetry> & { connected?: boolean }) | string | null;
   getObdStatus?: () => NativeModuleStatus | string | null;
   getObdAdapters?: () => NativeObdAdapterInfo[] | string | null;
+  getObdBleScanState?: () => NativeObdBleScanState | string | null;
+  startObdBleScan?: () => NativeOperationResult | string | null;
+  stopObdBleScan?: () => NativeOperationResult | string | null;
   getCanStatus?: () => NativeModuleStatus | string | null;
   getModuleStates?: () => NativeModuleStates | string | null;
   sendCommand?: (command: string, payload?: unknown) => boolean | void;
@@ -371,6 +432,12 @@ export interface MoonDriveNativeBridge {
   getDeviceFeatures?: () => DeviceFeaturesSnapshot | string | null;
   getSystemEvents?: () => SystemEventLogEntry[] | string | null;
   clearSystemEvents?: () => NativeOperationResult | string | null;
+  getAnrTelemetry?: () => AnrTelemetrySnapshot | string | null;
+  exportAnrReportFile?: (format?: 'json' | 'txt') => NativeOperationResult | string | null;
+  shareAnrReport?: (format?: 'json' | 'txt') => NativeOperationResult | string | null;
+  setAnrTelemetryConfig?: (endpointUrl: string, autoUpload: boolean) => NativeOperationResult | string | null;
+  uploadAnrTelemetryAsync?: (endpointUrl: string, requestId: string) => NativeOperationResult | string | null;
+  clearAnrReports?: () => NativeOperationResult | string | null;
   saveDiagnosticFile?: (filename: string, content: string) => NativeOperationResult | string | null;
   shareDiagnosticText?: (title: string, content: string) => NativeOperationResult | string | null;
   copyToClipboard?: (label: string, text: string) => NativeOperationResult | string | null;

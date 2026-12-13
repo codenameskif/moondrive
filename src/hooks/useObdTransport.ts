@@ -10,6 +10,8 @@ import type {
 import type {
   NativeModuleStates,
   NativeModuleStatus,
+  NativeObdBleScanDevice,
+  NativeObdBleScanState,
   NativeObdEventPayload,
 } from '../types/nativeBridge';
 import { t } from '../utils/i18n';
@@ -20,6 +22,14 @@ import {
   sendBridgeCommand,
   subscribeNativeEvent,
 } from '../utils/nativeBridge';
+import {
+  findWebBleObdCharacteristics,
+  sortNativeBleObdDevices,
+  WEB_OBD_BLE_SERVICE_UUIDS,
+  writeWebBleChunkedPayload,
+  type WebBleCharacteristicLike,
+  type WebBleGattServerLike,
+} from '../utils/obdBleWeb';
 import {
   convTemp,
   createInitialObdState,
@@ -51,29 +61,11 @@ export interface SerialPortLike {
   writable: WritableStream<Uint8Array> | null;
 }
 
-export interface BluetoothGattCharacteristicLike {
-  startNotifications: () => Promise<unknown>;
-  writeValue: (data: BufferSource) => Promise<void>;
-  addEventListener: (type: string, listener: (ev: Event) => void) => void;
-  removeEventListener: (type: string, listener: (ev: Event) => void) => void;
-  value?: DataView;
-  properties?: {
-    notify?: boolean;
-    write?: boolean;
-    writeWithoutResponse?: boolean;
-  };
-}
-
-export interface BluetoothGattServerLike {
-  connected: boolean;
-  disconnect: () => void;
-  getPrimaryService: (uuid: string) => Promise<{
-    getCharacteristics: () => Promise<BluetoothGattCharacteristicLike[]>;
-  }>;
-}
+export type BluetoothGattCharacteristicLike = WebBleCharacteristicLike;
+export type BluetoothGattServerLike = WebBleGattServerLike;
 
 export interface ObdTransport {
-  sendCmd: (cmd: string) => Promise<string>;
+  sendCmd: (cmd: string, timeoutMs?: number) => Promise<string>;
   close: () => Promise<void> | void;
 }
 
@@ -127,6 +119,75 @@ export function formatBleErrorMessage(err: unknown, fallback: string): string {
     return msg;
   }
   return fallback;
+}
+
+export function localizeNativeObdError(
+  code?: string | null,
+  fallbackReason?: string | null,
+): string | null {
+  switch (code) {
+    case 'BLE_HARDWARE_UNSUPPORTED':
+      return t('Устройство не поддерживает Bluetooth Low Energy');
+    case 'BLUETOOTH_SCAN_PERMISSION_DENIED':
+      return t('Нужно разрешение Bluetooth для поиска BLE-сканера');
+    case 'BLUETOOTH_PERMISSION_DENIED':
+      return t('Нужно разрешение Bluetooth для подключения');
+    case 'BLUETOOTH_DISABLED':
+      return t('Bluetooth выключен — включите Bluetooth на устройстве');
+    case 'BLE_SCANNER_UNAVAILABLE':
+      return t('Системный BLE-сканер недоступен');
+    case 'BLE_SCAN_FAILED':
+    case 'BLE_SCAN_START_ERROR':
+      return t('Не удалось запустить поиск BLE-устройств');
+    case 'OBD_DEVICE_NOT_FOUND':
+      return t('OBD-II адаптер не найден');
+    case 'OBD_BLE_CONNECT_FAILED':
+      return t('Не удалось подключиться к BLE-адаптеру');
+    case 'OBD_SPP_CONNECT_FAILED':
+      return t('Не удалось подключиться к Bluetooth SPP-адаптеру');
+    case 'OBD_TCP_CONNECT_FAILED':
+      return t('Не удалось подключиться к Wi-Fi OBD-II адаптеру');
+    case 'OBD_USB_CONNECT_FAILED':
+      return t('Не удалось подключиться к USB OBD-II адаптеру');
+    case 'USB_PERMISSION_DENIED':
+      return t('Нет разрешения на доступ к USB OBD-II адаптеру');
+    case 'USB_DEVICE_NOT_FOUND':
+      return t('USB OBD-II адаптер не обнаружен');
+    case 'USB_HOST_UNAVAILABLE':
+      return t('USB Host недоступен на устройстве');
+    case 'INVALID_OBD_TCP_ADDRESS':
+      return t('Укажите корректный IP:порт Wi-Fi OBD-II адаптера');
+    case 'OBD_MANAGER_RELEASED':
+      return t('OBD-II менеджер остановлен');
+    default:
+      return fallbackReason?.trim() ? fallbackReason : null;
+  }
+}
+
+export function localizeBleScanStateError(
+  state: Pick<NativeObdBleScanState, 'btEnabled' | 'permissionGranted' | 'bleHardware' | 'error'>,
+): string | null {
+  if (!state.error) return null;
+  if (state.btEnabled === false) {
+    return t('Bluetooth выключен — включите Bluetooth на устройстве');
+  }
+  if (state.permissionGranted === false) {
+    return t('Нужно разрешение Bluetooth для поиска BLE-сканера');
+  }
+  if (state.bleHardware === false) {
+    return t('Устройство не поддерживает Bluetooth Low Energy');
+  }
+  if (/BluetoothLeScanner/i.test(state.error)) {
+    return t('Системный BLE-сканер недоступен');
+  }
+  const scanCodeMatch = /Ошибка BLE-сканирования Android \(код\s+(-?\d+)\)/i.exec(state.error);
+  if (scanCodeMatch) {
+    return t('Ошибка BLE-сканирования Android ({})', scanCodeMatch[1]);
+  }
+  if (/не удалось запустить ble/i.test(state.error)) {
+    return t('Не удалось запустить поиск BLE-устройств');
+  }
+  return state.error;
 }
 
 export function mapNativeObdPidsToTelemetry(
@@ -375,6 +436,17 @@ export function useObdTransport({
   const { notifyDtcCodes, clearDriftAlertCooldowns } = alerts;
 
   const [demoScenario, setDemoScenarioState] = useState<ObdDemoScenario>('normal');
+  const [blePickerOpen, setBlePickerOpen] = useState<boolean>(false);
+  const [bleConnectingAddress, setBleConnectingAddress] = useState<string | null>(null);
+  const [blePickerError, setBlePickerError] = useState<string | null>(null);
+  const [bleScanState, setBleScanState] = useState<NativeObdBleScanState>(() => ({
+    scanning: false,
+    devices: [],
+    permissionGranted: true,
+    btEnabled: true,
+    bleHardware: true,
+    error: null,
+  }));
 
   const wsRef = useRef<WebSocket | null>(null);
   const pollTimerRef = useRef<number | null>(null);
@@ -399,7 +471,7 @@ export function useObdTransport({
   }, []);
 
   const execObdCommand = useCallback(
-    async (cmd: string, src: ObdLogEntry['src'] = 'app'): Promise<string> => {
+    async (cmd: string, src: ObdLogEntry['src'] = 'app', timeoutMs?: number): Promise<string> => {
       const cleanCmd = cmd.trim().toUpperCase();
       if (!cleanCmd) return '';
       appendLog('tx', cleanCmd, src);
@@ -410,11 +482,11 @@ export function useObdTransport({
         if (demoActiveRef.current) {
           raw = demoEmuRef.current.execCommand(cleanCmd);
         } else if (transportRef.current) {
-          raw = await transportRef.current.sendCmd(cleanCmd);
+          raw = await transportRef.current.sendCmd(cleanCmd, timeoutMs);
         } else if (nativeBridge?.sendObdRawAsync) {
           const opRes = await awaitNativeOperation(
             (reqId) => nativeBridge.sendObdRawAsync!(cleanCmd, reqId),
-            4_000,
+            Math.max(4_000, (timeoutMs ?? 2_200) + 1_500),
           );
           raw =
             opRes.status === 'success' && typeof opRes.response === 'string'
@@ -1031,17 +1103,32 @@ export function useObdTransport({
       }
     };
 
+    const handleNativeBleScanEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<NativeObdBleScanState>).detail;
+      if (!detail || typeof detail !== 'object') return;
+      setBleScanState({
+        scanning: Boolean(detail.scanning),
+        devices: Array.isArray(detail.devices) ? sortNativeBleObdDevices(detail.devices) : [],
+        permissionGranted: detail.permissionGranted,
+        btEnabled: detail.btEnabled,
+        bleHardware: detail.bleHardware,
+        error: localizeBleScanStateError(detail),
+      });
+    };
+
     const unsubTelemetry = subscribeNativeEvent('telemetry', handleNativeEvent);
     const unsubCan = subscribeNativeEvent('can', handleNativeEvent);
     const unsubObd = subscribeNativeEvent('obd', handleNativeObdEvent);
     const unsubTpms = subscribeNativeEvent('tpms', handleNativeTpmsEvent);
     const unsubMcu = subscribeNativeEvent('mcu', handleNativeMcuEvent);
+    const unsubBleScan = subscribeNativeEvent('obdBleScan', handleNativeBleScanEvent);
     return () => {
       unsubTelemetry();
       unsubCan();
       unsubObd();
       unsubTpms();
       unsubMcu();
+      unsubBleScan();
     };
   }, [appendLog, canStatusRef, mergeTelemetry, recordSamples, setCanStatus, setObdState, setTpmsStatus]);
 
@@ -1133,9 +1220,14 @@ export function useObdTransport({
   );
 
   const connectNativeObdTransport = useCallback(
-    async (transport: 'bt-spp' | 'ble' | 'usb-serial' | 'tcp', addressOrPort = 'auto') => {
+    async (
+      transport: 'bt-spp' | 'ble' | 'usb-serial' | 'tcp',
+      addressOrPort = 'auto',
+    ): Promise<{ ok: boolean; error?: string }> => {
       const bridge = getNativeBridge();
-      if (!bridge?.connectObdAsync && !bridge?.connectObd) return false;
+      if (!bridge?.connectObdAsync && !bridge?.connectObd) {
+        return { ok: false, error: t('Android Bridge недоступен в браузерном режиме') };
+      }
       await disconnectCan();
 
       const labelMap = {
@@ -1159,10 +1251,11 @@ export function useObdTransport({
         error: t('Подключение к адаптеру ELM327...'),
       });
 
+      const timeoutMs = transport === 'ble' ? 35_000 : 20_000;
       const res = bridge.connectObdAsync
         ? await awaitNativeOperation(
             (reqId) => bridge.connectObdAsync!(transport, addressOrPort, reqId),
-            20_000,
+            timeoutMs,
           )
         : await awaitNativeOperation(
             () => bridge.connectObd!(transport, addressOrPort),
@@ -1170,7 +1263,9 @@ export function useObdTransport({
           );
 
       if (res.status !== 'success') {
-        const errMsg = res.reason || res.message || t('Не удалось подключиться ({})', transport);
+        const errMsg =
+          localizeNativeObdError(res.code, res.reason || res.message) ??
+          t('Не удалось подключиться ({})', transport);
         appendLog('err', errMsg, 'app');
         setCanStatus({
           ...INITIAL_CAN_STATUS,
@@ -1178,7 +1273,7 @@ export function useObdTransport({
           source: 'disconnected',
           error: errMsg,
         });
-        return true;
+        return { ok: false, error: errMsg };
       }
 
       const modStatus = parseBridgePayload<NativeModuleStatus>(bridge.getObdStatus?.());
@@ -1208,7 +1303,7 @@ export function useObdTransport({
         'app',
       );
       await readDtc();
-      return true;
+      return { ok: true };
     },
     [appendLog, disconnectCan, readDtc, setCanStatus, setObdState],
   );
@@ -1518,17 +1613,124 @@ export function useObdTransport({
     stopPollTimer,
   ]);
 
-  // Connect via Native Bluetooth SPP / BLE ELM327 or Web Bluetooth Fallback
+  const refreshNativeBleScanState = useCallback(() => {
+    const bridge = getNativeBridge();
+    const raw = bridge?.getObdBleScanState?.();
+    const parsed = parseBridgePayload<NativeObdBleScanState>(raw);
+    if (parsed && typeof parsed === 'object') {
+      setBleScanState({
+        scanning: Boolean(parsed.scanning),
+        devices: Array.isArray(parsed.devices) ? sortNativeBleObdDevices(parsed.devices) : [],
+        permissionGranted: parsed.permissionGranted,
+        btEnabled: parsed.btEnabled,
+        bleHardware: parsed.bleHardware,
+        error: localizeBleScanStateError(parsed),
+      });
+    }
+  }, []);
+
+  const rescanBleObd = useCallback(() => {
+    const bridge = getNativeBridge();
+    if (!bridge?.startObdBleScan) return;
+    setBlePickerError(null);
+    const res = parseBridgePayload<{ status?: string; code?: string; reason?: string }>(
+      bridge.startObdBleScan(),
+    );
+    if (res && res.status && res.status !== 'success') {
+      setBlePickerError(
+        localizeNativeObdError(res.code, res.reason) ??
+          t('Не удалось запустить поиск BLE-устройств'),
+      );
+    }
+    refreshNativeBleScanState();
+  }, [refreshNativeBleScanState]);
+
+  const stopBleScanObd = useCallback(() => {
+    const bridge = getNativeBridge();
+    bridge?.stopObdBleScan?.();
+    refreshNativeBleScanState();
+  }, [refreshNativeBleScanState]);
+
+  const closeBlePicker = useCallback(() => {
+    const bridge = getNativeBridge();
+    bridge?.stopObdBleScan?.();
+    setBleConnectingAddress(null);
+    setBlePickerError(null);
+    setBlePickerOpen(false);
+  }, []);
+
+  const selectBleObdDevice = useCallback(
+    async (device: NativeObdBleScanDevice) => {
+      const bridge = getNativeBridge();
+      bridge?.stopObdBleScan?.();
+      setBleConnectingAddress(device.address);
+      setBlePickerError(null);
+      const preferredTransport = device.recommendedTransport === 'bt-spp' ? 'bt-spp' : 'ble';
+      const outcome = await connectNativeObdTransport(preferredTransport, device.address);
+      setBleConnectingAddress(null);
+      if (outcome.ok) {
+        setBlePickerOpen(false);
+      } else {
+        setBlePickerError(outcome.error ?? t('Не удалось подключиться к BLE-адаптеру'));
+      }
+    },
+    [connectNativeObdTransport],
+  );
+
+  const requestBleScanPermission = useCallback(async () => {
+    const bridge = getNativeBridge();
+    if (!bridge) return;
+    if (typeof bridge.requestPermissionAsync === 'function') {
+      await awaitNativeOperation(
+        (reqId) => bridge.requestPermissionAsync!('bluetooth', reqId),
+        20_000,
+      );
+      const afterBtState = parseBridgePayload<NativeObdBleScanState>(
+        bridge.getObdBleScanState?.(),
+      );
+      if (afterBtState?.permissionGranted !== true) {
+        await awaitNativeOperation(
+          (reqId) => bridge.requestPermissionAsync!('location', reqId),
+          20_000,
+        );
+      }
+    } else if (typeof bridge.requestAllRuntimePermissions === 'function') {
+      bridge.requestAllRuntimePermissions();
+    }
+    rescanBleObd();
+  }, [rescanBleObd]);
+
+  const openBleBluetoothSettings = useCallback(() => {
+    const bridge = getNativeBridge();
+    bridge?.openSystemSettings?.('bluetooth');
+  }, []);
+
+  // Connect via Native BLE Scanner Picker / SPP ELM327 or Web Bluetooth Fallback
   const connectBleObd = useCallback(async () => {
     const bridge = getNativeBridge();
     if (bridge?.connectObdAsync || bridge?.connectObd) {
+      if (typeof bridge.startObdBleScan === 'function') {
+        setBlePickerError(null);
+        setBleConnectingAddress(null);
+        setBlePickerOpen(true);
+        refreshNativeBleScanState();
+        const scanRes = parseBridgePayload<{ status?: string; code?: string; reason?: string }>(
+          bridge.startObdBleScan(),
+        );
+        if (scanRes && scanRes.status && scanRes.status !== 'success') {
+          setBlePickerError(localizeNativeObdError(scanRes.code, scanRes.reason));
+        }
+        refreshNativeBleScanState();
+        return;
+      }
+
       const adapters = parseBridgePayload<
         Array<{ transport: 'bt-spp' | 'ble' | 'usb-serial' | 'tcp'; addressOrPort: string; obdLikely?: boolean }>
       >(bridge.getObdAdapters?.());
       const preferred =
         adapters?.find((a) => (a.transport === 'bt-spp' || a.transport === 'ble') && a.obdLikely) ??
         adapters?.find((a) => a.transport === 'ble' || a.transport === 'bt-spp');
-      await connectNativeObdTransport(preferred?.transport ?? 'bt-spp', preferred?.addressOrPort ?? 'auto');
+      await connectNativeObdTransport(preferred?.transport ?? 'ble', preferred?.addressOrPort ?? 'auto');
       return;
     }
 
@@ -1536,8 +1738,13 @@ export function useObdTransport({
       bluetooth?: {
         requestDevice: (opts: {
           acceptAllDevices?: boolean;
-          optionalServices?: string[];
-        }) => Promise<{ name?: string; gatt?: { connect: () => Promise<BluetoothGattServerLike> } }>;
+          optionalServices?: Array<number | string>;
+        }) => Promise<{
+          name?: string;
+          gatt?: { connect: () => Promise<BluetoothGattServerLike> };
+          addEventListener?: (type: string, listener: (ev: Event) => void) => void;
+          removeEventListener?: (type: string, listener: (ev: Event) => void) => void;
+        }>;
       };
     };
 
@@ -1560,44 +1767,23 @@ export function useObdTransport({
     }
 
     await disconnectCan();
-    const serviceUuids = [
-      '0000fff0-0000-1000-8000-00805f9b34fb',
-      '0000ffe0-0000-1000-8000-00805f9b34fb',
-      'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
-    ];
 
     try {
       const device = await nav.bluetooth.requestDevice({
         acceptAllDevices: true,
-        optionalServices: serviceUuids,
+        optionalServices: WEB_OBD_BLE_SERVICE_UUIDS,
       });
       if (!device.gatt) {
         throw new Error(t('Выбранное устройство не поддерживает GATT'));
       }
       const server = await device.gatt.connect();
 
-      let notifyChar: BluetoothGattCharacteristicLike | null = null;
-      let writeChar: BluetoothGattCharacteristicLike | null = null;
-
-      for (const uuid of serviceUuids) {
-        try {
-          const svc = await server.getPrimaryService(uuid);
-          const chars = await svc.getCharacteristics();
-          for (const ch of chars) {
-            if (ch.properties?.notify && !notifyChar) notifyChar = ch;
-            if ((ch.properties?.write || ch.properties?.writeWithoutResponse) && !writeChar) {
-              writeChar = ch;
-            }
-          }
-          if (notifyChar && writeChar) break;
-        } catch {
-          // Try next service UUID
-        }
-      }
-
-      if (!notifyChar || !writeChar) {
+      const matched = await findWebBleObdCharacteristics(server);
+      if (!matched) {
+        if (server.connected) server.disconnect();
         throw new Error(t('Не найден UART/OBD-II GATT сервис на Bluetooth устройстве'));
       }
+      const { notifyChar, writeChar } = matched;
 
       const encoder = new TextEncoder();
       const decoder = new TextDecoder();
@@ -1610,6 +1796,7 @@ export function useObdTransport({
         const target = ev.target as unknown as BluetoothGattCharacteristicLike;
         if (!target.value) return;
         buffer += decoder.decode(target.value);
+        if (buffer.length > 4096) buffer = buffer.slice(-1024);
         if (!buffer.includes('>')) return;
         const chunk = buffer;
         buffer = '';
@@ -1622,7 +1809,7 @@ export function useObdTransport({
       notifyChar.addEventListener('characteristicvaluechanged', onCharValue);
 
       let bleQueue: Promise<unknown> = Promise.resolve();
-      const sendBleCmd = (cmd: string): Promise<string> => {
+      const sendBleCmd = (cmd: string, timeoutMs = 2200): Promise<string> => {
         const task = bleQueue.then(
           () =>
             new Promise<string>((resolve) => {
@@ -1632,7 +1819,7 @@ export function useObdTransport({
                 pendingResolve = null;
                 buffer = '';
                 resolve('TIMEOUT');
-              }, 1200);
+              }, timeoutMs);
               pendingResolve = (chunk: string) => {
                 if (pendingTimer !== null) {
                   window.clearTimeout(pendingTimer);
@@ -1640,7 +1827,7 @@ export function useObdTransport({
                 }
                 resolve(chunk);
               };
-              void writeChar!.writeValue(encoder.encode(`${cmd}\r`)).catch(() => {
+              void writeWebBleChunkedPayload(writeChar, encoder.encode(`${cmd}\r`)).catch(() => {
                 if (pendingTimer !== null) {
                   window.clearTimeout(pendingTimer);
                   pendingTimer = null;
@@ -1655,9 +1842,42 @@ export function useObdTransport({
         return task;
       };
 
-      transportRef.current = {
+      let disconnectedByApp = false;
+      let currentBleTransport: ObdTransport | null = null;
+      const onGattDisconnected = () => {
+        if (disconnectedByApp) return;
+        disconnectedByApp = true;
+        device.removeEventListener?.('gattserverdisconnected', onGattDisconnected);
+        if (pendingTimer !== null) {
+          window.clearTimeout(pendingTimer);
+          pendingTimer = null;
+        }
+        if (pendingResolve) {
+          const resolve = pendingResolve;
+          pendingResolve = null;
+          resolve('NOT_CONNECTED');
+        }
+        buffer = '';
+        notifyChar.removeEventListener('characteristicvaluechanged', onCharValue);
+        if (transportRef.current === currentBleTransport) {
+          transportRef.current = null;
+        }
+        stopPollTimer();
+        setCanStatus((prev) => ({
+          ...prev,
+          connected: false,
+          source: 'disconnected',
+          error: t('Соединение с BLE OBD-II адаптером разорвано'),
+        }));
+        appendLog('err', t('Соединение с BLE OBD-II адаптером разорвано'), 'app');
+      };
+      device.addEventListener?.('gattserverdisconnected', onGattDisconnected);
+
+      currentBleTransport = {
         sendCmd: sendBleCmd,
         close: () => {
+          disconnectedByApp = true;
+          device.removeEventListener?.('gattserverdisconnected', onGattDisconnected);
           if (pendingTimer !== null) {
             window.clearTimeout(pendingTimer);
             pendingTimer = null;
@@ -1668,10 +1888,11 @@ export function useObdTransport({
             resolve('NOT_CONNECTED');
           }
           buffer = '';
-          notifyChar?.removeEventListener('characteristicvaluechanged', onCharValue);
+          notifyChar.removeEventListener('characteristicvaluechanged', onCharValue);
           if (server.connected) server.disconnect();
         },
       };
+      transportRef.current = currentBleTransport;
 
       setCanStatus({
         connected: true,
@@ -1685,11 +1906,23 @@ export function useObdTransport({
         error: null,
       });
 
-      await execObdCommand('ATZ', 'app');
-      await execObdCommand('ATE0', 'app');
-      await execObdCommand('ATSP0', 'app');
-      const vinRaw = await execObdCommand('0902', 'app');
-      const raw0101 = await execObdCommand('0101', 'app');
+      await execObdCommand('ATZ', 'app', 4000);
+      await new Promise((resolve) => window.setTimeout(resolve, 150));
+      await execObdCommand('ATE0', 'app', 2200);
+      await execObdCommand('ATL0', 'app', 2200);
+      await execObdCommand('ATS0', 'app', 2200);
+      await execObdCommand('ATSP0', 'app', 2200);
+      await execObdCommand('0100', 'app', 7500);
+      const atdpRaw = await execObdCommand('ATDP', 'app', 2200);
+      const cleanProto = atdpRaw
+        .replace(/>/g, '')
+        .replace(/AUTO,/gi, '')
+        .trim();
+      if (cleanProto && !/TIMEOUT|ERROR|\?/i.test(cleanProto)) {
+        setCanStatus((prev) => ({ ...prev, protocol: cleanProto }));
+      }
+      const vinRaw = await execObdCommand('0902', 'app', 3500);
+      const raw0101 = await execObdCommand('0101', 'app', 3500);
       const milReady = parseMilAndReadiness(raw0101);
       setObdState((prev) => ({
         ...prev,
@@ -1812,6 +2045,7 @@ export function useObdTransport({
         }
       };
 
+      if (disconnectedByApp || !transportRef.current) return;
       void tickBle();
     } catch (err) {
       stopPollTimer();
@@ -1821,11 +2055,13 @@ export function useObdTransport({
       });
     }
   }, [
+    appendLog,
     connectNativeObdTransport,
     disconnectCan,
     execObdCommand,
     mergeTelemetry,
     recordSamples,
+    refreshNativeBleScanState,
     setCanStatus,
     setObdState,
     stopPollTimer,
@@ -2037,28 +2273,45 @@ export function useObdTransport({
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         handlePause('hidden');
+      } else if (document.visibilityState === 'visible') {
+        refreshNativeBleScanState();
       }
+    };
+    const onWindowFocus = () => {
+      refreshNativeBleScanState();
     };
     const onPageHide = () => {
       handlePause('pagehide');
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onWindowFocus);
     window.addEventListener('pagehide', onPageHide);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onWindowFocus);
       window.removeEventListener('pagehide', onPageHide);
       stopPollTimer();
       if (wsRef.current) wsRef.current.close();
       if (transportRef.current) void transportRef.current.close();
       if (bleTpmsCloseRef.current) bleTpmsCloseRef.current();
     };
-  }, [disconnectBleTpms, disconnectCan, stopPollTimer]);
+  }, [disconnectBleTpms, disconnectCan, refreshNativeBleScanState, stopPollTimer]);
 
   return {
     demoScenario,
     setDemoScenario,
+    blePickerOpen,
+    bleScanState,
+    bleConnectingAddress,
+    blePickerError,
+    closeBlePicker,
+    rescanBleObd,
+    stopBleScanObd,
+    selectBleObdDevice,
+    requestBleScanPermission,
+    openBleBluetoothSettings,
     connectWsCan,
     connectSerialObd,
     connectBleObd,

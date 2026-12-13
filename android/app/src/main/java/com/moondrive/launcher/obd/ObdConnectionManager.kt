@@ -13,6 +13,10 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothSocket
 import android.bluetooth.BluetoothStatusCodes
+import android.bluetooth.le.BluetoothLeScanner
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -25,6 +29,8 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.moondrive.launcher.bridge.BridgeResult
@@ -41,6 +47,7 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.nio.charset.StandardCharsets
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -49,6 +56,7 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Полноценный нативный менеджер OBD-II (ELM327) для Android:
@@ -142,6 +150,38 @@ class ObdConnectionManager(
 
     @Volatile
     private var usbReceiverRegistered = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val discoveredBleDevices = ConcurrentHashMap<String, DiscoveredBleEntry>()
+    private val bleScanning = AtomicBoolean(false)
+
+    @Volatile
+    private var bleScanLastError: String? = null
+
+    @Volatile
+    private var activeBleScanner: BluetoothLeScanner? = null
+
+    @Volatile
+    private var activeBleScanCallback: ScanCallback? = null
+
+    @Volatile
+    private var lastBleDispatchAtMs: Long = 0L
+
+    private val bleScanTimeoutRunnable = Runnable {
+        stopObdBleScan()
+    }
+
+    private data class DiscoveredBleEntry(
+        val device: BluetoothDevice,
+        val address: String,
+        val name: String,
+        val rssi: Int,
+        val serviceUuids: List<String>,
+        val obdLikely: Boolean,
+        val bonded: Boolean,
+        val deviceType: Int,
+        val lastSeenAtMs: Long,
+    )
 
     private data class PendingUsbConnect(
         val deviceName: String,
@@ -263,6 +303,7 @@ class ObdConnectionManager(
     fun onHostPause() {
         paused = true
         pendingUsbRequest = null
+        stopObdBleScanInternal(emitEvent = false)
         synchronized(executorLock) {
             pollFuture?.cancel(true)
             pollFuture = null
@@ -298,6 +339,7 @@ class ObdConnectionManager(
     }
 
     fun release() {
+        stopObdBleScanInternal(emitEvent = false)
         val ioToStop: ExecutorService?
         val pollToStop: ScheduledExecutorService?
         synchronized(executorLock) {
@@ -371,7 +413,35 @@ class ObdConnectionManager(
             }
         }
 
-        // 2. Bonded Bluetooth devices (prioritize OBD-like adapters)
+        val seenAddresses = HashSet<String>()
+
+        // 2. Discovered BLE devices from recent scanner pass (prioritize OBD-like)
+        discoveredBleDevices.values
+            .sortedWith(
+                compareByDescending<DiscoveredBleEntry> { it.obdLikely }
+                    .thenByDescending { it.name.isNotBlank() && !it.name.equals(it.address, ignoreCase = true) }
+                    .thenByDescending { it.bonded }
+                    .thenByDescending { it.rssi },
+            )
+            .forEach { entry ->
+                val upper = entry.address.uppercase()
+                if (seenAddresses.add(upper)) {
+                    val tr = if (entry.deviceType == BluetoothDevice.DEVICE_TYPE_CLASSIC) "bt-spp" else "ble"
+                    list.put(
+                        JSONObject().apply {
+                            put("transport", tr)
+                            put("addressOrPort", entry.address)
+                            put("name", entry.name.ifBlank { entry.address })
+                            put("hasPermission", hasBtConnectPermission())
+                            put("obdLikely", entry.obdLikely)
+                            put("rssi", entry.rssi)
+                            put("bonded", entry.bonded)
+                        },
+                    )
+                }
+            }
+
+        // 3. Bonded Bluetooth devices (prioritize OBD-like adapters; allow DUAL/UNKNOWN on BLE if OBD-like)
         if (hasBtConnectPermission()) {
             val bm = appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
             val bonded = try {
@@ -383,20 +453,345 @@ class ObdConnectionManager(
                 val n = try { d.name.orEmpty() } catch (_: SecurityException) { "" }
                 if (isObdBtName(n)) 1 else 0
             }.forEach { dev ->
-                val name = try { dev.name ?: dev.address } catch (_: SecurityException) { dev.address }
-                list.put(
-                    JSONObject().apply {
-                        put("transport", if (dev.type == BluetoothDevice.DEVICE_TYPE_LE) "ble" else "bt-spp")
-                        put("addressOrPort", dev.address)
-                        put("name", name)
-                        put("hasPermission", true)
-                        put("obdLikely", isObdBtName(name))
-                    },
-                )
+                val upper = dev.address.uppercase()
+                if (seenAddresses.add(upper)) {
+                    val name = try { dev.name ?: dev.address } catch (_: SecurityException) { dev.address }
+                    val obdLikely = isObdBtName(name)
+                    val isBlePreferred = dev.type == BluetoothDevice.DEVICE_TYPE_LE ||
+                        (dev.type == BluetoothDevice.DEVICE_TYPE_DUAL && obdLikely) ||
+                        (dev.type == BluetoothDevice.DEVICE_TYPE_UNKNOWN && obdLikely)
+                    list.put(
+                        JSONObject().apply {
+                            put("transport", if (isBlePreferred) "ble" else "bt-spp")
+                            put("addressOrPort", dev.address)
+                            put("name", name)
+                            put("hasPermission", true)
+                            put("obdLikely", obdLikely)
+                            put("bonded", true)
+                        },
+                    )
+                }
             }
         }
 
         return list
+    }
+
+    @SuppressLint("MissingPermission")
+    fun getObdBleScanStateJson(): JSONObject = buildBleScanSnapshotJson()
+
+    @SuppressLint("MissingPermission")
+    fun startObdBleScan(): JSONObject {
+        if (released) {
+            return BridgeResult.unavailable(
+                operation = "startObdBleScan",
+                reason = "OBD-II менеджер остановлен",
+                code = "OBD_MANAGER_RELEASED",
+            )
+        }
+        val hasBleHw = appContext.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)
+        if (!hasBleHw) {
+            bleScanLastError = "Устройство не поддерживает Bluetooth Low Energy (BLE)"
+            dispatchBleScanEvent()
+            return BridgeResult.unavailable(
+                operation = "startObdBleScan",
+                reason = bleScanLastError!!,
+                code = "BLE_HARDWARE_UNSUPPORTED",
+            )
+        }
+        if (!hasBtConnectPermission() || !hasBtScanPermission()) {
+            bleScanLastError = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                "Нет разрешений Bluetooth (BLUETOOTH_SCAN / BLUETOOTH_CONNECT) для поиска BLE-сканера"
+            } else {
+                "Нет разрешения на геолокацию/Bluetooth для поиска BLE-устройств"
+            }
+            dispatchBleScanEvent()
+            val res = BridgeResult.rejected(
+                operation = "startObdBleScan",
+                reason = bleScanLastError!!,
+                code = "BLUETOOTH_SCAN_PERMISSION_DENIED",
+            )
+            systemEventLog.recordFromResult("obd", res)
+            return res
+        }
+
+        val bm = appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        val btAdapter = bm?.adapter
+        if (btAdapter == null || !btAdapter.isEnabled) {
+            bleScanLastError = "Bluetooth выключен — включите Bluetooth на устройстве"
+            dispatchBleScanEvent()
+            return BridgeResult.unavailable(
+                operation = "startObdBleScan",
+                reason = bleScanLastError!!,
+                code = "BLUETOOTH_DISABLED",
+            )
+        }
+        val scanner = btAdapter.bluetoothLeScanner
+        if (scanner == null) {
+            bleScanLastError = "BluetoothLeScanner недоступен (проверьте Bluetooth)"
+            dispatchBleScanEvent()
+            return BridgeResult.unavailable(
+                operation = "startObdBleScan",
+                reason = bleScanLastError!!,
+                code = "BLE_SCANNER_UNAVAILABLE",
+            )
+        }
+
+        stopObdBleScanInternal(emitEvent = false)
+        discoveredBleDevices.clear()
+        bleScanLastError = null
+        seedBondedAndConnectedBleDevices(bm, btAdapter)
+
+        val callback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                if (released || !bleScanning.get()) return
+                handleBleScanResult(result)
+            }
+
+            override fun onBatchScanResults(results: MutableList<ScanResult>) {
+                if (released || !bleScanning.get()) return
+                results.forEach { handleBleScanResult(it) }
+            }
+
+            override fun onScanFailed(errorCode: Int) {
+                bleScanning.set(false)
+                bleScanLastError = "Ошибка BLE-сканирования Android (код $errorCode)"
+                systemEventLog.record(
+                    level = SystemEventLog.LEVEL_WARN,
+                    category = "obd",
+                    code = "BLE_SCAN_FAILED",
+                    operation = "startObdBleScan",
+                    status = BridgeResult.STATUS_ERROR,
+                    message = bleScanLastError!!,
+                )
+                dispatchBleScanEvent()
+            }
+        }
+
+        val settingsBuilder = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            settingsBuilder.setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
+        }
+
+        return try {
+            activeBleScanner = scanner
+            activeBleScanCallback = callback
+            bleScanning.set(true)
+            scanner.startScan(null, settingsBuilder.build(), callback)
+            mainHandler.removeCallbacks(bleScanTimeoutRunnable)
+            mainHandler.postDelayed(bleScanTimeoutRunnable, BLE_SCAN_DURATION_MS)
+            dispatchBleScanEvent(force = true)
+            BridgeResult.success(
+                operation = "startObdBleScan",
+                message = "Поиск BLE-адаптеров ELM327 запущен",
+                extra = mapOf("scanning" to true),
+            )
+        } catch (secEx: SecurityException) {
+            bleScanning.set(false)
+            activeBleScanCallback = null
+            bleScanLastError = secEx.message ?: "Нет разрешения на сканирование BLE"
+            dispatchBleScanEvent(force = true)
+            BridgeResult.rejected(
+                operation = "startObdBleScan",
+                reason = bleScanLastError!!,
+                code = "BLUETOOTH_SCAN_PERMISSION_DENIED",
+            )
+        } catch (ex: Exception) {
+            bleScanning.set(false)
+            activeBleScanCallback = null
+            bleScanLastError = ex.message ?: "Не удалось запустить BLE-сканирование"
+            dispatchBleScanEvent(force = true)
+            BridgeResult.error(
+                operation = "startObdBleScan",
+                reason = bleScanLastError!!,
+                code = "BLE_SCAN_START_ERROR",
+            )
+        }
+    }
+
+    fun stopObdBleScan(): JSONObject {
+        stopObdBleScanInternal(emitEvent = true)
+        return BridgeResult.success(
+            operation = "stopObdBleScan",
+            message = "Поиск BLE-адаптеров остановлен",
+            extra = mapOf("scanning" to false),
+        )
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopObdBleScanInternal(emitEvent: Boolean) {
+        mainHandler.removeCallbacks(bleScanTimeoutRunnable)
+        val wasScanning = bleScanning.getAndSet(false)
+        val scanner = activeBleScanner
+        val callback = activeBleScanCallback
+        activeBleScanCallback = null
+        activeBleScanner = null
+        if (scanner != null && callback != null) {
+            try {
+                if (hasBtScanPermission()) {
+                    scanner.stopScan(callback)
+                }
+            } catch (_: Exception) {
+            }
+        }
+        if (emitEvent && wasScanning) {
+            dispatchBleScanEvent(force = true)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun seedBondedAndConnectedBleDevices(
+        bm: BluetoothManager,
+        btAdapter: BluetoothAdapter,
+    ) {
+        if (!hasBtConnectPermission()) return
+        val now = SystemClock.elapsedRealtime()
+        try {
+            bm.getConnectedDevices(BluetoothProfile.GATT).forEach { dev ->
+                val addr = dev.address ?: return@forEach
+                val key = addr.uppercase()
+                val rawName = try { dev.name.orEmpty().trim() } catch (_: SecurityException) { "" }
+                val likely = BleObdProfileSelector.isObdBleLikely(rawName, emptyList())
+                val bonded = try { dev.bondState == BluetoothDevice.BOND_BONDED } catch (_: SecurityException) { false }
+                discoveredBleDevices[key] = DiscoveredBleEntry(
+                    device = dev,
+                    address = addr,
+                    name = rawName.ifEmpty { addr },
+                    rssi = -45,
+                    serviceUuids = emptyList(),
+                    obdLikely = likely,
+                    bonded = bonded,
+                    deviceType = dev.type,
+                    lastSeenAtMs = now,
+                )
+            }
+        } catch (_: Exception) {
+        }
+
+        try {
+            btAdapter.bondedDevices?.forEach { dev ->
+                val addr = dev.address ?: return@forEach
+                val key = addr.uppercase()
+                if (discoveredBleDevices.containsKey(key)) return@forEach
+                val rawName = try { dev.name.orEmpty().trim() } catch (_: SecurityException) { "" }
+                val likely = BleObdProfileSelector.isObdBleLikely(rawName, emptyList())
+                val isBleCapable = dev.type == BluetoothDevice.DEVICE_TYPE_LE ||
+                    dev.type == BluetoothDevice.DEVICE_TYPE_DUAL ||
+                    dev.type == BluetoothDevice.DEVICE_TYPE_UNKNOWN
+                if (isBleCapable || likely) {
+                    discoveredBleDevices[key] = DiscoveredBleEntry(
+                        device = dev,
+                        address = addr,
+                        name = rawName.ifEmpty { addr },
+                        rssi = -60,
+                        serviceUuids = emptyList(),
+                        obdLikely = likely,
+                        bonded = true,
+                        deviceType = dev.type,
+                        lastSeenAtMs = now,
+                    )
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun handleBleScanResult(result: ScanResult) {
+        val dev = result.device ?: return
+        val addr = dev.address ?: return
+        val key = addr.uppercase()
+        val record = result.scanRecord
+        val recordName = record?.deviceName?.trim().orEmpty()
+        val cachedName = try { dev.name?.trim().orEmpty() } catch (_: SecurityException) { "" }
+        val prev = discoveredBleDevices[key]
+        val resolvedName = listOf(recordName, cachedName, prev?.name.orEmpty())
+            .firstOrNull { it.isNotBlank() && !it.equals(addr, ignoreCase = true) }
+            ?: addr
+
+        val advertisedUuids = record?.serviceUuids
+            ?.mapNotNull { it.uuid?.toString()?.lowercase() }
+            ?.distinct()
+            ?: prev?.serviceUuids
+            ?: emptyList()
+
+        val likely = BleObdProfileSelector.isObdBleLikely(resolvedName, advertisedUuids)
+        val bonded = try { dev.bondState == BluetoothDevice.BOND_BONDED } catch (_: SecurityException) { prev?.bonded ?: false }
+        val devType = try { dev.type } catch (_: SecurityException) { BluetoothDevice.DEVICE_TYPE_LE }
+
+        val isNewOrPromoted = prev == null || (!prev.obdLikely && likely) ||
+            (prev.name == prev.address && resolvedName != addr)
+
+        discoveredBleDevices[key] = DiscoveredBleEntry(
+            device = dev,
+            address = addr,
+            name = resolvedName,
+            rssi = result.rssi,
+            serviceUuids = advertisedUuids,
+            obdLikely = likely,
+            bonded = bonded,
+            deviceType = devType,
+            lastSeenAtMs = SystemClock.elapsedRealtime(),
+        )
+
+        dispatchBleScanEvent(force = isNewOrPromoted)
+    }
+
+    private fun dispatchBleScanEvent(force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastBleDispatchAtMs < 350L) return
+        lastBleDispatchAtMs = now
+        eventDispatcher.dispatch("moondrive:obd_ble_scan", buildBleScanSnapshotJson())
+    }
+
+    private fun buildBleScanSnapshotJson(): JSONObject {
+        val bm = appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        val btAdapter = bm?.adapter
+        val bleHardware = appContext.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)
+        val permissionGranted = hasBtConnectPermission() && hasBtScanPermission()
+        val btEnabled = btAdapter?.isEnabled == true
+
+        val devicesArr = JSONArray()
+        discoveredBleDevices.values
+            .sortedWith(
+                compareByDescending<DiscoveredBleEntry> { it.obdLikely }
+                    .thenByDescending { it.name.isNotBlank() && !it.name.equals(it.address, ignoreCase = true) }
+                    .thenByDescending { it.bonded }
+                    .thenByDescending { it.rssi },
+            )
+            .forEach { entry ->
+                val recommendedTransport = if (entry.deviceType == BluetoothDevice.DEVICE_TYPE_CLASSIC) {
+                    "bt-spp"
+                } else {
+                    "ble"
+                }
+                devicesArr.put(
+                    JSONObject().apply {
+                        put("address", entry.address)
+                        put("name", entry.name)
+                        put("rssi", entry.rssi)
+                        put("obdLikely", entry.obdLikely)
+                        put("bonded", entry.bonded)
+                        put("deviceType", entry.deviceType)
+                        put("recommendedTransport", recommendedTransport)
+                        put("serviceUuids", JSONArray(entry.serviceUuids))
+                    },
+                )
+            }
+
+        return JSONObject().apply {
+            put("scanning", bleScanning.get())
+            put("devices", devicesArr)
+            put("permissionGranted", permissionGranted)
+            put("btEnabled", btEnabled)
+            put("bleHardware", bleHardware)
+            if (bleScanLastError != null) {
+                put("error", bleScanLastError)
+            } else {
+                put("error", JSONObject.NULL)
+            }
+        }
     }
 
     fun connect(
@@ -520,16 +915,25 @@ class ObdConnectionManager(
                     systemEventLog.recordFromResult("obd", res)
                     return res
                 }
-                val device = findBluetoothObdTarget(btAdapter, addressOrPort)
+                val device = findBluetoothObdTarget(btAdapter, addressOrPort, preferBle = transportType == "ble")
                 if (device == null) {
+                    val reason = if (transportType == "ble") {
+                        "BLE-адаптер ELM327 не выбран. Откройте поиск BLE-сканера и выберите устройство."
+                    } else {
+                        "Спаренный адаптер ELM327 не найден. Сначала выполните сопряжение в настройках Bluetooth Android."
+                    }
                     val res = BridgeResult.unavailable(
                         operation = "connectObd:$transportType",
-                        reason = "Спаренный адаптер ELM327 не найден. Сначала выполните сопряжение в настройках Bluetooth Android.",
+                        reason = reason,
                         code = "OBD_DEVICE_NOT_FOUND",
                         requestId = requestId,
                     )
                     systemEventLog.recordFromResult("obd", res)
                     return res
+                }
+
+                if (transportType == "ble") {
+                    stopObdBleScanInternal(emitEvent = false)
                 }
 
                 val submitted = submitIo {
@@ -624,7 +1028,10 @@ class ObdConnectionManager(
         )
     }
 
-    private fun sendCommandOutcome(command: String?): ElmCommandOutcome {
+    private fun sendCommandOutcome(
+        command: String?,
+        timeoutMs: Long = COMMAND_TIMEOUT_MS,
+    ): ElmCommandOutcome {
         val cleanCmd = command?.trim()?.uppercase().orEmpty()
         if (cleanCmd.isEmpty()) {
             return ElmCommandOutcome.Error("Пустая команда OBD-II", "EMPTY_OBD_CMD")
@@ -640,7 +1047,7 @@ class ObdConnectionManager(
                 ElmCommandOutcome.Disconnected("Адаптер ELM327 не подключён", "NOT_CONNECTED")
             } else {
                 try {
-                    current.sendCommand(cleanCmd, COMMAND_TIMEOUT_MS)
+                    current.sendCommand(cleanCmd, timeoutMs)
                 } catch (ex: TransportDisconnectedException) {
                     ElmCommandOutcome.Disconnected(
                         reason = ex.message ?: "Соединение с адаптером разорвано",
@@ -839,6 +1246,12 @@ class ObdConnectionManager(
     @SuppressLint("MissingPermission")
     private fun connectBleInternal(device: BluetoothDevice, requestId: String?) {
         disconnectInternal(emitEvent = false)
+        stopObdBleScanInternal(emitEvent = false)
+        val bm = appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        try {
+            if (bm?.adapter?.isDiscovering == true) bm.adapter?.cancelDiscovery()
+        } catch (_: SecurityException) {
+        }
         val devName = safeBtName(device)
         try {
             val bleTransport = BleElmTransport(appContext, device)
@@ -990,16 +1403,31 @@ class ObdConnectionManager(
         resetAdaptivePollingState(source == "obd-ble")
 
         try {
-            // Initialize ELM327 adapter AT commands
-            val atzOutcome = sendCommandOutcome("ATZ")
+            // Initialize ELM327 adapter AT commands (ATZ takes up to 1.5–4s on ELM327 clones)
+            val atzOutcome = sendCommandOutcome("ATZ", INIT_ATZ_TIMEOUT_MS)
             if (atzOutcome is ElmCommandOutcome.Disconnected) {
                 throw TransportDisconnectedException(atzOutcome.reason)
             }
-            sendCommandOutcome("ATE0")
-            sendCommandOutcome("ATL0")
-            sendCommandOutcome("ATS0")
-            sendCommandOutcome("ATSP0")
-            val atdpOutcome = sendCommandOutcome("ATDP")
+            try {
+                Thread.sleep(150)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+
+            listOf("ATE0", "ATL0", "ATS0", "ATSP0").forEach { initCmd ->
+                val out = sendCommandOutcome(initCmd, INIT_CMD_TIMEOUT_MS)
+                if (out is ElmCommandOutcome.Disconnected) {
+                    throw TransportDisconnectedException(out.reason)
+                }
+            }
+
+            // Wake / bind ECU protocol cleanly (timeout is non-fatal when ignition is off)
+            val probe0100 = sendCommandOutcome("0100", INIT_PID0100_TIMEOUT_MS)
+            if (probe0100 is ElmCommandOutcome.Disconnected) {
+                throw TransportDisconnectedException(probe0100.reason)
+            }
+
+            val atdpOutcome = sendCommandOutcome("ATDP", INIT_CMD_TIMEOUT_MS)
             if (atdpOutcome is ElmCommandOutcome.Disconnected) {
                 throw TransportDisconnectedException(atdpOutcome.reason)
             }
@@ -1010,7 +1438,10 @@ class ObdConnectionManager(
                 ?.takeIf { it.isNotEmpty() && !it.contains("ERROR") && !it.contains("?") }
                 ?: "OBD-II Auto"
 
-            val vinOutcome = sendCommandOutcome("0902")
+            val vinOutcome = sendCommandOutcome("0902", INIT_VIN_TIMEOUT_MS)
+            if (vinOutcome is ElmCommandOutcome.Disconnected) {
+                throw TransportDisconnectedException(vinOutcome.reason)
+            }
             val parsedVin = (vinOutcome as? ElmCommandOutcome.Success)?.raw?.let { parseVin(it) }.orEmpty()
 
             protocolName = cleanProto
@@ -1029,7 +1460,7 @@ class ObdConnectionManager(
                 put("protocol", cleanProto)
                 if (baud != null) put("baudRate", baud)
                 if (parsedVin.isNotEmpty()) put("vin", parsedVin)
-                put("tx", "ATZ / ATE0 / ATSP0 / ATDP")
+                put("tx", "ATZ / ATE0 / ATSP0 / 0100 / ATDP")
                 put("rx", atzRx)
             }
             eventDispatcher.dispatch("moondrive:obd", initSummary)
@@ -1368,23 +1799,41 @@ class ObdConnectionManager(
     private fun findBluetoothObdTarget(
         btAdapter: BluetoothAdapter,
         addressOrPort: String?,
+        preferBle: Boolean = false,
     ): BluetoothDevice? {
+        val key = addressOrPort?.trim().orEmpty()
+        val upperKey = key.uppercase()
+        if (key.isNotEmpty() && !key.equals("auto", ignoreCase = true)) {
+            discoveredBleDevices[upperKey]?.device?.let { return it }
+            discoveredBleDevices.values.firstOrNull { it.name.equals(key, ignoreCase = true) }?.device?.let { return it }
+        }
         val bonded = try {
             btAdapter.bondedDevices ?: emptySet()
         } catch (_: SecurityException) {
             emptySet()
         }
-        val key = addressOrPort?.trim().orEmpty()
-        if (key.isNotEmpty() && key != "auto") {
+        if (key.isNotEmpty() && !key.equals("auto", ignoreCase = true)) {
             bonded.firstOrNull { it.address.equals(key, ignoreCase = true) }?.let { return it }
             bonded.firstOrNull { safeBtName(it).equals(key, ignoreCase = true) }?.let { return it }
-            if (BluetoothAdapter.checkBluetoothAddress(key.uppercase())) {
+            if (BluetoothAdapter.checkBluetoothAddress(upperKey)) {
                 return try {
-                    btAdapter.getRemoteDevice(key.uppercase())
+                    btAdapter.getRemoteDevice(upperKey)
                 } catch (_: Exception) {
                     null
                 }
             }
+        }
+        if (preferBle) {
+            discoveredBleDevices.values
+                .sortedWith(compareByDescending<DiscoveredBleEntry> { it.obdLikely }.thenByDescending { it.rssi })
+                .firstOrNull()
+                ?.device
+                ?.let { return it }
+            bonded.firstOrNull {
+                (it.type == BluetoothDevice.DEVICE_TYPE_LE || it.type == BluetoothDevice.DEVICE_TYPE_DUAL) &&
+                    isObdBtName(safeBtName(it))
+            }?.let { return it }
+            bonded.firstOrNull { it.type == BluetoothDevice.DEVICE_TYPE_LE }?.let { return it }
         }
         return bonded.firstOrNull { isObdBtName(safeBtName(it)) } ?: bonded.firstOrNull()
     }
@@ -1416,6 +1865,24 @@ class ObdConnectionManager(
             ) == PackageManager.PERMISSION_GRANTED
         } else {
             permissionManager.isGranted(PermissionManager.KEY_BLUETOOTH)
+        }
+    }
+
+    private fun hasBtScanPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.BLUETOOTH_SCAN,
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(
+                    appContext,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ) == PackageManager.PERMISSION_GRANTED
         }
     }
 
@@ -1454,10 +1921,8 @@ class ObdConnectionManager(
     }
 
     private fun isObdBtName(name: String): Boolean {
-        val lower = name.lowercase()
-        return lower.contains("obd") || lower.contains("elm") || lower.contains("vgate") ||
-            lower.contains("vlink") || lower.contains("konnwei") || lower.contains("carista") ||
-            lower.contains("viecar") || lower.contains("lelink") || lower.contains("can")
+        return BleObdProfileSelector.isObdBleLikely(name, emptyList()) ||
+            name.lowercase().contains("can")
     }
 
     private fun isObdUsbBridge(vendorId: Int): Boolean {
@@ -1630,10 +2095,17 @@ class ObdConnectionManager(
         private val context: Context,
         private val device: BluetoothDevice,
     ) : ElmTransport {
+        @Volatile
         private var gatt: BluetoothGatt? = null
+
+        @Volatile
         private var writeChar: BluetoothGattCharacteristic? = null
+
+        @Volatile
         private var notifyChar: BluetoothGattCharacteristic? = null
-        private val readyLatch = CountDownLatch(1)
+
+        @Volatile
+        private var readyLatch = CountDownLatch(1)
 
         @Volatile
         private var gattConnected = false
@@ -1645,74 +2117,120 @@ class ObdConnectionManager(
         private var initError: String? = null
 
         @Volatile
+        private var lastGattStatus: Int = BluetoothGatt.GATT_SUCCESS
+
+        @Volatile
         private var disconnectReason: String? = null
 
+        private val attemptSeq = AtomicInteger(0)
         private val responseLock = Any()
         private val rxBuffer = StringBuilder()
         private var cmdLatch: CountDownLatch? = null
+        private var chunkWriteLatch: CountDownLatch? = null
         private var lastWriteStatus: Int = BluetoothGatt.GATT_SUCCESS
 
-        private val gattCallback = object : BluetoothGattCallback() {
+        private fun createCallback(attemptId: Int): BluetoothGattCallback = object : BluetoothGattCallback() {
+            private fun isCurrentAttempt(g: BluetoothGatt): Boolean =
+                !closed && attemptSeq.get() == attemptId && (gatt == null || gatt === g)
+
             override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+                if (!isCurrentAttempt(g)) {
+                    try {
+                        g.close()
+                    } catch (_: Exception) {
+                    }
+                    return
+                }
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                     gattConnected = true
-                    g.discoverServices()
+                    lastGattStatus = BluetoothGatt.GATT_SUCCESS
+                    try {
+                        g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+                    } catch (_: Exception) {
+                    }
+                    if (!g.discoverServices()) {
+                        initError = "Не удалось запустить обнаружение BLE GATT сервисов"
+                        lastGattStatus = 257
+                        readyLatch.countDown()
+                    }
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
                     gattConnected = false
+                    lastGattStatus = status
                     val reason = "BLE GATT отключился (state=$newState, status=$status)"
                     initError = reason
                     disconnectReason = reason
                     readyLatch.countDown()
                     synchronized(responseLock) {
+                        chunkWriteLatch?.countDown()
                         cmdLatch?.countDown()
                     }
                 }
             }
 
             override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+                if (!isCurrentAttempt(g)) return
                 if (status != BluetoothGatt.GATT_SUCCESS) {
+                    lastGattStatus = status
                     initError = "Ошибка обнаружения BLE сервисов ($status)"
                     readyLatch.countDown()
                     return
                 }
-                for (svcUuid in BLE_SERVICE_UUIDS) {
-                    val svc = g.getService(svcUuid) ?: continue
-                    var foundNotify: BluetoothGattCharacteristic? = null
-                    var foundWrite: BluetoothGattCharacteristic? = null
-                    for (ch in svc.characteristics) {
-                        val props = ch.properties
-                        if ((props and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 && foundNotify == null) {
-                            foundNotify = ch
-                        }
-                        if (((props and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0 ||
-                                (props and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) &&
-                            foundWrite == null
-                        ) {
-                            foundWrite = ch
-                        }
-                    }
-                    if (foundNotify != null && foundWrite != null) {
-                        notifyChar = foundNotify
-                        writeChar = foundWrite
-                        break
-                    }
+
+                val descriptors = g.services.map { svc ->
+                    BleObdProfileSelector.BleServiceDescriptor(
+                        uuid = svc.uuid.toString(),
+                        instanceId = svc.instanceId,
+                        characteristics = svc.characteristics.map { ch ->
+                            val props = ch.properties
+                            BleObdProfileSelector.BleCharDescriptor(
+                                uuid = ch.uuid.toString(),
+                                instanceId = ch.instanceId,
+                                hasNotify = (props and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0,
+                                hasIndicate = (props and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0,
+                                hasWrite = (props and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0,
+                                hasWriteNoResponse = (props and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0,
+                            )
+                        },
+                    )
                 }
-                val nChar = notifyChar
-                if (nChar == null || writeChar == null) {
+
+                val selected = BleObdProfileSelector.selectUartProfile(descriptors)
+                if (selected == null) {
                     initError = "Не найден UART GATT сервис OBD-II на BLE-адаптере"
                     readyLatch.countDown()
                     return
                 }
-                g.setCharacteristicNotification(nChar, true)
-                val cccd = nChar.getDescriptor(CCCD_UUID)
+
+                val foundRx = findGattCharacteristic(g, selected.rxServiceUuid, selected.rxCharUuid, selected.rxInstanceId)
+                val foundTx = findGattCharacteristic(g, selected.txServiceUuid, selected.txCharUuid, selected.txInstanceId)
+                if (foundRx == null || foundTx == null) {
+                    initError = "Не удалось сопоставить характеристики UART OBD-II на BLE-адаптере"
+                    readyLatch.countDown()
+                    return
+                }
+
+                notifyChar = foundRx
+                writeChar = foundTx
+
+                g.setCharacteristicNotification(foundRx, true)
+                val cccd = foundRx.getDescriptor(CCCD_UUID)
                 if (cccd != null) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+                    val enableVal = if (selected.useIndicate) {
+                        BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                    } else {
+                        BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    }
+                    val cccdStarted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        g.writeDescriptor(cccd, enableVal) == BluetoothStatusCodes.SUCCESS
                     } else {
                         @Suppress("DEPRECATION")
-                        cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                        cccd.value = enableVal
                         @Suppress("DEPRECATION")
                         g.writeDescriptor(cccd)
+                    }
+                    if (!cccdStarted) {
+                        initError = "Не удалось записать CCCD-дескриптор BLE уведомлений"
+                        readyLatch.countDown()
                     }
                 } else {
                     readyLatch.countDown()
@@ -1724,8 +2242,10 @@ class ObdConnectionManager(
                 descriptor: BluetoothGattDescriptor,
                 status: Int,
             ) {
+                if (!isCurrentAttempt(g)) return
                 if (status != BluetoothGatt.GATT_SUCCESS) {
-                    initError = "Ошибка подписки BLE notify descriptor ($status)"
+                    lastGattStatus = status
+                    initError = "Ошибка подписки BLE notify/indicate descriptor ($status)"
                 }
                 readyLatch.countDown()
             }
@@ -1735,8 +2255,10 @@ class ObdConnectionManager(
                 characteristic: BluetoothGattCharacteristic,
                 status: Int,
             ) {
+                if (!isCurrentAttempt(g)) return
                 synchronized(responseLock) {
                     lastWriteStatus = status
+                    chunkWriteLatch?.countDown()
                     if (status != BluetoothGatt.GATT_SUCCESS) {
                         cmdLatch?.countDown()
                     }
@@ -1748,6 +2270,7 @@ class ObdConnectionManager(
                 characteristic: BluetoothGattCharacteristic,
                 value: ByteArray,
             ) {
+                if (!isCurrentAttempt(g)) return
                 appendIncoming(value)
             }
 
@@ -1756,6 +2279,7 @@ class ObdConnectionManager(
                 g: BluetoothGatt,
                 characteristic: BluetoothGattCharacteristic,
             ) {
+                if (!isCurrentAttempt(g)) return
                 @Suppress("DEPRECATION")
                 val bytes = characteristic.value ?: return
                 appendIncoming(bytes)
@@ -1765,6 +2289,11 @@ class ObdConnectionManager(
                 val chunk = String(bytes, StandardCharsets.US_ASCII)
                 synchronized(responseLock) {
                     rxBuffer.append(chunk)
+                    if (rxBuffer.length > 4096) {
+                        val trimmed = rxBuffer.substring(rxBuffer.length - 1024)
+                        rxBuffer.setLength(0)
+                        rxBuffer.append(trimmed)
+                    }
                     if (rxBuffer.indexOf(">") >= 0) {
                         cmdLatch?.countDown()
                     }
@@ -1772,21 +2301,110 @@ class ObdConnectionManager(
             }
         }
 
+        private fun findGattCharacteristic(
+            g: BluetoothGatt,
+            serviceUuid: String,
+            charUuid: String,
+            instanceId: Int,
+        ): BluetoothGattCharacteristic? {
+            for (svc in g.services) {
+                if (!svc.uuid.toString().equals(serviceUuid, ignoreCase = true)) continue
+                svc.characteristics.firstOrNull {
+                    it.uuid.toString().equals(charUuid, ignoreCase = true) && it.instanceId == instanceId
+                }?.let { return it }
+            }
+            for (svc in g.services) {
+                if (!svc.uuid.toString().equals(serviceUuid, ignoreCase = true)) continue
+                svc.characteristics.firstOrNull {
+                    it.uuid.toString().equals(charUuid, ignoreCase = true)
+                }?.let { return it }
+            }
+            return null
+        }
+
+        private fun refreshGattCache(g: BluetoothGatt) {
+            try {
+                val refreshMethod = g.javaClass.getMethod("refresh")
+                refreshMethod.invoke(g)
+            } catch (_: Exception) {
+            }
+        }
+
+        private fun closeSingleGattAttempt(g: BluetoothGatt?, refreshCache: Boolean) {
+            if (g == null) return
+            if (refreshCache) refreshGattCache(g)
+            try {
+                g.disconnect()
+            } catch (_: Exception) {
+            }
+            try {
+                g.close()
+            } catch (_: Exception) {
+            }
+        }
+
         fun open(timeoutMs: Long) {
-            gatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
-            } else {
-                device.connectGatt(context, false, gattCallback)
+            var lastFailure = "Не удалось подключиться BLE GATT"
+            val perAttemptTimeout = maxOf(6_500L, timeoutMs / 2L)
+            for (attempt in 1..2) {
+                if (closed) throw IOException("BLE транспорт закрыт")
+                val attemptId = attemptSeq.incrementAndGet()
+                readyLatch = CountDownLatch(1)
+                gattConnected = false
+                initError = null
+                lastGattStatus = BluetoothGatt.GATT_SUCCESS
+                disconnectReason = null
+                writeChar = null
+                notifyChar = null
+
+                val cb = createCallback(attemptId)
+                val openedGatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    device.connectGatt(context, false, cb, BluetoothDevice.TRANSPORT_LE)
+                } else {
+                    device.connectGatt(context, false, cb)
+                }
+                gatt = openedGatt
+                if (openedGatt == null) {
+                    lastFailure = "Android Bluetooth вернул null при connectGatt"
+                    if (attempt < 2) {
+                        try {
+                            Thread.sleep(400)
+                        } catch (_: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                            break
+                        }
+                    }
+                    continue
+                }
+
+                val finished = try {
+                    readyLatch.await(perAttemptTimeout, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    false
+                }
+
+                if (finished && initError == null && gattConnected && writeChar != null && notifyChar != null) {
+                    return
+                }
+
+                lastFailure = initError ?: if (!finished) "Таймаут подключения BLE GATT" else "BLE UART сервис не найден"
+                val shouldRetry = attempt == 1 && !closed &&
+                    (!finished || lastGattStatus == 133 || lastGattStatus == 257 || lastGattStatus == 8 || lastGattStatus != BluetoothGatt.GATT_SUCCESS)
+
+                gatt = null
+                closeSingleGattAttempt(openedGatt, refreshCache = shouldRetry)
+
+                if (!shouldRetry) break
+                try {
+                    Thread.sleep(450)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
             }
-            if (!readyLatch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
-                close()
-                throw IOException("Таймаут подключения BLE GATT")
-            }
-            if (initError != null || !gattConnected || writeChar == null) {
-                val err = initError ?: "BLE UART сервис не найден"
-                close()
-                throw IOException(err)
-            }
+            close()
+            throw IOException(lastFailure)
         }
 
         override fun sendCommand(cmd: String, timeoutMs: Long): ElmCommandOutcome {
@@ -1813,31 +2431,102 @@ class ObdConnectionManager(
                 BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
             }
 
-            val writeAccepted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val statusCode = g.writeCharacteristic(wChar, payload, writeType)
-                statusCode == BluetoothStatusCodes.SUCCESS
-            } else {
-                @Suppress("DEPRECATION")
-                wChar.writeType = writeType
-                @Suppress("DEPRECATION")
-                wChar.value = payload
-                @Suppress("DEPRECATION")
-                g.writeCharacteristic(wChar)
-            }
-
-            if (!writeAccepted) {
-                synchronized(responseLock) {
-                    cmdLatch = null
-                    rxBuffer.setLength(0)
-                }
-                return if (closed || !gattConnected) {
-                    ElmCommandOutcome.Disconnected(
+            var offset = 0
+            while (offset < payload.size) {
+                if (closed || !gattConnected) {
+                    synchronized(responseLock) {
+                        cmdLatch = null
+                        chunkWriteLatch = null
+                        rxBuffer.setLength(0)
+                    }
+                    return ElmCommandOutcome.Disconnected(
                         disconnectReason ?: "BLE GATT отключён при записи",
                         "BLE_DISCONNECTED",
                     )
-                } else {
-                    ElmCommandOutcome.Error("BLE writeCharacteristic отклонён стеком Bluetooth", "BLE_WRITE_REJECTED")
                 }
+                val end = minOf(offset + BLE_ATT_SAFE_CHUNK_BYTES, payload.size)
+                val chunk = payload.copyOfRange(offset, end)
+                val hasMoreChunks = end < payload.size
+                val writeAckLatch = if (hasMoreChunks) CountDownLatch(1) else null
+                synchronized(responseLock) {
+                    chunkWriteLatch = writeAckLatch
+                }
+
+                var accepted = false
+                for (busyRetry in 0..3) {
+                    if (closed || !gattConnected) break
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val statusCode = g.writeCharacteristic(wChar, chunk, writeType)
+                        if (statusCode == BluetoothStatusCodes.SUCCESS) {
+                            accepted = true
+                            break
+                        }
+                        if (statusCode == BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY && busyRetry < 3) {
+                            try {
+                                Thread.sleep(35)
+                            } catch (_: InterruptedException) {
+                                Thread.currentThread().interrupt()
+                                break
+                            }
+                            continue
+                        }
+                        break
+                    } else {
+                        @Suppress("DEPRECATION")
+                        wChar.writeType = writeType
+                        @Suppress("DEPRECATION")
+                        wChar.value = chunk
+                        @Suppress("DEPRECATION")
+                        if (g.writeCharacteristic(wChar)) {
+                            accepted = true
+                            break
+                        }
+                        if (busyRetry < 3) {
+                            try {
+                                Thread.sleep(35)
+                            } catch (_: InterruptedException) {
+                                Thread.currentThread().interrupt()
+                                break
+                            }
+                        }
+                    }
+                }
+
+                if (!accepted) {
+                    synchronized(responseLock) {
+                        chunkWriteLatch = null
+                        cmdLatch = null
+                        rxBuffer.setLength(0)
+                    }
+                    return if (closed || !gattConnected) {
+                        ElmCommandOutcome.Disconnected(
+                            disconnectReason ?: "BLE GATT отключён при записи",
+                            "BLE_DISCONNECTED",
+                        )
+                    } else {
+                        ElmCommandOutcome.Error("BLE writeCharacteristic отклонён стеком Bluetooth", "BLE_WRITE_REJECTED")
+                    }
+                }
+
+                if (writeAckLatch != null) {
+                    try {
+                        writeAckLatch.await(800L, TimeUnit.MILLISECONDS)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                    synchronized(responseLock) {
+                        chunkWriteLatch = null
+                        if (lastWriteStatus != BluetoothGatt.GATT_SUCCESS) {
+                            cmdLatch = null
+                            rxBuffer.setLength(0)
+                            return ElmCommandOutcome.Error(
+                                "Ошибка записи BLE GATT (status=$lastWriteStatus)",
+                                "BLE_WRITE_FAILED",
+                            )
+                        }
+                    }
+                }
+                offset = end
             }
 
             val completed = try {
@@ -1849,6 +2538,7 @@ class ObdConnectionManager(
 
             synchronized(responseLock) {
                 cmdLatch = null
+                chunkWriteLatch = null
                 val out = rxBuffer.toString()
                 rxBuffer.setLength(0)
                 val writeStatus = lastWriteStatus
@@ -1869,22 +2559,19 @@ class ObdConnectionManager(
 
         override fun close() {
             closed = true
+            attemptSeq.incrementAndGet()
             gattConnected = false
             disconnectReason = disconnectReason ?: "BLE транспорт закрыт"
             readyLatch.countDown()
             synchronized(responseLock) {
+                chunkWriteLatch?.countDown()
+                chunkWriteLatch = null
                 cmdLatch?.countDown()
                 cmdLatch = null
             }
-            try {
-                gatt?.disconnect()
-            } catch (_: Exception) {
-            }
-            try {
-                gatt?.close()
-            } catch (_: Exception) {
-            }
+            val currentGatt = gatt
             gatt = null
+            closeSingleGattAttempt(currentGatt, refreshCache = false)
         }
     }
 
@@ -2004,18 +2691,18 @@ class ObdConnectionManager(
     companion object {
         private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         private val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
-        private val BLE_SERVICE_UUIDS = listOf(
-            UUID.fromString("0000fff0-0000-1000-8000-00805f9b34fb"),
-            UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb"),
-            UUID.fromString("e7810a71-73ae-499d-8c15-faa9aef0c3f2"),
-            UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e"),
-        )
         private const val ACTION_USB_PERMISSION = "com.moondrive.launcher.USB_OBD_PERMISSION"
         private const val DEFAULT_WIFI_OBD_HOST = "192.168.0.10"
         private const val DEFAULT_WIFI_OBD_PORT = 35000
         private const val TCP_CONNECT_TIMEOUT_MS = 3500
         private const val DEFAULT_USB_BAUD = 38400
-        private const val COMMAND_TIMEOUT_MS = 1400L
-        private const val BLE_CONNECT_TIMEOUT_MS = 10_000L
+        private const val COMMAND_TIMEOUT_MS = 2200L
+        private const val INIT_ATZ_TIMEOUT_MS = 4500L
+        private const val INIT_CMD_TIMEOUT_MS = 2500L
+        private const val INIT_PID0100_TIMEOUT_MS = 7500L
+        private const val INIT_VIN_TIMEOUT_MS = 3500L
+        private const val BLE_CONNECT_TIMEOUT_MS = 15_000L
+        private const val BLE_SCAN_DURATION_MS = 15_000L
+        private const val BLE_ATT_SAFE_CHUNK_BYTES = 20
     }
 }

@@ -24,6 +24,7 @@ import type {
   TpmsBridgeStatus,
 } from '../../types/launcher';
 import type {
+  AnrTelemetrySnapshot,
   DeviceFeaturesSnapshot,
   HardwareActionFeedback,
   LauncherStatusSnapshot,
@@ -70,7 +71,9 @@ interface SettingsViewProps {
   deviceFeatures: DeviceFeaturesSnapshot | null;
   launcherStatus: LauncherStatusSnapshot | null;
   systemEvents: SystemEventLogEntry[];
+  anrTelemetry?: AnrTelemetrySnapshot | null;
   onClearSystemEvents: () => void;
+  onClearAnrReports?: () => void;
   onRefreshSystemDiagnostics: () => void;
   onRequestDefaultLauncher: () => NativeOperationResult;
   permissionsState: NativePermissionsSnapshot | null;
@@ -144,7 +147,9 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   deviceFeatures,
   launcherStatus,
   systemEvents,
+  anrTelemetry,
   onClearSystemEvents,
+  onClearAnrReports,
   onRefreshSystemDiagnostics,
   onRequestDefaultLauncher,
   permissionsState,
@@ -310,7 +315,9 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                 deviceFeatures={deviceFeatures}
                 launcherStatus={launcherStatus}
                 systemEvents={systemEvents}
+                anrTelemetry={anrTelemetry}
                 onClearSystemEvents={onClearSystemEvents}
+                onClearAnrReports={onClearAnrReports}
                 onRefreshSystemDiagnostics={onRefreshSystemDiagnostics}
                 onRequestDefaultLauncher={onRequestDefaultLauncher}
                 permissionsState={permissionsState}

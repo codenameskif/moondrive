@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FirstAidSettings } from '../types/launcher';
 import { DEFAULT_MANDATORY_GEAR_ITEMS } from '../data/firstAidCatalog';
 import { EMPTY_TELEMETRY, INITIAL_CAN_STATUS } from '../data/defaults';
+import { setLanguage } from './i18n';
 import { buildSystemsCheckSlide, collectDetectedProblems } from './driverBriefing';
 import {
   buildExpiryIso,
@@ -159,5 +160,46 @@ describe('firstAid expiry utilities', () => {
     expect(summerNear.limitMinutes).toBe(60);
     expect(summerNear.nearLimit).toBe(true);
     expect(summerNear.overLimit).toBe(false);
+  });
+
+  it('localizes preset first aid kit and gear names in briefing and problem alerts', async () => {
+    try {
+      await setLanguage('en');
+      const firstAidSettings: FirstAidSettings = {
+        showOnHome: true,
+        kitItems: [
+          {
+            id: 'k1',
+            name: 'Бинт марлевый стерильный 5 м × 10 см',
+            qty: 1,
+            exp: '2026-11',
+          },
+        ],
+        gearItems: DEFAULT_MANDATORY_GEAR_ITEMS,
+        tourniquetTimer: { running: false, startedAt: null, season: 'summer' },
+      };
+
+      const slide = buildSystemsCheckSlide({
+        now: refNow,
+        telemetry: EMPTY_TELEMETRY,
+        canStatus: INITIAL_CAN_STATUS,
+        firstAidSettings,
+      });
+      expect(slide.title).toContain('Sterile gauze bandage 5 m × 10 cm');
+      expect(slide.subtitle).toContain('Sterile gauze bandage 5 m × 10 cm');
+
+      const problems = collectDetectedProblems({
+        now: refNow,
+        telemetry: EMPTY_TELEMETRY,
+        canStatus: INITIAL_CAN_STATUS,
+        firstAidSettings,
+        weather: null,
+      });
+      const expired = problems.find((p) => p.id === 'kit-expired');
+      expect(expired?.title).toContain('Sterile gauze bandage 5 m × 10 cm');
+      expect(expired?.detail).toContain('First aid & SOS');
+    } finally {
+      await setLanguage('ru');
+    }
   });
 });

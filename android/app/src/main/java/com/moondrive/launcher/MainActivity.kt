@@ -6,10 +6,12 @@ import android.app.role.RoleManager
 import android.bluetooth.BluetoothAdapter
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -17,6 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
@@ -48,6 +51,7 @@ import com.moondrive.launcher.bridge.SystemEventLog
 import com.moondrive.launcher.media.HeadUnitBtMediaBridge
 import com.moondrive.launcher.media.NativeMediaController
 import com.moondrive.launcher.obd.ObdConnectionManager
+import com.moondrive.launcher.system.AnrTelemetryStore
 import com.moondrive.launcher.system.AnrWatchdog
 import com.moondrive.launcher.system.BluetoothProfileController
 import com.moondrive.launcher.system.DeviceFeatureChecker
@@ -62,7 +66,12 @@ import com.moondrive.launcher.system.SystemCapabilitiesProvider
 import com.moondrive.launcher.system.WakeLockController
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Collections
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class MainActivity : AppCompatActivity() {
 
@@ -82,11 +91,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var lightSensorController: NativeLightSensorController
     private lateinit var phoneController: NativePhoneController
     private lateinit var mcuMonitor: HeadUnitMcuMonitor
+    private lateinit var anrTelemetryStore: AnrTelemetryStore
     private lateinit var anrWatchdog: AnrWatchdog
     private lateinit var capabilitiesProvider: SystemCapabilitiesProvider
     private lateinit var jsBridge: MoonDriveJsBridge
 
     private val mainUiHandler = Handler(Looper.getMainLooper())
+    private val telemetryExecutor = Executors.newSingleThreadExecutor()
+
+    @Volatile
+    private var lastAutoAnrUploadAtMs = 0L
 
     @Volatile
     private var fakeHomeResetPending = false
@@ -114,7 +128,12 @@ class MainActivity : AppCompatActivity() {
 
     private val packageChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            if (!isTrustedOriginLoaded || !::jsBridge.isInitialized) return
+            if (!::jsBridge.isInitialized) return
+            val changedPkg = intent?.data?.schemeSpecificPart
+            if (!changedPkg.isNullOrBlank()) {
+                jsBridge.invalidateAppIcon(changedPkg)
+            }
+            if (!isTrustedOriginLoaded) return
             val apps = jsBridge.queryInstalledAppsArray()
             eventDispatcher.dispatch("moondrive:apps", JSONObject().apply { put("apps", apps) })
         }
@@ -362,7 +381,14 @@ class MainActivity : AppCompatActivity() {
         systemEventLog = SystemEventLog(eventDispatcher).also {
             eventDispatcher.attachEventLog(it)
         }
-        anrWatchdog = AnrWatchdog(systemEventLog)
+        anrTelemetryStore = AnrTelemetryStore(File(filesDir, "anr_telemetry.json"))
+        anrWatchdog = AnrWatchdog(
+            systemEventLog = systemEventLog,
+            telemetryStore = anrTelemetryStore,
+            eventDispatcher = eventDispatcher,
+            deviceInfoProvider = { buildAnrDeviceInfoJson() },
+            onStallRecorded = { _ -> maybeAutoUploadAnrTelemetry() },
+        )
         permissionManager = PermissionManager(this)
         featureChecker = DeviceFeatureChecker(this)
 
@@ -500,6 +526,11 @@ class MainActivity : AppCompatActivity() {
             systemEventLog = systemEventLog,
             mcuMonitor = mcuMonitor,
             lightSensorController = lightSensorController,
+            anrWatchdog = anrWatchdog,
+            anrTelemetryStore = anrTelemetryStore,
+            anrConfigProvider = { readAnrTelemetryConfig() },
+            onSetAnrTelemetryConfig = { url, auto -> saveAnrTelemetryConfig(url, auto) },
+            onUploadAnrTelemetry = { url, reqId -> uploadAnrTelemetry(url, reqId, isAuto = false) },
             onRequestRuntimePermissions = { keys, reqId -> launchRuntimePermissionsRequest(keys, reqId) },
             onOpenPermissionSettings = { key, reqId -> launchSpecialPermissionSettings(key, reqId) },
             onRequestDefaultLauncher = { reqId -> requestHomeLauncherRoleOrChooser(reqId) },
@@ -598,9 +629,52 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (!::jsBridge.isInitialized) return
+        @Suppress("DEPRECATION")
+        val shouldFullClear = level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+        val cleared = when {
+            shouldFullClear -> jsBridge.clearAppIconCache()
+            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ->
+                jsBridge.trimAppIconCache(MoonDriveJsBridge.APP_ICON_CACHE_TRIM_SIZE)
+            else -> 0
+        }
+        if (cleared > 0 && ::systemEventLog.isInitialized) {
+            systemEventLog.recordInternalOnly(
+                level = SystemEventLog.LEVEL_INFO,
+                category = "system",
+                code = "ICON_CACHE_TRIMMED",
+                operation = "onTrimMemory",
+                status = BridgeResult.STATUS_SUCCESS,
+                message = "Кэш иконок освобождён ($cleared) по сигналу памяти (level=$level)",
+            )
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (::jsBridge.isInitialized) {
+            val cleared = jsBridge.clearAppIconCache()
+            if (cleared > 0 && ::systemEventLog.isInitialized) {
+                systemEventLog.recordInternalOnly(
+                    level = SystemEventLog.LEVEL_WARN,
+                    category = "system",
+                    code = "LOW_MEMORY_CACHE_CLEARED",
+                    operation = "onLowMemory",
+                    status = BridgeResult.STATUS_SUCCESS,
+                    message = "Кэш иконок сброшен при onLowMemory ($cleared)",
+                )
+            }
+        }
+    }
+
     override fun onDestroy() {
         finishFakeHomeReset()
         anrWatchdog.release()
+        telemetryExecutor.shutdownNow()
         pendingFileChooserCallback?.let { cb ->
             pendingFileChooserCallback = null
             try {
@@ -624,6 +698,201 @@ class MainActivity : AppCompatActivity() {
             webView.destroy()
         }
         super.onDestroy()
+    }
+
+    private fun readAnrTelemetryConfig(): Pair<String, Boolean> {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val url = prefs.getString(PREF_ANR_ENDPOINT, "")?.trim().orEmpty()
+        val auto = prefs.getBoolean(PREF_ANR_AUTO_UPLOAD, false)
+        return url to auto
+    }
+
+    private fun saveAnrTelemetryConfig(endpointUrl: String, autoUpload: Boolean) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(PREF_ANR_ENDPOINT, endpointUrl.trim())
+            .putBoolean(PREF_ANR_AUTO_UPLOAD, autoUpload)
+            .apply()
+    }
+
+    private fun buildAnrDeviceInfoJson(): JSONObject {
+        val appVer = try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0)
+            }
+            info.versionName ?: ""
+        } catch (_: Throwable) {
+            ""
+        }
+        return JSONObject().apply {
+            put("appVersion", appVer)
+            put("packageName", packageName)
+            put("manufacturer", Build.MANUFACTURER ?: "")
+            put("model", Build.MODEL ?: "")
+            put("androidRelease", Build.VERSION.RELEASE ?: "")
+            put("sdkInt", Build.VERSION.SDK_INT)
+        }
+    }
+
+    private fun maybeAutoUploadAnrTelemetry() {
+        val (endpoint, autoUpload) = readAnrTelemetryConfig()
+        if (!autoUpload || !AnrTelemetryStore.isValidHttpsEndpoint(endpoint)) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastAutoAnrUploadAtMs > 0L && now - lastAutoAnrUploadAtMs < ANR_AUTO_UPLOAD_COOLDOWN_MS) {
+            return
+        }
+        lastAutoAnrUploadAtMs = now
+        uploadAnrTelemetry(endpoint, null, isAuto = true)
+    }
+
+    private fun uploadAnrTelemetry(
+        endpointUrl: String?,
+        requestId: String?,
+        isAuto: Boolean,
+    ): JSONObject {
+        val (savedUrl, savedAuto) = readAnrTelemetryConfig()
+        val targetUrl = endpointUrl?.trim()?.takeIf { it.isNotEmpty() } ?: savedUrl
+        if (!AnrTelemetryStore.isValidHttpsEndpoint(targetUrl)) {
+            val rejected = BridgeResult.rejected(
+                operation = "uploadAnrTelemetry",
+                reason = "Укажите корректный HTTPS URL endpoint для телеметрии ANR",
+                code = "INVALID_ENDPOINT_URL",
+                requestId = requestId,
+            )
+            if (!requestId.isNullOrBlank()) {
+                eventDispatcher.dispatchOperationResult(rejected)
+            }
+            return rejected
+        }
+
+        if (isDestroyed || isFinishing || telemetryExecutor.isShutdown) {
+            return BridgeResult.unavailable(
+                operation = "uploadAnrTelemetry",
+                reason = "Сервис отправки телеметрии остановлен",
+                code = "EXECUTOR_SHUTDOWN",
+                requestId = requestId,
+            )
+        }
+
+        val bundle = anrTelemetryStore.buildExportBundleJson(
+            watchdogStats = anrWatchdog.getStatsJson(),
+            deviceInfo = buildAnrDeviceInfoJson(),
+            recentSystemEvents = systemEventLog.getAllJsonArray(),
+        )
+        val payloadBytes = bundle.toString().toByteArray(Charsets.UTF_8)
+
+        try {
+            telemetryExecutor.execute {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10_000
+                    readTimeout = 10_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                    setFixedLengthStreamingMode(payloadBytes.size)
+                }
+                conn.outputStream.use { out ->
+                    out.write(payloadBytes)
+                }
+                val code = conn.responseCode
+                val ok = code in 200..299
+                val msg = if (ok) {
+                    "Телеметрия ANR отправлена (HTTP $code)"
+                } else {
+                    "Endpoint ответил ошибкой HTTP $code"
+                }
+                anrTelemetryStore.recordUploadOutcome(ok, msg)
+                systemEventLog.record(
+                    level = if (ok) SystemEventLog.LEVEL_INFO else SystemEventLog.LEVEL_WARN,
+                    category = "watchdog",
+                    code = if (ok) "ANR_TELEMETRY_UPLOADED" else "ANR_TELEMETRY_HTTP_ERROR",
+                    operation = if (isAuto) "autoUploadAnrTelemetry" else "uploadAnrTelemetry",
+                    status = if (ok) BridgeResult.STATUS_SUCCESS else BridgeResult.STATUS_ERROR,
+                    message = msg,
+                )
+                if (isTrustedOriginLoaded) {
+                    eventDispatcher.dispatch(
+                        AnrWatchdog.EVENT_ANR_TELEMETRY,
+                        anrWatchdog.getTelemetryJson(savedUrl, savedAuto),
+                    )
+                }
+                if (!requestId.isNullOrBlank()) {
+                    val opResult = if (ok) {
+                        BridgeResult.success(
+                            operation = "uploadAnrTelemetry",
+                            message = msg,
+                            extra = mapOf("httpCode" to code),
+                            requestId = requestId,
+                        )
+                    } else {
+                        BridgeResult.error(
+                            operation = "uploadAnrTelemetry",
+                            reason = msg,
+                            code = "HTTP_$code",
+                            extra = mapOf("httpCode" to code),
+                            requestId = requestId,
+                        )
+                    }
+                    eventDispatcher.dispatchOperationResult(opResult)
+                }
+            } catch (ex: Exception) {
+                val errMsg = ex.message ?: "Ошибка сети при отправке телеметрии ANR"
+                anrTelemetryStore.recordUploadOutcome(false, errMsg)
+                systemEventLog.record(
+                    level = SystemEventLog.LEVEL_WARN,
+                    category = "watchdog",
+                    code = "ANR_TELEMETRY_NETWORK_ERROR",
+                    operation = if (isAuto) "autoUploadAnrTelemetry" else "uploadAnrTelemetry",
+                    status = BridgeResult.STATUS_ERROR,
+                    message = errMsg,
+                )
+                if (isTrustedOriginLoaded) {
+                    eventDispatcher.dispatch(
+                        AnrWatchdog.EVENT_ANR_TELEMETRY,
+                        anrWatchdog.getTelemetryJson(savedUrl, savedAuto),
+                    )
+                }
+                if (!requestId.isNullOrBlank()) {
+                    eventDispatcher.dispatchOperationResult(
+                        BridgeResult.error(
+                            operation = "uploadAnrTelemetry",
+                            reason = errMsg,
+                            code = "NETWORK_ERROR",
+                            requestId = requestId,
+                        ),
+                    )
+                }
+                } finally {
+                    conn?.disconnect()
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            return BridgeResult.unavailable(
+                operation = "uploadAnrTelemetry",
+                reason = "Сервис отправки телеметрии остановлен",
+                code = "EXECUTOR_SHUTDOWN",
+                requestId = requestId,
+            )
+        }
+
+        return if (!requestId.isNullOrBlank()) {
+            BridgeResult.pending(
+                operation = "uploadAnrTelemetry",
+                requestId = requestId,
+                message = "Отправка телеметрии ANR…",
+            )
+        } else {
+            BridgeResult.success(
+                operation = "uploadAnrTelemetry",
+                message = "Отправка телеметрии ANR запущена",
+            )
+        }
     }
 
     private fun registerPackageReceiver() {
@@ -1352,5 +1621,9 @@ class MainActivity : AppCompatActivity() {
         private const val TRUSTED_PATH_PREFIX = "/assets/www/"
         private const val TRUSTED_APP_PREFIX = "https://$TRUSTED_HOST$TRUSTED_PATH_PREFIX"
         private const val ENTRY_URL = "${TRUSTED_APP_PREFIX}index.html"
+        private const val PREFS_NAME = "moondrive_prefs"
+        private const val PREF_ANR_ENDPOINT = "anr_telemetry_endpoint"
+        private const val PREF_ANR_AUTO_UPLOAD = "anr_auto_upload"
+        private const val ANR_AUTO_UPLOAD_COOLDOWN_MS = 60_000L
     }
 }

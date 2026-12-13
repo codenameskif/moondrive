@@ -15,11 +15,14 @@ import {
   saveAutoBackupSnapshot,
 } from './backup';
 import {
+  buildAnrReportBundle,
+  buildAnrReportText,
   buildDiagnosticReportText,
   clearAppErrorLog,
   getAppErrorLog,
   getSystemEventTone,
   isSystemEventIssue,
+  isValidHttpsTelemetryUrl,
   recordAppError,
   redactSensitiveText,
 } from './errorLog';
@@ -288,5 +291,94 @@ describe('validation, backup & diagnostic error logs', () => {
     expect(report).not.toContain('AIzaSecretToken12345');
     expect(report).not.toContain('SECRET_KEY_12345');
     expect(report).toContain('[REDACTED]');
+  });
+
+  it('validates HTTPS ANR telemetry endpoints, sanitizes settings, and exports persisted ANR reports', () => {
+    expect(isValidHttpsTelemetryUrl('https://telemetry.moondrive.example/anr')).toBe(true);
+    expect(isValidHttpsTelemetryUrl('http://insecure.example/anr')).toBe(false);
+    expect(isValidHttpsTelemetryUrl('not-a-url')).toBe(false);
+    expect(isValidHttpsTelemetryUrl('')).toBe(false);
+
+    const sanitizedInsecure = sanitizeLauncherSettings(
+      {
+        systemSettings: {
+          ...DEFAULT_SETTINGS.systemSettings,
+          anrTelemetryEndpoint: 'http://insecure.local/hook',
+          anrAutoUpload: true,
+        },
+      },
+      DEFAULT_SETTINGS,
+    );
+    expect(sanitizedInsecure.systemSettings.anrTelemetryEndpoint).toBe('');
+    expect(sanitizedInsecure.systemSettings.anrAutoUpload).toBe(true);
+
+    const sanitizedHttps = sanitizeLauncherSettings(
+      {
+        systemSettings: {
+          ...DEFAULT_SETTINGS.systemSettings,
+          anrTelemetryEndpoint: '  https://logs.example.com/ingest?token=secret_123  ',
+          anrAutoUpload: false,
+        },
+      },
+      DEFAULT_SETTINGS,
+    );
+    expect(sanitizedHttps.systemSettings.anrTelemetryEndpoint).toBe(
+      'https://logs.example.com/ingest?token=secret_123',
+    );
+
+    const anrTelemetry = {
+      active: true,
+      thresholdMs: 2500,
+      totalStalls: 2,
+      maxStallMs: 3900,
+      persistedCount: 1,
+      lastStallAt: 1770002000000,
+      lastStallMs: 3900,
+      lastTopFrame: 'MainActivity.onResume(MainActivity.kt:532)',
+      endpointUrl: 'https://logs.example.com/ingest?token=secret_123',
+      autoUpload: true,
+      reports: [
+        {
+          id: 'anr-1',
+          timestamp: 1770002000000,
+          isoTime: '2026-02-01T12:00:00.000Z',
+          type: 'stall' as const,
+          stallMs: 3900,
+          thresholdMs: 2500,
+          threadState: 'BLOCKED',
+          topFrame: 'MainActivity.onResume(MainActivity.kt:532)',
+          stack: 'com.moondrive.launcher.MainActivity.onResume(MainActivity.kt:532)\nandroid.app.Activity.performResume(Activity.java:8100)',
+          recoveredDurationMs: 4120,
+        },
+      ],
+    };
+
+    const bundle = buildAnrReportBundle({
+      anrTelemetry,
+      isNativeAndroid: true,
+    });
+    expect(bundle.format).toBe('moondrive-anr-telemetry');
+    expect(bundle.watchdog.totalStalls).toBe(2);
+    expect(bundle.reports).toHaveLength(1);
+    expect(bundle.reports[0].recoveredDurationMs).toBe(4120);
+
+    const anrText = buildAnrReportText({
+      anrTelemetry,
+      isNativeAndroid: true,
+    });
+    expect(anrText).toContain('MoonDrive ANRWatchdog Telemetry Report');
+    expect(anrText).toContain('stall=3900ms');
+    expect(anrText).toContain('recovered=4120ms');
+    expect(anrText).toContain('Activity.java:8100');
+
+    const diagnostic = buildDiagnosticReportText({
+      anrTelemetry,
+      settings: sanitizedHttps,
+      isNativeAndroid: true,
+    });
+    expect(diagnostic).toContain('anrWatchdog:');
+    expect(diagnostic).toContain('anrPersistedReports (1):');
+    expect(diagnostic).not.toContain('secret_123');
+    expect(diagnostic).toContain('token=[REDACTED]');
   });
 });

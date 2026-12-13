@@ -544,27 +544,29 @@ export function buildSystemsCheckSlide(input: {
         .length;
 
     if (kitSummary.critCount > 0) {
+      const worstName = kitSummary.worstItem ? t(kitSummary.worstItem.name) : '';
       issues.push({
         level: 'crit',
         icon: 'heart-pulse',
         title:
           kitSummary.critCount === 1 && kitSummary.worstItem
-            ? t('Просрочено в аптечке: {}', kitSummary.worstItem.name)
+            ? t('Просрочено в аптечке: {}', worstName)
             : t('Аптечка и ЧС: просрочено {}', kitSummary.critCount),
         detail: kitSummary.worstItem
-          ? `${kitSummary.worstItem.name} · ${kitSummary.worstItem.eval.label}`
+          ? `${worstName} · ${kitSummary.worstItem.eval.label}`
           : t('Проверьте сроки годности в разделе «Аптечка и ЧС»'),
       });
     } else if (kitSummary.warnCount > 0) {
+      const worstName = kitSummary.worstItem ? t(kitSummary.worstItem.name) : '';
       issues.push({
         level: 'warn',
         icon: 'heart-pulse',
         title:
           kitSummary.warnCount === 1 && kitSummary.worstItem
-            ? t('Истекает срок: {}', kitSummary.worstItem.name)
+            ? t('Истекает срок: {}', worstName)
             : t('Аптечка и ЧС: истекает {}', kitSummary.warnCount),
         detail: kitSummary.worstItem
-          ? `${kitSummary.worstItem.name} · ${kitSummary.worstItem.eval.label}`
+          ? `${worstName} · ${kitSummary.worstItem.eval.label}`
           : t('В ближайшие 30 дн. — проверьте «Аптечка и ЧС»'),
       });
     }
@@ -1309,14 +1311,14 @@ export function collectDetectedProblems(input: {
     const warnDetails: Array<{ name: string; label: string }> = [];
     for (const item of firstAidSettings.kitItems) {
       const ev = evaluateExpiryStatus(item.exp, now);
-      if (ev.level === 'crit') critDetails.push({ name: item.name, label: ev.label });
-      else if (ev.level === 'warn') warnDetails.push({ name: item.name, label: ev.label });
+      if (ev.level === 'crit') critDetails.push({ name: t(item.name), label: ev.label });
+      else if (ev.level === 'warn') warnDetails.push({ name: t(item.name), label: ev.label });
     }
     for (const gear of firstAidSettings.gearItems) {
       if (!gear.present || !gear.tracksExpiry) continue;
       const ev = evaluateExpiryStatus(gear.exp, now);
-      if (ev.level === 'crit') critDetails.push({ name: gear.name, label: ev.label });
-      else if (ev.level === 'warn') warnDetails.push({ name: gear.name, label: ev.label });
+      if (ev.level === 'crit') critDetails.push({ name: t(gear.name), label: ev.label });
+      else if (ev.level === 'warn') warnDetails.push({ name: t(gear.name), label: ev.label });
     }
 
     if (critDetails.length > 0) {

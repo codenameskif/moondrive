@@ -487,6 +487,7 @@ export function extractCustomPidBytes(raw: string, cleanCmd: string): number[] |
 }
 
 const ALLOWED_OBD_AT_REGEX = /^AT[A-Z0-9@]{1,14}$/;
+const ALLOWED_OBD_HEADER_AT_REGEX = /^AT(?:FC)?SH(?:[0-9A-F]{3}|[0-9A-F]{6}|[0-9A-F]{8})$/;
 
 const ALLOWED_OBD_RAW_PATTERNS = [
   /^01[0-9A-F]{2}$/,
@@ -519,6 +520,9 @@ export function isAllowedObdRawCommand(raw: string): boolean {
   if (!normalized) return false;
   if (normalized.startsWith('AT')) {
     if (normalized.startsWith('ATPP') || normalized.startsWith('ATBR')) return false;
+    if (normalized.startsWith('ATSH') || normalized.startsWith('ATFCSH')) {
+      return ALLOWED_OBD_HEADER_AT_REGEX.test(normalized);
+    }
     return ALLOWED_OBD_AT_REGEX.test(normalized);
   }
   return ALLOWED_OBD_RAW_PATTERNS.some((pattern) => pattern.test(normalized));

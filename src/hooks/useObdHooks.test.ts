@@ -24,8 +24,18 @@ import {
   formatBleErrorMessage,
   isBluetoothBlockedByPolicy,
   isObdVehicleStationary,
+  localizeBleScanStateError,
+  localizeNativeObdError,
   mapNativeObdPidsToTelemetry,
 } from './useObdTransport';
+import { setLanguage } from '../utils/i18n';
+import {
+  findWebBleObdCharacteristics,
+  sortNativeBleObdDevices,
+  writeWebBleChunkedPayload,
+  type WebBleCharacteristicLike,
+  type WebBleGattServerLike,
+} from '../utils/obdBleWeb';
 
 describe('useObdAlerts pure evaluators', () => {
   it('returns no events when alerts are disabled or thresholds missing', () => {
@@ -385,6 +395,35 @@ describe('useObdTransport helpers', () => {
     );
   });
 
+  it('localizes native OBD and BLE scan errors across en and kk', async () => {
+    try {
+      await setLanguage('en');
+      expect(localizeNativeObdError('BLUETOOTH_DISABLED', 'raw')).toContain('Bluetooth is off');
+      expect(localizeNativeObdError('OBD_BLE_CONNECT_FAILED', 'raw')).toContain('BLE adapter');
+      expect(
+        localizeBleScanStateError({
+          permissionGranted: false,
+          btEnabled: true,
+          bleHardware: true,
+          error: 'Нет разрешений Bluetooth',
+        }),
+      ).toContain('Bluetooth permission is required');
+
+      await setLanguage('kk');
+      expect(localizeNativeObdError('BLUETOOTH_DISABLED', 'raw')).toContain('Bluetooth өшірулі');
+      expect(
+        localizeBleScanStateError({
+          permissionGranted: true,
+          btEnabled: true,
+          bleHardware: true,
+          error: 'Ошибка BLE-сканирования Android (код 2)',
+        }),
+      ).toBe('Android BLE сканерлеу қатесі (2)');
+    } finally {
+      await setLanguage('ru');
+    }
+  });
+
   it('maps native OBD PIDs into rounded telemetry and TPMS pressure patches', () => {
     const patch = mapNativeObdPidsToTelemetry(
       {
@@ -567,3 +606,150 @@ describe('useObdTransport helpers', () => {
     expect(disconnectCan).toHaveBeenCalledTimes(1);
   });
 });
+
+function makeFakeWebBleChar(
+  uuid: string,
+  props: Partial<NonNullable<WebBleCharacteristicLike['properties']>> = {},
+): WebBleCharacteristicLike {
+  return {
+    uuid,
+    startNotifications: vi.fn().mockResolvedValue(undefined),
+    writeValue: vi.fn().mockResolvedValue(undefined),
+    writeValueWithoutResponse: vi.fn().mockResolvedValue(undefined),
+    writeValueWithResponse: vi.fn().mockResolvedValue(undefined),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    properties: props,
+  };
+}
+
+describe('obdBleWeb BLE 4.0 helpers', () => {
+  it('skips standard GAP/GATT/Battery services and prioritizes Vgate 18F0 indicate + write', async () => {
+    const gapChar = makeFakeWebBleChar('00002a00-0000-1000-8000-00805f9b34fb', {
+      notify: true,
+      write: true,
+    });
+    const customNotify = makeFakeWebBleChar('0000aaaa-0000-1000-8000-00805f9b34fb', { notify: true });
+    const customWrite = makeFakeWebBleChar('0000aaab-0000-1000-8000-00805f9b34fb', { write: true });
+
+    const vgateNotify = makeFakeWebBleChar('00002af0-0000-1000-8000-00805f9b34fb', { indicate: true });
+    const vgateWrite = makeFakeWebBleChar('00002af1-0000-1000-8000-00805f9b34fb', {
+      write: true,
+      writeWithoutResponse: true,
+    });
+
+    const server: WebBleGattServerLike = {
+      connected: true,
+      disconnect: vi.fn(),
+      getPrimaryService: vi.fn(),
+      getPrimaryServices: vi.fn().mockResolvedValue([
+        { uuid: '00001800-0000-1000-8000-00805f9b34fb', getCharacteristics: async () => [gapChar] },
+        { uuid: '00001801-0000-1000-8000-00805f9b34fb', getCharacteristics: async () => [gapChar] },
+        { uuid: '0000180f-0000-1000-8000-00805f9b34fb', getCharacteristics: async () => [gapChar] },
+        {
+          uuid: '0000ff99-0000-1000-8000-00805f9b34fb',
+          getCharacteristics: async () => [customNotify, customWrite],
+        },
+        {
+          uuid: '000018f0-0000-1000-8000-00805f9b34fb',
+          getCharacteristics: async () => [vgateNotify, vgateWrite],
+        },
+      ]),
+    };
+
+    const result = await findWebBleObdCharacteristics(server);
+    expect(result).not.toBeNull();
+    expect(result?.notifyChar).toBe(vgateNotify);
+    expect(result?.writeChar).toBe(vgateWrite);
+  });
+
+  it('falls back to unknown vendor services, cross-service split RX/TX, and getPrimaryService', async () => {
+    const rx = makeFakeWebBleChar('0000cc01-0000-1000-8000-00805f9b34fb', { indicate: true });
+    const tx = makeFakeWebBleChar('0000cc02-0000-1000-8000-00805f9b34fb', { write: true });
+
+    const crossServiceServer: WebBleGattServerLike = {
+      connected: true,
+      disconnect: vi.fn(),
+      getPrimaryService: vi.fn(),
+      getPrimaryServices: vi.fn().mockResolvedValue([
+        { uuid: '0000aa01-0000-1000-8000-00805f9b34fb', getCharacteristics: async () => [rx] },
+        { uuid: '0000aa02-0000-1000-8000-00805f9b34fb', getCharacteristics: async () => [tx] },
+      ]),
+    };
+    expect(await findWebBleObdCharacteristics(crossServiceServer)).toEqual({
+      notifyChar: rx,
+      writeChar: tx,
+    });
+
+    const ffe1 = makeFakeWebBleChar('0000ffe1-0000-1000-8000-00805f9b34fb', {
+      notify: true,
+      writeWithoutResponse: true,
+    });
+    const fallbackServer: WebBleGattServerLike = {
+      connected: true,
+      disconnect: vi.fn(),
+      getPrimaryServices: vi.fn().mockRejectedValue(new Error('not supported')),
+      getPrimaryService: vi.fn().mockImplementation(async (uuid) => {
+        if (uuid === 0xffe0) {
+          return { uuid: '0000ffe0-0000-1000-8000-00805f9b34fb', getCharacteristics: async () => [ffe1] };
+        }
+        throw new Error('Service not found');
+      }),
+    };
+    expect(await findWebBleObdCharacteristics(fallbackServer)).toEqual({
+      notifyChar: ffe1,
+      writeChar: ffe1,
+    });
+
+    const incompleteServer: WebBleGattServerLike = {
+      connected: true,
+      disconnect: vi.fn(),
+      getPrimaryService: vi.fn().mockRejectedValue(new Error('not found')),
+      getPrimaryServices: vi.fn().mockResolvedValue([
+        { uuid: '0000aa01-0000-1000-8000-00805f9b34fb', getCharacteristics: async () => [rx] },
+      ]),
+    };
+    expect(await findWebBleObdCharacteristics(incompleteServer)).toBeNull();
+  });
+
+  it('chunks payloads into 20-byte writes and prefers writeValueWithoutResponse', async () => {
+    const fastChar = makeFakeWebBleChar('0000fff2-0000-1000-8000-00805f9b34fb', {
+      write: true,
+      writeWithoutResponse: true,
+    });
+    const payload = new Uint8Array(45).fill(0x41);
+    await writeWebBleChunkedPayload(fastChar, payload, 20);
+    expect(fastChar.writeValueWithoutResponse).toHaveBeenCalledTimes(3);
+    expect(fastChar.writeValue).not.toHaveBeenCalled();
+
+    const legacyChar: WebBleCharacteristicLike = {
+      uuid: '0000ffe1-0000-1000-8000-00805f9b34fb',
+      startNotifications: vi.fn(),
+      writeValue: vi.fn().mockResolvedValue(undefined),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      properties: { write: true },
+    };
+    await writeWebBleChunkedPayload(legacyChar, new Uint8Array(21).fill(0x42), 20);
+    expect(legacyChar.writeValue).toHaveBeenCalledTimes(2);
+  });
+
+  it('sorts discovered BLE devices by obdLikely, named, bonded, and RSSI', () => {
+    const sorted = sortNativeBleObdDevices([
+      { address: 'AA:AA:AA:AA:AA:01', name: 'AA:AA:AA:AA:AA:01', rssi: -45, bonded: false, obdLikely: false },
+      { address: 'AA:AA:AA:AA:AA:02', name: 'Random TV', rssi: -50, bonded: false, obdLikely: false },
+      { address: 'AA:AA:AA:AA:AA:03', name: 'Random Speaker', rssi: -60, bonded: true, obdLikely: false },
+      { address: 'AA:AA:AA:AA:AA:04', name: 'OBDII', rssi: -70, bonded: false, obdLikely: true },
+      { address: 'AA:AA:AA:AA:AA:05', name: 'Vgate iCar Pro', rssi: -55, bonded: false, obdLikely: true },
+    ]);
+
+    expect(sorted.map((d) => d.address)).toEqual([
+      'AA:AA:AA:AA:AA:05',
+      'AA:AA:AA:AA:AA:04',
+      'AA:AA:AA:AA:AA:03',
+      'AA:AA:AA:AA:AA:02',
+      'AA:AA:AA:AA:AA:01',
+    ]);
+  });
+});
+
