@@ -1,14 +1,26 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  GITHUB_RELEASES_PAGE_URL,
+  UPDATE_CHECK_CACHE_KEY,
   compareVersions,
+  evaluateReleaseTrust,
+  extractSha256FromReleaseBody,
   formatBytesRu,
   normalizeGitHubRelease,
   parseReleaseNotesLines,
+  parseSha256Hex,
   parseVersionParts,
   pickPrimaryApkAsset,
+  readCachedUpdateState,
   selectTargetRelease,
   toSafeHttpsUrl,
+  toTrustedGitHubUrl,
+  verifyReleaseTagSignature,
 } from './githubUpdater';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('githubUpdater version parsing & comparison', () => {
   it('parses MoonDrive release tag formats', () => {
@@ -26,15 +38,252 @@ describe('githubUpdater version parsing & comparison', () => {
     expect(compareVersions('MoonDrive_1.2.1', 'MoonDrive_1.2')).toBe(1);
     expect(compareVersions('MoonDrive-1.0', 'MoonDrive_1.1')).toBe(-1);
   });
+
+  it('handles SemVer corner cases (1.10 vs 1.9, prereleases, build metadata, zero padding)', () => {
+    expect(compareVersions('1.10', '1.9')).toBe(1);
+    expect(compareVersions('1.9', '1.10')).toBe(-1);
+    expect(compareVersions('1.2.10', '1.2.9')).toBe(1);
+    expect(compareVersions('1.10.0', '1.9.9')).toBe(1);
+    expect(compareVersions('1.2.2', '1.2.10')).toBe(-1);
+    expect(compareVersions('2.0', '1.99.99')).toBe(1);
+    expect(compareVersions('MoonDrive_1.10', 'MoonDrive_1.9')).toBe(1);
+    expect(compareVersions('01.02.03', '1.2.3')).toBe(0);
+    expect(compareVersions('v2', '1.9.9')).toBe(1);
+
+    // Prerelease vs stable and numeric/lexical prerelease identifiers
+    expect(compareVersions('1.3.0-beta', '1.3.0')).toBe(-1);
+    expect(compareVersions('1.3.0', '1.3.0-beta')).toBe(1);
+    expect(compareVersions('1.3.0-alpha', '1.3.0-beta')).toBe(-1);
+    expect(compareVersions('1.3.0-rc.2', '1.3.0-rc.10')).toBe(-1);
+    expect(compareVersions('1.3.0-1', '1.3.0-alpha')).toBe(-1);
+    expect(compareVersions('1.3.0-alpha', '1.3.0-alpha.1')).toBe(-1);
+    expect(compareVersions('MoonDrive_1.10-rc.1', 'MoonDrive_1.9')).toBe(1);
+    expect(compareVersions('MoonDrive_1.10-rc.1', 'MoonDrive_1.10')).toBe(-1);
+
+    // Build metadata must be ignored for precedence
+    expect(compareVersions('1.2.2+build.1', '1.2.2+build.99')).toBe(0);
+  });
 });
 
-describe('githubUpdater release normalization & asset picking', () => {
-  it('rejects non-https URLs', () => {
+describe('githubUpdater release normalization, URL pinning & integrity trust chain', () => {
+  it('rejects non-https URLs and credential-bearing URLs', () => {
     expect(toSafeHttpsUrl('https://github.com/codenameskif/moondrive')).toBe(
       'https://github.com/codenameskif/moondrive',
     );
     expect(toSafeHttpsUrl('http://github.com/codenameskif/moondrive')).toBeNull();
     expect(toSafeHttpsUrl('javascript:alert(1)')).toBeNull();
+    expect(toSafeHttpsUrl('https://github.com@evil.example/apk')).toBeNull();
+  });
+
+  it('pins release pages and APK asset downloads strictly to official GitHub origins for codenameskif/moondrive', () => {
+    expect(
+      toTrustedGitHubUrl(
+        'https://github.com/codenameskif/moondrive/releases/tag/MoonDrive_1.2',
+        'releasePage',
+      ),
+    ).toBe('https://github.com/codenameskif/moondrive/releases/tag/MoonDrive_1.2');
+    expect(
+      toTrustedGitHubUrl(
+        'https://github.com/attacker/moondrive/releases/tag/MoonDrive_1.2',
+        'releasePage',
+      ),
+    ).toBeNull();
+    expect(
+      toTrustedGitHubUrl('https://evil.example/releases/MoonDrive_1.2', 'releasePage'),
+    ).toBeNull();
+
+    expect(
+      toTrustedGitHubUrl(
+        'https://github.com/codenameskif/moondrive/releases/download/MoonDrive_1.2/app-debug.apk',
+        'assetDownload',
+      ),
+    ).toBe(
+      'https://github.com/codenameskif/moondrive/releases/download/MoonDrive_1.2/app-debug.apk',
+    );
+    expect(
+      toTrustedGitHubUrl(
+        'https://objects.githubusercontent.com/github-production-release-asset/123/app.apk',
+        'assetDownload',
+      ),
+    ).toBe(
+      'https://objects.githubusercontent.com/github-production-release-asset/123/app.apk',
+    );
+    expect(
+      toTrustedGitHubUrl('https://evil.example/payload.apk', 'assetDownload'),
+    ).toBeNull();
+    expect(
+      toTrustedGitHubUrl(
+        'https://github.com/otheruser/otherrepo/releases/download/v1.0/app.apk',
+        'assetDownload',
+      ),
+    ).toBeNull();
+  });
+
+  it('drops untrusted asset URLs and normalizes SHA-256 digests cleanly', () => {
+    const validHash = '08e4c03d7a837d01383b340efe105fe93f59540211eec0e199d07dc2b48f2b8e';
+    const parsed = normalizeGitHubRelease({
+      id: 476273881,
+      tag_name: 'MoonDrive_1.2',
+      name: 'MoonDrive_1.2',
+      html_url: 'https://evil.example/fake-release',
+      published_at: '2026-12-10T06:48:31Z',
+      draft: false,
+      prerelease: false,
+      body: `## Изменения\n- SHA-256: ${validHash}`,
+      assets: [
+        {
+          id: 1,
+          name: 'evil-spoofed.apk',
+          size: 1000,
+          content_type: 'application/vnd.android.package-archive',
+          browser_download_url: 'https://evil.example/evil-spoofed.apk',
+        },
+        {
+          id: 2,
+          name: 'moondrive-release.apk',
+          size: 4122384,
+          content_type: 'application/vnd.android.package-archive',
+          digest: 'not-a-valid-digest',
+          browser_download_url:
+            'https://github.com/codenameskif/moondrive/releases/download/MoonDrive_1.2/moondrive-release.apk',
+        },
+      ],
+    });
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.htmlUrl).toBe(GITHUB_RELEASES_PAGE_URL);
+    expect(parsed?.assets).toHaveLength(1);
+    expect(parsed?.apkAsset?.name).toBe('moondrive-release.apk');
+    // Invalid asset digest was replaced by validated SHA-256 extracted from release body
+    expect(parsed?.apkAsset?.digest).toBe(`sha256:${validHash}`);
+  });
+
+  it('validates SHA-256 format and enforces expected SHA-256 pin in evaluateReleaseTrust', () => {
+    const validHash = '08e4c03d7a837d01383b340efe105fe93f59540211eec0e199d07dc2b48f2b8e';
+    const wrongHash = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+    expect(parseSha256Hex(`sha256:${validHash.toUpperCase()}`)).toBe(validHash);
+    expect(parseSha256Hex('sha256:short')).toBeNull();
+    expect(
+      extractSha256FromReleaseBody(`sha256:${validHash}  moondrive-release.apk`, 'moondrive-release.apk'),
+    ).toBe(validHash);
+
+    const release = normalizeGitHubRelease({
+      id: 10,
+      tag_name: 'MoonDrive_1.3',
+      html_url: 'https://github.com/codenameskif/moondrive/releases/tag/MoonDrive_1.3',
+      assets: [
+        {
+          id: 20,
+          name: 'moondrive-release.apk',
+          size: 4_000_000,
+          content_type: 'application/vnd.android.package-archive',
+          digest: `sha256:${validHash}`,
+          browser_download_url:
+            'https://github.com/codenameskif/moondrive/releases/download/MoonDrive_1.3/moondrive-release.apk',
+        },
+      ],
+    })!;
+
+    const unpinned = evaluateReleaseTrust(release, null);
+    expect(unpinned.originTrusted).toBe(true);
+    expect(unpinned.pinStatus).toBe('unconfigured');
+    expect(unpinned.downloadAllowed).toBe(true);
+
+    const matched = evaluateReleaseTrust(release, validHash);
+    expect(matched.pinStatus).toBe('matched');
+    expect(matched.downloadAllowed).toBe(true);
+
+    const mismatched = evaluateReleaseTrust(release, wrongHash);
+    expect(mismatched.pinStatus).toBe('mismatch');
+    expect(mismatched.downloadAllowed).toBe(false);
+  });
+
+  it('sanitizes tampered localStorage cache entries on readCachedUpdateState', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+      },
+    });
+
+    store.set(
+      UPDATE_CHECK_CACHE_KEY,
+      JSON.stringify({
+        checkedAt: Date.now(),
+        release: {
+          id: 99,
+          tagName: 'MoonDrive_9.9',
+          name: 'MoonDrive_9.9',
+          version: '9.9',
+          htmlUrl: 'https://attacker.example/fake',
+          publishedAt: '2026-12-12T00:00:00Z',
+          body: '',
+          prerelease: false,
+          assets: [
+            {
+              id: 1,
+              name: 'evil.apk',
+              size: 123,
+              downloadUrl: 'https://attacker.example/evil.apk',
+              contentType: 'application/vnd.android.package-archive',
+              digest: null,
+              downloadCount: 0,
+              updatedAt: '',
+            },
+          ],
+        },
+      }),
+    );
+
+    const cached = readCachedUpdateState();
+    expect(cached?.release?.htmlUrl).toBe(GITHUB_RELEASES_PAGE_URL);
+    expect(cached?.release?.assets).toEqual([]);
+    expect(cached?.release?.apkAsset).toBeNull();
+  });
+
+  it('verifies signed GitHub tags and reports unsigned/invalid tags safely', async () => {
+    const sha = 'a'.repeat(40);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ object: { type: 'tag', sha } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ verification: { verified: true, reason: 'valid' } }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const verifiedRes = await verifyReleaseTagSignature('MoonDrive_1.2');
+    expect(verifiedRes.status).toBe('verified');
+    expect(verifiedRes.objectType).toBe('tag');
+    expect(verifiedRes.objectSha).toBe(sha);
+
+    const unsignedFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ object: { type: 'commit', sha } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ commit: { verification: { verified: false, reason: 'unsigned' } } }),
+      });
+    vi.stubGlobal('fetch', unsignedFetch);
+
+    const unsignedRes = await verifyReleaseTagSignature('MoonDrive_1.2');
+    expect(unsignedRes.status).toBe('unsigned');
+
+    const invalidTagRes = await verifyReleaseTagSignature('../evil?tag');
+    expect(invalidTagRes.status).toBe('unknown');
+    expect(invalidTagRes.reason).toBe('invalid_tag');
   });
 
   it('prefers non-debug APK when multiple APKs exist', () => {
@@ -64,7 +313,7 @@ describe('githubUpdater release normalization & asset picking', () => {
     expect(picked?.name).toBe('moondrive-release.apk');
   });
 
-  it('skips draft releases and extracts apk asset metadata', () => {
+  it('skips draft releases and selects highest stable release over prereleases by default', () => {
     expect(
       normalizeGitHubRelease({
         id: 10,
@@ -73,36 +322,6 @@ describe('githubUpdater release normalization & asset picking', () => {
       }),
     ).toBeNull();
 
-    const parsed = normalizeGitHubRelease({
-      id: 476273881,
-      tag_name: 'MoonDrive_1.2',
-      name: 'MoonDrive_1.2',
-      html_url: 'https://github.com/codenameskif/moondrive/releases/tag/MoonDrive_1.2',
-      published_at: '2026-12-10T06:48:31Z',
-      draft: false,
-      prerelease: false,
-      body: '## Изменения\n- Добавлен виджет аптечки\n**Full Changelog**: https://github.com/codenameskif/moondrive/compare/MoonDrive_1.1...MoonDrive_1.2',
-      assets: [
-        {
-          id: 859076702,
-          name: 'app-debug.apk',
-          size: 4122384,
-          content_type: 'application/vnd.android.package-archive',
-          digest: 'sha256:08e4c03d7a837d01383b340efe105fe93f59540211eec0e199d07dc2b48f2b8e',
-          download_count: 2,
-          browser_download_url:
-            'https://github.com/codenameskif/moondrive/releases/download/MoonDrive_1.2/app-debug.apk',
-        },
-      ],
-    });
-
-    expect(parsed).not.toBeNull();
-    expect(parsed?.version).toBe('1.2');
-    expect(parsed?.apkAsset?.name).toBe('app-debug.apk');
-    expect(parsed?.apkAsset?.size).toBe(4122384);
-  });
-
-  it('selects highest stable release over newer prereleases by default', () => {
     const r1 = normalizeGitHubRelease({
       id: 1,
       tag_name: 'MoonDrive_1.2',

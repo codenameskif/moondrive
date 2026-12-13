@@ -11,7 +11,9 @@ import {
   Gauge,
   HeartPulse,
   ListTodo,
+  MapPin,
   Moon,
+  Navigation,
   Snowflake,
   Sun,
   Thermometer,
@@ -20,7 +22,9 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import type { OsmNearbyPoi, OsmPoiKind } from '../../types/launcher';
 import type { DetectedProblem, ProblemActionTarget } from '../../utils/driverBriefing';
+import { formatPoiDistance } from '../../utils/osmPoiSearch';
 import { getAppLocale, t, useLang } from '../../utils/i18n';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 
@@ -28,6 +32,17 @@ interface WarningsModalProps {
   open: boolean;
   problems: DetectedProblem[];
   hasObdEvents: boolean;
+  nearbyPoiEnabled?: boolean;
+  fuelPois?: OsmNearbyPoi[];
+  repairPois?: OsmNearbyPoi[];
+  restPois?: OsmNearbyPoi[];
+  poiLoading?: boolean;
+  hasGpsFix?: boolean;
+  navigatorLabel?: string;
+  onNavigateToPoi?: (poi: OsmNearbyPoi) => void;
+  onSearchNavigatorPoi?: (kind: OsmPoiKind) => void;
+  onMarkRested?: () => void;
+  onSnoozeFatigue?: () => void;
   onClose: () => void;
   onAction: (target: ProblemActionTarget, opts?: { telemetryTab?: 'live' | 'dtc' }) => void;
   onClearObdEvents: () => void;
@@ -77,6 +92,17 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
   open,
   problems,
   hasObdEvents,
+  nearbyPoiEnabled = true,
+  fuelPois = [],
+  repairPois = [],
+  restPois = [],
+  poiLoading = false,
+  hasGpsFix = false,
+  navigatorLabel = '',
+  onNavigateToPoi,
+  onSearchNavigatorPoi,
+  onMarkRested,
+  onSnoozeFatigue,
   onClose,
   onAction,
   onClearObdEvents,
@@ -204,6 +230,149 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
               const actionText = problem.actionLabel
                 ? t('Открыть: {}', problem.actionLabel)
                 : '';
+
+              const matchedPois =
+                nearbyPoiEnabled && problem.poiKind
+                  ? problem.poiKind === 'fuel'
+                    ? fuelPois
+                    : problem.poiKind === 'repair'
+                      ? repairPois
+                      : restPois
+                  : [];
+              const hasFatigueControls =
+                problem.id === 'driver-fatigue' && Boolean(onMarkRested || onSnoozeFatigue);
+              const hasExtraRow =
+                (nearbyPoiEnabled && Boolean(problem.poiKind) && Boolean(onNavigateToPoi || onSearchNavigatorPoi)) ||
+                hasFatigueControls;
+
+              if (hasExtraRow) {
+                const poiHeading =
+                  problem.poiKind === 'fuel'
+                    ? t('Ближайшие АЗС')
+                    : problem.poiKind === 'repair'
+                      ? t('Ближайшие СТО')
+                      : t('Ближайшие места отдыха');
+                const searchFallbackLabel =
+                  problem.poiKind === 'fuel'
+                    ? t('Найти АЗС в навигаторе')
+                    : problem.poiKind === 'repair'
+                      ? t('Найти СТО в навигаторе')
+                      : t('Найти место отдыха');
+
+                return (
+                  <div
+                    key={problem.id}
+                    className={`rounded-xl border p-3 space-y-2.5 ${
+                      isCrit
+                        ? 'bg-red-500/8 border-red-500/30'
+                        : 'bg-amber-500/8 border-amber-500/25'
+                    }`}
+                  >
+                    {isClickable ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAction(problem.actionTarget!, { telemetryTab: problem.telemetryTab })
+                        }
+                        title={actionText || undefined}
+                        aria-label={actionText ? `${problem.title} — ${actionText}` : problem.title}
+                        className="group w-full text-left flex items-start gap-3 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)] rounded-lg"
+                      >
+                        {content}
+                      </button>
+                    ) : (
+                      <div className="flex items-start gap-3">{content}</div>
+                    )}
+
+                    {hasFatigueControls && (
+                      <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-700/60 flex flex-wrap items-center gap-2">
+                        {onMarkRested && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onMarkRested();
+                              onClose();
+                            }}
+                            className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#333742] border border-zinc-200 dark:border-zinc-600 text-xs font-semibold text-zinc-900 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-700 cursor-pointer"
+                          >
+                            {t('Я отдохнул')}
+                          </button>
+                        )}
+                        {onSnoozeFatigue && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSnoozeFatigue();
+                              onClose();
+                            }}
+                            className="min-h-[38px] px-3 rounded-lg bg-white/70 dark:bg-[#333742]/70 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-700 cursor-pointer"
+                          >
+                            {t('Отложить на 15 мин')}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {nearbyPoiEnabled && problem.poiKind && (
+                      <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-700/60 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                          <span>{poiHeading}</span>
+                          {navigatorLabel && <span>{navigatorLabel}</span>}
+                        </div>
+
+                        {matchedPois.length > 0 && onNavigateToPoi ? (
+                          <div className="space-y-1">
+                            {matchedPois.slice(0, 3).map((poi) => (
+                              <button
+                                key={poi.id}
+                                type="button"
+                                onClick={() => onNavigateToPoi(poi)}
+                                className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-[#22252D]/90 border border-zinc-200/80 dark:border-zinc-700 hover:border-[var(--accent-color)] flex items-center justify-between gap-2 text-left cursor-pointer car-transition"
+                              >
+                                <span className="inline-flex items-center gap-2 min-w-0">
+                                  <MapPin className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                                  <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                                    {poi.name}
+                                  </span>
+                                  {poi.is24h && (
+                                    <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
+                                      24/7
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="font-mono-tabular text-xs font-bold text-zinc-700 dark:text-zinc-200 shrink-0 inline-flex items-center gap-1">
+                                  <span>{formatPoiDistance(poi.distanceM)}</span>
+                                  <Navigation className="w-3 h-3 opacity-75" />
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                              {poiLoading
+                                ? t('Поиск ближайших точек по GPS...')
+                                : hasGpsFix
+                                  ? t('Точки OSM поблизости не найдены')
+                                  : t('Ожидание GPS-координат')}
+                            </span>
+                            {onSearchNavigatorPoi && (
+                              <button
+                                type="button"
+                                onClick={() => onSearchNavigatorPoi(problem.poiKind!)}
+                                className="min-h-[36px] px-3 rounded-lg bg-white dark:bg-[#333742] border border-zinc-200 dark:border-zinc-600 text-xs font-semibold text-zinc-900 dark:text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                              >
+                                <Navigation className="w-3.5 h-3.5" />
+                                <span>{searchFallbackLabel}</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
 
               return isClickable ? (
                 <button

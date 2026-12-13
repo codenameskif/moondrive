@@ -22,6 +22,8 @@ import { useNow } from '../hooks/useNow';
 import type { WeatherData } from '../hooks/useWeather';
 import { describeWmoCode } from '../hooks/useWeather';
 import type {
+  EcoScoreSummary,
+  FatigueStatus,
   LanguageCode,
   MediaSource,
   MediaTrack,
@@ -31,6 +33,7 @@ import type {
   TimeFormatMode,
 } from '../types/launcher';
 import type { ExternalMediaSessionState } from '../types/nativeBridge';
+import { formatDriveDurationShort } from '../utils/longTripAssistant';
 import { convTemp, tempUnitLabel } from '../utils/obdDiagnostics';
 import { playSpeedLimitBeep, primeAlertAudio } from '../utils/soundAlert';
 import { convertSpeedValue, speedUnitLabel } from '../utils/units';
@@ -68,6 +71,12 @@ interface DrivingSpeedScreenProps {
   fmFrequency?: string;
   externalMedia?: ExternalMediaSessionState | null;
   usingExternalMedia?: boolean;
+  ecoScoreEnabled?: boolean;
+  ecoSummary?: EcoScoreSummary;
+  fatigueStatus?: FatigueStatus;
+  onMarkRested?: () => void;
+  onSnoozeFatigue?: () => void;
+  onFindRestStop?: () => void;
   onToggleMute: () => void;
   onExitTest: () => void;
   onUnlock: () => void;
@@ -118,6 +127,12 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   fmFrequency = '101.2',
   externalMedia = null,
   usingExternalMedia = false,
+  ecoScoreEnabled = true,
+  ecoSummary,
+  fatigueStatus,
+  onMarkRested,
+  onSnoozeFatigue,
+  onFindRestStop,
   onToggleMute,
   onExitTest,
   onUnlock,
@@ -453,6 +468,45 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
 
       {/* Center: Speedometer Readout + Optional OBD-II RPM Arc + Road Limit/Street/Hazard */}
       <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center px-4 text-center overflow-hidden">
+        {fatigueStatus?.due && (
+          <div className="mb-2 shrink-0 max-w-full rounded-xl bg-amber-500/18 border border-amber-400/40 px-3.5 py-2 flex flex-wrap items-center justify-center gap-2.5 text-amber-200">
+            <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-300" />
+              <span>
+                {t('Пора отдохнуть · за рулём {}', formatDriveDurationShort(fatigueStatus.drivingMinutes))}
+              </span>
+            </span>
+            <div className="flex items-center gap-1.5">
+              {onFindRestStop && (
+                <button
+                  type="button"
+                  onClick={onFindRestStop}
+                  className="min-h-[36px] px-3 rounded-lg bg-amber-400 text-zinc-950 hover:bg-amber-300 text-xs font-bold cursor-pointer whitespace-nowrap"
+                >
+                  {t('Найти отдых')}
+                </button>
+              )}
+              {onSnoozeFatigue && (
+                <button
+                  type="button"
+                  onClick={onSnoozeFatigue}
+                  className="min-h-[36px] px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                >
+                  {t('Отложить 15м')}
+                </button>
+              )}
+              {onMarkRested && (
+                <button
+                  type="button"
+                  onClick={onMarkRested}
+                  className="min-h-[36px] px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                >
+                  {t('Отдохнул')}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         {(upcomingHazard || inTunnel) && (
           <div className="mb-1.5 shrink-0 inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-amber-500/18 border border-amber-400/35 text-amber-300 text-xs sm:text-sm font-semibold">
             {upcomingHazard?.kind === 'camera' ? (
@@ -582,6 +636,22 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
                 </>
               )}
               <span className="leading-none">{speedUnitText}</span>
+              {ecoScoreEnabled && ecoSummary && ecoSummary.sampleCount > 0 && (
+                <>
+                  <span aria-hidden="true" className="self-center w-px h-3 sm:h-3.5 bg-zinc-600 shrink-0" />
+                  <span
+                    className={`font-mono-tabular text-xs sm:text-sm font-semibold leading-none ${
+                      ecoSummary.style === 'smooth'
+                        ? 'text-emerald-400'
+                        : ecoSummary.style === 'moderate'
+                          ? 'text-amber-300'
+                          : 'text-red-400'
+                    }`}
+                  >
+                    {t('Eco {}', ecoSummary.score)}
+                  </span>
+                </>
+              )}
             </div>
             {hasLiveRpm && (
               <div

@@ -72,10 +72,43 @@ class ObdConnectionManager(
     @Volatile
     private var released = false
 
+    @Volatile
+    private var paused = false
+
     private var pollFuture: ScheduledFuture<*>? = null
     private val pollInFlight = AtomicBoolean(false)
     private var transport: ElmTransport? = null
     private var pollCycle = 0
+
+    @Volatile
+    private var prevSpeedKmh: Double? = null
+
+    @Volatile
+    private var prevRpm: Double? = null
+
+    @Volatile
+    private var latestSpeedKmh: Double? = null
+
+    @Volatile
+    private var latestRpm: Double? = null
+
+    @Volatile
+    private var latestThrottlePct: Double? = null
+
+    @Volatile
+    private var latestCoolantTempC: Double? = null
+
+    @Volatile
+    private var latestVoltage12v: Double? = null
+
+    @Volatile
+    private var stationarySinceElapsedMs: Long = 0L
+
+    @Volatile
+    private var currentPollTier: ObdPollingPolicy.ActivityTier = ObdPollingPolicy.ActivityTier.ACTIVE
+
+    @Volatile
+    private var currentPollDelayMs: Long = ObdPollingPolicy.ACTIVE_DELAY_SERIAL_MS
 
     @Volatile
     private var connected = false
@@ -199,6 +232,7 @@ class ObdConnectionManager(
     fun start() {
         synchronized(executorLock) {
             released = false
+            paused = false
             ensureExecutorsLocked()
         }
         if (!usbReceiverRegistered) {
@@ -213,11 +247,62 @@ class ObdConnectionManager(
         }
     }
 
+    fun onHostResume() {
+        synchronized(executorLock) {
+            if (released) return
+            paused = false
+            ensureExecutorsLocked()
+        }
+    }
+
+    /**
+     * Обязательное закрытие активного OBD-транспорта и остановка опроса при onPause(),
+     * чтобы BLE/USB/Wi-Fi адаптер не держал wakelock и не разряжал батарею в фоне.
+     * Не блокирует главный UI-поток ожиданием ioLock.
+     */
+    fun onHostPause() {
+        paused = true
+        pendingUsbRequest = null
+        synchronized(executorLock) {
+            pollFuture?.cancel(true)
+            pollFuture = null
+        }
+        val wasConnected = connected || transport != null
+        val transportToClose = transport
+        connected = false
+        activeSource = "disconnected"
+        activeAddress = null
+        protocolName = null
+        baudRate = null
+
+        if (!wasConnected && transportToClose == null) return
+
+        val closeWorker = Thread({
+            try {
+                transportToClose?.close()
+            } catch (_: Exception) {
+            }
+            disconnectInternal(emitEvent = true)
+        }, "moondrive-obd-pause-close").apply {
+            isDaemon = true
+        }
+        try {
+            closeWorker.start()
+        } catch (_: Exception) {
+            try {
+                transportToClose?.close()
+            } catch (_: Exception) {
+            }
+            disconnectInternal(emitEvent = true)
+        }
+    }
+
     fun release() {
         val ioToStop: ExecutorService?
         val pollToStop: ScheduledExecutorService?
         synchronized(executorLock) {
             released = true
+            paused = true
             pollFuture?.cancel(true)
             pollFuture = null
             ioToStop = ioExecutor
@@ -253,6 +338,8 @@ class ObdConnectionManager(
         if (protocolName != null) put("protocol", protocolName)
         if (baudRate != null) put("baudRate", baudRate)
         if (vinCode != null) put("vin", vinCode)
+        put("pollTier", currentPollTier.name.lowercase())
+        put("pollIntervalMs", currentPollDelayMs)
         put("dtcCodes", JSONArray())
         if (lastError != null) put("error", lastError)
     }
@@ -887,7 +974,7 @@ class ObdConnectionManager(
         requestId: String?,
         opName: String,
     ) {
-        if (released) {
+        if (released || paused) {
             newTransport.close()
             throw TransportDisconnectedException("OBD-II менеджер остановлен")
         }
@@ -900,6 +987,7 @@ class ObdConnectionManager(
             baudRate = baud
             lastError = null
         }
+        resetAdaptivePollingState(source == "obd-ble")
 
         try {
             // Initialize ELM327 adapter AT commands
@@ -970,32 +1058,82 @@ class ObdConnectionManager(
         }
     }
 
+    private fun resetAdaptivePollingState(isBle: Boolean) {
+        pollCycle = 0
+        prevSpeedKmh = null
+        prevRpm = null
+        latestSpeedKmh = null
+        latestRpm = null
+        latestThrottlePct = null
+        latestCoolantTempC = null
+        latestVoltage12v = null
+        stationarySinceElapsedMs = 0L
+        currentPollTier = ObdPollingPolicy.ActivityTier.ACTIVE
+        currentPollDelayMs = if (isBle) {
+            ObdPollingPolicy.ACTIVE_DELAY_BLE_MS
+        } else {
+            ObdPollingPolicy.ACTIVE_DELAY_SERIAL_MS
+        }
+    }
+
     private fun startPollLoop() {
         synchronized(executorLock) {
             pollFuture?.cancel(true)
             pollFuture = null
-            if (released || !connected) return
+            if (released || paused || !connected) return
             ensureExecutorsLocked()
-            val scheduler = pollScheduler ?: return
             pollCycle = 0
-            pollFuture = try {
-                scheduler.scheduleWithFixedDelay(
-                    { pollOnce() },
-                    250L,
-                    POLL_INTERVAL_MS,
-                    TimeUnit.MILLISECONDS,
-                )
-            } catch (_: RejectedExecutionException) {
-                null
-            }
+            scheduleNextPollLocked(250L)
+        }
+    }
+
+    private fun scheduleNextPollLocked(delayMs: Long) {
+        if (released || paused || !connected) {
+            pollFuture = null
+            return
+        }
+        val scheduler = pollScheduler ?: return
+        pollFuture = try {
+            scheduler.schedule(
+                { pollOnce() },
+                delayMs.coerceAtLeast(200L),
+                TimeUnit.MILLISECONDS,
+            )
+        } catch (_: RejectedExecutionException) {
+            null
         }
     }
 
     private fun pollOnce() {
-        if (released || !connected || transport == null) return
+        if (released || paused || !connected || transport == null) return
         if (!pollInFlight.compareAndSet(false, true)) return
+        var nextDelayMs = currentPollDelayMs
         try {
-            if (released || !connected || transport == null) return
+            if (released || paused || !connected || transport == null) return
+            val isBle = activeSource == "obd-ble"
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val stationaryDur = if (stationarySinceElapsedMs > 0L) {
+                (nowElapsed - stationarySinceElapsedMs).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+            val currentPlan = ObdPollingPolicy.computePlan(
+                ObdPollingPolicy.PollInput(
+                    speedKmh = latestSpeedKmh,
+                    rpm = latestRpm,
+                    throttlePct = latestThrottlePct,
+                    prevSpeedKmh = prevSpeedKmh,
+                    prevRpm = prevRpm,
+                    coolantTempC = latestCoolantTempC,
+                    voltage12v = latestVoltage12v,
+                    stationaryDurationMs = stationaryDur,
+                    isBleTransport = isBle,
+                    cycle = pollCycle,
+                ),
+            )
+            currentPollTier = currentPlan.tier
+            nextDelayMs = currentPlan.nextDelayMs
+
             val pids = JSONObject()
             val telemetry = JSONObject()
             val txParts = mutableListOf<String>()
@@ -1003,7 +1141,7 @@ class ObdConnectionManager(
             var transportLost = false
 
             fun queryPid(cmd: String, key: String, prefix: String, decoder: (List<Int>) -> Double?) {
-                if (released || !connected || transportLost) return
+                if (released || paused || !connected || transportLost) return
                 txParts.add(cmd)
                 when (val outcome = sendCommandOutcome(cmd)) {
                     is ElmCommandOutcome.Success -> {
@@ -1014,9 +1152,23 @@ class ObdConnectionManager(
                                 pids.put(key, value)
                                 rxParts.add("$key=$value")
                                 when (key) {
-                                    "spd" -> telemetry.put("speedKmh", value.toInt())
-                                    "rpm" -> telemetry.put("rpm", value.toInt())
-                                    "tmp" -> telemetry.put("coolantTempC", value.toInt())
+                                    "spd" -> {
+                                        prevSpeedKmh = latestSpeedKmh
+                                        latestSpeedKmh = value
+                                        telemetry.put("speedKmh", value.toInt())
+                                    }
+                                    "rpm" -> {
+                                        prevRpm = latestRpm
+                                        latestRpm = value
+                                        telemetry.put("rpm", value.toInt())
+                                    }
+                                    "tmp" -> {
+                                        latestCoolantTempC = value
+                                        telemetry.put("coolantTempC", value.toInt())
+                                    }
+                                    "thr" -> {
+                                        latestThrottlePct = value
+                                    }
                                     "out" -> telemetry.put("outsideTempC", value.toInt())
                                 }
                             }
@@ -1029,45 +1181,95 @@ class ObdConnectionManager(
                 }
             }
 
-            // Fast PIDs every cycle
+            // Основные wake-up PID'ы: скорость + обороты, чтобы при начале движения/газе сразу проснуться
             queryPid("010D", "spd", "410D") { b -> b.getOrNull(0)?.toDouble() }
             queryPid("010C", "rpm", "410C") { b ->
                 if (b.size >= 2) ((b[0] * 256.0 + b[1]) / 4.0) else null
             }
-            queryPid("0105", "tmp", "4105") { b -> b.getOrNull(0)?.let { it - 40.0 } }
-            queryPid("0111", "thr", "4111") { b -> b.getOrNull(0)?.let { (it * 100.0) / 255.0 } }
 
-            // Voltage via ATRV
-            if (released || !connected || transportLost) return
-            txParts.add("ATRV")
-            when (val voltOutcome = sendCommandOutcome("ATRV")) {
-                is ElmCommandOutcome.Success -> {
-                    val voltMatch = Regex("(\\d+(?:\\.\\d+)?)\\s*V", RegexOption.IGNORE_CASE).find(voltOutcome.raw)
-                    if (voltMatch != null) {
-                        val volt = voltMatch.groupValues[1].toDoubleOrNull()
-                        if (volt != null) {
-                            pids.put("volt", volt)
-                            telemetry.put("voltage12v", volt)
-                            rxParts.add("volt=${volt}V")
+            if (currentPlan.queryCoolant) {
+                queryPid("0105", "tmp", "4105") { b -> b.getOrNull(0)?.let { it - 40.0 } }
+            }
+            if (currentPlan.queryThrottle) {
+                queryPid("0111", "thr", "4111") { b -> b.getOrNull(0)?.let { (it * 100.0) / 255.0 } }
+            }
+
+            // Напряжение АКБ (ATRV) по адаптивному плану
+            if (currentPlan.queryVoltage && !released && !paused && connected && !transportLost) {
+                txParts.add("ATRV")
+                when (val voltOutcome = sendCommandOutcome("ATRV")) {
+                    is ElmCommandOutcome.Success -> {
+                        val voltMatch = Regex("(\\d+(?:\\.\\d+)?)\\s*V", RegexOption.IGNORE_CASE).find(voltOutcome.raw)
+                        if (voltMatch != null) {
+                            val volt = voltMatch.groupValues[1].toDoubleOrNull()
+                            if (volt != null) {
+                                latestVoltage12v = volt
+                                pids.put("volt", volt)
+                                telemetry.put("voltage12v", volt)
+                                rxParts.add("volt=${volt}V")
+                            }
                         }
                     }
+                    is ElmCommandOutcome.Disconnected -> {
+                        transportLost = true
+                    }
+                    is ElmCommandOutcome.Timeout, is ElmCommandOutcome.Error -> Unit
                 }
-                is ElmCommandOutcome.Disconnected -> return
-                is ElmCommandOutcome.Timeout, is ElmCommandOutcome.Error -> Unit
             }
 
-            // Slow PIDs every 4th cycle
-            if (pollCycle % 4 == 0) {
-                queryPid("0104", "load", "4104") { b -> b.getOrNull(0)?.let { (it * 100.0) / 255.0 } }
-                queryPid("010F", "iat", "410F") { b -> b.getOrNull(0)?.let { it - 40.0 } }
-                queryPid("012F", "fuel", "412F") { b -> b.getOrNull(0)?.let { (it * 100.0) / 255.0 } }
-                queryPid("0146", "out", "4146") { b -> b.getOrNull(0)?.let { it - 40.0 } }
-                queryPid("0110", "maf", "4110") { b ->
-                    if (b.size >= 2) ((b[0] * 256.0 + b[1]) / 100.0) else null
+            // Медленные PID'ы с адаптивным прореживанием (на BLE — по одному за редкий цикл)
+            for (slowKey in currentPlan.slowPidKeys) {
+                if (transportLost || released || paused || !connected) break
+                when (slowKey) {
+                    "load" -> queryPid("0104", "load", "4104") { b -> b.getOrNull(0)?.let { (it * 100.0) / 255.0 } }
+                    "iat" -> queryPid("010F", "iat", "410F") { b -> b.getOrNull(0)?.let { it - 40.0 } }
+                    "fuel" -> queryPid("012F", "fuel", "412F") { b -> b.getOrNull(0)?.let { (it * 100.0) / 255.0 } }
+                    "out" -> queryPid("0146", "out", "4146") { b -> b.getOrNull(0)?.let { it - 40.0 } }
+                    "maf" -> queryPid("0110", "maf", "4110") { b ->
+                        if (b.size >= 2) ((b[0] * 256.0 + b[1]) / 100.0) else null
+                    }
                 }
             }
-            if (transportLost || released || !connected) return
+
+            if (transportLost || released || paused || !connected) return
             pollCycle++
+
+            // Обновляем длительность неподвижности на основе свежих значений
+            val afterElapsed = SystemClock.elapsedRealtime()
+            val stationaryNow = ObdPollingPolicy.isVehicleStationary(
+                speedKmh = latestSpeedKmh,
+                rpm = latestRpm,
+                throttlePct = latestThrottlePct,
+            )
+            if (stationaryNow) {
+                if (stationarySinceElapsedMs == 0L) {
+                    stationarySinceElapsedMs = afterElapsed
+                }
+            } else {
+                stationarySinceElapsedMs = 0L
+            }
+            val updatedStationaryDur = if (stationarySinceElapsedMs > 0L) {
+                (afterElapsed - stationarySinceElapsedMs).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+            val nextPlan = ObdPollingPolicy.computePlan(
+                ObdPollingPolicy.PollInput(
+                    speedKmh = latestSpeedKmh,
+                    rpm = latestRpm,
+                    throttlePct = latestThrottlePct,
+                    prevSpeedKmh = prevSpeedKmh,
+                    prevRpm = prevRpm,
+                    coolantTempC = latestCoolantTempC,
+                    voltage12v = latestVoltage12v,
+                    stationaryDurationMs = updatedStationaryDur,
+                    isBleTransport = isBle,
+                    cycle = pollCycle,
+                ),
+            )
+            currentPollTier = nextPlan.tier
+            nextDelayMs = nextPlan.nextDelayMs
+            currentPollDelayMs = nextDelayMs
 
             val maf = pids.optDouble("maf", Double.NaN)
             val spd = pids.optDouble("spd", Double.NaN)
@@ -1094,6 +1296,8 @@ class ObdConnectionManager(
                     if (protocolName != null) put("protocol", protocolName)
                     if (baudRate != null) put("baudRate", baudRate)
                     if (vinCode != null) put("vin", vinCode)
+                    put("pollTier", nextPlan.tier.name.lowercase())
+                    put("pollIntervalMs", nextDelayMs)
                     put("pids", pids)
                     put("telemetry", telemetry)
                     put("tx", txParts.joinToString(" / "))
@@ -1114,6 +1318,11 @@ class ObdConnectionManager(
             disconnectInternal(emitEvent = true)
         } finally {
             pollInFlight.set(false)
+            synchronized(executorLock) {
+                if (!released && !paused && connected && transport != null) {
+                    scheduleNextPollLocked(nextDelayMs)
+                }
+            }
         }
     }
 
@@ -1121,6 +1330,11 @@ class ObdConnectionManager(
         synchronized(executorLock) {
             pollFuture?.cancel(true)
             pollFuture = null
+        }
+        val activeTransport = transport
+        try {
+            activeTransport?.close()
+        } catch (_: Exception) {
         }
         synchronized(ioLock) {
             try {
@@ -1803,6 +2017,5 @@ class ObdConnectionManager(
         private const val DEFAULT_USB_BAUD = 38400
         private const val COMMAND_TIMEOUT_MS = 1400L
         private const val BLE_CONNECT_TIMEOUT_MS = 10_000L
-        private const val POLL_INTERVAL_MS = 650L
     }
 }

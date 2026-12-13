@@ -11,6 +11,25 @@ export const GITHUB_LATEST_API_URL = `https://api.github.com/repos/${GITHUB_OWNE
 export const UPDATE_CHECK_CACHE_KEY = 'moondrive_github_update_cache_v1';
 export const UPDATE_CHECK_TTL_MS = 15 * 60 * 1000;
 
+const TRUSTED_GITHUB_ASSET_HOSTS = new Set([
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+]);
+
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/i;
+const GIT_SHA1_RE = /^[a-f0-9]{40}$/i;
+const SAFE_TAG_NAME_RE = /^[A-Za-z0-9._/-]{1,128}$/;
+
+export type GitHubTagVerificationStatus = 'verified' | 'unsigned' | 'unverified' | 'unknown';
+
+export interface GitHubTagVerificationInfo {
+  status: GitHubTagVerificationStatus;
+  reason: string | null;
+  objectType: 'tag' | 'commit' | null;
+  objectSha: string | null;
+  checkedAt: number;
+}
+
 export interface GitHubReleaseAsset {
   id: number;
   name: string;
@@ -33,11 +52,21 @@ export interface GitHubReleaseInfo {
   prerelease: boolean;
   assets: GitHubReleaseAsset[];
   apkAsset: GitHubReleaseAsset | null;
+  tagVerification?: GitHubTagVerificationInfo;
 }
 
 export interface GitHubUpdateCacheEntry {
   checkedAt: number;
   release: GitHubReleaseInfo | null;
+}
+
+export interface ReleaseTrustEvaluation {
+  originTrusted: boolean;
+  sha256Hex: string | null;
+  pinStatus: 'matched' | 'mismatch' | 'unconfigured';
+  tagStatus: GitHubTagVerificationStatus;
+  tagVerified: boolean;
+  downloadAllowed: boolean;
 }
 
 export interface RawGitHubAsset {
@@ -62,6 +91,12 @@ export interface RawGitHubRelease {
   draft?: unknown;
   prerelease?: unknown;
   assets?: unknown;
+  tag_verification?: unknown;
+}
+
+interface ParsedSemver {
+  core: number[];
+  prerelease: string[];
 }
 
 export function resolveCurrentAppVersion(): string {
@@ -79,35 +114,129 @@ export function resolveCurrentAppVersion(): string {
   return APP_VERSION;
 }
 
+export function resolveConfiguredReleaseSha256Pin(): string | null {
+  try {
+    const envVal = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
+      ?.VITE_GITHUB_RELEASE_SHA256;
+    return parseSha256Hex(envVal);
+  } catch {
+    return null;
+  }
+}
+
 export function toSafeHttpsUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
-  if (!trimmed) return null;
+  if (!trimmed || /[\r\n\t\0]/.test(trimmed)) return null;
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
     return parsed.toString();
   } catch {
     return null;
   }
 }
 
-export function parseVersionParts(raw: string | null | undefined): number[] | null {
+export function toTrustedGitHubUrl(
+  raw: unknown,
+  kind: 'releasePage' | 'assetDownload',
+): string | null {
+  const safeUrl = toSafeHttpsUrl(raw);
+  if (!safeUrl) return null;
+  try {
+    const parsed = new URL(safeUrl);
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname.toLowerCase();
+    const ownerRepoPrefix = `/${GITHUB_OWNER.toLowerCase()}/${GITHUB_REPO.toLowerCase()}`;
+
+    if (kind === 'releasePage') {
+      if (host === 'github.com' && path.startsWith(`${ownerRepoPrefix}/releases`)) {
+        return parsed.toString();
+      }
+      return null;
+    }
+
+    if (host === 'github.com' && path.startsWith(`${ownerRepoPrefix}/releases/download/`)) {
+      return parsed.toString();
+    }
+    if (host === 'api.github.com' && path.startsWith(`/repos${ownerRepoPrefix}/releases/assets/`)) {
+      return parsed.toString();
+    }
+    if (TRUSTED_GITHUB_ASSET_HOSTS.has(host) && path.length > 1) {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseSha256Hex(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const stripped = trimmed.replace(/^sha256:/i, '').trim();
+  if (!SHA256_HEX_RE.test(stripped)) return null;
+  return stripped.toLowerCase();
+}
+
+export function extractSha256FromReleaseBody(
+  body: string | null | undefined,
+  assetName?: string | null,
+): string | null {
+  if (typeof body !== 'string' || !body.trim()) return null;
+  const lines = body.split(/\r?\n/);
+  const cleanAsset = assetName?.trim().toLowerCase() ?? '';
+  let fallbackHex: string | null = null;
+
+  for (const line of lines) {
+    const match = /\b(?:sha256[:\s]+)?([a-f0-9]{64})\b/i.exec(line);
+    if (!match?.[1]) continue;
+    const hex = match[1].toLowerCase();
+    if (cleanAsset && line.toLowerCase().includes(cleanAsset)) {
+      return hex;
+    }
+    if (!fallbackHex && /sha-?256|\.apk/i.test(line)) {
+      fallbackHex = hex;
+    }
+  }
+  return fallbackHex;
+}
+
+function parseSemver(raw: string | null | undefined): ParsedSemver | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  const dottedMatch = /(?:^|[^0-9.])v?(\d+(?:\.\d+){1,3})(?:$|[^0-9.])/i.exec(trimmed);
+  const dottedMatch =
+    /(?:^|[^0-9.])v?(\d+(?:\.\d+){1,3})(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?(?:$|[^0-9A-Za-z.-])/i.exec(
+      trimmed,
+    );
   if (dottedMatch?.[1]) {
-    return dottedMatch[1].split('.').map((part) => Number.parseInt(part, 10));
+    const core = dottedMatch[1].split('.').map((part) => Number.parseInt(part, 10));
+    const prerelease = dottedMatch[2]
+      ? dottedMatch[2].split('.').filter((part) => part.length > 0)
+      : [];
+    return { core, prerelease };
   }
 
-  const singleMatch = /^v?(\d+)$/i.exec(trimmed);
+  const singleMatch =
+    /^v?(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$/i.exec(trimmed);
   if (singleMatch?.[1]) {
-    return [Number.parseInt(singleMatch[1], 10), 0];
+    const core = [Number.parseInt(singleMatch[1], 10), 0];
+    const prerelease = singleMatch[2]
+      ? singleMatch[2].split('.').filter((part) => part.length > 0)
+      : [];
+    return { core, prerelease };
   }
 
   return null;
+}
+
+export function parseVersionParts(raw: string | null | undefined): number[] | null {
+  const parsed = parseSemver(raw);
+  return parsed ? parsed.core : null;
 }
 
 export function formatVersionLabel(raw: string | null | undefined): string {
@@ -118,21 +247,52 @@ export function formatVersionLabel(raw: string | null | undefined): string {
   return parts.join('.');
 }
 
-export function compareVersions(a: string, b: string): number {
-  const partsA = parseVersionParts(a);
-  const partsB = parseVersionParts(b);
-  if (!partsA && !partsB) return 0;
-  if (!partsA) return -1;
-  if (!partsB) return 1;
+function comparePrereleaseIdentifiers(a: string[], b: string[]): number {
+  if (a.length === 0 && b.length === 0) return 0;
+  // A stable version always has higher precedence than a prerelease
+  if (a.length === 0) return 1;
+  if (b.length === 0) return -1;
 
-  const maxLen = Math.max(partsA.length, partsB.length);
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i += 1) {
+    const segA = a[i];
+    const segB = b[i];
+    if (segA === undefined) return -1;
+    if (segB === undefined) return 1;
+
+    const isNumA = /^\d+$/.test(segA);
+    const isNumB = /^\d+$/.test(segB);
+    if (isNumA && isNumB) {
+      const nA = Number.parseInt(segA, 10);
+      const nB = Number.parseInt(segB, 10);
+      if (nA > nB) return 1;
+      if (nA < nB) return -1;
+    } else if (isNumA !== isNumB) {
+      // SemVer 2.0.0: numeric identifiers always have lower precedence than non-numeric
+      return isNumA ? -1 : 1;
+    } else if (segA !== segB) {
+      return segA > segB ? 1 : -1;
+    }
+  }
+  return 0;
+}
+
+export function compareVersions(a: string, b: string): number {
+  const parsedA = parseSemver(a);
+  const parsedB = parseSemver(b);
+  if (!parsedA && !parsedB) return 0;
+  if (!parsedA) return -1;
+  if (!parsedB) return 1;
+
+  const maxLen = Math.max(parsedA.core.length, parsedB.core.length);
   for (let i = 0; i < maxLen; i += 1) {
-    const numA = partsA[i] ?? 0;
-    const numB = partsB[i] ?? 0;
+    const numA = parsedA.core[i] ?? 0;
+    const numB = parsedB.core[i] ?? 0;
     if (numA > numB) return 1;
     if (numA < numB) return -1;
   }
-  return 0;
+
+  return comparePrereleaseIdentifiers(parsedA.prerelease, parsedB.prerelease);
 }
 
 export function pickPrimaryApkAsset(assets: GitHubReleaseAsset[]): GitHubReleaseAsset | null {
@@ -147,6 +307,33 @@ export function pickPrimaryApkAsset(assets: GitHubReleaseAsset[]): GitHubRelease
   return releaseApk ?? apkAssets[0];
 }
 
+function normalizeTagVerification(raw: unknown): GitHubTagVerificationInfo | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Partial<GitHubTagVerificationInfo>;
+  const validStatuses: GitHubTagVerificationStatus[] = [
+    'verified',
+    'unsigned',
+    'unverified',
+    'unknown',
+  ];
+  const status = validStatuses.includes(obj.status as GitHubTagVerificationStatus)
+    ? (obj.status as GitHubTagVerificationStatus)
+    : 'unknown';
+  const objectType = obj.objectType === 'tag' || obj.objectType === 'commit' ? obj.objectType : null;
+  const objectSha =
+    typeof obj.objectSha === 'string' && GIT_SHA1_RE.test(obj.objectSha.trim())
+      ? obj.objectSha.trim().toLowerCase()
+      : null;
+  return {
+    status,
+    reason: typeof obj.reason === 'string' && obj.reason.trim() ? obj.reason.trim() : null,
+    objectType,
+    objectSha,
+    checkedAt:
+      typeof obj.checkedAt === 'number' && Number.isFinite(obj.checkedAt) ? obj.checkedAt : 0,
+  };
+}
+
 export function normalizeGitHubRelease(raw: unknown): GitHubReleaseInfo | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as RawGitHubRelease;
@@ -155,9 +342,10 @@ export function normalizeGitHubRelease(raw: unknown): GitHubReleaseInfo | null {
   const tagName = typeof obj.tag_name === 'string' ? obj.tag_name.trim() : '';
   if (!tagName) return null;
 
-  const htmlUrl = toSafeHttpsUrl(obj.html_url) ?? GITHUB_RELEASES_PAGE_URL;
+  const htmlUrl = toTrustedGitHubUrl(obj.html_url, 'releasePage') ?? GITHUB_RELEASES_PAGE_URL;
   const name =
     typeof obj.name === 'string' && obj.name.trim().length > 0 ? obj.name.trim() : tagName;
+  const body = typeof obj.body === 'string' ? obj.body : '';
   const publishedAt =
     typeof obj.published_at === 'string' && obj.published_at.trim()
       ? obj.published_at.trim()
@@ -171,20 +359,31 @@ export function normalizeGitHubRelease(raw: unknown): GitHubReleaseInfo | null {
       if (!item || typeof item !== 'object') return null;
       const a = item as RawGitHubAsset;
       const assetName = typeof a.name === 'string' ? a.name.trim() : '';
-      const downloadUrl = toSafeHttpsUrl(a.browser_download_url);
+      const downloadUrl = toTrustedGitHubUrl(a.browser_download_url, 'assetDownload');
       if (!assetName || !downloadUrl) return null;
+      const normalizedHex = parseSha256Hex(a.digest);
       return {
         id: typeof a.id === 'number' ? a.id : 0,
         name: assetName,
         size: typeof a.size === 'number' && Number.isFinite(a.size) ? a.size : 0,
         downloadUrl,
         contentType: typeof a.content_type === 'string' ? a.content_type : '',
-        digest: typeof a.digest === 'string' && a.digest.trim() ? a.digest.trim() : null,
+        digest: normalizedHex ? `sha256:${normalizedHex}` : null,
         downloadCount: typeof a.download_count === 'number' ? a.download_count : 0,
         updatedAt: typeof a.updated_at === 'string' ? a.updated_at : '',
       };
     })
     .filter((item): item is GitHubReleaseAsset => item !== null);
+
+  let apkAsset = pickPrimaryApkAsset(assets);
+  if (apkAsset && !apkAsset.digest) {
+    const bodyHex = extractSha256FromReleaseBody(body, apkAsset.name);
+    if (bodyHex) {
+      apkAsset = { ...apkAsset, digest: `sha256:${bodyHex}` };
+    }
+  }
+
+  const normalizedTagVerification = normalizeTagVerification(obj.tag_verification);
 
   return {
     id: typeof obj.id === 'number' ? obj.id : 0,
@@ -193,10 +392,54 @@ export function normalizeGitHubRelease(raw: unknown): GitHubReleaseInfo | null {
     version: formatVersionLabel(tagName) || formatVersionLabel(name),
     htmlUrl,
     publishedAt,
-    body: typeof obj.body === 'string' ? obj.body : '',
+    body,
     prerelease: obj.prerelease === true,
     assets,
-    apkAsset: pickPrimaryApkAsset(assets),
+    apkAsset,
+    ...(normalizedTagVerification ? { tagVerification: normalizedTagVerification } : {}),
+  };
+}
+
+export function evaluateReleaseTrust(
+  release: GitHubReleaseInfo | null | undefined,
+  expectedSha256?: string | null,
+): ReleaseTrustEvaluation {
+  if (!release) {
+    return {
+      originTrusted: false,
+      sha256Hex: null,
+      pinStatus: 'unconfigured',
+      tagStatus: 'unknown',
+      tagVerified: false,
+      downloadAllowed: false,
+    };
+  }
+
+  const pageTrusted = toTrustedGitHubUrl(release.htmlUrl, 'releasePage') !== null;
+  const apkTrusted = release.apkAsset
+    ? toTrustedGitHubUrl(release.apkAsset.downloadUrl, 'assetDownload') !== null
+    : true;
+  const originTrusted = pageTrusted && apkTrusted;
+
+  const sha256Hex = parseSha256Hex(release.apkAsset?.digest);
+  const configuredPin =
+    expectedSha256 !== undefined ? parseSha256Hex(expectedSha256) : resolveConfiguredReleaseSha256Pin();
+
+  let pinStatus: 'matched' | 'mismatch' | 'unconfigured' = 'unconfigured';
+  if (configuredPin) {
+    pinStatus = sha256Hex !== null && sha256Hex === configuredPin ? 'matched' : 'mismatch';
+  }
+
+  const tagStatus: GitHubTagVerificationStatus = release.tagVerification?.status ?? 'unknown';
+  const tagVerified = tagStatus === 'verified';
+
+  return {
+    originTrusted,
+    sha256Hex,
+    pinStatus,
+    tagStatus,
+    tagVerified,
+    downloadAllowed: originTrusted && pinStatus !== 'mismatch',
   };
 }
 
@@ -285,28 +528,31 @@ export function readCachedUpdateState(): GitHubUpdateCacheEntry | null {
     if (typeof parsed.checkedAt !== 'number' || !Number.isFinite(parsed.checkedAt)) {
       return null;
     }
-    const release = parsed.release ? normalizeGitHubRelease({
-      id: parsed.release.id,
-      tag_name: parsed.release.tagName,
-      name: parsed.release.name,
-      html_url: parsed.release.htmlUrl,
-      published_at: parsed.release.publishedAt,
-      body: parsed.release.body,
-      prerelease: parsed.release.prerelease,
-      draft: false,
-      assets: Array.isArray(parsed.release.assets)
-        ? parsed.release.assets.map((a) => ({
-            id: a.id,
-            name: a.name,
-            size: a.size,
-            browser_download_url: a.downloadUrl,
-            content_type: a.contentType,
-            digest: a.digest,
-            download_count: a.downloadCount,
-            updated_at: a.updatedAt,
-          }))
-        : [],
-    }) : null;
+    const release = parsed.release
+      ? normalizeGitHubRelease({
+          id: parsed.release.id,
+          tag_name: parsed.release.tagName,
+          name: parsed.release.name,
+          html_url: parsed.release.htmlUrl,
+          published_at: parsed.release.publishedAt,
+          body: parsed.release.body,
+          prerelease: parsed.release.prerelease,
+          draft: false,
+          tag_verification: parsed.release.tagVerification,
+          assets: Array.isArray(parsed.release.assets)
+            ? parsed.release.assets.map((a) => ({
+                id: a.id,
+                name: a.name,
+                size: a.size,
+                browser_download_url: a.downloadUrl,
+                content_type: a.contentType,
+                digest: a.digest,
+                download_count: a.downloadCount,
+                updated_at: a.updatedAt,
+              }))
+            : [],
+        })
+      : null;
     return { checkedAt: parsed.checkedAt, release };
   } catch {
     return null;
@@ -319,6 +565,118 @@ export function writeCachedUpdateState(entry: GitHubUpdateCacheEntry): void {
     window.localStorage.setItem(UPDATE_CHECK_CACHE_KEY, JSON.stringify(entry));
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+export async function verifyReleaseTagSignature(
+  tagName: string,
+  options?: { signal?: AbortSignal },
+): Promise<GitHubTagVerificationInfo> {
+  const checkedAt = Date.now();
+  const cleanTag = tagName.trim();
+  if (!SAFE_TAG_NAME_RE.test(cleanTag) || cleanTag.includes('..')) {
+    return {
+      status: 'unknown',
+      reason: 'invalid_tag',
+      objectType: null,
+      objectSha: null,
+      checkedAt,
+    };
+  }
+
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+  };
+
+  try {
+    const encodedTag = cleanTag.split('/').map(encodeURIComponent).join('/');
+    const refUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/ref/tags/${encodedTag}`;
+    const refRes = await fetch(refUrl, {
+      method: 'GET',
+      headers,
+      signal: options?.signal,
+      cache: 'no-store',
+    });
+
+    if (!refRes.ok) {
+      return {
+        status: 'unknown',
+        reason: refRes.status === 403 || refRes.status === 429 ? 'rate_limit' : `http_${refRes.status}`,
+        objectType: null,
+        objectSha: null,
+        checkedAt,
+      };
+    }
+
+    const refData = (await refRes.json()) as {
+      object?: { type?: unknown; sha?: unknown };
+    };
+    const objType = refData?.object?.type;
+    const objSha =
+      typeof refData?.object?.sha === 'string' && GIT_SHA1_RE.test(refData.object.sha)
+        ? refData.object.sha.toLowerCase()
+        : null;
+
+    if (!objSha || (objType !== 'tag' && objType !== 'commit')) {
+      return {
+        status: 'unknown',
+        reason: 'unsupported_ref_object',
+        objectType: null,
+        objectSha: null,
+        checkedAt,
+      };
+    }
+
+    const detailUrl =
+      objType === 'tag'
+        ? `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/tags/${objSha}`
+        : `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/commits/${objSha}`;
+
+    const detailRes = await fetch(detailUrl, {
+      method: 'GET',
+      headers,
+      signal: options?.signal,
+      cache: 'no-store',
+    });
+    if (!detailRes.ok) {
+      return {
+        status: 'unknown',
+        reason:
+          detailRes.status === 403 || detailRes.status === 429
+            ? 'rate_limit'
+            : `http_${detailRes.status}`,
+        objectType: objType,
+        objectSha: objSha,
+        checkedAt,
+      };
+    }
+
+    const detailJson = (await detailRes.json()) as {
+      verification?: { verified?: unknown; reason?: unknown };
+      commit?: { verification?: { verified?: unknown; reason?: unknown } };
+    };
+    const verification = objType === 'tag' ? detailJson.verification : detailJson.commit?.verification;
+    const verified = verification?.verified === true;
+    const reason =
+      typeof verification?.reason === 'string' && verification.reason.trim()
+        ? verification.reason.trim()
+        : null;
+
+    return {
+      status: verified ? 'verified' : reason === 'unsigned' ? 'unsigned' : 'unverified',
+      reason,
+      objectType: objType,
+      objectSha: objSha,
+      checkedAt,
+    };
+  } catch {
+    return {
+      status: 'unknown',
+      reason: 'network_error',
+      objectType: null,
+      objectSha: null,
+      checkedAt,
+    };
   }
 }
 
@@ -381,29 +739,35 @@ export async function fetchLatestGitHubRelease(options?: {
           .filter((item): item is GitHubReleaseInfo => item !== null)
       : [];
 
-    const selected = selectTargetRelease(list, includePrereleases);
-    if (selected) {
-      return selected;
+    let selected = selectTargetRelease(list, includePrereleases);
+    if (!selected) {
+      // Fallback to /releases/latest in case list filtering yielded nothing
+      const latestRes = await fetch(GITHUB_LATEST_API_URL, {
+        method: 'GET',
+        headers,
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (latestRes.status === 403 || latestRes.status === 429) {
+        throw new Error(buildRateLimitMessage(latestRes));
+      }
+      if (!latestRes.ok) {
+        throw new Error(t('Опубликованные релизы на GitHub пока не найдены'));
+      }
+      const latestNormalized = normalizeGitHubRelease(await latestRes.json());
+      if (!latestNormalized) {
+        throw new Error(t('Не удалось распознать данные релиза GitHub'));
+      }
+      selected = latestNormalized;
     }
 
-    // Fallback to /releases/latest in case list filtering yielded nothing
-    const latestRes = await fetch(GITHUB_LATEST_API_URL, {
-      method: 'GET',
-      headers,
+    const tagVerification = await verifyReleaseTagSignature(selected.tagName, {
       signal: controller.signal,
-      cache: 'no-store',
     });
-    if (latestRes.status === 403 || latestRes.status === 429) {
-      throw new Error(buildRateLimitMessage(latestRes));
-    }
-    if (!latestRes.ok) {
-      throw new Error(t('Опубликованные релизы на GitHub пока не найдены'));
-    }
-    const latestNormalized = normalizeGitHubRelease(await latestRes.json());
-    if (!latestNormalized) {
-      throw new Error(t('Не удалось распознать данные релиза GitHub'));
-    }
-    return latestNormalized;
+    return {
+      ...selected,
+      tagVerification,
+    };
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new Error(t('Превышено время ожидания ответа от GitHub'));

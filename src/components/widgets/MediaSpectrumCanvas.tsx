@@ -4,28 +4,16 @@ import type { MediaSource } from '../../types/launcher';
 import { t, useLang } from '../../utils/i18n';
 import {
   BACKUP_RESTORED_EVENT,
-  notifyExtraStoreDirty,
-  sanitizeVisualizerMode,
 } from '../../utils/backup';
-import { safeLocalStorageSet } from '../../utils/errorLog';
+import {
+  type VisualizerMode,
+  loadVisualizerMode,
+  saveVisualizerMode,
+} from '../../utils/visualizerMode';
 import { SegmentedSwitch } from '../SegmentedSwitch';
 
-export type VisualizerMode = 'bars' | 'matrix' | 'wave';
-
-const VISUALIZER_MODE_KEY = 'moondrive_visualizer_mode_v1';
-
-export function loadVisualizerMode(): VisualizerMode {
-  try {
-    return sanitizeVisualizerMode(localStorage.getItem(VISUALIZER_MODE_KEY));
-  } catch {
-    return 'bars';
-  }
-}
-
-export function saveVisualizerMode(mode: VisualizerMode): void {
-  safeLocalStorageSet(VISUALIZER_MODE_KEY, mode, 'VISUALIZER_MODE_SAVE_ERROR');
-  notifyExtraStoreDirty();
-}
+export type { VisualizerMode };
+export { loadVisualizerMode, saveVisualizerMode };
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,

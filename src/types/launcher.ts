@@ -237,6 +237,51 @@ export interface MaintenanceSettings {
 }
 
 export type OsmSpeedToleranceKmh = 0 | 5 | 10 | 15 | 20;
+export type FatigueIntervalMinutes = 90 | 120 | 180;
+export type EcoStyleLabel = 'smooth' | 'moderate' | 'aggressive';
+export type OsmPoiKind = 'fuel' | 'repair' | 'rest';
+
+export interface EcoScoreSummary {
+  score: number;
+  style: EcoStyleLabel;
+  harshAccelCount: number;
+  harshBrakeCount: number;
+  highRpmCount: number;
+  overspeedCount: number;
+  accelSmoothPct: number;
+  brakeSmoothPct: number;
+  currentAccelMs2: number | null;
+  peakAccelMs2: number;
+  peakBrakeMs2: number;
+  scoreHistory: number[];
+  sampleCount: number;
+  mode: 'obd' | 'gps' | 'idle';
+  tip: string;
+}
+
+export interface FatigueStatus {
+  enabled: boolean;
+  drivingMinutes: number;
+  limitMinutes: number;
+  remainingMinutes: number;
+  isNightMode: boolean;
+  restingMinutes: number;
+  isResting: boolean;
+  due: boolean;
+  snoozedUntilMs: number | null;
+}
+
+export interface OsmNearbyPoi {
+  id: string;
+  kind: OsmPoiKind;
+  name: string;
+  brand?: string | null;
+  lat: number;
+  lon: number;
+  distanceM: number;
+  openingHours?: string | null;
+  is24h?: boolean;
+}
 
 export interface SafetySettings {
   autoDrivingMode: boolean;
@@ -253,6 +298,11 @@ export interface SafetySettings {
   osmSpeedToleranceKmh?: OsmSpeedToleranceKmh;
   osmHazardAlertsEnabled?: boolean;
   osmHazardSoundEnabled?: boolean;
+  ecoScoreEnabled?: boolean;
+  fatigueAlertEnabled?: boolean;
+  fatigueIntervalMinutes?: FatigueIntervalMinutes;
+  fatigueNightShorten?: boolean;
+  nearbyPoiAssistEnabled?: boolean;
 }
 
 export interface FirstAidKitItem {
@@ -357,6 +407,7 @@ export interface LauncherLayout {
   showMapTile: boolean;
   showHomeCompass: boolean;
   showHomeTpms: boolean;
+  showHomeEco: boolean;
   resolutionPreset: ResolutionPreset;
   androidTarget: AndroidTarget;
 }

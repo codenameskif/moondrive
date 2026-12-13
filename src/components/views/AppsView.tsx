@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   Activity,
   AppWindow,
@@ -31,7 +31,10 @@ import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid
 import { getNavigatorLabel } from '../../utils/navigation';
 import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../../utils/nativeBridge';
 import { t, useLang } from '../../utils/i18n';
-import { ObdTelemetryConsole } from '../ObdTelemetryConsole';
+
+const ObdTelemetryConsole = lazy(() =>
+  import('../ObdTelemetryConsole').then((m) => ({ default: m.ObdTelemetryConsole })),
+);
 
 type UtilityPanel = 'none' | 'obd';
 
@@ -242,30 +245,38 @@ export const AppsView = React.memo<AppsViewProps>(({
     return (
       <div className="h-full p-2 sm:p-3 overflow-hidden">
         <section className="h-full bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-4 sm:p-5 flex flex-col overflow-hidden">
-          <ObdTelemetryConsole
-            canStatus={canStatus}
-            obdState={obdState}
-            demoScenario={demoScenario}
-            onChangeDemoScenario={onChangeDemoScenario}
-            customPids={customPids}
-            tempUnit={tempUnit}
-            thresholds={thresholds}
-            obdAlertsEnabled={obdAlertsEnabled}
-            onStartDemo={onStartDemoObd}
-            onToggleDemo={onToggleDemoObd}
-            onConnectSerialObd={onConnectSerialObd}
-            onConnectBleObd={onConnectBleObd}
-            onConnectWifiObd={onConnectWifiObd}
-            onDisconnectCan={onDisconnectCan}
-            onReadDtc={onReadDtc}
-            onClearDtc={onClearDtc}
-            onReadFreezeFrame={onReadFreezeFrame}
-            onSendRawCommand={onSendRawCommand}
-            onClearLog={onClearObdLog}
-            onToggleShowPoll={onToggleShowPoll}
-            onUpdateCustomPids={onUpdateCustomPids}
-            onClose={() => onNavigate('home')}
-          />
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-xs text-zinc-500 dark:text-zinc-400">
+                {t('Загрузка диагностики OBD-II…')}
+              </div>
+            }
+          >
+            <ObdTelemetryConsole
+              canStatus={canStatus}
+              obdState={obdState}
+              demoScenario={demoScenario}
+              onChangeDemoScenario={onChangeDemoScenario}
+              customPids={customPids}
+              tempUnit={tempUnit}
+              thresholds={thresholds}
+              obdAlertsEnabled={obdAlertsEnabled}
+              onStartDemo={onStartDemoObd}
+              onToggleDemo={onToggleDemoObd}
+              onConnectSerialObd={onConnectSerialObd}
+              onConnectBleObd={onConnectBleObd}
+              onConnectWifiObd={onConnectWifiObd}
+              onDisconnectCan={onDisconnectCan}
+              onReadDtc={onReadDtc}
+              onClearDtc={onClearDtc}
+              onReadFreezeFrame={onReadFreezeFrame}
+              onSendRawCommand={onSendRawCommand}
+              onClearLog={onClearObdLog}
+              onToggleShowPoll={onToggleShowPoll}
+              onUpdateCustomPids={onUpdateCustomPids}
+              onClose={() => onNavigate('home')}
+            />
+          </Suspense>
         </section>
       </div>
     );

@@ -1,0 +1,296 @@
+import type { OsmNearbyPoi, OsmPoiKind } from '../types/launcher';
+import { t } from './i18n';
+import { haversineDistanceMeters, OVERPASS_ENDPOINTS } from './osmRoadData';
+
+const POI_CELL_STEP_DEG = 0.04;
+const POI_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const POI_CACHE_PREFIX = 'moondrive_osm_poi_v1:';
+const POI_COOLDOWN_MS = 45_000;
+
+export interface OsmRawPoi {
+  id: string;
+  kind: OsmPoiKind;
+  name: string;
+  brand: string | null;
+  lat: number;
+  lon: number;
+  openingHours: string | null;
+  is24h: boolean;
+}
+
+interface OsmPoiCacheCell {
+  key: string;
+  fetchedAt: number;
+  centerLat: number;
+  centerLon: number;
+  items: OsmRawPoi[];
+}
+
+interface OverpassPoiElement {
+  type?: string;
+  id?: number;
+  lat?: number;
+  lon?: number;
+  center?: { lat?: number; lon?: number };
+  tags?: Record<string, string>;
+}
+
+const memoryPoiCache = new Map<string, OsmPoiCacheCell>();
+const inFlightPoiFetches = new Map<string, Promise<OsmPoiCacheCell | null>>();
+const failedPoiCooldown = new Map<string, number>();
+
+export function getOsmPoiCellKey(lat: number, lon: number): string {
+  const latIdx = Math.floor(lat / POI_CELL_STEP_DEG);
+  const lonIdx = Math.floor(lon / POI_CELL_STEP_DEG);
+  return `${(latIdx * POI_CELL_STEP_DEG).toFixed(2)}:${(lonIdx * POI_CELL_STEP_DEG).toFixed(2)}`;
+}
+
+export function buildOverpassPoiQuery(lat: number, lon: number, radiusM: number = 12000): string {
+  const latStr = lat.toFixed(5);
+  const lonStr = lon.toFixed(5);
+  return [
+    '[out:json][timeout:12];',
+    '(',
+    `nwr["amenity"="fuel"](around:${radiusM},${latStr},${lonStr});`,
+    `nwr["shop"~"^(car_repair|tyres)$"](around:${radiusM},${latStr},${lonStr});`,
+    `nwr["amenity"="car_repair"](around:${radiusM},${latStr},${lonStr});`,
+    `nwr["highway"~"^(rest_area|services)$"](around:${radiusM},${latStr},${lonStr});`,
+    ');',
+    'out center tags;',
+  ].join('');
+}
+
+function resolvePoiName(kind: OsmPoiKind, tags: Record<string, string>): { name: string; brand: string | null } {
+  const rawName = tags.name?.trim() || null;
+  const brand = tags.brand?.trim() || tags.operator?.trim() || null;
+
+  if (kind === 'fuel') {
+    if (rawName && brand && !rawName.toLowerCase().includes(brand.toLowerCase())) {
+      return { name: `${brand} · ${rawName}`, brand };
+    }
+    return { name: rawName || brand || t('АЗС'), brand };
+  }
+
+  if (kind === 'repair') {
+    const fallback = tags.shop === 'tyres' ? t('Шиномонтаж') : t('Автосервис');
+    return { name: rawName || brand || fallback, brand };
+  }
+
+  const restFallback = tags.highway === 'services' ? t('Зона сервиса') : t('Зона отдыха');
+  return { name: rawName || brand || restFallback, brand };
+}
+
+export function parseOverpassPoiElements(elements: OverpassPoiElement[] | undefined): OsmRawPoi[] {
+  if (!Array.isArray(elements)) return [];
+  const rawList: OsmRawPoi[] = [];
+
+  for (const el of elements) {
+    const tags = el.tags;
+    if (!tags) continue;
+    const lat = typeof el.lat === 'number' ? el.lat : el.center?.lat;
+    const lon = typeof el.lon === 'number' ? el.lon : el.center?.lon;
+    if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+      continue;
+    }
+
+    let kind: OsmPoiKind | null = null;
+    if (tags.amenity === 'fuel') {
+      kind = 'fuel';
+    } else if (tags.amenity === 'car_repair' || tags.shop === 'car_repair' || tags.shop === 'tyres') {
+      kind = 'repair';
+    } else if (tags.highway === 'rest_area' || tags.highway === 'services') {
+      kind = 'rest';
+    }
+    if (!kind) continue;
+
+    const { name, brand } = resolvePoiName(kind, tags);
+    const openingHours = tags.opening_hours?.trim() || null;
+    const is24h = Boolean(openingHours && /24\/7|24 hours/i.test(openingHours));
+    const roundedLat = Math.round(lat * 1e5) / 1e5;
+    const roundedLon = Math.round(lon * 1e5) / 1e5;
+    const id = `${kind}:${el.type ?? 'n'}:${el.id ?? `${roundedLat},${roundedLon}`}`;
+
+    // Deduplicate nearby node+way duplicates of the same station
+    const duplicate = rawList.some(
+      (existing) =>
+        existing.kind === kind &&
+        haversineDistanceMeters(existing.lat, existing.lon, roundedLat, roundedLon) < 75,
+    );
+    if (duplicate) continue;
+
+    rawList.push({
+      id,
+      kind,
+      name,
+      brand,
+      lat: roundedLat,
+      lon: roundedLon,
+      openingHours,
+      is24h,
+    });
+  }
+
+  return rawList;
+}
+
+function getStorage(): Storage | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
+    }
+  } catch {
+    // Ignore
+  }
+  return null;
+}
+
+export function getCachedOsmPoiCell(
+  lat: number,
+  lon: number,
+  nowMs: number = Date.now(),
+): OsmPoiCacheCell | null {
+  const key = getOsmPoiCellKey(lat, lon);
+  const mem = memoryPoiCache.get(key);
+  if (mem) {
+    if (nowMs - mem.fetchedAt <= POI_CACHE_TTL_MS) return mem;
+    memoryPoiCache.delete(key);
+  }
+
+  const storage = getStorage();
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(`${POI_CACHE_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as OsmPoiCacheCell;
+    if (!parsed || parsed.key !== key || !Array.isArray(parsed.items)) return null;
+    if (nowMs - parsed.fetchedAt > POI_CACHE_TTL_MS) {
+      storage.removeItem(`${POI_CACHE_PREFIX}${key}`);
+      return null;
+    }
+    memoryPoiCache.set(key, parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveOsmPoiCell(cell: OsmPoiCacheCell): void {
+  memoryPoiCache.set(cell.key, cell);
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    // Keep at most 8 POI cells in localStorage
+    const poiKeys: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (k && k.startsWith(POI_CACHE_PREFIX)) {
+        poiKeys.push(k);
+      }
+    }
+    if (poiKeys.length >= 8) {
+      for (const oldKey of poiKeys.slice(0, poiKeys.length - 7)) {
+        if (oldKey !== `${POI_CACHE_PREFIX}${cell.key}`) {
+          storage.removeItem(oldKey);
+        }
+      }
+    }
+    storage.setItem(`${POI_CACHE_PREFIX}${cell.key}`, JSON.stringify(cell));
+  } catch {
+    // Memory cache keeps data for current session
+  }
+}
+
+export async function fetchNearbyOsmPois(
+  lat: number,
+  lon: number,
+  forceRefresh: boolean = false,
+): Promise<OsmPoiCacheCell | null> {
+  const key = getOsmPoiCellKey(lat, lon);
+  if (!forceRefresh) {
+    const cached = getCachedOsmPoiCell(lat, lon);
+    if (cached) return cached;
+  }
+
+  const existing = inFlightPoiFetches.get(key);
+  if (existing) return existing;
+
+  const failedAt = failedPoiCooldown.get(key);
+  if (!forceRefresh && failedAt && Date.now() - failedAt < POI_COOLDOWN_MS) {
+    return null;
+  }
+
+  const query = buildOverpassPoiQuery(lat, lon, 12000);
+  const promise = (async (): Promise<OsmPoiCacheCell | null> => {
+    for (const endpoint of OVERPASS_ENDPOINTS) {
+      const controller = new AbortController();
+      const timeoutId = globalThis.setTimeout(() => controller.abort(), 9000);
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          },
+          body: `data=${encodeURIComponent(query)}`,
+          signal: controller.signal,
+        });
+        if (!response.ok) continue;
+        const json = (await response.json()) as { elements?: OverpassPoiElement[] };
+        const items = parseOverpassPoiElements(json.elements);
+        const cell: OsmPoiCacheCell = {
+          key,
+          fetchedAt: Date.now(),
+          centerLat: lat,
+          centerLon: lon,
+          items,
+        };
+        saveOsmPoiCell(cell);
+        failedPoiCooldown.delete(key);
+        return cell;
+      } catch {
+        // Try next mirror
+      } finally {
+        globalThis.clearTimeout(timeoutId);
+      }
+    }
+    failedPoiCooldown.set(key, Date.now());
+    return null;
+  })().finally(() => {
+    inFlightPoiFetches.delete(key);
+  });
+
+  inFlightPoiFetches.set(key, promise);
+  return promise;
+}
+
+export function rankNearbyPois(
+  items: OsmRawPoi[],
+  lat: number,
+  lon: number,
+  kind: OsmPoiKind,
+  limit: number = 3,
+): OsmNearbyPoi[] {
+  return items
+    .filter((item) => item.kind === kind)
+    .map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      name: item.name,
+      brand: item.brand,
+      lat: item.lat,
+      lon: item.lon,
+      distanceM: Math.round(haversineDistanceMeters(lat, lon, item.lat, item.lon)),
+      openingHours: item.openingHours,
+      is24h: item.is24h,
+    }))
+    .sort((a, b) => a.distanceM - b.distanceM)
+    .slice(0, limit);
+}
+
+export function formatPoiDistance(distanceM: number): string {
+  if (!Number.isFinite(distanceM) || distanceM < 0) return '—';
+  if (distanceM < 1000) {
+    return t('{} м', Math.max(50, Math.round(distanceM / 50) * 50));
+  }
+  const km = distanceM / 1000;
+  return t('{} км', km >= 10 ? Math.round(km) : km.toFixed(1));
+}

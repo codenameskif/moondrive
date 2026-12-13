@@ -20,6 +20,7 @@ import type { WeatherData } from '../../hooks/useWeather';
 import type {
   CanBusStatus,
   CarTelemetry,
+  FatigueStatus,
   FirstAidSettings,
   MaintenanceSettings,
   ObdAlertEvent,
@@ -54,6 +55,7 @@ interface DriverBriefingBannerProps {
   maintenanceSettings?: MaintenanceSettings;
   firstAidSettings?: FirstAidSettings;
   safetySettings?: SafetySettings;
+  fatigueStatus?: FatigueStatus;
   weather: WeatherData | null;
   weatherLoading: boolean;
   weatherError: string | null;
@@ -142,6 +144,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
   maintenanceSettings,
   firstAidSettings,
   safetySettings,
+  fatigueStatus,
   weather,
   weatherLoading,
   weatherError,
@@ -173,6 +176,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
       maintenanceSettings,
       firstAidSettings,
       safetySettings,
+      fatigueStatus,
     });
     const problems = collectDetectedProblems({
       now,
@@ -183,6 +187,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
       maintenanceSettings,
       firstAidSettings,
       safetySettings,
+      fatigueStatus,
       weather,
     });
     const warnings = buildWarningsBannerSlide(problems);
@@ -270,6 +275,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
     maintenanceSettings,
     firstAidSettings,
     safetySettings,
+    fatigueStatus,
     weather,
     weatherLoading,
     weatherError,

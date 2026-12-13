@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Car,
@@ -36,8 +36,13 @@ import type {
   SystemEventLogEntry,
 } from '../../types/nativeBridge';
 import { t, useLang } from '../../utils/i18n';
-import { SettingsPrimaryTabs } from './settings/SettingsPrimaryTabs';
-import { SettingsSecondaryTabs } from './settings/SettingsSecondaryTabs';
+
+const SettingsPrimaryTabs = lazy(() =>
+  import('./settings/SettingsPrimaryTabs').then((m) => ({ default: m.SettingsPrimaryTabs })),
+);
+const SettingsSecondaryTabs = lazy(() =>
+  import('./settings/SettingsSecondaryTabs').then((m) => ({ default: m.SettingsSecondaryTabs })),
+);
 
 export type SettingsCategory =
   | 'view'
@@ -263,75 +268,83 @@ export const SettingsView = React.memo<SettingsViewProps>(({
           ref={detailScrollRef}
           className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-5 sm:p-6 overflow-y-auto car-scroll"
         >
-          {isPrimaryTab ? (
-            <SettingsPrimaryTabs
-              activeTab={activeTab}
-              settings={settings}
-              isDark={isDark}
-              nightReason={nightReason}
-              savedCityName={savedCityName}
-              weatherData={weatherData}
-              weatherLoading={weatherLoading}
-              gpsActive={gpsActive}
-              permissionsState={permissionsState}
-              onRecheckPermissions={onRecheckPermissions}
-              onSearchCities={onSearchCities}
-              onSelectCity={onSelectCity}
-              onUseAutoLocation={onUseAutoLocation}
-              onRefreshWeather={onRefreshWeather}
-              onUpdateSettings={onUpdateSettings}
-              onScrollTop={scrollDetailToTop}
-            />
-          ) : (
-            <SettingsSecondaryTabs
-              activeTab={activeTab}
-              settings={settings}
-              network={network}
-              canStatus={canStatus}
-              obdState={obdState}
-              obdEvents={obdEvents}
-              onOpenApkDiagnostics={handleOpenApkDiagnostics}
-              savedBtDevices={savedBtDevices}
-              androidPairedDevices={androidPairedDevices}
-              connectedBtDevices={connectedBtDevices}
-              capabilities={capabilities}
-              deviceFeatures={deviceFeatures}
-              launcherStatus={launcherStatus}
-              systemEvents={systemEvents}
-              onClearSystemEvents={onClearSystemEvents}
-              onRefreshSystemDiagnostics={onRefreshSystemDiagnostics}
-              onRequestDefaultLauncher={onRequestDefaultLauncher}
-              permissionsState={permissionsState}
-              permissionFeedback={permissionFeedback}
-              onRecheckPermissions={onRecheckPermissions}
-              onRequestPermission={onRequestPermission}
-              onRequestAllRuntimePermissions={onRequestAllRuntimePermissions}
-              onOpenPermissionSettings={onOpenPermissionSettings}
-              isNativeAndroid={isNativeAndroid}
-              hardwareFeedback={hardwareFeedback}
-              onRefreshBluetooth={onRefreshBluetooth}
-              onConnectBtDevice={onConnectBtDevice}
-              onSaveBtDevice={onSaveBtDevice}
-              onRemoveSavedBtDevice={onRemoveSavedBtDevice}
-              onToggleHardware={onToggleHardware}
-              onConnectSerialObd={onConnectSerialObd}
-              onConnectBleObd={onConnectBleObd}
-              onConnectWifiObd={onConnectWifiObd}
-              tpmsStatus={tpmsStatus}
-              hasTpmsData={hasTpmsData}
-              onConnectBleTpms={onConnectBleTpms}
-              onDisconnectBleTpms={onDisconnectBleTpms}
-              onToggleDemoObd={onToggleDemoObd}
-              onOpenTelemetryModal={onOpenTelemetryModal}
-              onConnectWsCan={onConnectWsCan}
-              onDisconnectCan={onDisconnectCan}
-              onClearObdEvents={onClearObdEvents}
-              onUpdateSettings={onUpdateSettings}
-              onResetDefaults={onResetDefaults}
-              onTestDrivingMode={onTestDrivingMode}
-              githubUpdate={githubUpdate}
-            />
-          )}
+          <Suspense
+            fallback={
+              <div className="h-full min-h-[160px] flex items-center justify-center text-xs text-zinc-500 dark:text-zinc-400">
+                {t('Загрузка раздела…')}
+              </div>
+            }
+          >
+            {isPrimaryTab ? (
+              <SettingsPrimaryTabs
+                activeTab={activeTab}
+                settings={settings}
+                isDark={isDark}
+                nightReason={nightReason}
+                savedCityName={savedCityName}
+                weatherData={weatherData}
+                weatherLoading={weatherLoading}
+                gpsActive={gpsActive}
+                permissionsState={permissionsState}
+                onRecheckPermissions={onRecheckPermissions}
+                onSearchCities={onSearchCities}
+                onSelectCity={onSelectCity}
+                onUseAutoLocation={onUseAutoLocation}
+                onRefreshWeather={onRefreshWeather}
+                onUpdateSettings={onUpdateSettings}
+                onScrollTop={scrollDetailToTop}
+              />
+            ) : (
+              <SettingsSecondaryTabs
+                activeTab={activeTab}
+                settings={settings}
+                network={network}
+                canStatus={canStatus}
+                obdState={obdState}
+                obdEvents={obdEvents}
+                onOpenApkDiagnostics={handleOpenApkDiagnostics}
+                savedBtDevices={savedBtDevices}
+                androidPairedDevices={androidPairedDevices}
+                connectedBtDevices={connectedBtDevices}
+                capabilities={capabilities}
+                deviceFeatures={deviceFeatures}
+                launcherStatus={launcherStatus}
+                systemEvents={systemEvents}
+                onClearSystemEvents={onClearSystemEvents}
+                onRefreshSystemDiagnostics={onRefreshSystemDiagnostics}
+                onRequestDefaultLauncher={onRequestDefaultLauncher}
+                permissionsState={permissionsState}
+                permissionFeedback={permissionFeedback}
+                onRecheckPermissions={onRecheckPermissions}
+                onRequestPermission={onRequestPermission}
+                onRequestAllRuntimePermissions={onRequestAllRuntimePermissions}
+                onOpenPermissionSettings={onOpenPermissionSettings}
+                isNativeAndroid={isNativeAndroid}
+                hardwareFeedback={hardwareFeedback}
+                onRefreshBluetooth={onRefreshBluetooth}
+                onConnectBtDevice={onConnectBtDevice}
+                onSaveBtDevice={onSaveBtDevice}
+                onRemoveSavedBtDevice={onRemoveSavedBtDevice}
+                onToggleHardware={onToggleHardware}
+                onConnectSerialObd={onConnectSerialObd}
+                onConnectBleObd={onConnectBleObd}
+                onConnectWifiObd={onConnectWifiObd}
+                tpmsStatus={tpmsStatus}
+                hasTpmsData={hasTpmsData}
+                onConnectBleTpms={onConnectBleTpms}
+                onDisconnectBleTpms={onDisconnectBleTpms}
+                onToggleDemoObd={onToggleDemoObd}
+                onOpenTelemetryModal={onOpenTelemetryModal}
+                onConnectWsCan={onConnectWsCan}
+                onDisconnectCan={onDisconnectCan}
+                onClearObdEvents={onClearObdEvents}
+                onUpdateSettings={onUpdateSettings}
+                onResetDefaults={onResetDefaults}
+                onTestDrivingMode={onTestDrivingMode}
+                githubUpdate={githubUpdate}
+              />
+            )}
+          </Suspense>
         </section>
       </div>
     </div>

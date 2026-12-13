@@ -1138,6 +1138,53 @@ class MoonDriveJsBridge(
         }
     }
 
+    @JavascriptInterface
+    fun openNavigationQuery(target: String?, latStr: String?, lonStr: String?, query: String?) {
+        if (!isCallerTrusted()) return
+        val lat = latStr?.toDoubleOrNull()
+        val lon = lonStr?.toDoubleOrNull()
+        val cleanQuery = query?.trim().orEmpty()
+        val hasCoords = lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0
+        val uri = when {
+            hasCoords && cleanQuery.isNotEmpty() ->
+                Uri.parse("geo:$lat,$lon?q=${Uri.encode(cleanQuery)}")
+            hasCoords ->
+                Uri.parse("geo:$lat,$lon?q=$lat,$lon")
+            cleanQuery.isNotEmpty() ->
+                Uri.parse("geo:0,0?q=${Uri.encode(cleanQuery)}")
+            else ->
+                Uri.parse("geo:0,0")
+        }
+        val mapPkg = when (target?.trim()) {
+            "yandex" -> "ru.yandex.yandexmaps"
+            "yandexnavi" -> "ru.yandex.yandexnavi"
+            "2gis" -> "ru.dublgis.dgismobile"
+            "waze" -> "com.waze"
+            "google" -> "com.google.android.apps.maps"
+            else -> null
+        }
+        runIfTrustedOnMain {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (mapPkg != null && appContext.packageManager.getLaunchIntentForPackage(mapPkg) != null) {
+                    setPackage(mapPkg)
+                }
+            }
+            try {
+                appContext.startActivity(intent)
+            } catch (ex: Exception) {
+                systemEventLog.record(
+                    level = SystemEventLog.LEVEL_WARN,
+                    category = "launcher",
+                    code = "NAVIGATION_UNAVAILABLE",
+                    operation = "openNavigationQuery",
+                    status = BridgeResult.STATUS_UNAVAILABLE,
+                    message = ex.message ?: "Навигационное приложение не найдено",
+                )
+            }
+        }
+    }
+
     private fun classifyPackage(pkg: String): String {
         val lower = pkg.lowercase()
         return when {

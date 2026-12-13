@@ -414,6 +414,18 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
               );
             })}
           </div>
+
+          <ToggleCard
+            label={t('Виджет «Эко-рейтинг» на главном экране')}
+            hint={t('Компактная прозрачная панель в верхней части макета 1 с рейтингом, плавностью разгона/торможения и динамикой')}
+            checked={settings.launcherLayout.showHomeEco}
+            onChange={(showHomeEco) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                launcherLayout: { ...p.launcherLayout, showHomeEco },
+              }))
+            }
+          />
         </div>
 
         {/* Яркость экрана */}

@@ -5,6 +5,8 @@ import type {
   AudioSettings,
   CanBusStatus,
   CarTelemetry,
+  EcoScoreSummary,
+  FatigueStatus,
   FirstAidSettings,
   GpsReading,
   LanguageCode,
@@ -28,6 +30,7 @@ import { hasTpmsReadings } from '../../utils/tpms';
 import { ClockWeatherWidget } from '../widgets/ClockWeatherWidget';
 import { DriverBriefingBanner } from '../widgets/DriverBriefingBanner';
 import { HomeCompassWidget } from '../widgets/HomeCompassWidget';
+import { HomeEcoWidget } from '../widgets/HomeEcoWidget';
 import { HomeFirstAidWidget } from '../widgets/HomeFirstAidWidget';
 import { HomeTpmsWidget } from '../widgets/HomeTpmsWidget';
 import { MediaWidget } from '../widgets/MediaWidget';
@@ -53,6 +56,10 @@ interface HomeViewProps {
   maintenanceSettings?: MaintenanceSettings;
   firstAidSettings?: FirstAidSettings;
   safetySettings?: SafetySettings;
+  ecoSummary?: EcoScoreSummary;
+  fatigueStatus?: FatigueStatus;
+  onMarkRested?: () => void;
+  onOpenRoadChecklist?: () => void;
   language?: LanguageCode;
   tempUnit?: TempUnit;
   reduceMotion: boolean;
@@ -137,6 +144,10 @@ export const HomeView = React.memo<HomeViewProps>(({
   maintenanceSettings,
   firstAidSettings,
   safetySettings,
+  ecoSummary,
+  fatigueStatus,
+  onMarkRested,
+  onOpenRoadChecklist,
   language = 'auto',
   tempUnit = 'c',
   reduceMotion,
@@ -311,6 +322,9 @@ export const HomeView = React.memo<HomeViewProps>(({
             language={language}
             maintenanceSettings={maintenanceSettings}
             safetySettings={safetySettings}
+            ecoSummary={ecoSummary}
+            fatigueStatus={fatigueStatus}
+            onMarkRested={onMarkRested}
             onCycleSize={onCycleSize}
           />
         );
@@ -446,9 +460,9 @@ export const HomeView = React.memo<HomeViewProps>(({
       >
         {isBottomCompactBarOnly && (
           <div className="md:col-start-1 md:col-span-3 md:row-start-1 flex flex-col justify-between gap-2 px-1.5 sm:px-2 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2.5 min-w-0">
-            <div className="flex items-start justify-between gap-3 min-w-0">
+            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2.5 sm:gap-3 min-w-0">
               <div
-                className={`min-w-0 flex flex-col items-start gap-1 ${
+                className={`min-w-0 md:justify-self-start flex flex-col items-start gap-1 ${
                   launchActive ? 'widget-launch-in' : ''
                 }`}
                 style={launchActive ? { animationDelay: '40ms' } : undefined}
@@ -465,8 +479,31 @@ export const HomeView = React.memo<HomeViewProps>(({
                   />
                 )}
               </div>
+
+              {layout.showHomeEco && (safetySettings?.ecoScoreEnabled ?? true) && ecoSummary ? (
+                <div
+                  className={`min-w-0 w-full md:w-[315px] lg:w-[340px] xl:w-[355px] md:justify-self-center flex justify-center ${
+                    launchActive ? 'widget-launch-in' : ''
+                  }`}
+                  style={launchActive ? { animationDelay: '65ms' } : undefined}
+                >
+                  <HomeEcoWidget
+                    ecoSummary={ecoSummary}
+                    rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
+                    obdConnected={canStatus.connected || Boolean(obdState?.demo)}
+                    obdState={obdState}
+                    speedKmh={telemetry.speedKmh ?? gps.speedKmh}
+                    speedUnit={vehicleSettings.speedUnit}
+                    reduceMotion={reduceMotion}
+                    onOpenDetails={onOpenRoadChecklist}
+                  />
+                </div>
+              ) : (
+                <div className="hidden md:block" />
+              )}
+
               <div
-                className={`flex flex-col items-end gap-1 min-w-0 shrink-0 ${
+                className={`flex flex-col items-end gap-1 min-w-0 md:justify-self-end shrink-0 ${
                   launchActive ? 'widget-launch-in' : ''
                 }`}
                 style={launchActive ? { animationDelay: '90ms' } : undefined}
@@ -505,6 +542,7 @@ export const HomeView = React.memo<HomeViewProps>(({
                 maintenanceSettings={maintenanceSettings}
                 firstAidSettings={firstAidSettings}
                 safetySettings={safetySettings}
+                fatigueStatus={fatigueStatus}
                 weather={weather}
                 weatherLoading={weatherLoading}
                 weatherError={weatherError}

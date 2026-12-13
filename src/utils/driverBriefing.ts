@@ -3,11 +3,13 @@ import type { HourlyRoadWeatherItem, WeatherData } from '../hooks/useWeather';
 import type {
   CanBusStatus,
   CarTelemetry,
+  FatigueStatus,
   FirstAidSettings,
   MaintenanceSettings,
   ObdAlertEvent,
   ObdDiagnosticsState,
   ObdThresholdKey,
+  OsmPoiKind,
   SafetySettings,
   TempUnit,
 } from '../types/launcher';
@@ -18,6 +20,7 @@ import {
   summarizeFirstAid,
 } from './firstAid';
 import { getAppLocale, t } from './i18n';
+import { formatDriveDurationShort } from './longTripAssistant';
 import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from './obdDiagnostics';
 import { analyzeDtcSet, analyzeTelemetryDrift } from './obdSmartDiagnostics';
 
@@ -364,6 +367,7 @@ export function buildSystemsCheckSlide(input: {
   maintenanceSettings?: MaintenanceSettings;
   firstAidSettings?: FirstAidSettings;
   safetySettings?: SafetySettings;
+  fatigueStatus?: FatigueStatus;
 }): BriefingSlide {
   const {
     now = new Date(),
@@ -373,6 +377,7 @@ export function buildSystemsCheckSlide(input: {
     maintenanceSettings,
     firstAidSettings,
     safetySettings,
+    fatigueStatus,
   } = input;
   const connected = canStatus.connected || Boolean(obdState?.demo);
 
@@ -596,6 +601,15 @@ export function buildSystemsCheckSlide(input: {
         detail: topDrift.actionHint,
       });
     }
+  }
+
+  if (fatigueStatus?.due) {
+    issues.push({
+      level: 'warn',
+      icon: 'alert',
+      title: t('Пора сделать остановку · за рулём {}', formatDriveDurationShort(fatigueStatus.drivingMinutes)),
+      detail: t('Рекомендуется отдых 15–20 мин на парковке или АЗС'),
+    });
   }
 
   const critIssue = issues.find((i) => i.level === 'crit');
@@ -888,7 +902,7 @@ export function buildGreetingSlide(input: {
   };
 }
 
-export type ProblemActionTarget = 'telemetry' | 'tpms' | 'maintenance' | 'kit' | 'weather';
+export type ProblemActionTarget = 'telemetry' | 'tpms' | 'maintenance' | 'kit' | 'weather' | 'checklist';
 
 export interface DetectedProblem {
   id: string;
@@ -902,6 +916,7 @@ export interface DetectedProblem {
   actionTarget?: ProblemActionTarget;
   actionLabel?: string;
   telemetryTab?: 'live' | 'dtc';
+  poiKind?: OsmPoiKind;
 }
 
 export function collectDetectedProblems(input: {
@@ -913,6 +928,7 @@ export function collectDetectedProblems(input: {
   maintenanceSettings?: MaintenanceSettings;
   firstAidSettings?: FirstAidSettings;
   safetySettings?: SafetySettings;
+  fatigueStatus?: FatigueStatus;
   weather: WeatherData | null;
 }): DetectedProblem[] {
   const {
@@ -924,6 +940,7 @@ export function collectDetectedProblems(input: {
     maintenanceSettings,
     firstAidSettings,
     safetySettings,
+    fatigueStatus,
     weather,
   } = input;
 
@@ -973,6 +990,7 @@ export function collectDetectedProblems(input: {
       actionTarget: 'telemetry',
       actionLabel: t('Диагностика'),
       telemetryTab: 'dtc',
+      poiKind: dtcAnalysis?.driveVerdict === 'stop' || dtcAnalysis?.driveVerdict === 'caution' ? 'repair' : undefined,
     });
   }
 
@@ -1133,6 +1151,7 @@ export function collectDetectedProblems(input: {
       ),
       actionTarget: 'tpms',
       actionLabel: t('Давление в шинах'),
+      poiKind: 'repair',
     });
   }
 
@@ -1151,6 +1170,7 @@ export function collectDetectedProblems(input: {
           ? t('Критически мало топлива: {}%', Math.round(fuel))
           : t('Низкий уровень топлива: {}%', Math.round(fuel)),
       detail: t('Запланируйте заправку по маршруту'),
+      poiKind: 'fuel',
     });
   }
 
@@ -1388,6 +1408,23 @@ export function collectDetectedProblems(input: {
       actionTarget: 'telemetry',
       actionLabel: t('Телеметрия'),
       telemetryTab: 'live',
+    });
+  }
+
+  // 9. Driver fatigue rest reminder
+  if (fatigueStatus?.due) {
+    problems.push({
+      id: 'driver-fatigue',
+      category: t('Таймер усталости'),
+      level: 'warn',
+      icon: 'alert',
+      title: t('Пора сделать остановку · за рулём {}', formatDriveDurationShort(fatigueStatus.drivingMinutes)),
+      detail: fatigueStatus.isNightMode
+        ? t('Ночной интервал {} мин выполнен — отдохните 15–20 мин', fatigueStatus.limitMinutes)
+        : t('Рекомендуемый отдых 15–20 мин — выберите парковку или АЗС'),
+      actionTarget: 'checklist',
+      actionLabel: t('В дорогу'),
+      poiKind: 'rest',
     });
   }
 

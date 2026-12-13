@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Bluetooth,
@@ -18,6 +18,8 @@ import {
   RefreshCw,
   RotateCcw,
   Share2,
+  ShieldAlert,
+  ShieldCheck,
   Sliders,
   Square,
   Trash2,
@@ -39,6 +41,7 @@ import type {
   CanBusStatus,
   CurrencyCode,
   DistanceUnitMode,
+  FatigueIntervalMinutes,
   HardwareModules,
   LanguageCode,
   LauncherSettings,
@@ -103,6 +106,7 @@ import {
   GITHUB_OWNER,
   GITHUB_RELEASES_PAGE_URL,
   GITHUB_REPO,
+  evaluateReleaseTrust,
   formatBytesRu,
   formatCheckedTimeRu,
   formatReleaseDateRu,
@@ -113,8 +117,14 @@ import {
   getOsmCacheStats,
   type OsmCacheStats,
 } from '../../../utils/osmRoadData';
-import { playHazardAlertBeep, playSpeedLimitBeep } from '../../../utils/soundAlert';
-import { FirstAidKitPanel } from './FirstAidKitPanel';
+import {
+  playFatigueReminderBeep,
+  playHazardAlertBeep,
+  playSpeedLimitBeep,
+} from '../../../utils/soundAlert';
+const FirstAidKitPanel = lazy(() =>
+  import('./FirstAidKitPanel').then((m) => ({ default: m.FirstAidKitPanel })),
+);
 
 export interface SecondaryTabsProps {
   activeTab: 'maint' | 'kit' | 'safe' | 'system' | 'apk';
@@ -1568,7 +1578,11 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
   }
 
   if (activeTab === 'kit') {
-    return <FirstAidKitPanel settings={settings} onUpdateSettings={onUpdateSettings} />;
+    return (
+      <Suspense fallback={null}>
+        <FirstAidKitPanel settings={settings} onUpdateSettings={onUpdateSettings} />
+      </Suspense>
+    );
   }
 
   if (activeTab === 'safe') {
@@ -1848,6 +1862,134 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Помощник дальней поездки */}
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
+          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            {t('Помощник дальней поездки')}
+          </div>
+
+          <ToggleCard
+            label={t('Оценка плавности вождения (Eco-score)')}
+            hint={t('Анализирует ускорения, торможения и обороты (OBD или только GPS)')}
+            checked={safety.ecoScoreEnabled ?? true}
+            onChange={(v) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                safetySettings: { ...p.safetySettings, ecoScoreEnabled: v },
+              }))
+            }
+          />
+
+          <ToggleCard
+            label={t('Показывать Эко-рейтинг на главном экране')}
+            hint={t('Прозрачный виджет в верхней зоне главного экрана без фона и рамки')}
+            checked={settings.launcherLayout.showHomeEco}
+            onChange={(showHomeEco) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                launcherLayout: { ...p.launcherLayout, showHomeEco },
+              }))
+            }
+          />
+
+          <ToggleCard
+            label={t('Таймер усталости с напоминанием об отдыхе')}
+            hint={t(
+              'Считает непрерывное время за рулём, не сбрасывается на светофорах и обнуляется после 15 мин стоянки',
+            )}
+            checked={safety.fatigueAlertEnabled ?? true}
+            onChange={(v) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                safetySettings: { ...p.safetySettings, fatigueAlertEnabled: v },
+              }))
+            }
+          />
+
+          <div
+            className={`space-y-3 car-transition ${
+              (safety.fatigueAlertEnabled ?? true)
+                ? ''
+                : 'opacity-50 pointer-events-none select-none'
+            }`}
+            aria-disabled={!(safety.fatigueAlertEnabled ?? true)}
+          >
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-medium">{t('Интервал до отдыха')}</div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {t('Через сколько непрерывного движения предложить остановку')}
+                </div>
+              </div>
+              <SegmentedSwitch<FatigueIntervalMinutes>
+                value={safety.fatigueIntervalMinutes ?? 120}
+                options={[
+                  { value: 90, label: t('1.5 ч') },
+                  { value: 120, label: t('2 ч') },
+                  { value: 180, label: t('3 ч') },
+                ]}
+                onChange={(fatigueIntervalMinutes) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    safetySettings: { ...p.safetySettings, fatigueIntervalMinutes },
+                  }))
+                }
+                size="sm"
+                ariaLabel={t('Интервал таймера усталости')}
+              />
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium">{t('Сокращать интервал ночью')}</div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {t('С 23:00 до 05:00 или в тёмной теме напоминает об отдыхе раньше')}
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={safety.fatigueNightShorten ?? true}
+                  onChange={(v) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      safetySettings: { ...p.safetySettings, fatigueNightShorten: v },
+                    }))
+                  }
+                  ariaLabel={t('Сокращать интервал отдыха ночью')}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {t('Мягкий двухтоновый сигнал напоминания об отдыхе')}
+                </span>
+                <button
+                  type="button"
+                  onClick={playFatigueReminderBeep}
+                  className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  {t('Тон отдыха')}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <ToggleCard
+            label={t('Подбирать ближайшие АЗС, СТО и отдых')}
+            hint={t(
+              'При низком топливе, ошибке ЭБУ/TPMS или усталости показывает ближайшие точки OpenStreetMap',
+            )}
+            checked={safety.nearbyPoiAssistEnabled ?? true}
+            onChange={(v) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                safetySettings: { ...p.safetySettings, nearbyPoiAssistEnabled: v },
+              }))
+            }
+          />
         </div>
 
         {/* Пороги показателей OBD */}
@@ -3014,9 +3156,8 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
           const release = updater.latestRelease;
           const notesLines = release ? parseReleaseNotesLines(release.body) : [];
           const visibleNotes = notesExpanded ? notesLines : notesLines.slice(0, 4);
-          const shortDigest = release?.apkAsset?.digest
-            ? release.apkAsset.digest.replace(/^sha256:/i, '')
-            : null;
+          const trust = evaluateReleaseTrust(release);
+          const shortDigest = trust.sha256Hex;
 
           return (
             <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
@@ -3105,6 +3246,21 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
                           Pre-release
                         </span>
                       )}
+                      {trust.tagStatus === 'verified' ? (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-semibold inline-flex items-center gap-1">
+                          <ShieldCheck className="w-3 h-3" />
+                          {t('Тег подписан')}
+                        </span>
+                      ) : trust.tagStatus === 'unsigned' || trust.tagStatus === 'unverified' ? (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-semibold inline-flex items-center gap-1">
+                          <ShieldAlert className="w-3 h-3" />
+                          {t('Тег не подписан')}
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 text-[10px] font-medium">
+                          {t('Подпись тега не проверена')}
+                        </span>
+                      )}
                     </div>
                     <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
                       {formatReleaseDateRu(release.publishedAt)}
@@ -3116,14 +3272,49 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
                       <span className="font-mono-tabular">
                         APK: {release.apkAsset.name} ({formatBytesRu(release.apkAsset.size)})
                       </span>
-                      {shortDigest && (
-                        <span
-                          title={`SHA-256: ${shortDigest}`}
-                          className="font-mono-tabular text-zinc-400 dark:text-zinc-500"
-                        >
-                          SHA-256: {shortDigest.slice(0, 8)}…{shortDigest.slice(-8)}
+                      {shortDigest ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span
+                            title={`SHA-256: ${shortDigest}`}
+                            className={`font-mono-tabular ${
+                              trust.pinStatus === 'matched'
+                                ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                                : trust.pinStatus === 'mismatch'
+                                  ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                                  : 'text-zinc-500 dark:text-zinc-400'
+                            }`}
+                          >
+                            SHA-256: {shortDigest.slice(0, 8)}…{shortDigest.slice(-8)}
+                            {trust.pinStatus === 'matched' ? ' · Pin OK' : ''}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void copyDiagnosticText(shortDigest).then(() => {
+                                setApkNotice(t('SHA-256 скопирован в буфер обмена'));
+                              });
+                            }}
+                            title={t('Скопировать SHA-256')}
+                            aria-label={t('Скопировать SHA-256')}
+                            className="p-0.5 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                          >
+                            <Copy className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ) : (
+                        <span className="text-amber-600 dark:text-amber-400">
+                          {t('SHA-256 не указан')}
                         </span>
                       )}
+                    </div>
+                  )}
+
+                  {trust.pinStatus === 'mismatch' && (
+                    <div className="rounded-xl px-3 py-2 bg-rose-500/15 border border-rose-500/35 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+                      <ShieldAlert className="w-4 h-4 shrink-0" />
+                      <span>
+                        {t('SHA-256 релиза не совпадает с ожидаемым отпечатком — прямая загрузка APK заблокирована.')}
+                      </span>
                     </div>
                   )}
 
@@ -3151,7 +3342,7 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
                   )}
 
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    {release.apkAsset && (
+                    {release.apkAsset && trust.downloadAllowed && (
                       <a
                         href={release.apkAsset.downloadUrl}
                         target="_blank"

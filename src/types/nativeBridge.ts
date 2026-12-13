@@ -444,6 +444,12 @@ export interface MoonDriveNativeBridge {
     latitude?: number | null,
     longitude?: number | null,
   ) => void;
+  openNavigationQuery?: (
+    target: string,
+    latitude?: number | null,
+    longitude?: number | null,
+    query?: string,
+  ) => void;
   getLauncherStatus?: () => LauncherStatusSnapshot | string | null;
   requestDefaultLauncher?: () => NativeOperationResult | string | null;
   requestDefaultLauncherAsync?: (requestId: string) => NativeOperationResult | string | null;

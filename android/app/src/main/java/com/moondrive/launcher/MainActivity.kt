@@ -566,6 +566,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        obdManager.onHostResume()
         anrWatchdog.setForegroundActive(true)
         wakeLockController.reacquireIfNeeded(window)
         recheckPermissionsAfterSettings()
@@ -575,6 +576,13 @@ class MainActivity : AppCompatActivity() {
         lightSensorController.pushCurrentState()
         phoneController.refreshOnResume()
         pushHardwareStateSync()
+    }
+
+    override fun onPause() {
+        anrWatchdog.setForegroundActive(false)
+        wakeLockController.releaseOnPauseOrStop(window, isFinishing)
+        obdManager.onHostPause()
+        super.onPause()
     }
 
     override fun onStop() {

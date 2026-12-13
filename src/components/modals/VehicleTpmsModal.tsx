@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -28,8 +28,11 @@ import {
   type TireSeverity,
 } from '../../utils/tpms';
 import { getAppLocale, t, useLang } from '../../utils/i18n';
-import { CarSchematicSvg } from '../CarSchematicSvg';
 import { SegmentedSwitch } from '../SegmentedSwitch';
+
+const CarSchematicSvg = lazy(() =>
+  import('../CarSchematicSvg').then((m) => ({ default: m.CarSchematicSvg })),
+);
 
 interface VehicleTpmsModalProps {
   open: boolean;
@@ -442,12 +445,14 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
             <div className="md:px-4 min-w-0 min-h-0 md:h-full flex flex-col">
               <div className="flex-1 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742]/55 px-3.5 py-2.5 sm:p-4 flex flex-col items-center justify-between gap-2 min-w-0 min-h-0">
                 <div className="flex-1 min-h-0 flex items-center justify-center w-full py-1">
-                  <CarSchematicSvg
-                    telemetry={telemetry}
-                    tpmsUnit={tpmsUnit}
-                    tempUnit={tempUnit}
-                    responsive
-                  />
+                  <Suspense fallback={null}>
+                    <CarSchematicSvg
+                      telemetry={telemetry}
+                      tpmsUnit={tpmsUnit}
+                      tempUnit={tempUnit}
+                      responsive
+                    />
+                  </Suspense>
                 </div>
 
                 <div className="shrink-0 w-full pt-2 border-t border-zinc-200/80 dark:border-zinc-700/80 grid grid-cols-2 gap-2 text-center">

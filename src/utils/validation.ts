@@ -448,6 +448,9 @@ export function sanitizeLauncherSettings(
       showHomeTpms: Boolean(
         input.launcherLayout?.showHomeTpms ?? defaults.launcherLayout.showHomeTpms,
       ),
+      showHomeEco: Boolean(
+        input.launcherLayout?.showHomeEco ?? defaults.launcherLayout.showHomeEco,
+      ),
       resolutionPreset:
         input.launcherLayout?.resolutionPreset && VALID_RESOLUTIONS.includes(input.launcherLayout.resolutionPreset)
           ? input.launcherLayout.resolutionPreset
@@ -722,6 +725,23 @@ export function sanitizeLauncherSettings(
       ),
       osmHazardSoundEnabled: Boolean(
         input.safetySettings?.osmHazardSoundEnabled ?? defaults.safetySettings.osmHazardSoundEnabled ?? true,
+      ),
+      ecoScoreEnabled: Boolean(
+        input.safetySettings?.ecoScoreEnabled ?? defaults.safetySettings.ecoScoreEnabled ?? true,
+      ),
+      fatigueAlertEnabled: Boolean(
+        input.safetySettings?.fatigueAlertEnabled ?? defaults.safetySettings.fatigueAlertEnabled ?? true,
+      ),
+      fatigueIntervalMinutes: ([90, 120, 180] as const).includes(
+        input.safetySettings?.fatigueIntervalMinutes as 90 | 120 | 180,
+      )
+        ? (input.safetySettings?.fatigueIntervalMinutes as 90 | 120 | 180)
+        : (defaults.safetySettings.fatigueIntervalMinutes ?? 120),
+      fatigueNightShorten: Boolean(
+        input.safetySettings?.fatigueNightShorten ?? defaults.safetySettings.fatigueNightShorten ?? true,
+      ),
+      nearbyPoiAssistEnabled: Boolean(
+        input.safetySettings?.nearbyPoiAssistEnabled ?? defaults.safetySettings.nearbyPoiAssistEnabled ?? true,
       ),
     },
     firstAidSettings: {

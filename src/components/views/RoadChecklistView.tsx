@@ -6,37 +6,49 @@ import {
   Bluetooth,
   Check,
   CheckCircle2,
+  Clock3,
   Cloud,
   CloudFog,
   CloudLightning,
   CloudRain,
   CloudSnow,
   CloudSun,
+  Coffee,
   Droplets,
   Fuel,
+  Gauge,
   HeartPulse,
+  MapPin,
   Moon,
+  Navigation,
   RefreshCw,
   RotateCcw,
   Snowflake,
   Sun,
   Thermometer,
   Wind,
+  Wrench,
 } from 'lucide-react';
 import { DEFAULT_OBD_THRESHOLDS } from '../../data/defaults';
 import { describeWmoCode, type HourlyRoadWeatherItem, type WeatherData } from '../../hooks/useWeather';
 import type {
   CanBusStatus,
   CarTelemetry,
+  EcoScoreSummary,
+  FatigueStatus,
   FirstAidSettings,
   MaintenanceSettings,
   ObdDiagnosticsState,
+  OsmNearbyPoi,
+  OsmPoiKind,
   SafetySettings,
   TempUnit,
 } from '../../types/launcher';
 import { buildRoadSituationSlide } from '../../utils/driverBriefing';
 import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
+import { formatDriveDurationShort, getEcoStyleLabel } from '../../utils/longTripAssistant';
 import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from '../../utils/obdDiagnostics';
+import { formatPoiDistance } from '../../utils/osmPoiSearch';
 import { t, useLang } from '../../utils/i18n';
 import {
   BACKUP_RESTORED_EVENT,
@@ -59,6 +71,20 @@ interface RoadChecklistViewProps {
   maintenanceSettings: MaintenanceSettings;
   firstAidSettings?: FirstAidSettings;
   safetySettings: SafetySettings;
+  ecoSummary?: EcoScoreSummary;
+  fatigueStatus?: FatigueStatus;
+  fuelPois?: OsmNearbyPoi[];
+  repairPois?: OsmNearbyPoi[];
+  restPois?: OsmNearbyPoi[];
+  poiLoading?: boolean;
+  hasGpsFix?: boolean;
+  navigatorLabel?: string;
+  onMarkRested?: () => void;
+  onSnoozeFatigue?: () => void;
+  onResetEco?: () => void;
+  onRefreshPois?: () => void;
+  onNavigateToPoi?: (poi: OsmNearbyPoi) => void;
+  onSearchNavigatorPoi?: (kind: OsmPoiKind) => void;
   onOpenTelemetry: () => void;
   onOpenKit?: () => void;
 }
@@ -163,6 +189,20 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
   maintenanceSettings,
   firstAidSettings,
   safetySettings,
+  ecoSummary,
+  fatigueStatus,
+  fuelPois = [],
+  repairPois = [],
+  restPois = [],
+  poiLoading = false,
+  hasGpsFix = false,
+  navigatorLabel = '',
+  onMarkRested,
+  onSnoozeFatigue,
+  onResetEco,
+  onRefreshPois,
+  onNavigateToPoi,
+  onSearchNavigatorPoi,
   onOpenTelemetry,
   onOpenKit,
 }) => {
@@ -170,6 +210,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
   const [checkedIds, setCheckedIds] = useState<string[]>(() => loadCheckedIds());
   const skipDirtyRef = useRef<boolean>(true);
   const [confirmResetChecklist, setConfirmResetChecklist] = useTimedConfirm<boolean>();
+  const [activePoiTab, setActivePoiTab] = useState<OsmPoiKind>('fuel');
 
   const checklistItems = useMemo<ChecklistItemDef[]>(
     () => [
@@ -678,6 +719,232 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
             })}
           </section>
         </div>
+      </div>
+
+      {/* Middle Row: Long-Trip Assistant (Eco-score + Fatigue Timer + Nearby Fuel/Repair/Rest) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 shrink-0">
+        {/* Eco-score & Fatigue Rest Timer */}
+        <section className="rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-3 flex flex-col justify-between gap-2.5">
+          {/* Eco-score */}
+          {(safetySettings?.ecoScoreEnabled ?? true) && ecoSummary ? (
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+                  <Gauge className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                  <span>{t('Плавность вождения (Eco-score)')}</span>
+                </div>
+                <div className="mt-1 flex items-baseline gap-2.5">
+                  <span
+                    className={`font-mono-tabular text-2xl font-bold leading-none ${
+                      ecoSummary.sampleCount === 0
+                        ? 'text-zinc-400 dark:text-zinc-500'
+                        : ecoSummary.style === 'smooth'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : ecoSummary.style === 'moderate'
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-red-600 dark:text-red-400'
+                    }`}
+                  >
+                    {ecoSummary.sampleCount > 0 ? ecoSummary.score : '—'}
+                  </span>
+                  <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+                    {ecoSummary.sampleCount > 0
+                      ? `${getEcoStyleLabel(ecoSummary.style)} · ${ecoSummary.mode === 'obd' ? 'OBD' : 'GPS'}`
+                      : t('Ожидание начала движения')}
+                  </span>
+                </div>
+                <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono-tabular">
+                  {t(
+                    'Резкие старты: {} · Торможения: {} · Высокие об/мин: {}',
+                    ecoSummary.harshAccelCount,
+                    ecoSummary.harshBrakeCount,
+                    ecoSummary.highRpmCount,
+                  )}
+                </div>
+                <div className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                  {ecoSummary.tip}
+                </div>
+              </div>
+              {ecoSummary.sampleCount > 0 && onResetEco && (
+                <button
+                  type="button"
+                  onClick={onResetEco}
+                  className="min-h-[34px] px-2.5 rounded-lg bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0"
+                >
+                  {t('Сбросить')}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              {t('Оценка плавности вождения отключена в настройках безопасности')}
+            </div>
+          )}
+
+          {/* Fatigue / Rest Timer */}
+          <div className="pt-2.5 border-t border-zinc-200/80 dark:border-zinc-700/80 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+                <Clock3 className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                <span>{t('Таймер усталости')}</span>
+                {fatigueStatus?.isNightMode && (safetySettings?.fatigueNightShorten ?? true) && (
+                  <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+                    · {t('Ночной режим')}
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 font-mono-tabular text-xs text-zinc-600 dark:text-zinc-300">
+                {!fatigueStatus?.enabled
+                  ? t('Отключён в настройках')
+                  : fatigueStatus.due
+                    ? t(
+                        'Пора отдохнуть · за рулём {} (лимит {})',
+                        formatDriveDurationShort(fatigueStatus.drivingMinutes),
+                        formatDriveDurationShort(fatigueStatus.limitMinutes),
+                      )
+                    : fatigueStatus.drivingMinutes > 0
+                      ? t(
+                          'В пути: {} · отдых через {}',
+                          formatDriveDurationShort(fatigueStatus.drivingMinutes),
+                          formatDriveDurationShort(fatigueStatus.remainingMinutes),
+                        )
+                      : t('Интервал напоминания: {}', formatDriveDurationShort(fatigueStatus.limitMinutes))}
+              </div>
+            </div>
+            {fatigueStatus?.enabled && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {fatigueStatus.due && onSnoozeFatigue && (
+                  <button
+                    type="button"
+                    onClick={onSnoozeFatigue}
+                    className="min-h-[36px] px-2.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-xs font-semibold text-amber-700 dark:text-amber-300 cursor-pointer"
+                  >
+                    {t('Отложить 15м')}
+                  </button>
+                )}
+                {fatigueStatus.drivingMinutes > 0 && onMarkRested && (
+                  <button
+                    type="button"
+                    onClick={onMarkRested}
+                    className="min-h-[36px] px-3 rounded-lg bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold text-zinc-800 dark:text-zinc-100 cursor-pointer"
+                  >
+                    {t('Я отдохнул')}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Quick Nearby Fuel / Repair / Rest Stops */}
+        <section className="rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-3 flex flex-col justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1 p-0.5 rounded-xl bg-zinc-100 dark:bg-[#333742]">
+              {(
+                [
+                  { id: 'fuel' as const, label: t('АЗС рядом'), icon: <Fuel className="w-3.5 h-3.5" /> },
+                  { id: 'repair' as const, label: t('СТО рядом'), icon: <Wrench className="w-3.5 h-3.5" /> },
+                  { id: 'rest' as const, label: t('Отдых'), icon: <Coffee className="w-3.5 h-3.5" /> },
+                ] as const
+              ).map((tab) => {
+                const active = activePoiTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActivePoiTab(tab.id)}
+                    className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 car-transition cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-white dark:bg-[#22252D] text-zinc-900 dark:text-white shadow-xs'
+                        : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {tab.icon}
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {onRefreshPois && (
+              <button
+                type="button"
+                onClick={onRefreshPois}
+                disabled={poiLoading || !hasGpsFix}
+                title={t('Обновить список ближайших точек')}
+                className="min-h-[34px] px-2.5 rounded-lg bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${poiLoading ? 'animate-spin' : ''}`} />
+                <span>{t('Обновить')}</span>
+              </button>
+            )}
+          </div>
+
+          {(() => {
+            const list =
+              activePoiTab === 'fuel'
+                ? fuelPois
+                : activePoiTab === 'repair'
+                  ? repairPois
+                  : restPois;
+            if (list.length > 0 && onNavigateToPoi) {
+              return (
+                <div className="space-y-1">
+                  {list.slice(0, 3).map((poi) => (
+                    <button
+                      key={poi.id}
+                      type="button"
+                      onClick={() => onNavigateToPoi(poi)}
+                      className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-zinc-50 dark:bg-[#333742]/75 hover:bg-zinc-100 dark:hover:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 hover:border-[var(--accent-color)] flex items-center justify-between gap-2 text-left cursor-pointer car-transition"
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <MapPin className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                        <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                          {poi.name}
+                        </span>
+                        {poi.is24h && (
+                          <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
+                            24/7
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-mono-tabular text-xs font-bold text-zinc-700 dark:text-zinc-200 shrink-0 inline-flex items-center gap-1">
+                        <span>{formatPoiDistance(poi.distanceM)}</span>
+                        <Navigation className="w-3 h-3 opacity-75" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              );
+            }
+
+            return (
+              <div className="py-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {poiLoading
+                    ? t('Загрузка ближайших точек по GPS...')
+                    : !hasGpsFix
+                      ? t('Включите GPS для поиска ближайших АЗС и СТО')
+                      : t('Список OSM пуст или нет сети — откройте поиск в навигаторе')}
+                </span>
+                {onSearchNavigatorPoi && (
+                  <button
+                    type="button"
+                    onClick={() => onSearchNavigatorPoi(activePoiTab)}
+                    className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold text-zinc-900 dark:text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    <span>
+                      {navigatorLabel
+                        ? t('Найти в {}', navigatorLabel)
+                        : t('Открыть в навигаторе')}
+                    </span>
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+        </section>
       </div>
 
       {/* Bottom Row: Full-Width Interactive Road Checklist */}

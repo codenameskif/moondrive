@@ -6,6 +6,8 @@ import type {
   CanBusStatus,
   CarTelemetry,
   DistanceUnitMode,
+  EcoScoreSummary,
+  FatigueStatus,
   GpsReading,
   LanguageCode,
   MaintenanceSettings,
@@ -16,6 +18,7 @@ import type {
   SpeedUnitMode,
   WidgetSize,
 } from '../../types/launcher';
+import { formatDriveDurationShort, getEcoStyleLabel } from '../../utils/longTripAssistant';
 import { evaluateObdMetricLevel } from '../../utils/obdDiagnostics';
 import { formatNumber, t, useLang } from '../../utils/i18n';
 import {
@@ -52,6 +55,9 @@ interface SpeedTripWidgetProps {
   osmRoadInfo?: OsmRoadMatch;
   maintenanceSettings?: MaintenanceSettings;
   safetySettings?: SafetySettings;
+  ecoSummary?: EcoScoreSummary;
+  fatigueStatus?: FatigueStatus;
+  onMarkRested?: () => void;
   speedUnit?: SpeedUnitMode;
   distanceUnit?: DistanceUnitMode;
   language?: LanguageCode;
@@ -67,6 +73,9 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
   osmRoadInfo,
   maintenanceSettings,
   safetySettings,
+  ecoSummary,
+  fatigueStatus,
+  onMarkRested,
   speedUnit = 'auto',
   distanceUnit = 'same',
   language = 'auto',
@@ -196,6 +205,26 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
         ? 'text-amber-500'
         : 'text-zinc-900 dark:text-zinc-100';
 
+  const ecoEnabled = safetySettings?.ecoScoreEnabled ?? true;
+  const ecoToneClass =
+    !ecoSummary || ecoSummary.sampleCount === 0
+      ? 'text-zinc-500 dark:text-zinc-400'
+      : ecoSummary.style === 'smooth'
+        ? 'text-emerald-600 dark:text-emerald-400'
+        : ecoSummary.style === 'moderate'
+          ? 'text-amber-600 dark:text-amber-400'
+          : 'text-red-600 dark:text-red-400';
+  const ecoLabelText =
+    ecoSummary && ecoSummary.sampleCount > 0
+      ? getEcoStyleLabel(ecoSummary.style)
+      : t('Ожидание');
+  const fatigueActive = Boolean(fatigueStatus?.enabled);
+  const fatigueLabelText = fatigueStatus?.due
+    ? t('Пора отдохнуть')
+    : fatigueStatus && fatigueStatus.drivingMinutes > 0
+      ? t('Отдых через {}', formatDriveDurationShort(fatigueStatus.remainingMinutes))
+      : t('Отдых через {}', formatDriveDurationShort(fatigueStatus?.limitMinutes ?? 120));
+
   return (
     <section
       className={`bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl flex flex-col justify-between gap-1 h-full min-h-0 overflow-hidden ${
@@ -263,11 +292,16 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
                     '—'
                   )}
                 </div>
+                {ecoEnabled && ecoSummary && ecoSummary.sampleCount > 0 && (
+                  <div className={`font-mono-tabular text-[10px] font-semibold leading-none mt-1 whitespace-nowrap ${ecoToneClass}`}>
+                    {t('Eco {}', ecoSummary.score)}
+                  </div>
+                )}
               </div>
             </div>
           </div>
 
-          {(roadHazard || roadInTunnel || roadStreetName) && (
+          {(roadHazard || roadInTunnel || roadStreetName || fatigueStatus?.due) && (
             <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] leading-none py-0.5 min-w-0 shrink-0">
               {roadHazard ? (
                 <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
@@ -277,6 +311,11 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
                     <AlertTriangle className="w-3 h-3 shrink-0" />
                   )}
                   <span className="truncate">{formatHazardLabel(roadHazard)}</span>
+                </span>
+              ) : fatigueStatus?.due ? (
+                <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
+                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{t('Пора отдохнуть · {}', formatDriveDurationShort(fatigueStatus.drivingMinutes))}</span>
                 </span>
               ) : roadInTunnel ? (
                 <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
@@ -289,7 +328,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
                   <span className="truncate">{roadStreetName}</span>
                 </span>
               )}
-              {(roadHazard || roadInTunnel) && roadStreetName && (
+              {(roadHazard || roadInTunnel || fatigueStatus?.due) && roadStreetName && (
                 <span className="text-zinc-400 dark:text-zinc-500 truncate max-w-[45%]">
                   {roadStreetName}
                 </span>
@@ -434,6 +473,40 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
             </div>
           </div>
 
+          {(ecoEnabled || fatigueActive) && (
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-zinc-100 dark:border-zinc-700/80 text-[11px] shrink-0 min-w-0">
+              {ecoEnabled && ecoSummary ? (
+                <span className="truncate min-w-0">
+                  <span className="text-zinc-500 dark:text-zinc-400">{t('Eco-стиль')}: </span>
+                  <span className={`font-mono-tabular font-bold ${ecoToneClass}`}>
+                    {ecoSummary.sampleCount > 0 ? `${ecoSummary.score} · ${ecoLabelText}` : ecoLabelText}
+                  </span>
+                </span>
+              ) : (
+                <span />
+              )}
+              {fatigueActive && fatigueStatus && (
+                <span
+                  className={`font-mono-tabular truncate shrink-0 ${
+                    fatigueStatus.due
+                      ? 'font-bold text-amber-600 dark:text-amber-400'
+                      : 'text-zinc-500 dark:text-zinc-400'
+                  }`}
+                >
+                  {fatigueStatus.drivingMinutes > 0 ? (
+                    <>
+                      {t('За рулём {}', formatDriveDurationShort(fatigueStatus.drivingMinutes))}
+                      {' · '}
+                      {fatigueLabelText}
+                    </>
+                  ) : (
+                    fatigueLabelText
+                  )}
+                </span>
+              )}
+            </div>
+          )}
+
           <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-zinc-100 dark:border-zinc-700/80 shrink-0">
             <div className="min-w-0">
               <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{t('Топливо')}</div>
@@ -566,6 +639,49 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
               </div>
             </div>
           </div>
+
+          {(ecoEnabled || fatigueActive) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-100 dark:border-zinc-700/80 text-xs shrink-0">
+              {ecoEnabled && ecoSummary && (
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-zinc-500 dark:text-zinc-400">{t('Плавность (Eco-score)')}:</span>
+                  <span className={`font-mono-tabular font-bold ${ecoToneClass}`}>
+                    {ecoSummary.sampleCount > 0 ? `${ecoSummary.score} / 100 · ${ecoLabelText}` : ecoLabelText}
+                  </span>
+                </div>
+              )}
+              {fatigueActive && fatigueStatus && (
+                <div className="flex items-center gap-2.5 ml-auto">
+                  <span
+                    className={`font-mono-tabular ${
+                      fatigueStatus.due
+                        ? 'font-bold text-amber-600 dark:text-amber-400'
+                        : 'text-zinc-600 dark:text-zinc-300'
+                    }`}
+                  >
+                    {fatigueStatus.drivingMinutes > 0 ? (
+                      <>
+                        {t('За рулём {}', formatDriveDurationShort(fatigueStatus.drivingMinutes))}
+                        {' · '}
+                        {fatigueLabelText}
+                      </>
+                    ) : (
+                      fatigueLabelText
+                    )}
+                  </span>
+                  {fatigueStatus.drivingMinutes > 0 && onMarkRested && (
+                    <button
+                      type="button"
+                      onClick={onMarkRested}
+                      className="min-h-[30px] px-2.5 rounded-lg bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 cursor-pointer"
+                    >
+                      {t('Я отдохнул')}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-3 gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-700/80 shrink-0">
             <div>
