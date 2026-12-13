@@ -278,7 +278,9 @@ class NativePhoneController(
         }
     }
 
-    @SuppressLint("MissingPermission")
+    // SoonBlockedPrivateApi: рефлексия ниже выполняется только на Android 6–8.1 (API < 28),
+    // где системный TelecomManager.endCall() недоступен; на новых версиях она не вызывается.
+    @SuppressLint("MissingPermission", "SoonBlockedPrivateApi")
     fun endCall(): JSONObject {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             if (!hasPermission(Manifest.permission.ANSWER_PHONE_CALLS)) {
@@ -323,6 +325,15 @@ class NativePhoneController(
         }
 
         // Legacy Android 6.0 - 8.1 reflection fallback for ITelephony.endCall()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val res = BridgeResult.unavailable(
+                operation = "endCall",
+                reason = "Завершение вызова недоступно на этой прошивке",
+                code = "END_CALL_UNSUPPORTED",
+            )
+            systemEventLog.recordFromResult("phone", res)
+            return res
+        }
         return try {
             val tm = appContext.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
             val getITelephony = tm?.javaClass?.getDeclaredMethod("getITelephony")?.apply {
