@@ -11,7 +11,6 @@ import {
   Flame,
   Fuel,
   Gauge,
-  Lock,
   MapPin,
   Moon,
   Plane,
@@ -67,7 +66,6 @@ interface TopStatusBarProps {
   weather?: WeatherData | null;
   savedCityName?: string | null;
   maintenanceSettings?: MaintenanceSettings;
-  wakeLock?: boolean;
   language?: LanguageCode;
   isDark: boolean;
   themeMode: ThemeMode;
@@ -165,7 +163,6 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
   weather,
   savedCityName,
   maintenanceSettings,
-  wakeLock = false,
   language = 'auto',
   isDark,
   statusBarSettings,
@@ -647,20 +644,6 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             />
           </button>
         );
-      case 'wakelock':
-        return (
-          <span
-            key={id}
-            title={wakeLock ? t('Экран удерживается активным') : t('Wake Lock выкл.')}
-            className="w-6 h-7 inline-flex items-center justify-center"
-          >
-            <Lock
-              className={`w-3.5 h-3.5 ${
-                wakeLock ? 'text-zinc-700 dark:text-zinc-300' : 'text-zinc-500 dark:text-zinc-400'
-              }`}
-            />
-          </span>
-        );
       case 'theme':
         return (
           <button
@@ -686,7 +669,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
   const hasDateOrClock = Boolean(dateStr) || showClock;
 
   return (
-    <header className="h-10 shrink-0 px-3 flex items-center justify-between gap-2 bg-white/95 dark:bg-[#2A2D36]/95 border-b border-zinc-200 dark:border-zinc-700 select-none z-20">
+    <header className="h-10 shrink-0 px-3 flex items-center justify-between gap-2 md-topbar select-none z-20">
       {/* Left: Active OBD Telemetry Metrics in configured order */}
       <button
         type="button"

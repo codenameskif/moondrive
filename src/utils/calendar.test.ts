@@ -182,14 +182,16 @@ describe('calendar utilities', () => {
         maintenanceSettings: {
           ...DEFAULT_SETTINGS.maintenanceSettings,
           oilLastOdoKm: 50000,
+          oilIntervalKm: 10000,
           serviceLastOdoKm: 50000,
+          serviceIntervalKm: 15000,
           customItems: [
             {
               id: 'm1',
               title: 'Замена масла ДВС',
               mode: 'mileage',
               intervalKm: 8000,
-              lastOdoKm: 42500,
+              lastOdoKm: 40000,
               intervalDays: 0,
               lastDateIso: '',
             },

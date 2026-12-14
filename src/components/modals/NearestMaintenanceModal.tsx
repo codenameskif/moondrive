@@ -724,7 +724,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
       aria-label={modalTitle}
     >
       <div
-        className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700/80 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 max-h-full overflow-y-auto car-scroll"
+        className="w-full max-w-lg md-card-lg p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 max-h-full overflow-y-auto car-scroll"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 mb-3">

@@ -34,12 +34,21 @@ import type {
   TimeFormatMode,
   TireCountryCode,
   TpmsUnit,
+  UiStyle,
   WidgetId,
   WidgetSize,
 } from '../types/launcher';
 
 const VALID_THEME_MODES: ThemeMode[] = ['auto-time', 'light', 'dark'];
-const VALID_ACCENTS: AccentColor[] = ['nothing-red', 'amber-signal', 'ice-blue', 'pure-mono'];
+const VALID_UI_STYLES: UiStyle[] = ['moondrive', 'apple-tesla'];
+const VALID_ACCENTS: AccentColor[] = [
+  'nothing-red',
+  'amber-signal',
+  'ice-blue',
+  'pure-mono',
+  'apple-blue',
+  'apple-green',
+];
 const VALID_FONT_SCALES: FontScaleIdx[] = [0, 1, 2, 3];
 const VALID_FONT_FAMILIES: FontFamilyKey[] = ['oswald', 'dm-sans', 'noto-sans'];
 const VALID_EFFECTS_MODES: EffectsMode[] = ['auto', 'on', 'off'];
@@ -294,6 +303,10 @@ export function sanitizeLauncherSettings(
     canWsUrl: safeBoundedString(input.canWsUrl, 128, defaults.canWsUrl),
     obdWifiAddress: safeString(input.obdWifiAddress, 64, defaults.obdWifiAddress ?? '192.168.0.10:35000'),
     themeSettings: {
+      uiStyle:
+        input.themeSettings?.uiStyle && VALID_UI_STYLES.includes(input.themeSettings.uiStyle)
+          ? input.themeSettings.uiStyle
+          : defaults.themeSettings.uiStyle,
       mode:
         input.themeSettings?.mode && VALID_THEME_MODES.includes(input.themeSettings.mode)
           ? input.themeSettings.mode

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
   AppWindow,
@@ -31,10 +31,7 @@ import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid
 import { getNavigatorLabel } from '../../utils/navigation';
 import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../../utils/nativeBridge';
 import { t, useLang } from '../../utils/i18n';
-
-const ObdTelemetryConsole = lazy(() =>
-  import('../ObdTelemetryConsole').then((m) => ({ default: m.ObdTelemetryConsole })),
-);
+import { ObdTelemetryConsole } from '../ObdTelemetryConsole';
 
 type UtilityPanel = 'none' | 'obd';
 
@@ -244,15 +241,8 @@ export const AppsView = React.memo<AppsViewProps>(({
   if (utility === 'obd') {
     return (
       <div className="h-full p-2 sm:p-3 overflow-hidden">
-        <section className="h-full bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-4 sm:p-5 flex flex-col overflow-hidden">
-          <Suspense
-            fallback={
-              <div className="flex-1 flex items-center justify-center text-xs text-zinc-500 dark:text-zinc-400">
-                {t('Загрузка диагностики OBD-II…')}
-              </div>
-            }
-          >
-            <ObdTelemetryConsole
+        <section className="h-full md-card p-4 sm:p-5 flex flex-col overflow-hidden">
+          <ObdTelemetryConsole
               canStatus={canStatus}
               obdState={obdState}
               demoScenario={demoScenario}
@@ -276,7 +266,6 @@ export const AppsView = React.memo<AppsViewProps>(({
               onUpdateCustomPids={onUpdateCustomPids}
               onClose={() => onNavigate('home')}
             />
-          </Suspense>
         </section>
       </div>
     );
@@ -285,7 +274,7 @@ export const AppsView = React.memo<AppsViewProps>(({
   return (
     <div className="h-full p-3 sm:p-5 overflow-y-auto car-scroll space-y-4">
       {/* System Summary Bar */}
-      <div className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="md-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Cpu className="w-5 h-5 text-[var(--accent-color)]" />
           <div>
@@ -324,7 +313,7 @@ export const AppsView = React.memo<AppsViewProps>(({
           return (
             <div
               key={app.id}
-              className="relative min-h-[60px] p-2.5 sm:p-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 flex items-center gap-2.5 car-transition"
+              className="relative min-h-[60px] p-2.5 sm:p-3 md-card hover:border-zinc-400 dark:hover:border-zinc-500 flex items-center gap-2.5 car-transition"
             >
               <button
                 type="button"
@@ -385,7 +374,7 @@ export const AppsView = React.memo<AppsViewProps>(({
               return (
                 <div
                   key={nativeApp.packageName}
-                  className="relative min-h-[60px] p-2.5 sm:p-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 flex items-center gap-2.5 car-transition"
+                  className="relative min-h-[60px] p-2.5 sm:p-3 md-card hover:border-zinc-400 dark:hover:border-zinc-500 flex items-center gap-2.5 car-transition"
                 >
                   <button
                     type="button"

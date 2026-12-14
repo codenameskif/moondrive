@@ -13,7 +13,6 @@ import {
   Fuel,
   Gauge,
   GripVertical,
-  Lock,
   MapPin,
   Radio,
   RefreshCw,
@@ -49,6 +48,7 @@ import type {
   TempUnit,
   ThemeMode,
   TimeFormatMode,
+  UiStyle,
 } from '../../../types/launcher';
 import type { NativePermissionsSnapshot } from '../../../types/nativeBridge';
 import { applyHomeLayoutPreset } from '../../../utils/gridLayout';
@@ -98,7 +98,6 @@ const STATUS_ICONS: Record<StatusBarIconId, React.ReactNode> = {
   gps: <MapPin className="w-4 h-4 shrink-0" />,
   hotspot: <Radio className="w-4 h-4 shrink-0" />,
   alerts: <Bell className="w-4 h-4 shrink-0" />,
-  wakelock: <Lock className="w-4 h-4 shrink-0" />,
   theme: <Contrast className="w-4 h-4 shrink-0" />,
 };
 
@@ -131,6 +130,7 @@ const ToggleCard: React.FC<{
 export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
   activeTab,
   settings,
+  isDark,
   nightReason,
   savedCityName,
   weatherData,
@@ -518,6 +518,121 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
           />
         </div>
 
+        {/* Стиль интерфейса */}
+        <div className="space-y-2.5">
+          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            {t('Стиль интерфейса')}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {(
+              [
+                {
+                  id: 'moondrive' as UiStyle,
+                  title: 'MoonDrive',
+                  badge: t('Классика'),
+                  desc: t('Матричный минимализм Nothing OS с чёткими рамками'),
+                },
+                {
+                  id: 'apple-tesla' as UiStyle,
+                  title: 'Apple × Tesla',
+                  badge: t('Новое'),
+                  desc: t('Полупрозрачное стекло CarPlay и чистый кокпит Tesla'),
+                },
+              ] as const
+            ).map((styleItem) => {
+              const currentStyle = settings.themeSettings.uiStyle ?? 'moondrive';
+              const selected = currentStyle === styleItem.id;
+              return (
+                <button
+                  key={styleItem.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() =>
+                    onUpdateSettings((p) => {
+                      let nextAccent = p.themeSettings.accentColor;
+                      if (styleItem.id === 'apple-tesla' && nextAccent === 'nothing-red') {
+                        nextAccent = 'apple-blue';
+                      } else if (styleItem.id === 'moondrive' && nextAccent === 'apple-blue') {
+                        nextAccent = 'nothing-red';
+                      }
+                      return {
+                        ...p,
+                        themeSettings: {
+                          ...p.themeSettings,
+                          uiStyle: styleItem.id,
+                          accentColor: nextAccent,
+                        },
+                      };
+                    })
+                  }
+                  className={`p-3 rounded-2xl border text-left flex flex-col gap-2.5 cursor-pointer car-transition ${
+                    selected
+                      ? 'border-[var(--accent-color)] bg-zinc-50 dark:bg-[#333742]/90 shadow-sm'
+                      : 'border-zinc-200 dark:border-zinc-700 bg-zinc-50/50 dark:bg-[#333742]/45 hover:border-zinc-400 dark:hover:border-zinc-500'
+                  }`}
+                >
+                  {/* Mini Visual Preview */}
+                  {styleItem.id === 'moondrive' ? (
+                    <div className="h-14 rounded-lg border border-zinc-200 dark:border-zinc-600 bg-[#F4F5F7] dark:bg-[#21232A] p-1.5 flex flex-col justify-between">
+                      <div className="grid grid-cols-3 gap-1 flex-1">
+                        <span className="rounded bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700" />
+                        <span className="rounded bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 flex items-center justify-center">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#D71921]" />
+                        </span>
+                        <span className="rounded bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700" />
+                      </div>
+                      <div className="mt-1 h-2 rounded bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 flex items-center justify-end px-1 gap-0.5">
+                        <span className="w-2 h-1 rounded-sm bg-zinc-900 dark:bg-white" />
+                        <span className="w-2 h-1 rounded-sm bg-zinc-300 dark:bg-zinc-600" />
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      className="h-14 rounded-xl border border-white/60 dark:border-white/15 p-1.5 flex flex-col justify-between overflow-hidden relative"
+                      style={{
+                        background: isDark
+                          ? 'radial-gradient(circle at 50% 0%, #1C263B 0%, #090B0F 85%)'
+                          : 'linear-gradient(180deg, #F3F6FC 0%, #E1E8F5 100%)',
+                      }}
+                    >
+                      <div className="grid grid-cols-3 gap-1.5 flex-1">
+                        <span className="rounded-lg bg-white/80 dark:bg-white/10 border border-white/80 dark:border-white/15 shadow-xs" />
+                        <span className="rounded-lg bg-white/80 dark:bg-white/10 border border-white/80 dark:border-white/15 shadow-xs flex items-center justify-center">
+                          <span className="w-2 h-2 rounded-full bg-[#0A84FF]" />
+                        </span>
+                        <span className="rounded-lg bg-white/80 dark:bg-white/10 border border-white/80 dark:border-white/15 shadow-xs" />
+                      </div>
+                      <div className="mt-1 h-2.5 rounded-lg bg-white/70 dark:bg-white/10 border border-white/70 dark:border-white/10 flex items-center justify-end px-1 gap-1">
+                        <span className="w-2.5 h-1.5 rounded bg-[#0A84FF]" />
+                        <span className="w-2 h-1.5 rounded bg-zinc-400/50" />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                          {styleItem.title}
+                        </span>
+                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-zinc-200/75 dark:bg-zinc-700/75 text-zinc-700 dark:text-zinc-300">
+                          {styleItem.badge}
+                        </span>
+                      </div>
+                      <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        {styleItem.desc}
+                      </p>
+                    </div>
+                    {selected && (
+                      <CheckCircle2 className="w-4 h-4 text-[var(--accent-color)] shrink-0 mt-0.5" />
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Тема оформления */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
@@ -558,10 +673,12 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
           <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
             {t('Акцентный цвет')}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {(
               [
                 { id: 'nothing-red', label: 'Nothing Red', color: '#D71921' },
+                { id: 'apple-blue', label: 'Apple Blue', color: '#0A84FF' },
+                { id: 'apple-green', label: t('EV Зелёный'), color: '#30D158' },
                 { id: 'amber-signal', label: t('Янтарь'), color: '#D97706' },
                 { id: 'ice-blue', label: t('Холодный синий'), color: '#2563EB' },
                 { id: 'pure-mono', label: t('Монохром'), color: '#27272A' },

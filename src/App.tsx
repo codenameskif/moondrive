@@ -1,54 +1,25 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomDock } from './components/BottomDock';
-import type { ConnectionsModalTab } from './components/ConnectionsModal';
+import { ConnectionsModal, type ConnectionsModalTab } from './components/ConnectionsModal';
+import { DrivingSpeedScreen } from './components/DrivingSpeedScreen';
 import { LauncherOverlayContext } from './components/LauncherOverlayContext';
-import type { MaintenanceModalTarget } from './components/modals/NearestMaintenanceModal';
-import { TopStatusBar } from './components/TopStatusBar';
-import { HomeView } from './components/views/HomeView';
-import type { SettingsCategory } from './components/views/SettingsView';
+import { BleObdPickerModal } from './components/modals/BleObdPickerModal';
+import { CalendarModal } from './components/modals/CalendarModal';
 import {
-  EngineWarmupWidget,
-} from './components/widgets/EngineWarmupWidget';
+  NearestMaintenanceModal,
+  type MaintenanceModalTarget,
+} from './components/modals/NearestMaintenanceModal';
+import { VehicleTpmsModal } from './components/modals/VehicleTpmsModal';
+import { WarningsModal } from './components/modals/WarningsModal';
+import { TelemetryModal } from './components/TelemetryModal';
+import { TopStatusBar } from './components/TopStatusBar';
+import { AppsView } from './components/views/AppsView';
+import { HomeView } from './components/views/HomeView';
+import { PhoneView } from './components/views/PhoneView';
+import { RoadChecklistView } from './components/views/RoadChecklistView';
+import { SettingsView, type SettingsCategory } from './components/views/SettingsView';
+import { EngineWarmupWidget } from './components/widgets/EngineWarmupWidget';
 import { MediaWidget } from './components/widgets/MediaWidget';
-
-const AppsView = lazy(() =>
-  import('./components/views/AppsView').then((m) => ({ default: m.AppsView })),
-);
-const PhoneView = lazy(() =>
-  import('./components/views/PhoneView').then((m) => ({ default: m.PhoneView })),
-);
-const RoadChecklistView = lazy(() =>
-  import('./components/views/RoadChecklistView').then((m) => ({ default: m.RoadChecklistView })),
-);
-const SettingsView = lazy(() =>
-  import('./components/views/SettingsView').then((m) => ({ default: m.SettingsView })),
-);
-const DrivingSpeedScreen = lazy(() =>
-  import('./components/DrivingSpeedScreen').then((m) => ({ default: m.DrivingSpeedScreen })),
-);
-const ConnectionsModal = lazy(() =>
-  import('./components/ConnectionsModal').then((m) => ({ default: m.ConnectionsModal })),
-);
-const TelemetryModal = lazy(() =>
-  import('./components/TelemetryModal').then((m) => ({ default: m.TelemetryModal })),
-);
-const VehicleTpmsModal = lazy(() =>
-  import('./components/modals/VehicleTpmsModal').then((m) => ({ default: m.VehicleTpmsModal })),
-);
-const WarningsModal = lazy(() =>
-  import('./components/modals/WarningsModal').then((m) => ({ default: m.WarningsModal })),
-);
-const NearestMaintenanceModal = lazy(() =>
-  import('./components/modals/NearestMaintenanceModal').then((m) => ({
-    default: m.NearestMaintenanceModal,
-  })),
-);
-const CalendarModal = lazy(() =>
-  import('./components/modals/CalendarModal').then((m) => ({ default: m.CalendarModal })),
-);
-const BleObdPickerModal = lazy(() =>
-  import('./components/modals/BleObdPickerModal').then((m) => ({ default: m.BleObdPickerModal })),
-);
 import { getAndroidPackageFromDockId, MAX_DOCK_APPS } from './data/dockIcons';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { computeEffectiveBrightness, useAutoNightMode } from './hooks/useAutoNightMode';
@@ -104,6 +75,7 @@ import type {
 } from './types/launcher';
 
 export default function App() {
+  const lang = useLang();
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
   const [expandedWidget, setExpandedWidget] = useState<WidgetId | null>(null);
   const [appsUtility, setAppsUtility] = useState<'none' | 'obd'>('none');
@@ -1103,8 +1075,9 @@ export default function App() {
     : 0;
 
   const detectedProblems = useMemo(
-    () =>
-      collectDetectedProblems({
+    () => {
+      void lang;
+      return collectDetectedProblems({
         now,
         telemetry,
         canStatus,
@@ -1115,7 +1088,8 @@ export default function App() {
         safetySettings: profile.safetySettings,
         weather: weatherState.weather,
         fatigueStatus,
-      }),
+      });
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       todayKey,
@@ -1129,6 +1103,7 @@ export default function App() {
       profile.safetySettings,
       weatherState.weather,
       fatigueStatus,
+      lang,
     ],
   );
 
@@ -1330,10 +1305,10 @@ export default function App() {
     setActiveScreen('settings');
   }, []);
 
-  const navigatorLabel = useMemo(
-    () => getNavigatorLabel(profile.mapWeatherSettings.quickMapApp),
-    [profile.mapWeatherSettings.quickMapApp],
-  );
+  const navigatorLabel = useMemo(() => {
+    void lang;
+    return getNavigatorLabel(profile.mapWeatherSettings.quickMapApp);
+  }, [profile.mapWeatherSettings.quickMapApp, lang]);
 
   const handleNavigateToPoi = useCallback(
     (poi: OsmNearbyPoi) => {
@@ -1384,11 +1359,11 @@ export default function App() {
 
   return (
     <LauncherOverlayContext.Provider value={overlayContextValue}>
-      <div className="h-screen w-screen bg-zinc-200 dark:bg-[#1B1D23] flex items-center justify-center overflow-hidden">
+      <div className="h-screen w-screen md-frame-backdrop flex items-center justify-center overflow-hidden">
         <div
           ref={setFrameEl}
           style={resolutionStyle}
-          className="relative w-full h-full flex flex-col bg-[#F4F5F7] dark:bg-[#21232A] text-[#1E2024] dark:text-[#F1F2F4] overflow-hidden"
+          className="relative w-full h-full flex flex-col md-shell overflow-hidden"
         >
         <TopStatusBar
           now={now}
@@ -1405,7 +1380,6 @@ export default function App() {
           weather={weatherState.weather}
           savedCityName={weatherState.savedCityName}
           maintenanceSettings={profile.maintenanceSettings}
-          wakeLock={profile.themeSettings.wakeLock}
           language={profile.systemSettings.language}
           isDark={isDark}
           themeMode={profile.themeSettings.mode}
@@ -1453,6 +1427,7 @@ export default function App() {
               onOpenRoadChecklist={handleOpenRoadChecklist}
               language={profile.systemSettings.language}
               tempUnit={profile.mapWeatherSettings.tempUnit}
+              uiStyle={profile.themeSettings.uiStyle}
               reduceMotion={profile.themeSettings.reduceMotion}
               playLaunchAnimation={!homeLaunchIntroDone && profile.themeSettings.effectsMode !== 'off'}
               onLaunchAnimationDone={handleHomeLaunchIntroDone}
@@ -1540,13 +1515,7 @@ export default function App() {
           )}
 
           {activeScreen !== 'home' && activeScreen !== 'media' && (
-            <Suspense
-              fallback={
-                <div className="h-full flex items-center justify-center text-xs text-zinc-500 dark:text-zinc-400">
-                  {t('Загрузка экрана…')}
-                </div>
-              }
-            >
+            <>
               {activeScreen === 'phone' && (
                 <PhoneView
                   hardware={profile.hardwareModules}
@@ -1696,7 +1665,7 @@ export default function App() {
                   onTestDrivingMode={handleTestDrivingMode}
                 />
               )}
-            </Suspense>
+            </>
           )}
         </main>
 
@@ -1718,8 +1687,7 @@ export default function App() {
 
         {/* Fullscreen Driving / Speed Screen */}
         {drivingScreenMode !== 'closed' && (
-          <Suspense fallback={null}>
-            <DrivingSpeedScreen
+          <DrivingSpeedScreen
               open
               isTestMode={drivingScreenMode === 'test'}
               timeFormat={profile.statusBarSettings.timeFormat}
@@ -1757,6 +1725,7 @@ export default function App() {
               rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
               rpmWarn={profile.safetySettings.obdThresholds.rpm.warn}
               rpmCrit={profile.safetySettings.obdThresholds.rpm.crit}
+              uiStyle={profile.themeSettings.uiStyle}
               reduceMotion={profile.themeSettings.reduceMotion}
               volume={profile.audioSettings.volume}
               isPlaying={audio.isPlaying}
@@ -1780,13 +1749,11 @@ export default function App() {
                 setDrivingScreenMode('closed');
               }}
             />
-          </Suspense>
         )}
 
         {/* In-Launcher Wireless & Connections Window */}
         {connectionsModalOpen && (
-          <Suspense fallback={null}>
-            <ConnectionsModal
+          <ConnectionsModal
               open
               initialTab={connectionsModalTab}
               onClose={() => setConnectionsModalOpen(false)}
@@ -1851,13 +1818,11 @@ export default function App() {
                 setPowerOff(true);
               }}
             />
-          </Suspense>
         )}
 
         {/* Fullscreen / Modal OBD-II Telemetry Console */}
         {telemetryModalOpen && (
-          <Suspense fallback={null}>
-            <TelemetryModal
+          <TelemetryModal
               open
               onClose={() => setTelemetryModalOpen(false)}
               canStatus={canStatus}
@@ -1888,13 +1853,11 @@ export default function App() {
                 }))
               }
             />
-          </Suspense>
         )}
 
         {/* Extended Vehicle TPMS View */}
         {tpmsModalOpen && (
-          <Suspense fallback={null}>
-            <VehicleTpmsModal
+          <VehicleTpmsModal
               open
               onClose={() => setTpmsModalOpen(false)}
               vehicleName={profile.vehicleName}
@@ -1918,13 +1881,11 @@ export default function App() {
                 setTelemetryModalOpen(true);
               }}
             />
-          </Suspense>
         )}
 
         {/* Detected Problems / Warnings Modal */}
         {warningsModalOpen && (
-          <Suspense fallback={null}>
-            <WarningsModal
+          <WarningsModal
               open
               problems={detectedProblems}
               hasObdEvents={obdEvents.length > 0}
@@ -1965,13 +1926,11 @@ export default function App() {
                 }
               }}
             />
-          </Suspense>
         )}
 
         {/* Quick Maintenance / Nearest Parameter Modal */}
         {Boolean(maintModalTarget) && (
-          <Suspense fallback={null}>
-            <NearestMaintenanceModal
+          <NearestMaintenanceModal
               open
               target={maintModalTarget}
               now={now}
@@ -1989,13 +1948,11 @@ export default function App() {
               }}
               onUpdateSettings={updateProfile}
             />
-          </Suspense>
         )}
 
         {/* Quick 3-Month Calendar Modal */}
         {calendarModalOpen && (
-          <Suspense fallback={null}>
-            <CalendarModal
+          <CalendarModal
               open
               now={now}
               language={profile.systemSettings.language}
@@ -2035,13 +1992,11 @@ export default function App() {
               }}
               onClose={() => setCalendarModalOpen(false)}
             />
-          </Suspense>
         )}
 
         {/* Native Android BLE ELM327 Scanner Picker Modal */}
         {blePickerOpen && (
-          <Suspense fallback={null}>
-            <BleObdPickerModal
+          <BleObdPickerModal
               open
               scanState={bleScanState}
               connectingAddress={bleConnectingAddress}
@@ -2053,7 +2008,6 @@ export default function App() {
               onRequestPermission={requestBleScanPermission}
               onOpenBluetoothSettings={openBleBluetoothSettings}
             />
-          </Suspense>
         )}
 
         {/* Portaled Modals & Dock/Visualizer Overlays (clamped to launcher frame, below DrivingScreen z-[65] and dimmer z-[90]) */}

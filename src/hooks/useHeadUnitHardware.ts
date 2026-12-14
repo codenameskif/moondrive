@@ -30,7 +30,7 @@ import {
   sanitizeSavedBtDevices,
 } from '../utils/backup';
 import { safeLocalStorageSet } from '../utils/errorLog';
-import { t } from '../utils/i18n';
+import { t, useLang } from '../utils/i18n';
 
 const SAVED_BT_STORAGE_KEY = 'moondrive_saved_bt_v1';
 const LEGACY_SAVED_BT_STORAGE_KEY = 'monodrive_saved_bt_v1';
@@ -101,8 +101,12 @@ function loadSavedBtDevices(): BluetoothDevice[] {
   }
 }
 
+type GpsErrorCode = 'airplane' | 'disabled' | 'denied' | 'waiting' | 'unsupported';
+
 export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) {
+  const lang = useLang();
   const [network, setNetwork] = useState<NetworkLiveStatus>(() => readNetworkStatus());
+  const [gpsErrorCode, setGpsErrorCode] = useState<GpsErrorCode | null>(null);
   const [gps, setGps] = useState<GpsReading>({
     available: false,
     latitude: null,
@@ -389,6 +393,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
 
     if (!gpsEnabled || airplaneMode) {
       nativeGpsActiveRef.current = false;
+      setGpsErrorCode(airplaneMode ? 'airplane' : 'disabled');
       setGps({
         available: false,
         latitude: null,
@@ -398,7 +403,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
         speedKmh: null,
         accuracyM: null,
         satellites: null,
-        error: airplaneMode ? t('Режим полета') : t('GPS отключен'),
+        error: null,
       });
       return;
     }
@@ -417,6 +422,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     const applyNativeGps = (patch: Partial<GpsReading> | null) => {
       if (!patch) return false;
       nativeGpsActiveRef.current = true;
+      setGpsErrorCode(null);
       setGps((prev) => {
         const next: GpsReading = {
           available:
@@ -484,28 +490,30 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
             satellites: null,
             error: null,
           };
+          setGpsErrorCode(null);
           setGps((prev) => (isSameGpsReading(prev, next) ? prev : next));
         },
         (err) => {
           if (nativeGpsActiveRef.current) return;
-          const errorText = err.code === 1 ? t('Нет разрешения на GPS') : t('Ожидание сигнала GPS');
+          setGpsErrorCode(err.code === 1 ? 'denied' : 'waiting');
           setGps((prev) =>
-            !prev.available && prev.error === errorText
+            !prev.available && prev.error === null
               ? prev
               : {
                   ...prev,
                   available: false,
-                  error: errorText,
+                  error: null,
                 },
           );
         },
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
       );
     } else if (!hasNativeLocationApi && (typeof navigator === 'undefined' || !navigator.geolocation)) {
+      setGpsErrorCode('unsupported');
       setGps((prev) => ({
         ...prev,
         available: false,
-        error: t('GPS модуль недоступен в браузере'),
+        error: null,
       }));
     }
 
@@ -883,9 +891,28 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     setBtFeedback(null);
   }, []);
 
+  const localizedGps = useMemo<GpsReading>(() => {
+    void lang;
+    if (!gpsErrorCode) return gps;
+    const translatedError =
+      gpsErrorCode === 'airplane'
+        ? t('Режим полета')
+        : gpsErrorCode === 'disabled'
+          ? t('GPS отключен')
+          : gpsErrorCode === 'denied'
+            ? t('Нет разрешения на GPS')
+            : gpsErrorCode === 'waiting'
+              ? t('Ожидание сигнала GPS')
+              : t('GPS модуль недоступен в браузере');
+    return {
+      ...gps,
+      error: translatedError,
+    };
+  }, [gps, gpsErrorCode, lang]);
+
   return {
     network,
-    gps,
+    gps: localizedGps,
     savedBtDevices,
     androidPairedDevices,
     connectedBtDevices,

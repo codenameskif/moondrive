@@ -330,7 +330,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
 
   return (
     <>
-      <footer className="h-13 shrink-0 px-2 sm:px-3 flex items-center justify-between gap-2 bg-white/95 dark:bg-[#2A2D36]/95 border-t border-zinc-200 dark:border-zinc-700 select-none z-20">
+      <footer className="h-13 shrink-0 px-2 sm:px-3 flex items-center justify-between gap-2 md-bottomdock select-none z-20">
         {/* Left: Home (Circle) + Volume Touch Controls */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
@@ -338,7 +338,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
             onClick={onBackHome}
             title={t('Домой')}
             aria-label={t('Домой')}
-            className={`min-w-[40px] sm:min-w-[44px] min-h-[42px] rounded-xl flex items-center justify-center car-transition cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-700 ${
+            className={`min-w-[40px] sm:min-w-[44px] min-h-[42px] md-dock-btn flex items-center justify-center car-transition cursor-pointer hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70 ${
               activeScreen === 'home'
                 ? 'text-zinc-900 dark:text-white'
                 : 'text-zinc-500 dark:text-zinc-400'
@@ -452,12 +452,12 @@ export const BottomDock = React.memo<BottomDockProps>(({
                   onDockAction(item);
                 }}
                 style={{ touchAction: 'none' }}
-                className={`min-w-[40px] sm:min-w-[48px] min-h-[42px] px-2 rounded-xl flex items-center justify-center car-transition cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${
+                className={`min-w-[40px] sm:min-w-[48px] min-h-[42px] px-2 md-dock-btn flex items-center justify-center car-transition cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${
                   isDragging
-                    ? 'scale-110 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 ring-2 ring-[var(--accent-color)] shadow-md'
+                    ? 'scale-110 md-dock-btn-active ring-2 ring-[var(--accent-color)] shadow-md'
                     : active
-                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700'
+                      ? 'md-dock-btn-active'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70'
                 }`}
               >
                 {renderDockIcon(item, dockIconOverrides, 'w-5 h-5', androidApps, pinnedAndroidApps)}
@@ -481,7 +481,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
               style={{ left: quickMenu.left, bottom: quickMenu.bottom }}
               className={`${
                 modalHostEl ? 'pointer-events-auto absolute' : 'fixed'
-              } z-50 w-62 max-h-[calc(100%-72px)] overflow-y-auto car-scroll p-1.5 rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col`}
+              } z-50 w-62 max-h-[calc(100%-72px)] overflow-y-auto car-scroll p-1.5 md-card shadow-lg flex flex-col`}
             >
               <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-700/80 mb-1">
                 <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 truncate">
@@ -603,7 +603,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
               role="dialog"
               aria-modal="true"
               aria-label={t('Выбор программы')}
-              className="w-full max-w-md max-h-full overflow-y-auto car-scroll p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col gap-2"
+              className="w-full max-w-md max-h-full overflow-y-auto car-scroll p-4 sm:p-5 md-card-lg shadow-lg flex flex-col gap-2"
             >
               <div className="flex items-center justify-between gap-2 mb-1">
                 <div className="flex items-center gap-2 min-w-0">
@@ -738,7 +738,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
               role="dialog"
               aria-modal="true"
               aria-label={t('Сменить иконку')}
-              className="w-full max-w-md max-h-full overflow-y-auto car-scroll p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 shadow-lg flex flex-col gap-3"
+              className="w-full max-w-md max-h-full overflow-y-auto car-scroll p-4 sm:p-5 md-card-lg shadow-lg flex flex-col gap-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">

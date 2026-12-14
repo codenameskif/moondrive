@@ -1,5 +1,12 @@
 export type ThemeMode = 'auto-time' | 'light' | 'dark';
-export type AccentColor = 'nothing-red' | 'amber-signal' | 'ice-blue' | 'pure-mono';
+export type UiStyle = 'moondrive' | 'apple-tesla';
+export type AccentColor =
+  | 'nothing-red'
+  | 'amber-signal'
+  | 'ice-blue'
+  | 'pure-mono'
+  | 'apple-blue'
+  | 'apple-green';
 export type EqPreset = 'flat' | 'bass' | 'vocal' | 'stage' | 'custom';
 export type DriveMode = 'eco' | 'comfort' | 'sport' | 'snow';
 export type RegenLevel = 'low' | 'standard' | 'high';
@@ -147,7 +154,6 @@ export type StatusBarIconId =
   | 'gps'
   | 'hotspot'
   | 'alerts'
-  | 'wakelock'
   | 'theme';
 
 export type ObdThresholdKey =
@@ -347,6 +353,7 @@ export interface SystemSettings {
 }
 
 export interface ThemeSettings {
+  uiStyle: UiStyle;
   mode: ThemeMode;
   dayStartHour: number;
   nightStartHour: number;

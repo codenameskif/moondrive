@@ -36,6 +36,129 @@
     --accent-contrast: #141518;
   }
 
+  [data-accent="apple-blue"] {
+    --accent-color: #006CE0;
+    --accent-contrast: #FFFFFF;
+  }
+
+  .dark [data-accent="apple-blue"],
+  [data-accent="apple-blue"] .dark {
+    --accent-color: #0A84FF;
+    --accent-contrast: #FFFFFF;
+  }
+
+  [data-accent="apple-green"] {
+    --accent-color: #1A8F3E;
+    --accent-contrast: #FFFFFF;
+  }
+
+  .dark [data-accent="apple-green"],
+  [data-accent="apple-green"] .dark {
+    --accent-color: #30D158;
+    --accent-contrast: #07140B;
+  }
+
+  /* Theme tokens: MoonDrive Classic (Default) */
+  :root {
+    --md-frame-backdrop: #E4E4E7;
+    --md-shell-bg: #F4F5F7;
+    --md-shell-ink: #1E2024;
+    --md-chrome-bg: rgba(255, 255, 255, 0.95);
+    --md-chrome-border: #E4E4E7;
+    --md-chrome-blur: none;
+    --md-card-bg: #FFFFFF;
+    --md-card-border: #E4E4E7;
+    --md-card-shadow: none;
+    --md-card-blur: none;
+    --md-card-radius: 16px;
+    --md-card-radius-lg: 24px;
+    --md-tile-bg: #FAFAFA;
+    --md-tile-hover: #F4F4F5;
+    --md-tile-border: #E4E4E7;
+    --md-dock-item-radius: 12px;
+    --md-dock-active-bg: #18181B;
+    --md-dock-active-fg: #FFFFFF;
+    --md-dock-active-shadow: none;
+  }
+
+  .dark {
+    --md-frame-backdrop: #1B1D23;
+    --md-shell-bg: #21232A;
+    --md-shell-ink: #F1F2F4;
+    --md-chrome-bg: rgba(42, 45, 54, 0.95);
+    --md-chrome-border: #3F3F46;
+    --md-chrome-blur: none;
+    --md-card-bg: #2A2D36;
+    --md-card-border: #3F3F46;
+    --md-card-shadow: none;
+    --md-card-blur: none;
+    --md-tile-bg: #333742;
+    --md-tile-hover: #3F3F46;
+    --md-tile-border: #3F3F46;
+    --md-dock-active-bg: #FFFFFF;
+    --md-dock-active-fg: #18181B;
+    --md-dock-active-shadow: none;
+  }
+
+  /* Theme tokens: Apple × Tesla Cockpit Glass (Light & Dark) */
+  [data-ui-style="apple-tesla"] {
+    --md-frame-backdrop: #DDE3EE;
+    --md-shell-bg: linear-gradient(180deg, #F5F7FC 0%, #E7ECF4 100%);
+    --md-shell-ink: #0F141E;
+    --md-chrome-bg: rgba(255, 255, 255, 0.72);
+    --md-chrome-border: rgba(15, 23, 42, 0.085);
+    --md-chrome-blur: blur(22px) saturate(185%);
+    --md-card-bg: rgba(255, 255, 255, 0.78);
+    --md-card-border: rgba(255, 255, 255, 0.92);
+    --md-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 10px 28px -12px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.06);
+    --md-card-blur: blur(20px) saturate(180%);
+    --md-card-radius: 22px;
+    --md-card-radius-lg: 26px;
+    --md-tile-bg: rgba(15, 23, 42, 0.045);
+    --md-tile-hover: rgba(15, 23, 42, 0.08);
+    --md-tile-border: rgba(15, 23, 42, 0.08);
+    --md-dock-item-radius: 15px;
+    --md-dock-active-bg: var(--accent-color);
+    --md-dock-active-fg: var(--accent-contrast);
+    --md-dock-active-shadow: 0 6px 16px -4px color-mix(in srgb, var(--accent-color) 42%, transparent);
+  }
+
+  .dark[data-ui-style="apple-tesla"] {
+    --md-frame-backdrop: #050608;
+    --md-shell-bg: radial-gradient(circle at 50% -12%, #171D29 0%, #090B0F 62%, #07080C 100%);
+    --md-shell-ink: #F5F7FA;
+    --md-chrome-bg: rgba(14, 17, 24, 0.78);
+    --md-chrome-border: rgba(255, 255, 255, 0.09);
+    --md-chrome-blur: blur(24px) saturate(180%);
+    --md-card-bg: rgba(21, 24, 32, 0.78);
+    --md-card-border: rgba(255, 255, 255, 0.105);
+    --md-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.095), 0 18px 42px -16px rgba(0, 0, 0, 0.72);
+    --md-card-blur: blur(22px) saturate(175%);
+    --md-tile-bg: rgba(255, 255, 255, 0.055);
+    --md-tile-hover: rgba(255, 255, 255, 0.095);
+    --md-tile-border: rgba(255, 255, 255, 0.085);
+    --md-dock-active-bg: var(--accent-color);
+    --md-dock-active-fg: var(--accent-contrast);
+    --md-dock-active-shadow: 0 6px 18px -4px color-mix(in srgb, var(--accent-color) 48%, transparent);
+  }
+
+  /* Performance mode disables blur filters on older head units */
+  .reduce-motion[data-ui-style="apple-tesla"] {
+    --md-chrome-bg: rgba(255, 255, 255, 0.96);
+    --md-chrome-blur: none;
+    --md-card-bg: #FFFFFF;
+    --md-card-border: #D9E0EB;
+    --md-card-blur: none;
+  }
+
+  .dark.reduce-motion[data-ui-style="apple-tesla"] {
+    --md-chrome-bg: rgba(16, 19, 26, 0.98);
+    --md-chrome-blur: none;
+    --md-card-bg: #151820;
+    --md-card-border: rgba(255, 255, 255, 0.12);
+    --md-card-blur: none;
+  }
+
   html,
   body,
   #root {
@@ -48,6 +171,66 @@
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior: none;
   }
+}
+
+.md-frame-backdrop {
+  background-color: var(--md-frame-backdrop);
+}
+
+.md-shell {
+  background: var(--md-shell-bg);
+  color: var(--md-shell-ink);
+}
+
+.md-topbar {
+  background-color: var(--md-chrome-bg);
+  border-bottom: 1px solid var(--md-chrome-border);
+  backdrop-filter: var(--md-chrome-blur);
+  -webkit-backdrop-filter: var(--md-chrome-blur);
+}
+
+.md-bottomdock {
+  background-color: var(--md-chrome-bg);
+  border-top: 1px solid var(--md-chrome-border);
+  backdrop-filter: var(--md-chrome-blur);
+  -webkit-backdrop-filter: var(--md-chrome-blur);
+}
+
+.md-card {
+  background-color: var(--md-card-bg);
+  border: 1px solid var(--md-card-border);
+  border-radius: var(--md-card-radius);
+  box-shadow: var(--md-card-shadow);
+  backdrop-filter: var(--md-card-blur);
+  -webkit-backdrop-filter: var(--md-card-blur);
+}
+
+.md-card-lg {
+  background-color: var(--md-card-bg);
+  border: 1px solid var(--md-card-border);
+  border-radius: var(--md-card-radius-lg);
+  box-shadow: var(--md-card-shadow);
+  backdrop-filter: var(--md-card-blur);
+  -webkit-backdrop-filter: var(--md-card-blur);
+}
+
+.md-tile {
+  background-color: var(--md-tile-bg);
+  border: 1px solid var(--md-tile-border);
+}
+
+.md-tile-hover:hover {
+  background-color: var(--md-tile-hover);
+}
+
+.md-dock-btn {
+  border-radius: var(--md-dock-item-radius);
+}
+
+.md-dock-btn-active {
+  background-color: var(--md-dock-active-bg);
+  color: var(--md-dock-active-fg);
+  box-shadow: var(--md-dock-active-shadow);
 }
 
 .font-display {
@@ -67,6 +250,12 @@
 .dot-matrix-bg {
   background-image: radial-gradient(currentColor 1px, transparent 1px);
   background-size: 8px 8px;
+}
+
+/* In Apple × Tesla mode, swap dot-matrix pattern for a soft brushed specular sheen */
+[data-ui-style="apple-tesla"] .dot-matrix-bg {
+  background-image: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.22), transparent 62%);
+  background-size: 100% 100%;
 }
 
 /* Zero-lag automotive motion discipline */

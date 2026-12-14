@@ -20,8 +20,8 @@ export const DEFAULT_STATUS_BAR_ICON_ORDER: StatusBarIconId[] = [
   'theme',
   'wifi',
   'bt',
-  'data',
   'gsm',
+  'data',
   'rpm',
   'speed',
   'oilTemp',
@@ -33,10 +33,10 @@ export const DEFAULT_STATUS_BAR_ICON_ORDER: StatusBarIconId[] = [
   'maint',
   'gps',
   'hotspot',
-  'wakelock',
 ];
 
 export const DEFAULT_STATUS_BAR_HIDDEN_ICONS: StatusBarIconId[] = [
+  'data',
   'rpm',
   'speed',
   'oilTemp',
@@ -48,7 +48,6 @@ export const DEFAULT_STATUS_BAR_HIDDEN_ICONS: StatusBarIconId[] = [
   'maint',
   'gps',
   'hotspot',
-  'wakelock',
 ];
 
 export const DEFAULT_OBD_THRESHOLDS: Record<
@@ -72,6 +71,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
   canWsUrl: 'ws://127.0.0.1:8765',
   obdWifiAddress: '192.168.0.10:35000',
   themeSettings: {
+    uiStyle: 'moondrive',
     mode: 'auto-time',
     dayStartHour: 7,
     nightStartHour: 19,

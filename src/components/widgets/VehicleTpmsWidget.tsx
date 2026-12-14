@@ -1,14 +1,11 @@
-import React, { Suspense, lazy } from 'react';
+import React from 'react';
 import { Activity, BatteryCharging, ChevronRight, Gauge } from 'lucide-react';
 import { DEFAULT_SETTINGS } from '../../data/defaults';
 import type { CanBusStatus, CarTelemetry, TempUnit, TpmsUnit, WidgetSize } from '../../types/launcher';
 import { formatNumber, t, useLang } from '../../utils/i18n';
 import { convTemp, tempUnitLabel } from '../../utils/obdDiagnostics';
+import { CarSchematicSvg } from '../CarSchematicSvg';
 import { WidgetSizeButton } from './WidgetSizeButton';
-
-const CarSchematicSvg = lazy(() =>
-  import('../CarSchematicSvg').then((m) => ({ default: m.CarSchematicSvg })),
-);
 
 interface VehicleTpmsWidgetProps {
   size: WidgetSize;
@@ -43,7 +40,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
 
   return (
     <section
-      className={`bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl flex flex-col justify-between gap-1.5 h-full min-h-0 overflow-hidden ${
+      className={`md-card flex flex-col justify-between gap-1.5 h-full min-h-0 overflow-hidden ${
         size === 'full' ? 'p-4 sm:p-6' : size === 'compact' ? 'p-2.5' : 'p-3'
       }`}
     >
@@ -84,9 +81,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
       {/* COMPACT (1/6): Mini Schematic + Tire pressures only */}
       {size === 'compact' && (
         <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
-          <Suspense fallback={null}>
-            <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} tempUnit={tempUnit} mini />
-          </Suspense>
+          <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} tempUnit={tempUnit} mini />
         </div>
       )}
 
@@ -94,9 +89,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
       {size === 'column' && (
         <div className="flex-1 min-h-0 flex flex-col items-center justify-between gap-2 overflow-hidden">
           <div className="flex-1 min-h-0 flex items-center justify-center w-full">
-            <Suspense fallback={null}>
-              <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} tempUnit={tempUnit} compact={false} />
-            </Suspense>
+            <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} tempUnit={tempUnit} compact={false} />
           </div>
 
           <div className="grid grid-cols-2 gap-1.5 w-full shrink-0">
@@ -175,9 +168,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
           </div>
 
           <div className="flex items-center justify-center">
-            <Suspense fallback={null}>
-              <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} tempUnit={tempUnit} compact={false} />
-            </Suspense>
+            <CarSchematicSvg telemetry={telemetry} tpmsUnit={tpmsUnit} tempUnit={tempUnit} compact={false} />
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-1 gap-2.5">

@@ -43,7 +43,6 @@ export const STATUS_ICON_CATALOG: {
   { id: 'gps', label: 'GPS', group: 'system' },
   { id: 'hotspot', label: 'Точка доступа', group: 'system' },
   { id: 'alerts', label: 'Уведомления', group: 'system' },
-  { id: 'wakelock', label: 'Экран активен', group: 'system' },
   { id: 'theme', label: 'Смена темы', group: 'system' },
   { id: 'fuel', label: 'Уровень топлива', group: 'obd' },
   { id: 'coolant', label: 'Температура ОЖ', group: 'obd' },

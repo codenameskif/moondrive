@@ -114,7 +114,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
 
   return (
     <section
-      className={`bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl flex flex-col justify-between gap-1 h-full min-h-0 relative ${
+      className={`md-card flex flex-col justify-between gap-1 h-full min-h-0 relative ${
         size === 'full'
           ? 'p-4 sm:p-5 overflow-y-auto car-scroll'
           : size === 'compact'

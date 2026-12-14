@@ -197,7 +197,7 @@ describe('firstAid expiry utilities', () => {
       });
       const expired = problems.find((p) => p.id === 'kit-expired');
       expect(expired?.title).toContain('Sterile gauze bandage 5 m × 10 cm');
-      expect(expired?.detail).toContain('First aid & SOS');
+      expect(expired?.detail).toContain('Expired 9 d ago');
     } finally {
       await setLanguage('ru');
     }

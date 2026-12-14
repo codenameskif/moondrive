@@ -227,7 +227,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
 
   return (
     <section
-      className={`bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl flex flex-col justify-between gap-1 h-full min-h-0 overflow-hidden ${
+      className={`md-card flex flex-col justify-between gap-1 h-full min-h-0 overflow-hidden ${
         size === 'full' ? 'p-4 sm:p-6' : size === 'compact' ? 'p-2.5' : 'p-3'
       }`}
     >

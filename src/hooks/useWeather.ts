@@ -166,6 +166,31 @@ export function describeWmoCode(code: number): string {
   return t('Облачно');
 }
 
+const ARABIC_SCRIPT_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+export function hasArabicScript(value: string | null | undefined): boolean {
+  return typeof value === 'string' && ARABIC_SCRIPT_RE.test(value);
+}
+
+export function pickCleanCityName(data: {
+  city?: string;
+  locality?: string;
+  principalSubdivision?: string;
+}): { cityOrLocality: string | null; subdivision: string | null } {
+  const rawCity = (data.city || '').trim();
+  const rawLocality = (data.locality || '').trim();
+  const rawSub = (data.principalSubdivision || '').trim();
+
+  const cleanCity = rawCity && !hasArabicScript(rawCity) ? rawCity : null;
+  const cleanLocality = rawLocality && !hasArabicScript(rawLocality) ? rawLocality : null;
+  const cleanSub = rawSub && !hasArabicScript(rawSub) ? rawSub : null;
+
+  return {
+    cityOrLocality: cleanCity || cleanLocality,
+    subdivision: cleanSub,
+  };
+}
+
 function formatDayLabel(dateStr: string, index: number): string {
   if (index === 0) return t('Сегодня');
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -175,29 +200,80 @@ function formatDayLabel(dateStr: string, index: number): string {
   return `${wd.charAt(0).toUpperCase()}${wd.slice(1)}, ${d}`;
 }
 
-async function resolveCityNameFromCoords(
+interface BigDataCloudResponse {
+  city?: string;
+  locality?: string;
+  principalSubdivision?: string;
+}
+
+async function fetchBigDataCloudCity(
+  lat: number,
+  lon: number,
+  langCode: string,
+  signal?: AbortSignal,
+): Promise<BigDataCloudResponse | null> {
+  const res = await fetch(
+    `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
+      lat,
+    )}&longitude=${encodeURIComponent(lon)}&localityLanguage=${encodeURIComponent(langCode)}`,
+    { signal },
+  );
+  if (!res.ok) return null;
+  return (await res.json()) as BigDataCloudResponse;
+}
+
+export async function resolveCityNameFromCoords(
   lat: number,
   lon: number,
   langCode: string,
   signal?: AbortSignal,
 ): Promise<string | null> {
   try {
-    const res = await fetch(
-      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
-        lat,
-      )}&longitude=${encodeURIComponent(lon)}&localityLanguage=${langCode}`,
-      { signal },
-    );
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      city?: string;
-      locality?: string;
-      principalSubdivision?: string;
-    };
-    const name = (data.city || data.locality || data.principalSubdivision || '').trim();
-    return name || null;
+    const primary = await fetchBigDataCloudCity(lat, lon, langCode, signal);
+    const primaryPicked = primary ? pickCleanCityName(primary) : { cityOrLocality: null, subdivision: null };
+    if (primaryPicked.cityOrLocality) {
+      return primaryPicked.cityOrLocality;
+    }
+
+    // BigDataCloud returns Arabic script (kk-Arab) for some Kazakh cities (e.g. Atyrau, Karaganda, Shymkent).
+    // Fall back to Cyrillic ('ru') then Latin ('en') before settling for subdivision/null.
+    const fallbackLangs = langCode === 'kk' ? ['ru', 'en'] : langCode !== 'en' ? ['en'] : [];
+    let fallbackSubdivision = primaryPicked.subdivision;
+    for (const fbLang of fallbackLangs) {
+      if (signal?.aborted) return null;
+      const fbData = await fetchBigDataCloudCity(lat, lon, fbLang, signal);
+      if (!fbData) continue;
+      const fbPicked = pickCleanCityName(fbData);
+      if (fbPicked.cityOrLocality) {
+        return fbPicked.cityOrLocality;
+      }
+      if (!fallbackSubdivision && fbPicked.subdivision) {
+        fallbackSubdivision = fbPicked.subdivision;
+      }
+    }
+
+    return fallbackSubdivision || null;
   } catch {
     return null;
+  }
+}
+
+type WeatherErrorCode =
+  | 'offline'
+  | 'http'
+  | 'invalid'
+  | 'geo_failed'
+  | 'no_coords'
+  | 'timeout'
+  | 'no_data';
+
+type WeatherErrorState = { code: WeatherErrorCode } | { raw: string } | null;
+
+class CodedWeatherError extends Error {
+  readonly code: WeatherErrorCode;
+  constructor(code: WeatherErrorCode) {
+    super(code);
+    this.code = code;
   }
 }
 
@@ -208,14 +284,22 @@ export function useWeather(gps: GpsReading, online: boolean) {
   );
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<WeatherErrorState>(null);
   const activeControllerRef = useRef<AbortController | null>(null);
+  const langCityControllerRef = useRef<AbortController | null>(null);
   const searchControllerRef = useRef<AbortController | null>(null);
   const gpsRef = useRef<GpsReading>(gps);
   gpsRef.current = gps;
+  const savedLocationRef = useRef<SavedWeatherLocation | null>(savedLocation);
+  savedLocationRef.current = savedLocation;
   const lastFetchedSourceRef = useRef<'none' | 'ip' | 'gps' | 'saved'>('none');
   const lastFetchedCoordsRef = useRef<{ latitude: number; longitude: number } | null>(null);
   const lastGpsAttemptAtRef = useRef<number | null>(null);
+  const locationMetaRef = useRef<{
+    kind: 'saved' | 'gps' | 'ip';
+    resolvedFromApi: boolean;
+    ipFallbackCity?: string;
+  } | null>(null);
   const reverseGeocodeCacheRef = useRef<{
     latitude: number;
     longitude: number;
@@ -241,7 +325,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
 
       const res = await fetch(url, { signal });
       if (!res.ok) {
-        throw new Error(t('Ошибка ответа сервиса погоды'));
+        throw new CodedWeatherError('http');
       }
       const json = (await res.json()) as {
         current?: {
@@ -273,7 +357,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
 
       const cur = json.current;
       if (!cur || typeof cur.temperature_2m !== 'number') {
-        throw new Error(t('Некорректные данные погоды'));
+        throw new CodedWeatherError('invalid');
       }
 
       // Extract next 3 upcoming hours + 12h road-condition window relative to current location hour
@@ -346,44 +430,53 @@ export function useWeather(gps: GpsReading, online: boolean) {
         hourly12h,
         daily5d,
       });
-      setError(null);
+      setErrorState(null);
     },
     [],
   );
 
   const resolveCachedCityName = useCallback(
-    async (lat: number, lon: number, signal?: AbortSignal): Promise<string | null> => {
-      const langCode = getLang();
+    async (
+      lat: number,
+      lon: number,
+      signal?: AbortSignal,
+      langOverride?: string,
+    ): Promise<string | null> => {
+      const langCode = langOverride ?? getLang();
       const cached = reverseGeocodeCacheRef.current;
       if (
         cached &&
         cached.lang === langCode &&
+        !hasArabicScript(cached.name) &&
         haversineDistanceKm(cached.latitude, cached.longitude, lat, lon) <
           CITY_GEOCODE_CACHE_DISTANCE_KM
       ) {
         return cached.name;
       }
       const resolved = await resolveCityNameFromCoords(lat, lon, langCode, signal);
-      if (resolved) {
+      if (resolved && !hasArabicScript(resolved)) {
         reverseGeocodeCacheRef.current = {
           latitude: lat,
           longitude: lon,
           lang: langCode,
           name: resolved,
         };
+        return resolved;
       }
-      return resolved;
+      return null;
     },
     [],
   );
 
   const refreshWeather = useCallback(async () => {
     activeControllerRef.current?.abort();
+    langCityControllerRef.current?.abort();
+    langCityControllerRef.current = null;
 
     if (!online) {
       activeControllerRef.current = null;
       setLoading(false);
-      setError(t('Нет подключения к сети'));
+      setErrorState({ code: 'offline' });
       return;
     }
 
@@ -396,7 +489,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
     }, REQUEST_TIMEOUT_MS);
 
     setLoading(true);
-    setError(null);
+    setErrorState(null);
 
     try {
       const { signal } = controller;
@@ -406,6 +499,10 @@ export function useWeather(gps: GpsReading, online: boolean) {
         lastFetchedCoordsRef.current = {
           latitude: savedLocation.latitude,
           longitude: savedLocation.longitude,
+        };
+        locationMetaRef.current = {
+          kind: 'saved',
+          resolvedFromApi: false,
         };
         await fetchForecast(
           savedLocation.latitude,
@@ -430,6 +527,10 @@ export function useWeather(gps: GpsReading, online: boolean) {
           signal,
         );
         if (signal.aborted) return;
+        locationMetaRef.current = {
+          kind: 'gps',
+          resolvedFromApi: Boolean(cityName),
+        };
         await fetchForecast(
           currentGps.latitude,
           currentGps.longitude,
@@ -442,7 +543,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
       lastFetchedSourceRef.current = 'ip';
       const ipRes = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal });
       if (!ipRes.ok) {
-        throw new Error(t('Включите GPS или укажите город в настройках'));
+        throw new CodedWeatherError('geo_failed');
       }
       const ipData = (await ipRes.json()) as {
         city?: string;
@@ -452,21 +553,34 @@ export function useWeather(gps: GpsReading, online: boolean) {
       const lat = Number.parseFloat(ipData.latitude ?? '');
       const lon = Number.parseFloat(ipData.longitude ?? '');
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-        throw new Error(t('Укажите город в настройках'));
+        throw new CodedWeatherError('no_coords');
       }
       lastFetchedCoordsRef.current = { latitude: lat, longitude: lon };
       const localizedCity = await resolveCachedCityName(lat, lon, signal);
       if (signal.aborted) return;
-      await fetchForecast(lat, lon, localizedCity || ipData.city || t('По сети'), signal);
+      const cleanIpCity =
+        ipData.city && !hasArabicScript(ipData.city) ? ipData.city.trim() : undefined;
+      locationMetaRef.current = {
+        kind: 'ip',
+        resolvedFromApi: Boolean(localizedCity),
+        ipFallbackCity: cleanIpCity,
+      };
+      await fetchForecast(lat, lon, localizedCity || cleanIpCity || t('По сети'), signal);
     } catch (err) {
       if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
         if (timedOut && activeControllerRef.current === controller) {
-          setError(t('Превышено время ожидания ответа'));
+          setErrorState({ code: 'timeout' });
         }
         return;
       }
       if (activeControllerRef.current === controller) {
-        setError(err instanceof Error ? err.message : t('Нет данных погоды'));
+        if (err instanceof CodedWeatherError) {
+          setErrorState({ code: err.code });
+        } else if (err instanceof Error && err.message) {
+          setErrorState({ raw: err.message });
+        } else {
+          setErrorState({ code: 'no_data' });
+        }
       }
     } finally {
       window.clearTimeout(timeoutId);
@@ -511,6 +625,40 @@ export function useWeather(gps: GpsReading, online: boolean) {
     }
   }, [gps.available, gps.latitude, gps.longitude, online, refreshWeather, savedLocation]);
 
+  // Re-localize auto-detected city name when app language changes (without full forecast refetch)
+  useEffect(() => {
+    if (savedLocation !== null || !online) return;
+    const coords = lastFetchedCoordsRef.current;
+    const source = lastFetchedSourceRef.current;
+    if (!coords || (source !== 'gps' && source !== 'ip')) return;
+
+    langCityControllerRef.current?.abort();
+    const controller = new AbortController();
+    langCityControllerRef.current = controller;
+
+    void resolveCachedCityName(coords.latitude, coords.longitude, controller.signal, lang).then(
+      (resolved) => {
+        if (controller.signal.aborted || savedLocationRef.current !== null || !resolved) return;
+        const prevMeta = locationMetaRef.current;
+        locationMetaRef.current = {
+          kind: prevMeta?.kind ?? (source === 'ip' ? 'ip' : 'gps'),
+          resolvedFromApi: true,
+          ipFallbackCity: prevMeta?.ipFallbackCity,
+        };
+        setWeather((prev) =>
+          prev && prev.locationLabel !== resolved ? { ...prev, locationLabel: resolved } : prev,
+        );
+      },
+    );
+
+    return () => {
+      controller.abort();
+      if (langCityControllerRef.current === controller) {
+        langCityControllerRef.current = null;
+      }
+    };
+  }, [lang, online, resolveCachedCityName, savedLocation]);
+
   useEffect(() => {
     return () => {
       searchControllerRef.current?.abort();
@@ -531,7 +679,14 @@ export function useWeather(gps: GpsReading, online: boolean) {
       const res = await fetch(url, { signal: controller.signal });
       if (!res.ok) return [];
       const data = (await res.json()) as { results?: CitySearchResult[] };
-      return Array.isArray(data.results) ? data.results : [];
+      if (!Array.isArray(data.results)) return [];
+      return data.results
+        .filter((item) => item && typeof item.name === 'string' && !hasArabicScript(item.name))
+        .map((item) => ({
+          ...item,
+          country: item.country && !hasArabicScript(item.country) ? item.country : undefined,
+          admin1: item.admin1 && !hasArabicScript(item.admin1) ? item.admin1 : undefined,
+        }));
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return [];
       throw err;
@@ -566,6 +721,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
     lastFetchedSourceRef.current = 'none';
     lastFetchedCoordsRef.current = null;
     lastGpsAttemptAtRef.current = null;
+    locationMetaRef.current = null;
     setSavedLocation(null);
     notifyExtraStoreDirty();
   }, []);
@@ -573,14 +729,46 @@ export function useWeather(gps: GpsReading, online: boolean) {
   const localizedWeather = useMemo(() => {
     if (!weather) return null;
     void lang;
+    let locationLabel = weather.locationLabel;
+    const meta = locationMetaRef.current;
+    if (savedLocation === null && meta && !meta.resolvedFromApi) {
+      locationLabel =
+        meta.kind === 'ip' ? meta.ipFallbackCity || t('По сети') : t('По GPS');
+    } else if (hasArabicScript(locationLabel)) {
+      locationLabel =
+        meta?.kind === 'ip' ? meta.ipFallbackCity || t('По сети') : t('По GPS');
+    }
     return {
       ...weather,
+      locationLabel,
       daily5d: weather.daily5d.map((item, idx) => ({
         ...item,
         dayLabel: item.dateIso ? formatDayLabel(item.dateIso, idx) : item.dayLabel,
       })),
     };
-  }, [weather, lang]);
+  }, [weather, lang, savedLocation]);
+
+  const localizedError = useMemo(() => {
+    void lang;
+    if (!errorState) return null;
+    if ('raw' in errorState) return errorState.raw;
+    switch (errorState.code) {
+      case 'offline':
+        return t('Нет подключения к сети');
+      case 'http':
+        return t('Ошибка ответа сервиса погоды');
+      case 'invalid':
+        return t('Некорректные данные погоды');
+      case 'geo_failed':
+        return t('Включите GPS или укажите город в настройках');
+      case 'no_coords':
+        return t('Укажите город в настройках');
+      case 'timeout':
+        return t('Превышено время ожидания ответа');
+      case 'no_data':
+        return t('Нет данных погоды');
+    }
+  }, [errorState, lang]);
 
   const manualRefreshWeather = useCallback(() => {
     void refreshWeather();
@@ -589,7 +777,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
   return {
     weather: localizedWeather,
     loading,
-    error,
+    error: localizedError,
     savedCityName: savedLocation?.name ?? null,
     isManualLocation: savedLocation !== null,
     refreshWeather: manualRefreshWeather,

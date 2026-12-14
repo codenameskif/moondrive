@@ -17,6 +17,7 @@ import {
   type EcoTrackerState,
   type FatigueTrackerState,
 } from '../utils/longTripAssistant';
+import { useLang } from '../utils/i18n';
 import { playFatigueReminderBeep } from '../utils/soundAlert';
 
 const LONG_TRIP_STORAGE_KEY = 'moondrive_long_trip_v1';
@@ -97,6 +98,7 @@ export function useLongTripAssistant({
     initialRef.current = loadPersistedLongTrip();
   }
 
+  const lang = useLang();
   const [ecoState, setEcoState] = useState<EcoTrackerState>(() => initialRef.current!.eco);
   const [fatigueState, setFatigueState] = useState<FatigueTrackerState>(
     () => initialRef.current!.fatigue,
@@ -196,7 +198,10 @@ export function useLongTripAssistant({
     }
   }, [ecoState, fatigueState]);
 
-  const ecoSummary = useMemo(() => summarizeEcoScore(ecoState), [ecoState]);
+  const ecoSummary = useMemo(() => {
+    void lang;
+    return summarizeEcoScore(ecoState);
+  }, [ecoState, lang]);
   const fatigueStatus = useMemo(
     () => evaluateFatigueStatus(fatigueState, safetySettings, isDarkTheme, tickNowMs),
     [fatigueState, safetySettings, isDarkTheme, tickNowMs],

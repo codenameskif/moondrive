@@ -428,7 +428,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
       )}
 
       {hasNativePhone && needsPhonePerm && (
-        <div className="shrink-0 bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        <div className="shrink-0 md-card px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <Phone className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
             <span className="text-xs sm:text-sm font-medium text-zinc-800 dark:text-zinc-200">
@@ -447,7 +447,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
       )}
 
       {!btReady && !hasNativePhone && (
-        <div className="shrink-0 bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        <div className="shrink-0 md-card px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <Bluetooth className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
             <span className="text-xs sm:text-sm font-medium text-zinc-800 dark:text-zinc-200">
@@ -497,7 +497,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                           }
                         : undefined
                     }
-                    className="min-h-[44px] h-11 lg:h-14 [@media(max-height:660px)]:h-11 rounded-xl lg:rounded-2xl bg-white dark:bg-[#2A2D36] hover:bg-zinc-100 dark:hover:bg-zinc-700 border border-zinc-200/90 dark:border-zinc-700 flex flex-col items-center justify-center leading-none car-transition cursor-pointer active:scale-[0.97]"
+                    className="min-h-[44px] h-11 lg:h-14 [@media(max-height:660px)]:h-11 md-card hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70 flex flex-col items-center justify-center leading-none car-transition cursor-pointer active:scale-[0.97]"
                   >
                     <span className="font-mono-tabular text-lg lg:text-xl [@media(max-height:660px)]:text-lg font-bold text-zinc-900 dark:text-zinc-100">
                       {item.key}
@@ -718,7 +718,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
           {addFormOpen && activeTab !== 'recent' && (
             <form
               onSubmit={handleAddContact}
-              className="shrink-0 p-3 rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center gap-2"
+              className="shrink-0 p-3 md-card flex flex-wrap items-center gap-2"
             >
               <input
                 type="text"
@@ -776,7 +776,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                       type="button"
                       disabled={!canDial}
                       onClick={() => startCall(log.name, log.number)}
-                      className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200/80 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-[#333742] disabled:opacity-50 flex items-center gap-3.5 text-left car-transition cursor-pointer"
+                      className="w-full px-4 py-3 md-card hover:bg-zinc-50/80 dark:hover:bg-[#333742]/80 disabled:opacity-50 flex items-center gap-3.5 text-left car-transition cursor-pointer"
                     >
                       <span className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-[#333742] border border-zinc-200/70 dark:border-zinc-700 flex items-center justify-center text-xs font-semibold text-zinc-700 dark:text-zinc-300 shrink-0">
                         {getInitial(log.name)}
@@ -832,7 +832,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
               filteredContacts.map((contact) => (
                 <div
                   key={contact.id}
-                  className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200/80 dark:border-zinc-700 flex items-center gap-3.5"
+                  className="w-full px-4 py-3 md-card flex items-center gap-3.5"
                 >
                   <button
                     type="button"

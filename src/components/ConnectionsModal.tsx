@@ -323,7 +323,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={t('Центр подключений')}
-        className="w-full max-w-2xl max-h-full bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-3xl shadow-lg flex flex-col overflow-hidden"
+        className="w-full max-w-2xl max-h-full md-card-lg shadow-lg flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header + Quick Hardware Switch Strip + Tab Selector */}

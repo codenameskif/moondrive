@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CUSTOM_PID_PRESETS } from '../data/settingsCatalog';
 import {
   Elm327DemoEmulator,
+  OBD_PIDS,
   OBD_PID_BY_KEY,
   dtcSubsystem,
   dtcText,
@@ -27,6 +28,7 @@ import {
   computeWarmupPercent,
 } from './driverBriefing';
 import { formatCardinalDirection, formatCodeCountRu, pluralRu } from './units';
+import { setLanguage, t } from './i18n';
 
 describe('OBD-II hex and PID parsers', () => {
   it('parses byte arrays and Mode 01 PID payloads from ELM327 responses', () => {
@@ -336,5 +338,29 @@ describe('BoundedLruSet', () => {
     expect(large.has('ev-149')).toBe(false);
     expect(large.has('ev-150')).toBe(true);
     expect(large.has('ev-249')).toBe(true);
+  });
+});
+
+describe('OBD_PIDS localization', () => {
+  it('translates every OBD PID name and unit into English without Cyrillic leftovers', async () => {
+    try {
+      await setLanguage('en');
+      for (const pid of OBD_PIDS) {
+        const nameEn = t(pid.n);
+        expect(nameEn).not.toMatch(/[А-Яа-яЁё]/);
+        expect(nameEn).not.toBe(pid.n);
+        if (pid.u) {
+          const unitEn = t(pid.u);
+          expect(unitEn).not.toMatch(/[А-Яа-яЁё]/);
+        }
+      }
+
+      await setLanguage('kk');
+      expect(t('Скорость (по ЭБУ)')).toBe('Жылдамдық (ЭБУ)');
+      expect(t('Расход воздуха (ДМРВ)')).toBe('Ауа шығыны (MAF)');
+      expect(t('Бортсеть')).toBe('Борт желісі');
+    } finally {
+      await setLanguage('ru');
+    }
   });
 });

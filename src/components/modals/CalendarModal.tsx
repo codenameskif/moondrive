@@ -201,7 +201,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
       aria-labelledby="calendar-modal-title"
     >
       <div
-        className="w-full max-w-5xl h-full flex flex-col rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-3.5 sm:p-4 shadow-2xl text-zinc-900 dark:text-zinc-100 overflow-hidden"
+        className="w-full max-w-5xl h-full flex flex-col md-card p-3.5 sm:p-4 shadow-2xl text-zinc-900 dark:text-zinc-100 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

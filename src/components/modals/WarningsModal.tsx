@@ -135,7 +135,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
       aria-labelledby="warnings-modal-title"
     >
       <div
-        className="w-full max-w-md max-h-full flex flex-col rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100"
+        className="w-full max-w-md max-h-full flex flex-col md-card p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 shrink-0">

@@ -447,7 +447,7 @@ function collectCatalogStrings(relPath, tokens, codeKeys) {
     if (minLine === 1) return;
   } else if (baseName === 'gridLayout.ts') {
     for (const tok of tokens) {
-      if (tok.type === 'ident' && tok.value === 'WIDGET_SIZE_LABELS') {
+      if (minLine === 1 && tok.type === 'ident' && tok.value === 'WIDGET_SIZE_LABELS') {
         minLine = tok.line;
       } else if (minLine > 1 && tok.type === 'ident' && tok.value === 'computeHomeGridPlan') {
         maxLine = tok.line;
@@ -457,7 +457,7 @@ function collectCatalogStrings(relPath, tokens, codeKeys) {
     if (minLine === 1) return;
   } else if (baseName === 'obdDiagnostics.ts') {
     for (const tok of tokens) {
-      if (tok.type === 'ident' && tok.value === 'OBD_PIDS') {
+      if (minLine === 1 && tok.type === 'ident' && tok.value === 'OBD_PIDS') {
         minLine = tok.line;
       } else if (minLine > 1 && tok.type === 'ident' && tok.value === 'evalPidFormula') {
         maxLine = tok.line;
@@ -675,7 +675,9 @@ function main() {
       `i18n-check [${lang}]: найдено ключей в коде: ${codeKeys.size}, в ${lang}.json: ${Object.keys(dict).length}`,
     );
     if (missingKeys.length > 0) {
-      console.warn(`WARN: не переведено ключей в ${lang}.json: ${missingKeys.length}`);
+      errors.push(
+        `Не переведено ключей в ${lang}.json (${missingKeys.length}): ${missingKeys.slice(0, 5).join(', ')}${missingKeys.length > 5 ? ', ...' : ''}`,
+      );
     }
   }
 

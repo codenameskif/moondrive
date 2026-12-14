@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Bluetooth,
@@ -127,9 +127,7 @@ import {
   playHazardAlertBeep,
   playSpeedLimitBeep,
 } from '../../../utils/soundAlert';
-const FirstAidKitPanel = lazy(() =>
-  import('./FirstAidKitPanel').then((m) => ({ default: m.FirstAidKitPanel })),
-);
+import { FirstAidKitPanel } from './FirstAidKitPanel';
 
 export interface SecondaryTabsProps {
   activeTab: 'maint' | 'kit' | 'safe' | 'system' | 'apk';
@@ -1663,11 +1661,7 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
   }
 
   if (activeTab === 'kit') {
-    return (
-      <Suspense fallback={null}>
-        <FirstAidKitPanel settings={settings} onUpdateSettings={onUpdateSettings} />
-      </Suspense>
-    );
+    return <FirstAidKitPanel settings={settings} onUpdateSettings={onUpdateSettings} />;
   }
 
   if (activeTab === 'safe') {

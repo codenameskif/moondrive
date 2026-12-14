@@ -474,7 +474,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
         {/* Top Row: Left Summary (~30%) + Right Weather & Diagnostics (~70%) */}
         <div className="grid grid-cols-1 md:grid-cols-[minmax(230px,30%)_minmax(0,1fr)] gap-2 shrink-0">
           {/* Top-Left Summary Card */}
-          <section className="relative rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-2.5 sm:p-3.5 flex flex-col items-center justify-center text-center overflow-hidden">
+          <section className="relative md-card p-2.5 sm:p-3.5 flex flex-col items-center justify-center text-center overflow-hidden">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 top-0 h-32"
@@ -563,7 +563,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
         {/* Top-Right Stack: Weather + 2x2 Diagnostics */}
         <div className="flex flex-col gap-1.5 min-w-0">
           {/* 1. Weather & Road Situation Card */}
-          <section className="rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-2 sm:p-2.5 flex flex-col gap-1.5">
+          <section className="md-card p-2 sm:p-2.5 flex flex-col gap-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               {/* Current weather summary */}
               <div className="flex items-center gap-2.5 min-w-0">
@@ -724,7 +724,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
       {/* Middle Row: Long-Trip Assistant (Eco-score + Fatigue Timer + Nearby Fuel/Repair/Rest) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 shrink-0">
         {/* Eco-score & Fatigue Rest Timer */}
-        <section className="rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-3 flex flex-col justify-between gap-2.5">
+        <section className="md-card p-3 flex flex-col justify-between gap-2.5">
           {/* Eco-score */}
           {(safetySettings?.ecoScoreEnabled ?? true) && ecoSummary ? (
             <div className="flex items-start justify-between gap-3">
@@ -837,7 +837,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
         </section>
 
         {/* Quick Nearby Fuel / Repair / Rest Stops */}
-        <section className="rounded-2xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 p-3 flex flex-col justify-between gap-2">
+        <section className="md-card p-3 flex flex-col justify-between gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1 p-0.5 rounded-xl bg-zinc-100 dark:bg-[#333742]">
               {(
@@ -1024,7 +1024,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2">
+        <div className="md-card overflow-hidden grid grid-cols-1 sm:grid-cols-2">
           {checklistItems.map((item, idx) => {
             const checked = checkedSet.has(item.id);
             const isLastMobile = idx === checklistItems.length - 1;

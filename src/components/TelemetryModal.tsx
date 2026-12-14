@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import type {
   CanBusStatus,
   CustomPidDef,
@@ -7,12 +7,8 @@ import type {
   SafetySettings,
   TempUnit,
 } from '../types/launcher';
-import type { ObdConsoleTab } from './ObdTelemetryConsole';
+import { ObdTelemetryConsole, type ObdConsoleTab } from './ObdTelemetryConsole';
 import { t, useLang } from '../utils/i18n';
-
-const ObdTelemetryConsole = lazy(() =>
-  import('./ObdTelemetryConsole').then((m) => ({ default: m.ObdTelemetryConsole })),
-);
 
 interface TelemetryModalProps {
   open: boolean;
@@ -69,18 +65,10 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
       aria-label={t('Диагностика OBD-II и телеметрия')}
     >
       <div
-        className="w-full h-full bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-3 sm:p-4 lg:p-5 flex flex-col overflow-hidden shadow-2xl"
+        className="w-full h-full md-card p-3 sm:p-4 lg:p-5 flex flex-col overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <Suspense
-          fallback={
-            <div className="flex-1 flex items-center justify-center text-xs text-zinc-500 dark:text-zinc-400">
-              {t('Загрузка диагностики OBD-II…')}
-            </div>
-          }
-        >
-          <ObdTelemetryConsole {...consoleProps} onClose={onClose} />
-        </Suspense>
+        <ObdTelemetryConsole {...consoleProps} onClose={onClose} />
       </div>
     </div>
   );

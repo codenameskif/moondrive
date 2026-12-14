@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../data/defaults';
 import type { CanBusStatus, CarTelemetry } from '../types/launcher';
+import { setLanguage } from '../utils/i18n';
 import { collectDetectedProblems } from './driverBriefing';
 import {
   createInitialEcoState,
@@ -156,6 +157,31 @@ describe('longTripAssistant Eco-score', () => {
     expect(summary.peakBrakeMs2).toBeLessThanOrEqual(-3.0);
     expect(summary.currentAccelMs2).toBeLessThan(-3.0);
     expect(summary.score).toBeLessThan(85);
+  });
+
+  it('re-localizes ecoSummary tip across ru, kk, and en for the same ecoState', async () => {
+    const state = {
+      ...createInitialEcoState(),
+      sampleCount: 12,
+      overspeedCount: 1,
+      score: 69,
+    };
+
+    try {
+      await setLanguage('kk');
+      const kkTip = summarizeEcoScore(state).tip;
+      expect(kkTip).toContain('жылдамдық');
+
+      await setLanguage('ru');
+      const ruTip = summarizeEcoScore(state).tip;
+      expect(ruTip).toContain('Равномерная скорость');
+
+      await setLanguage('en');
+      const enTip = summarizeEcoScore(state).tip;
+      expect(enTip).toContain('Steady speed');
+    } finally {
+      await setLanguage('ru');
+    }
   });
 });
 

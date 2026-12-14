@@ -20,6 +20,7 @@ import type {
   SafetySettings,
   TempUnit,
   TpmsBridgeStatus,
+  UiStyle,
   VehicleSettings,
   WidgetId,
   WidgetSize,
@@ -62,6 +63,7 @@ interface HomeViewProps {
   onOpenRoadChecklist?: () => void;
   language?: LanguageCode;
   tempUnit?: TempUnit;
+  uiStyle?: UiStyle;
   reduceMotion: boolean;
   playLaunchAnimation?: boolean;
   onLaunchAnimationDone?: () => void;
@@ -150,6 +152,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   onOpenRoadChecklist,
   language = 'auto',
   tempUnit = 'c',
+  uiStyle = 'moondrive',
   reduceMotion,
   playLaunchAnimation = false,
   onLaunchAnimationDone,
@@ -346,108 +349,159 @@ export const HomeView = React.memo<HomeViewProps>(({
           launchActive ? 'home-bg-launch-in' : ''
         }`}
       >
-        <svg
-          viewBox="0 0 1280 720"
-          preserveAspectRatio="xMidYMid slice"
-          className="w-full h-full"
-        >
-          <defs>
-            <radialGradient id="homeBgAccentGlow" cx="76%" cy="24%" r="48%">
-              <stop offset="0%" stopColor="var(--accent-color)" stopOpacity="0.11" />
-              <stop offset="55%" stopColor="var(--accent-color)" stopOpacity="0.03" />
-              <stop offset="100%" stopColor="var(--accent-color)" stopOpacity="0" />
-            </radialGradient>
-            <radialGradient id="homeBgNeutralGlow" cx="18%" cy="32%" r="45%">
-              <stop offset="0%" stopColor="currentColor" stopOpacity="0.045" />
-              <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-            </radialGradient>
-            <pattern id="homeBgDots" width="22" height="22" patternUnits="userSpaceOnUse">
-              <circle cx="2" cy="2" r="1" fill="currentColor" fillOpacity="0.09" />
-            </pattern>
-            <linearGradient id="homeBgDotFade" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.85" />
-              <stop offset="55%" stopColor="#ffffff" stopOpacity="0.25" />
-              <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-            </linearGradient>
-            <mask id="homeBgDotMask">
-              <rect width="1280" height="720" fill="url(#homeBgDotFade)" />
-            </mask>
-          </defs>
+        {uiStyle === 'apple-tesla' ? (
+          <svg
+            viewBox="0 0 1280 720"
+            preserveAspectRatio="xMidYMid slice"
+            className="w-full h-full"
+          >
+            <defs>
+              <radialGradient id="atStudioHalo" cx="50%" cy="-6%" r="68%">
+                <stop offset="0%" stopColor="var(--accent-color)" stopOpacity="0.16" />
+                <stop offset="48%" stopColor="var(--accent-color)" stopOpacity="0.045" />
+                <stop offset="100%" stopColor="var(--accent-color)" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id="atStudioSoftCorner" cx="84%" cy="84%" r="48%">
+                <stop offset="0%" stopColor="currentColor" stopOpacity="0.055" />
+                <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+              </radialGradient>
+              <linearGradient id="atHorizonStroke" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="currentColor" stopOpacity="0" />
+                <stop offset="30%" stopColor="currentColor" stopOpacity="0.12" />
+                <stop offset="50%" stopColor="var(--accent-color)" stopOpacity="0.28" />
+                <stop offset="70%" stopColor="currentColor" stopOpacity="0.12" />
+                <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+              </linearGradient>
+            </defs>
 
-          {/* Soft ambient glow & subtle Nothing-inspired dot matrix */}
-          <rect width="1280" height="720" fill="url(#homeBgAccentGlow)" />
-          <rect width="1280" height="720" fill="url(#homeBgNeutralGlow)" />
-          <rect width="1280" height="720" fill="url(#homeBgDots)" mask="url(#homeBgDotMask)" />
+            {/* Calm Apple Studio overhead light + Tesla cockpit horizon */}
+            <rect width="1280" height="720" fill="url(#atStudioHalo)" />
+            <rect width="1280" height="720" fill="url(#atStudioSoftCorner)" />
 
-          {/* Precision geometric instrument arcs */}
-          <g fill="none" stroke="currentColor">
-            <circle cx="980" cy="150" r="210" strokeOpacity="0.06" strokeWidth="1" />
-            <circle
-              cx="980"
-              cy="150"
-              r="285"
-              strokeOpacity="0.055"
-              strokeWidth="1"
-              strokeDasharray="4 8"
+            <ellipse
+              cx="640"
+              cy="640"
+              rx="660"
+              ry="180"
+              fill="none"
+              stroke="url(#atHorizonStroke)"
+              strokeWidth="1.25"
             />
-            <circle cx="980" cy="150" r="365" strokeOpacity="0.04" strokeWidth="1" />
-            <line x1="980" y1="138" x2="980" y2="162" strokeOpacity="0.1" strokeWidth="1" />
-            <line x1="968" y1="150" x2="992" y2="150" strokeOpacity="0.1" strokeWidth="1" />
-          </g>
-
-          {/* Flowing parallel aerodynamic contour stripes */}
-          <g fill="none">
-            <path
-              d="M -120 390 C 160 220, 470 430, 810 235 C 1030 108, 1210 155, 1400 70"
-              stroke="currentColor"
-              strokeOpacity="0.05"
-              strokeWidth="1.2"
-            />
-            <path
-              d="M -120 412 C 168 242, 478 452, 818 257 C 1038 130, 1218 177, 1400 92"
+            <ellipse
+              cx="640"
+              cy="668"
+              rx="520"
+              ry="135"
+              fill="none"
               stroke="currentColor"
               strokeOpacity="0.06"
-              strokeWidth="1.2"
+              strokeWidth="1"
             />
-            <path
-              d="M -120 434 C 176 264, 486 474, 826 279 C 1046 152, 1226 199, 1400 114"
-              stroke="var(--accent-color)"
-              strokeOpacity="0.22"
-              strokeWidth="1.5"
-            />
-            <path
-              d="M -120 456 C 184 286, 494 496, 834 301 C 1054 174, 1234 221, 1400 136"
-              stroke="currentColor"
-              strokeOpacity="0.07"
-              strokeWidth="1.2"
-            />
-            <path
-              d="M -120 478 C 192 308, 502 518, 842 323 C 1062 196, 1242 243, 1400 158"
-              stroke="currentColor"
-              strokeOpacity="0.055"
-              strokeWidth="1.2"
-            />
-            <path
-              d="M -120 500 C 200 330, 510 540, 850 345 C 1070 218, 1250 265, 1400 180"
-              stroke="currentColor"
-              strokeOpacity="0.045"
-              strokeWidth="1.1"
-            />
-            <path
-              d="M -120 522 C 208 352, 518 562, 858 367 C 1078 240, 1258 287, 1400 202"
-              stroke="var(--accent-color)"
-              strokeOpacity="0.11"
-              strokeWidth="1.1"
-            />
-          </g>
+          </svg>
+        ) : (
+          <svg
+            viewBox="0 0 1280 720"
+            preserveAspectRatio="xMidYMid slice"
+            className="w-full h-full"
+          >
+            <defs>
+              <radialGradient id="homeBgAccentGlow" cx="76%" cy="24%" r="48%">
+                <stop offset="0%" stopColor="var(--accent-color)" stopOpacity="0.11" />
+                <stop offset="55%" stopColor="var(--accent-color)" stopOpacity="0.03" />
+                <stop offset="100%" stopColor="var(--accent-color)" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id="homeBgNeutralGlow" cx="18%" cy="32%" r="45%">
+                <stop offset="0%" stopColor="currentColor" stopOpacity="0.045" />
+                <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+              </radialGradient>
+              <pattern id="homeBgDots" width="22" height="22" patternUnits="userSpaceOnUse">
+                <circle cx="2" cy="2" r="1" fill="currentColor" fillOpacity="0.09" />
+              </pattern>
+              <linearGradient id="homeBgDotFade" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.85" />
+                <stop offset="55%" stopColor="#ffffff" stopOpacity="0.25" />
+                <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+              </linearGradient>
+              <mask id="homeBgDotMask">
+                <rect width="1280" height="720" fill="url(#homeBgDotFade)" />
+              </mask>
+            </defs>
 
-          {/* Crisp diagonal speed lines in upper-left open canvas */}
-          <g fill="none" stroke="currentColor" strokeOpacity="0.055" strokeWidth="1">
-            <line x1="64" y1="78" x2="210" y2="78" />
-            <line x1="64" y1="88" x2="152" y2="88" />
-            <line x1="64" y1="98" x2="112" y2="98" />
-          </g>
-        </svg>
+            {/* Soft ambient glow & subtle Nothing-inspired dot matrix */}
+            <rect width="1280" height="720" fill="url(#homeBgAccentGlow)" />
+            <rect width="1280" height="720" fill="url(#homeBgNeutralGlow)" />
+            <rect width="1280" height="720" fill="url(#homeBgDots)" mask="url(#homeBgDotMask)" />
+
+            {/* Precision geometric instrument arcs */}
+            <g fill="none" stroke="currentColor">
+              <circle cx="980" cy="150" r="210" strokeOpacity="0.06" strokeWidth="1" />
+              <circle
+                cx="980"
+                cy="150"
+                r="285"
+                strokeOpacity="0.055"
+                strokeWidth="1"
+                strokeDasharray="4 8"
+              />
+              <circle cx="980" cy="150" r="365" strokeOpacity="0.04" strokeWidth="1" />
+              <line x1="980" y1="138" x2="980" y2="162" strokeOpacity="0.1" strokeWidth="1" />
+              <line x1="968" y1="150" x2="992" y2="150" strokeOpacity="0.1" strokeWidth="1" />
+            </g>
+
+            {/* Flowing parallel aerodynamic contour stripes */}
+            <g fill="none">
+              <path
+                d="M -120 390 C 160 220, 470 430, 810 235 C 1030 108, 1210 155, 1400 70"
+                stroke="currentColor"
+                strokeOpacity="0.05"
+                strokeWidth="1.2"
+              />
+              <path
+                d="M -120 412 C 168 242, 478 452, 818 257 C 1038 130, 1218 177, 1400 92"
+                stroke="currentColor"
+                strokeOpacity="0.06"
+                strokeWidth="1.2"
+              />
+              <path
+                d="M -120 434 C 176 264, 486 474, 826 279 C 1046 152, 1226 199, 1400 114"
+                stroke="var(--accent-color)"
+                strokeOpacity="0.22"
+                strokeWidth="1.5"
+              />
+              <path
+                d="M -120 456 C 184 286, 494 496, 834 301 C 1054 174, 1234 221, 1400 136"
+                stroke="currentColor"
+                strokeOpacity="0.07"
+                strokeWidth="1.2"
+              />
+              <path
+                d="M -120 478 C 192 308, 502 518, 842 323 C 1062 196, 1242 243, 1400 158"
+                stroke="currentColor"
+                strokeOpacity="0.055"
+                strokeWidth="1.2"
+              />
+              <path
+                d="M -120 500 C 200 330, 510 540, 850 345 C 1070 218, 1250 265, 1400 180"
+                stroke="currentColor"
+                strokeOpacity="0.045"
+                strokeWidth="1.1"
+              />
+              <path
+                d="M -120 522 C 208 352, 518 562, 858 367 C 1078 240, 1258 287, 1400 202"
+                stroke="var(--accent-color)"
+                strokeOpacity="0.11"
+                strokeWidth="1.1"
+              />
+            </g>
+
+            {/* Crisp diagonal speed lines in upper-left open canvas */}
+            <g fill="none" stroke="currentColor" strokeOpacity="0.055" strokeWidth="1">
+              <line x1="64" y1="78" x2="210" y2="78" />
+              <line x1="64" y1="88" x2="152" y2="88" />
+              <line x1="64" y1="98" x2="112" y2="98" />
+            </g>
+          </svg>
+        )}
       </div>
 
       {/* 6-Region (3-Column × 2-Row) Viewport-Locked Bento Grid */}

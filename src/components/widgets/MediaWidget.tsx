@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
@@ -50,9 +50,7 @@ import {
 } from '../../utils/visualizerMode';
 import { WidgetSizeButton } from './WidgetSizeButton';
 
-const MediaSpectrumCanvas = lazy(() =>
-  import('./MediaSpectrumCanvas').then((m) => ({ default: m.MediaSpectrumCanvas })),
-);
+import { MediaSpectrumCanvas } from './MediaSpectrumCanvas';
 
 interface MediaWidgetProps {
   size: WidgetSize;
@@ -796,20 +794,18 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
             </div>
           )}
 
-          <Suspense fallback={null}>
-            <MediaSpectrumCanvas
-              variant="strip"
-              isPlaying={bgSpectrumPlaying}
-              reduceMotion={reduceMotion}
-              readSpectrum={readSpectrum}
-              activeSource={activeSource}
-              usingExternalMedia={usingExternalMedia}
-              hasTrack={Boolean(track)}
-              fmFrequency={fmFrequency}
-              onCanvasClick={() => setIsVisualizerFullscreen(true)}
-              className={isFullLeft ? 'h-12 w-full max-w-sm' : 'h-9 w-full max-w-[240px]'}
-            />
-          </Suspense>
+          <MediaSpectrumCanvas
+            variant="strip"
+            isPlaying={bgSpectrumPlaying}
+            reduceMotion={reduceMotion}
+            readSpectrum={readSpectrum}
+            activeSource={activeSource}
+            usingExternalMedia={usingExternalMedia}
+            hasTrack={Boolean(track)}
+            fmFrequency={fmFrequency}
+            onCanvasClick={() => setIsVisualizerFullscreen(true)}
+            className={isFullLeft ? 'h-12 w-full max-w-sm' : 'h-9 w-full max-w-[240px]'}
+          />
 
           {!isFullLeft && size !== 'compact' && fmPresets.length > 0 && (
             <div className="grid grid-cols-3 gap-1.5 w-full max-w-md">
@@ -917,19 +913,17 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
             isFullLeft ? 'w-28 h-28 lg:w-36 lg:h-36 xl:w-40 xl:h-40' : 'w-28 h-28 xl:w-32 xl:h-32'
           } shrink-0 flex items-center justify-center rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-color)]`}
         >
-          <Suspense fallback={null}>
-            <MediaSpectrumCanvas
-              variant="radial"
-              isPlaying={bgSpectrumPlaying}
-              reduceMotion={reduceMotion}
-              readSpectrum={readSpectrum}
-              activeSource={activeSource}
-              usingExternalMedia={usingExternalMedia}
-              hasTrack={Boolean(track)}
-              fmFrequency={fmFrequency}
-              className="absolute inset-0"
-            />
-          </Suspense>
+          <MediaSpectrumCanvas
+            variant="radial"
+            isPlaying={bgSpectrumPlaying}
+            reduceMotion={reduceMotion}
+            readSpectrum={readSpectrum}
+            activeSource={activeSource}
+            usingExternalMedia={usingExternalMedia}
+            hasTrack={Boolean(track)}
+            fmFrequency={fmFrequency}
+            className="absolute inset-0"
+          />
           <div
             className={`relative ${
               isFullLeft ? 'w-18 h-18 lg:w-22 lg:h-22 xl:w-24 xl:h-24' : 'w-18 h-18 xl:w-20 xl:h-20'
@@ -990,7 +984,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
 
   return (
     <section
-      className={`bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl flex flex-col justify-between gap-1 h-full min-h-0 overflow-hidden ${
+      className={`md-card flex flex-col justify-between gap-1 h-full min-h-0 overflow-hidden ${
         size === 'full' ? 'p-3 sm:p-4' : size === 'compact' ? 'p-2.5' : 'p-3'
       }`}
     >
@@ -1094,22 +1088,20 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
             </div>
 
             {rightView === 'visual' ? (
-              <Suspense fallback={<div className="flex-1 min-h-0" />}>
-                <MediaSpectrumCanvas
-                  variant="panel"
-                  isPlaying={bgSpectrumPlaying}
-                  reduceMotion={reduceMotion}
-                  readSpectrum={readSpectrum}
-                  readWaveform={readWaveform}
-                  activeSource={activeSource}
-                  usingExternalMedia={usingExternalMedia}
-                  hasTrack={Boolean(track)}
-                  fmFrequency={fmFrequency}
-                  mode={visualizerMode}
-                  onModeChange={handleVisualizerModeChange}
-                  onCanvasClick={() => setIsVisualizerFullscreen(true)}
-                />
-              </Suspense>
+              <MediaSpectrumCanvas
+                variant="panel"
+                isPlaying={bgSpectrumPlaying}
+                reduceMotion={reduceMotion}
+                readSpectrum={readSpectrum}
+                readWaveform={readWaveform}
+                activeSource={activeSource}
+                usingExternalMedia={usingExternalMedia}
+                hasTrack={Boolean(track)}
+                fmFrequency={fmFrequency}
+                mode={visualizerMode}
+                onModeChange={handleVisualizerModeChange}
+                onCanvasClick={() => setIsVisualizerFullscreen(true)}
+              />
             ) : rightView === 'dsp' ? (
               <div className="flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-y-auto car-scroll pr-1">
                 <SegmentedSwitch<EqPreset>
@@ -1396,28 +1388,26 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
 
             {/* Full-Viewport Interactive Canvas Visualizer (click Canvas to collapse) */}
             <div className="flex-1 min-h-0 flex flex-col">
-              <Suspense fallback={<div className="flex-1 min-h-0" />}>
-                <MediaSpectrumCanvas
-                  variant="panel"
-                  isFullscreen
-                  hideToolbar
-                  isPlaying={isPlaying}
-                  reduceMotion={reduceMotion}
-                  readSpectrum={readSpectrum}
-                  readWaveform={readWaveform}
-                  activeSource={activeSource}
-                  usingExternalMedia={usingExternalMedia}
-                  hasTrack={Boolean(track)}
-                  fmFrequency={fmFrequency}
-                  mode={visualizerMode}
-                  onModeChange={handleVisualizerModeChange}
-                  onCanvasClick={() => setIsVisualizerFullscreen(false)}
-                />
-              </Suspense>
+              <MediaSpectrumCanvas
+                variant="panel"
+                isFullscreen
+                hideToolbar
+                isPlaying={isPlaying}
+                reduceMotion={reduceMotion}
+                readSpectrum={readSpectrum}
+                readWaveform={readWaveform}
+                activeSource={activeSource}
+                usingExternalMedia={usingExternalMedia}
+                hasTrack={Boolean(track)}
+                fmFrequency={fmFrequency}
+                mode={visualizerMode}
+                onModeChange={handleVisualizerModeChange}
+                onCanvasClick={() => setIsVisualizerFullscreen(false)}
+              />
             </div>
 
             {/* Bottom Strip: Progress + Transport Controls */}
-            <div className="flex items-center justify-between gap-4 shrink-0 bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl px-4 py-2.5">
+            <div className="flex items-center justify-between gap-4 shrink-0 md-card px-4 py-2.5">
               <MediaTrackProgress
                 variant="fullscreen"
                 getElapsedSec={getElapsedSec}

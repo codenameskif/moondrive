@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Car,
@@ -37,13 +37,8 @@ import type {
   SystemEventLogEntry,
 } from '../../types/nativeBridge';
 import { t, useLang } from '../../utils/i18n';
-
-const SettingsPrimaryTabs = lazy(() =>
-  import('./settings/SettingsPrimaryTabs').then((m) => ({ default: m.SettingsPrimaryTabs })),
-);
-const SettingsSecondaryTabs = lazy(() =>
-  import('./settings/SettingsSecondaryTabs').then((m) => ({ default: m.SettingsSecondaryTabs })),
-);
+import { SettingsPrimaryTabs } from './settings/SettingsPrimaryTabs';
+import { SettingsSecondaryTabs } from './settings/SettingsSecondaryTabs';
 
 export type SettingsCategory =
   | 'view'
@@ -245,7 +240,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
     <div className="h-full p-2 overflow-hidden">
       <div className="h-full grid grid-cols-1 md:grid-cols-[230px_1fr] gap-2">
         {/* Left Navigation Sidebar */}
-        <aside className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-2.5 flex md:flex-col gap-1.5 overflow-x-auto md:overflow-y-auto car-scroll shrink-0">
+        <aside className="md-card p-2.5 flex md:flex-col gap-1.5 overflow-x-auto md:overflow-y-auto car-scroll shrink-0">
           {settingsCats.map((item) => {
             const active = activeTab === item.id;
             const kitDotColor = kitDotColorFor(item.id);
@@ -256,8 +251,8 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                 onClick={() => setActiveTab(item.id)}
                 className={`min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-left text-xs sm:text-sm font-medium car-transition cursor-pointer whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#333742]'
+                    ? 'md-dock-btn-active'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-[#333742]/80'
                 }`}
               >
                 {item.icon}
@@ -271,16 +266,9 @@ export const SettingsView = React.memo<SettingsViewProps>(({
         {/* Right Detail Panel */}
         <section
           ref={detailScrollRef}
-          className="bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-5 sm:p-6 overflow-y-auto car-scroll"
+          className="md-card p-5 sm:p-6 overflow-y-auto car-scroll"
         >
-          <Suspense
-            fallback={
-              <div className="h-full min-h-[160px] flex items-center justify-center text-xs text-zinc-500 dark:text-zinc-400">
-                {t('Загрузка раздела…')}
-              </div>
-            }
-          >
-            {isPrimaryTab ? (
+          {isPrimaryTab ? (
               <SettingsPrimaryTabs
                 activeTab={activeTab}
                 settings={settings}
@@ -349,9 +337,8 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                 onResetDefaults={onResetDefaults}
                 onTestDrivingMode={onTestDrivingMode}
                 githubUpdate={githubUpdate}
-              />
-            )}
-          </Suspense>
+            />
+          )}
         </section>
       </div>
     </div>

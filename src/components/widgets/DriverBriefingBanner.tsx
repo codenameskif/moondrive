@@ -421,7 +421,7 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
         key={current.slideKey ?? `${current.categoryLabel}:${current.title}`}
         className={`min-w-0 flex-1 ${reduceMotion ? '' : 'briefing-slide-in'}`}
       >
-        <div className="text-base sm:text-[18px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50 line-clamp-2">
+        <div className="text-sm sm:text-base font-semibold leading-snug text-zinc-900 dark:text-zinc-50 line-clamp-2">
           {current.title}
         </div>
         <div className="text-xs sm:text-[13px] leading-snug text-zinc-600 dark:text-zinc-300 truncate mt-0.5">

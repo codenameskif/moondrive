@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   GPS_WEATHER_REFETCH_DISTANCE_KM,
   MIN_GPS_REFETCH_INTERVAL_MS,
+  hasArabicScript,
   haversineDistanceKm,
+  pickCleanCityName,
+  resolveCityNameFromCoords,
   shouldTriggerAutoGpsWeatherFetch,
 } from './useWeather';
 
@@ -154,5 +157,85 @@ describe('useWeather GPS throttling', () => {
         nowMs: 1_000_000,
       }),
     ).toBe(false);
+  });
+});
+
+describe('useWeather Arabic-script filtering & reverse geocoding fallback', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('detects Arabic script in city names and preserves Cyrillic/Latin', () => {
+    expect(hasArabicScript('اتيراؤ')).toBe(true);
+    expect(hasArabicScript('قاراعاندى')).toBe(true);
+    expect(hasArabicScript('Атырау')).toBe(false);
+    expect(hasArabicScript('Алматы')).toBe(false);
+    expect(hasArabicScript('Atyrau')).toBe(false);
+
+    expect(
+      pickCleanCityName({
+        city: 'اتيراؤ',
+        locality: 'اتيراؤ',
+        principalSubdivision: 'Атырау облысы',
+      }),
+    ).toEqual({
+      cityOrLocality: null,
+      subdivision: 'Атырау облысы',
+    });
+  });
+
+  it('falls back from Arabic kk reverse-geocode result to Russian/English city name', async () => {
+    const fetchMock = vi.fn(async (url: string | URL) => {
+      const s = String(url);
+      if (s.includes('localityLanguage=kk')) {
+        return {
+          ok: true,
+          json: async () => ({
+            city: 'اتيراؤ',
+            locality: 'اتيراؤ',
+            principalSubdivision: 'Атырау облысы',
+          }),
+        };
+      }
+      if (s.includes('localityLanguage=ru')) {
+        return {
+          ok: true,
+          json: async () => ({
+            city: 'Атырау',
+            locality: 'Атырау',
+            principalSubdivision: 'Атырауская область',
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          city: 'Atyrau',
+          locality: 'Atyrau',
+          principalSubdivision: 'Atyrau oblysy',
+        }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const city = await resolveCityNameFromCoords(47.1164, 51.8833, 'kk');
+    expect(city).toBe('Атырау');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps Cyrillic kk city names directly without extra fallback requests', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        city: 'Алматы',
+        locality: 'Алматы',
+        principalSubdivision: 'Алматы',
+      }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const city = await resolveCityNameFromCoords(43.222, 76.8512, 'kk');
+    expect(city).toBe('Алматы');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
