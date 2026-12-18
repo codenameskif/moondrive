@@ -71,7 +71,9 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
   canWsUrl: 'ws://127.0.0.1:8765',
   obdWifiAddress: '192.168.0.10:35000',
   themeSettings: {
-    uiStyle: 'moondrive',
+    backgroundStyle: 'aero',
+    dockStyle: 'classic',
+    dockPosition: 'bottom',
     mode: 'auto-time',
     dayStartHour: 7,
     nightStartHour: 19,
@@ -105,6 +107,10 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     balanceX: 0,
     balanceY: 0,
     speedVolumeComp: true,
+    speedVolumeMinSpeedKmh: 25,
+    speedVolumeMaxBoost: 15,
+    speedVolumeSource: 'auto',
+    swipeGesturesEnabled: true,
   },
   vehicleSettings: {
     driveMode: 'comfort',
@@ -122,6 +128,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
   },
   launcherLayout: {
     dockApps: ['navi', 'media', 'checklist', 'obd', 'phone', 'apps', 'settings'],
+    dockMaxApps: 8,
     dockIconOverrides: {},
     pinnedAndroidApps: {},
     homePreset: 'bottom-row',
@@ -140,6 +147,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     androidTarget: 'android-7+',
   },
   statusBarSettings: {
+    enabled: true,
     showClock: true,
     showSeconds: false,
     timeFormat: 'auto',
@@ -311,4 +319,5 @@ export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: strin
   widgets: { label: 'Виджеты', sub: 'Конструктор сетки главного экрана' },
   checklist: { label: 'В дорогу', sub: 'Чек-лист дальней поездки' },
   kit: { label: 'Аптечка и ЧС', sub: 'Сроки годности, комплект и таймер жгута' },
+  weather: { label: 'Погода', sub: 'Ощущения, перепады, кривая и прогноз на 7 дней' },
 };

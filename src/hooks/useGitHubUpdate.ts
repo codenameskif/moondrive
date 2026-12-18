@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../utils/i18n';
 import {
+  GitHubRateLimitError,
   UPDATE_CHECK_TTL_MS,
+  UPDATE_ERROR_COOLDOWN_MS,
   compareVersions,
   fetchLatestGitHubRelease,
   readCachedUpdateState,
   resolveCurrentAppVersion,
   writeCachedUpdateState,
   type GitHubReleaseInfo,
+  type GitHubUpdateCacheEntry,
 } from '../utils/githubUpdater';
 
 export type GitHubUpdateStatus =
@@ -30,6 +33,21 @@ export interface UseGitHubUpdateResult {
 
 let sharedInFlightPromise: Promise<GitHubReleaseInfo> | null = null;
 
+function shouldSkipAutoCheck(cached: GitHubUpdateCacheEntry | null, now = Date.now()): boolean {
+  if (!cached) return false;
+  if (cached.release !== null && now - cached.checkedAt < UPDATE_CHECK_TTL_MS) {
+    return true;
+  }
+  if (
+    typeof cached.errorCooldownUntil === 'number' &&
+    Number.isFinite(cached.errorCooldownUntil) &&
+    now < cached.errorCooldownUntil
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function useGitHubUpdate(autoCheckOnMount = true): UseGitHubUpdateResult {
   const currentVersion = resolveCurrentAppVersion();
   const initialCache = useRef(readCachedUpdateState()).current;
@@ -51,13 +69,9 @@ export function useGitHubUpdate(autoCheckOnMount = true): UseGitHubUpdateResult 
 
   const checkForUpdates = useCallback(async (force = false) => {
     const cached = readCachedUpdateState();
-    const cacheFresh =
-      !force &&
-      cached !== null &&
-      cached.release !== null &&
-      Date.now() - cached.checkedAt < UPDATE_CHECK_TTL_MS;
+    const skipAuto = !force && shouldSkipAutoCheck(cached);
 
-    if (cacheFresh && cached) {
+    if (skipAuto && cached) {
       if (mountedRef.current) {
         setLatestRelease(cached.release);
         setCheckedAt(cached.checkedAt);
@@ -77,7 +91,7 @@ export function useGitHubUpdate(autoCheckOnMount = true): UseGitHubUpdateResult 
       }
       const release = await sharedInFlightPromise;
       const now = Date.now();
-      writeCachedUpdateState({ checkedAt: now, release });
+      writeCachedUpdateState({ checkedAt: now, release, errorCooldownUntil: null });
       if (mountedRef.current) {
         setLatestRelease(release);
         setCheckedAt(now);
@@ -86,6 +100,16 @@ export function useGitHubUpdate(autoCheckOnMount = true): UseGitHubUpdateResult 
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : t('Ошибка проверки обновлений с GitHub');
+      const now = Date.now();
+      const cooldownUntil =
+        err instanceof GitHubRateLimitError && err.resetAtMs !== null
+          ? Math.max(now + 60_000, err.resetAtMs + 5_000)
+          : now + UPDATE_ERROR_COOLDOWN_MS;
+      writeCachedUpdateState({
+        checkedAt: cached?.checkedAt ?? now,
+        release: cached?.release ?? null,
+        errorCooldownUntil: cooldownUntil,
+      });
       if (mountedRef.current) {
         setError(msg);
       }
@@ -100,11 +124,7 @@ export function useGitHubUpdate(autoCheckOnMount = true): UseGitHubUpdateResult 
   useEffect(() => {
     if (!autoCheckOnMount) return;
     const cached = readCachedUpdateState();
-    const cacheFresh =
-      cached !== null &&
-      cached.release !== null &&
-      Date.now() - cached.checkedAt < UPDATE_CHECK_TTL_MS;
-    if (!cacheFresh) {
+    if (!shouldSkipAutoCheck(cached)) {
       void checkForUpdates(false);
     }
   }, [autoCheckOnMount, checkForUpdates]);

@@ -4,6 +4,7 @@ import {
   Bluetooth,
   Camera,
   Car,
+  CloudSun,
   Compass,
   Disc3,
   Flame,
@@ -40,15 +41,21 @@ import { DOCK_CATALOG } from './defaults';
 export const ALL_DOCK_APP_IDS: Exclude<BuiltinDockItemId, 'home'>[] = [
   'navi',
   'media',
+  'radio',
+  'weather',
   'checklist',
   'kit',
+  'vehicle',
   'obd',
   'phone',
+  'connectivity',
   'apps',
   'settings',
 ];
 
-export const MAX_DOCK_APPS = 8;
+export const MIN_DOCK_APPS = 3;
+export const MAX_DOCK_APPS = 10;
+export const DEFAULT_DOCK_MAX_APPS = 8;
 
 export const DEFAULT_DOCK_ICONS: Record<BuiltinDockItemId, DockIconKey> = {
   home: 'home',
@@ -64,6 +71,7 @@ export const DEFAULT_DOCK_ICONS: Record<BuiltinDockItemId, DockIconKey> = {
   widgets: 'sliders',
   checklist: 'road',
   kit: 'heart-pulse',
+  weather: 'cloud-sun',
 };
 
 export const DOCK_ICON_CHOICES: Array<{ key: DockIconKey; label: string }> = [
@@ -85,6 +93,7 @@ export const DOCK_ICON_CHOICES: Array<{ key: DockIconKey; label: string }> = [
   { key: 'navigation', label: 'Маршрут' },
   { key: 'map-pin', label: 'Точка' },
   { key: 'compass', label: 'Компас' },
+  { key: 'cloud-sun', label: 'Погода' },
   { key: 'camera', label: 'Камера' },
   { key: 'grid', label: 'Сетка' },
   { key: 'layers', label: 'Слои' },
@@ -211,6 +220,8 @@ export function renderDockIconByKey(
       return <ListChecks className={className} />;
     case 'heart-pulse':
       return <HeartPulse className={className} />;
+    case 'cloud-sun':
+      return <CloudSun className={className} />;
     case 'road':
       return (
         <svg

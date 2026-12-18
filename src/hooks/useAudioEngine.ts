@@ -7,6 +7,15 @@ import { buildCoverQueryParts, fetchAlbumCoverArt, getCachedCoverArt } from '../
 import { recordAppError, safeLocalStorageSet } from '../utils/errorLog';
 import { t } from '../utils/i18n';
 import { getNativeBridge, parseBridgeOperationResult, parseBridgePayload, subscribeNativeEvent } from '../utils/nativeBridge';
+import {
+  computeSpeedVolumeCurveBoost,
+  createInitialSpeedVolumeState,
+  normalizeSpeedVolumeSettings,
+  resolveSpeedForVolume,
+  stepSpeedVolume,
+  type ResolvedSpeedVolumeSource,
+  type SpeedVolumeState,
+} from '../utils/speedVolume';
 
 const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000];
 const FM_PRESETS_KEY = 'moondrive_fm_presets_v1';
@@ -33,13 +42,17 @@ export function computeEffectiveVolume(
   baseVolume: number,
   speedVolumeComp: boolean,
   speedKmh: number | null,
+  options?: { minSpeedKmh?: number; maxBoost?: number },
 ): number {
   const clampedBase = Math.min(100, Math.max(0, Math.round(baseVolume)));
   if (clampedBase <= 0) return 0;
   if (!speedVolumeComp || speedKmh === null || !Number.isFinite(speedKmh) || speedKmh <= 0) {
     return clampedBase;
   }
-  return Math.min(100, Math.round(clampedBase + speedKmh * 0.12));
+  const boost = Math.round(
+    computeSpeedVolumeCurveBoost(speedKmh, options?.minSpeedKmh, options?.maxBoost),
+  );
+  return Math.min(100, clampedBase + boost);
 }
 
 export function useAudioProgress(
@@ -66,6 +79,7 @@ export function useAudioEngine(
   speedKmh: number | null,
   interceptExternalMedia = true,
   autoFetchCovers = true,
+  speedInputs?: { obdSpeedKmh?: number | null; gpsSpeedKmh?: number | null },
 ) {
   const [tracks, setTracks] = useState<MediaTrack[]>([]);
   const [trackIndex, setTrackIndex] = useState<number>(0);
@@ -259,11 +273,137 @@ export function useAudioEngine(
     };
   }, []);
 
-  const effectiveVolume = computeEffectiveVolume(
-    audioSettings.volume,
-    audioSettings.speedVolumeComp,
-    speedKmh,
+  const normalizedSpeedVol = useMemo(
+    () =>
+      normalizeSpeedVolumeSettings({
+        speedVolumeComp: audioSettings.speedVolumeComp,
+        speedVolumeMinSpeedKmh: audioSettings.speedVolumeMinSpeedKmh,
+        speedVolumeMaxBoost: audioSettings.speedVolumeMaxBoost,
+        speedVolumeSource: audioSettings.speedVolumeSource,
+      }),
+    [
+      audioSettings.speedVolumeComp,
+      audioSettings.speedVolumeMinSpeedKmh,
+      audioSettings.speedVolumeMaxBoost,
+      audioSettings.speedVolumeSource,
+    ],
   );
+
+  const speedResolution = useMemo<{
+    speedKmh: number | null;
+    activeSource: ResolvedSpeedVolumeSource;
+  }>(() => {
+    if (speedInputs) {
+      return resolveSpeedForVolume({
+        sourceMode: normalizedSpeedVol.sourceMode,
+        obdSpeedKmh: speedInputs.obdSpeedKmh ?? null,
+        gpsSpeedKmh: speedInputs.gpsSpeedKmh ?? null,
+      });
+    }
+    const valid =
+      typeof speedKmh === 'number' && Number.isFinite(speedKmh) && speedKmh >= 0
+        ? speedKmh <= 2
+          ? 0
+          : speedKmh
+        : null;
+    return {
+      speedKmh: valid,
+      activeSource: valid !== null ? 'GPS' : null,
+    };
+  }, [
+    speedInputs?.obdSpeedKmh,
+    speedInputs?.gpsSpeedKmh,
+    speedKmh,
+    normalizedSpeedVol.sourceMode,
+  ]);
+
+  const speedVolumeStateRef = useRef<SpeedVolumeState>(createInitialSpeedVolumeState());
+  const [speedVolumeSnapshot, setSpeedVolumeSnapshot] = useState<{
+    effectiveVolume: number;
+    appliedBoost: number;
+    targetBoost: number;
+    settled: boolean;
+  }>(() => {
+    const initial = stepSpeedVolume(speedVolumeStateRef.current, {
+      enabled: normalizedSpeedVol.enabled,
+      baseVolume: audioSettings.volume,
+      rawSpeedKmh: speedResolution.speedKmh,
+      minSpeedKmh: normalizedSpeedVol.minSpeedKmh,
+      maxBoost: normalizedSpeedVol.maxBoost,
+      nowMs: Date.now(),
+    });
+    speedVolumeStateRef.current = initial.nextState;
+    return {
+      effectiveVolume: initial.effectiveVolume,
+      appliedBoost: initial.appliedBoost,
+      targetBoost: initial.targetBoost,
+      settled: initial.settled,
+    };
+  });
+
+  const speedVolumeInputRef = useRef({
+    enabled: normalizedSpeedVol.enabled,
+    baseVolume: audioSettings.volume,
+    rawSpeedKmh: speedResolution.speedKmh,
+    minSpeedKmh: normalizedSpeedVol.minSpeedKmh,
+    maxBoost: normalizedSpeedVol.maxBoost,
+  });
+  speedVolumeInputRef.current = {
+    enabled: normalizedSpeedVol.enabled,
+    baseVolume: audioSettings.volume,
+    rawSpeedKmh: speedResolution.speedKmh,
+    minSpeedKmh: normalizedSpeedVol.minSpeedKmh,
+    maxBoost: normalizedSpeedVol.maxBoost,
+  };
+
+  useEffect(() => {
+    const runStep = () => {
+      const inp = speedVolumeInputRef.current;
+      const res = stepSpeedVolume(speedVolumeStateRef.current, {
+        ...inp,
+        nowMs: Date.now(),
+      });
+      speedVolumeStateRef.current = res.nextState;
+      setSpeedVolumeSnapshot((prev) =>
+        prev.effectiveVolume === res.effectiveVolume &&
+        prev.appliedBoost === res.appliedBoost &&
+        prev.targetBoost === res.targetBoost &&
+        prev.settled === res.settled
+          ? prev
+          : {
+              effectiveVolume: res.effectiveVolume,
+              appliedBoost: res.appliedBoost,
+              targetBoost: res.targetBoost,
+              settled: res.settled,
+            },
+      );
+      return res.settled;
+    };
+
+    const settledNow = runStep();
+    if (
+      settledNow ||
+      !normalizedSpeedVol.enabled ||
+      audioSettings.volume <= 0
+    ) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      if (runStep()) {
+        window.clearInterval(timer);
+      }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [
+    audioSettings.volume,
+    normalizedSpeedVol.enabled,
+    normalizedSpeedVol.minSpeedKmh,
+    normalizedSpeedVol.maxBoost,
+    speedResolution.speedKmh,
+  ]);
+
+  const effectiveVolume = speedVolumeSnapshot.effectiveVolume;
 
   const fmSkipDirtyRef = useRef<boolean>(true);
 
@@ -878,6 +1018,10 @@ export function useAudioEngine(
     saveFmPreset,
     removeFmPreset,
     effectiveVolume,
+    speedVolumeBoost: speedVolumeSnapshot.appliedBoost,
+    speedVolumeTargetBoost: speedVolumeSnapshot.targetBoost,
+    speedVolumeActiveSource: speedResolution.activeSource,
+    speedVolumeSpeedKmh: speedResolution.speedKmh,
     togglePlay,
     nextTrack,
     prevTrack,

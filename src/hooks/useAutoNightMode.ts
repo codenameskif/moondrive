@@ -291,7 +291,7 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.setAttribute('data-ui-style', themeSettings.uiStyle ?? 'moondrive');
+    root.removeAttribute('data-ui-style');
     root.setAttribute('data-accent', themeSettings.accentColor);
     const isReducedMotion =
       themeSettings.reduceMotion ||
@@ -360,7 +360,6 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
     root.style.setProperty('--font-sans', chosenFont);
   }, [
     isDark,
-    themeSettings.uiStyle,
     themeSettings.accentColor,
     themeSettings.reduceMotion,
     themeSettings.effectsMode,

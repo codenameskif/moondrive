@@ -43,7 +43,8 @@ function loadLocalSettings(): LauncherSettings {
     ) {
       safeLocalStorageSet(NAVI_DOCK_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
       const apps = sanitized.launcherLayout.dockApps;
-      if (!apps.includes('navi') && apps.length < MAX_DOCK_APPS) {
+      const limit = sanitized.launcherLayout.dockMaxApps ?? MAX_DOCK_APPS;
+      if (!apps.includes('navi') && apps.length < limit) {
         sanitized = {
           ...sanitized,
           launcherLayout: {
@@ -70,7 +71,8 @@ function loadLocalSettings(): LauncherSettings {
     if (!localStorage.getItem(CHECKLIST_DOCK_MIGRATED_KEY)) {
       safeLocalStorageSet(CHECKLIST_DOCK_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
       const apps = sanitized.launcherLayout.dockApps;
-      if (!apps.includes('checklist') && apps.length < MAX_DOCK_APPS) {
+      const limit = sanitized.launcherLayout.dockMaxApps ?? MAX_DOCK_APPS;
+      if (!apps.includes('checklist') && apps.length < limit) {
         const mediaIdx = apps.indexOf('media');
         const nextApps = [...apps];
         nextApps.splice(mediaIdx >= 0 ? mediaIdx + 1 : 0, 0, 'checklist');

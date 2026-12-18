@@ -1,18 +1,33 @@
 export type ThemeMode = 'auto-time' | 'light' | 'dark';
-export type UiStyle = 'moondrive' | 'apple-tesla';
+export type BackgroundStyle =
+  | 'matte-black'
+  | 'aero'
+  | 'plexus'
+  | 'wave'
+  | 'circuit'
+  | 'topo'
+  | 'hex'
+  | 'radar'
+  | 'horizon';
+export type DockStyle = 'classic' | 'm3-expressive';
+export type DockPosition = 'bottom' | 'left' | 'right';
 export type AccentColor =
   | 'nothing-red'
-  | 'amber-signal'
-  | 'ice-blue'
-  | 'pure-mono'
-  | 'apple-blue'
-  | 'apple-green';
+  | 'periwinkle'
+  | 'ocean-slate'
+  | 'deep-teal'
+  | 'forest-sage'
+  | 'dusty-lavender'
+  | 'warm-sand'
+  | 'dusty-rose'
+  | 'slate-mist';
 export type EqPreset = 'flat' | 'bass' | 'vocal' | 'stage' | 'custom';
 export type DriveMode = 'eco' | 'comfort' | 'sport' | 'snow';
 export type RegenLevel = 'low' | 'standard' | 'high';
 export type TpmsUnit = 'bar' | 'psi';
 export type SpeedUnitMode = 'auto' | 'kmh' | 'mph';
 export type DistanceUnitMode = 'same' | 'km' | 'mi';
+export type SpeedVolumeSourceMode = 'auto' | 'obd' | 'gps';
 export type ResolutionPreset = 'auto' | '1024x600' | '1280x720' | '2000x1200';
 export type AndroidTarget = 'android-6' | 'android-7+';
 
@@ -38,7 +53,8 @@ export type BuiltinDockItemId =
   | 'obd'
   | 'widgets'
   | 'checklist'
-  | 'kit';
+  | 'kit'
+  | 'weather';
 
 export type DockItemId = BuiltinDockItemId | `android:${string}`;
 
@@ -77,9 +93,10 @@ export type DockIconKey =
   | 'layers'
   | 'list-checks'
   | 'road'
-  | 'heart-pulse';
+  | 'heart-pulse'
+  | 'cloud-sun';
 
-export type ActiveScreen = 'home' | 'media' | 'phone' | 'apps' | 'settings' | 'checklist';
+export type ActiveScreen = 'home' | 'media' | 'phone' | 'apps' | 'settings' | 'checklist' | 'weather';
 
 export type MediaSource = 'local' | 'bluetooth' | 'fm' | 'usb';
 
@@ -186,6 +203,7 @@ export interface MaintenanceLogEntry {
 }
 
 export interface StatusBarSettings {
+  enabled?: boolean;
   showClock: boolean;
   showSeconds: boolean;
   timeFormat: TimeFormatMode;
@@ -353,7 +371,9 @@ export interface SystemSettings {
 }
 
 export interface ThemeSettings {
-  uiStyle: UiStyle;
+  backgroundStyle?: BackgroundStyle;
+  dockStyle?: DockStyle;
+  dockPosition?: DockPosition;
   mode: ThemeMode;
   dayStartHour: number;
   nightStartHour: number;
@@ -389,6 +409,10 @@ export interface AudioSettings {
   balanceX: number;
   balanceY: number;
   speedVolumeComp: boolean;
+  speedVolumeMinSpeedKmh?: number;
+  speedVolumeMaxBoost?: number;
+  speedVolumeSource?: SpeedVolumeSourceMode;
+  swipeGesturesEnabled?: boolean;
 }
 
 export interface VehicleSettings {
@@ -408,6 +432,7 @@ export interface VehicleSettings {
 
 export interface LauncherLayout {
   dockApps: DockItemId[];
+  dockMaxApps?: number;
   dockIconOverrides?: Partial<Record<DockItemId, DockIconKey>>;
   pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>;
   homePreset: HomeLayoutPreset;

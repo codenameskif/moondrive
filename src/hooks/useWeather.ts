@@ -15,12 +15,34 @@ export interface HourlyWeatherItem {
   isDay: boolean;
 }
 
+export interface HourlyFullPoint {
+  hour: number;
+  timeIso: string;
+  timeLabel: string;
+  temperatureC: number;
+  apparentTempC: number;
+  weatherCode: number;
+  isDay: boolean;
+  windKmh: number;
+  windGustsKmh: number;
+  humidityPct: number;
+  dewPointC: number;
+  precipitationMm: number;
+  precipProbPct: number;
+}
+
 export interface DailyWeatherItem {
   dateIso?: string;
   dayLabel: string;
   weatherCode: number;
   tempMaxC: number;
   tempMinC: number;
+  apparentMaxC?: number;
+  apparentMinC?: number;
+  precipSumMm?: number;
+  windMaxKmh?: number;
+  sunrise?: string;
+  sunset?: string;
 }
 
 export interface HourlyRoadWeatherItem {
@@ -39,6 +61,11 @@ export interface WeatherData {
   apparentTempC: number;
   humidityPct: number;
   windKmh: number;
+  windGustsKmh?: number;
+  dewPointC?: number;
+  pressureHpa?: number;
+  precipitationMm?: number;
+  currentHourIndex?: number;
   weatherCode: number;
   isDay: boolean;
   locationLabel: string;
@@ -46,6 +73,16 @@ export interface WeatherData {
   hourly3h: HourlyWeatherItem[];
   hourly12h: HourlyRoadWeatherItem[];
   daily5d: DailyWeatherItem[];
+  daily7d?: DailyWeatherItem[];
+  todayHours?: HourlyFullPoint[];
+  yesterdayHours?: HourlyFullPoint[];
+  tomorrowHours?: HourlyFullPoint[];
+  yesterdaySummary?: {
+    tempMaxC: number;
+    tempMinC: number;
+    apparentMaxC: number;
+    apparentMinC: number;
+  };
 }
 
 export interface CitySearchResult {
@@ -321,7 +358,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
         lat,
       )}&longitude=${encodeURIComponent(
         lon,
-      )}&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m&hourly=temperature_2m,relative_humidity_2m,precipitation,snowfall,weather_code,wind_gusts_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=6&timezone=auto`;
+      )}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,surface_pressure,is_day,weather_code,wind_speed_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_sum,wind_speed_10m_max,sunrise,sunset&past_days=1&forecast_days=7&timezone=auto`;
 
       const res = await fetch(url, { signal });
       if (!res.ok) {
@@ -333,17 +370,24 @@ export function useWeather(gps: GpsReading, online: boolean) {
           temperature_2m?: number;
           apparent_temperature?: number;
           relative_humidity_2m?: number;
+          precipitation?: number;
+          surface_pressure?: number;
           is_day?: number;
           weather_code?: number;
           wind_speed_10m?: number;
+          wind_gusts_10m?: number;
         };
         hourly?: {
           time?: string[];
           temperature_2m?: number[];
+          apparent_temperature?: number[];
           relative_humidity_2m?: number[];
+          dew_point_2m?: number[];
           precipitation?: number[];
+          precipitation_probability?: number[];
           snowfall?: number[];
           weather_code?: number[];
+          wind_speed_10m?: number[];
           wind_gusts_10m?: number[];
           is_day?: number[];
         };
@@ -352,6 +396,12 @@ export function useWeather(gps: GpsReading, online: boolean) {
           weather_code?: number[];
           temperature_2m_max?: number[];
           temperature_2m_min?: number[];
+          apparent_temperature_max?: number[];
+          apparent_temperature_min?: number[];
+          precipitation_sum?: number[];
+          wind_speed_10m_max?: number[];
+          sunrise?: string[];
+          sunset?: string[];
         };
       };
 
@@ -360,23 +410,88 @@ export function useWeather(gps: GpsReading, online: boolean) {
         throw new CodedWeatherError('invalid');
       }
 
-      // Extract next 3 upcoming hours + 12h road-condition window relative to current location hour
+      const dTimes = json.daily?.time ?? [];
+      const dCodes = json.daily?.weather_code ?? [];
+      const dMax = json.daily?.temperature_2m_max ?? [];
+      const dMin = json.daily?.temperature_2m_min ?? [];
+      const dAppMax = json.daily?.apparent_temperature_max ?? [];
+      const dAppMin = json.daily?.apparent_temperature_min ?? [];
+      const dPrecip = json.daily?.precipitation_sum ?? [];
+      const dWindMax = json.daily?.wind_speed_10m_max ?? [];
+      const dSunrise = json.daily?.sunrise ?? [];
+      const dSunset = json.daily?.sunset ?? [];
+
+      const currentIsoPrefix = cur.time ?? '';
+      const currentDate = currentIsoPrefix ? currentIsoPrefix.slice(0, 10) : '';
+      const currentHourPrefix = currentIsoPrefix ? currentIsoPrefix.slice(0, 13) : '';
+      const parsedHour = currentIsoPrefix.length >= 13 ? Number.parseInt(currentIsoPrefix.slice(11, 13), 10) : Number.NaN;
+      const currentHourIndex = Number.isFinite(parsedHour) ? parsedHour : new Date().getHours();
+
+      let todayDailyIdx = currentDate ? dTimes.findIndex((d) => d === currentDate) : -1;
+      if (todayDailyIdx < 0) {
+        todayDailyIdx = dTimes.length > 7 ? 1 : 0;
+      }
+
+      const yesterdayDate = todayDailyIdx > 0 ? dTimes[todayDailyIdx - 1] : undefined;
+      const todayDate = dTimes[todayDailyIdx] ?? currentDate;
+      const tomorrowDate = dTimes[todayDailyIdx + 1];
+
+      // Extract next 3 upcoming hours + 12h road-condition window + full yesterday/today/tomorrow 24h series
       const hourly3h: HourlyWeatherItem[] = [];
       const hourly12h: HourlyRoadWeatherItem[] = [];
+      const todayHours: HourlyFullPoint[] = [];
+      const yesterdayHours: HourlyFullPoint[] = [];
+      const tomorrowHours: HourlyFullPoint[] = [];
+
       const hTimes = json.hourly?.time ?? [];
       const hTemps = json.hourly?.temperature_2m ?? [];
+      const hAppTemps = json.hourly?.apparent_temperature ?? [];
       const hHumidities = json.hourly?.relative_humidity_2m ?? [];
+      const hDew = json.hourly?.dew_point_2m ?? [];
       const hPrecip = json.hourly?.precipitation ?? [];
+      const hPrecipProb = json.hourly?.precipitation_probability ?? [];
       const hSnow = json.hourly?.snowfall ?? [];
       const hCodes = json.hourly?.weather_code ?? [];
+      const hWindKmh = json.hourly?.wind_speed_10m ?? [];
       const hGustsKmh = json.hourly?.wind_gusts_10m ?? [];
       const hIsDay = json.hourly?.is_day ?? [];
-      const currentIsoPrefix = cur.time ?? '';
-      const currentHourPrefix = currentIsoPrefix ? currentIsoPrefix.slice(0, 13) : '';
+
+      let currentDewPointC: number | undefined;
 
       for (let i = 0; i < hTimes.length; i++) {
         const t = hTimes[i];
+        const datePart = t.slice(0, 10);
         const hhmm = t.slice(11, 16) || t;
+        const hourNum = Number.parseInt(t.slice(11, 13), 10);
+        const fullPoint: HourlyFullPoint = {
+          hour: Number.isFinite(hourNum) ? hourNum : 0,
+          timeIso: t,
+          timeLabel: hhmm,
+          temperatureC: Math.round(hTemps[i] ?? cur.temperature_2m),
+          apparentTempC: Math.round(hAppTemps[i] ?? hTemps[i] ?? cur.apparent_temperature ?? cur.temperature_2m),
+          weatherCode: hCodes[i] ?? cur.weather_code ?? 3,
+          isDay: (hIsDay[i] ?? 1) !== 0,
+          windKmh: Math.round(hWindKmh[i] ?? cur.wind_speed_10m ?? 0),
+          windGustsKmh: Math.round(hGustsKmh[i] ?? cur.wind_gusts_10m ?? cur.wind_speed_10m ?? 0),
+          humidityPct: Math.round(hHumidities[i] ?? cur.relative_humidity_2m ?? 0),
+          dewPointC: Math.round(hDew[i] ?? (cur.temperature_2m - ((100 - (cur.relative_humidity_2m ?? 50)) / 5))),
+          precipitationMm: Number((hPrecip[i] ?? 0).toFixed(1)),
+          precipProbPct: Math.round(hPrecipProb[i] ?? 0),
+        };
+
+        if (yesterdayDate && datePart === yesterdayDate) {
+          yesterdayHours.push(fullPoint);
+        } else if (todayDate && datePart === todayDate) {
+          todayHours.push(fullPoint);
+        } else if (tomorrowDate && datePart === tomorrowDate) {
+          tomorrowHours.push(fullPoint);
+        }
+
+        const hourPrefix = t.slice(0, 13);
+        if (currentHourPrefix && hourPrefix === currentHourPrefix && typeof hDew[i] === 'number') {
+          currentDewPointC = Math.round(hDew[i]);
+        }
+
         if ((!currentIsoPrefix || t > currentIsoPrefix) && hourly3h.length < 3) {
           hourly3h.push({
             timeLabel: hhmm,
@@ -385,7 +500,6 @@ export function useWeather(gps: GpsReading, online: boolean) {
             isDay: (hIsDay[i] ?? 1) !== 0,
           });
         }
-        const hourPrefix = t.slice(0, 13);
         if ((!currentHourPrefix || hourPrefix >= currentHourPrefix) && hourly12h.length < 12) {
           hourly12h.push({
             timeIso: t,
@@ -400,28 +514,56 @@ export function useWeather(gps: GpsReading, online: boolean) {
         }
       }
 
-      // Extract 5-day forecast
-      const daily5d: DailyWeatherItem[] = [];
-      const dTimes = json.daily?.time ?? [];
-      const dCodes = json.daily?.weather_code ?? [];
-      const dMax = json.daily?.temperature_2m_max ?? [];
-      const dMin = json.daily?.temperature_2m_min ?? [];
-
-      for (let i = 0; i < Math.min(5, dTimes.length); i++) {
-        daily5d.push({
+      // Extract 7-day forecast starting from today (and keep daily5d slice)
+      const daily7d: DailyWeatherItem[] = [];
+      for (let i = todayDailyIdx; i < Math.min(todayDailyIdx + 7, dTimes.length); i++) {
+        const relIdx = i - todayDailyIdx;
+        daily7d.push({
           dateIso: dTimes[i],
-          dayLabel: formatDayLabel(dTimes[i], i),
+          dayLabel: formatDayLabel(dTimes[i], relIdx),
           weatherCode: dCodes[i] ?? 3,
           tempMaxC: Math.round(dMax[i] ?? cur.temperature_2m),
           tempMinC: Math.round(dMin[i] ?? cur.temperature_2m),
+          apparentMaxC: typeof dAppMax[i] === 'number' ? Math.round(dAppMax[i]) : undefined,
+          apparentMinC: typeof dAppMin[i] === 'number' ? Math.round(dAppMin[i]) : undefined,
+          precipSumMm: typeof dPrecip[i] === 'number' ? Number(dPrecip[i].toFixed(1)) : undefined,
+          windMaxKmh: typeof dWindMax[i] === 'number' ? Math.round(dWindMax[i]) : undefined,
+          sunrise: typeof dSunrise[i] === 'string' ? dSunrise[i].slice(11, 16) : undefined,
+          sunset: typeof dSunset[i] === 'string' ? dSunset[i].slice(11, 16) : undefined,
         });
       }
+      const daily5d = daily7d.slice(0, 5);
+
+      const yesterdaySummary =
+        todayDailyIdx > 0
+          ? {
+              tempMaxC: Math.round(dMax[todayDailyIdx - 1] ?? cur.temperature_2m),
+              tempMinC: Math.round(dMin[todayDailyIdx - 1] ?? cur.temperature_2m),
+              apparentMaxC: Math.round(
+                dAppMax[todayDailyIdx - 1] ?? dMax[todayDailyIdx - 1] ?? cur.apparent_temperature ?? cur.temperature_2m,
+              ),
+              apparentMinC: Math.round(
+                dAppMin[todayDailyIdx - 1] ?? dMin[todayDailyIdx - 1] ?? cur.apparent_temperature ?? cur.temperature_2m,
+              ),
+            }
+          : undefined;
+
+      const curHumidity = Math.round(cur.relative_humidity_2m ?? 0);
+      const fallbackDew = Math.round(cur.temperature_2m - (100 - curHumidity) / 5);
 
       setWeather({
         temperatureC: Math.round(cur.temperature_2m),
         apparentTempC: Math.round(cur.apparent_temperature ?? cur.temperature_2m),
-        humidityPct: Math.round(cur.relative_humidity_2m ?? 0),
+        humidityPct: curHumidity,
         windKmh: Math.round(cur.wind_speed_10m ?? 0),
+        windGustsKmh:
+          typeof cur.wind_gusts_10m === 'number' ? Math.round(cur.wind_gusts_10m) : undefined,
+        dewPointC: currentDewPointC ?? fallbackDew,
+        pressureHpa:
+          typeof cur.surface_pressure === 'number' ? Math.round(cur.surface_pressure) : undefined,
+        precipitationMm:
+          typeof cur.precipitation === 'number' ? Number(cur.precipitation.toFixed(1)) : undefined,
+        currentHourIndex,
         weatherCode: cur.weather_code ?? 3,
         isDay: cur.is_day !== 0,
         locationLabel: label,
@@ -429,6 +571,11 @@ export function useWeather(gps: GpsReading, online: boolean) {
         hourly3h,
         hourly12h,
         daily5d,
+        daily7d,
+        todayHours,
+        yesterdayHours,
+        tomorrowHours,
+        yesterdaySummary,
       });
       setErrorState(null);
     },
@@ -742,6 +889,10 @@ export function useWeather(gps: GpsReading, online: boolean) {
       ...weather,
       locationLabel,
       daily5d: weather.daily5d.map((item, idx) => ({
+        ...item,
+        dayLabel: item.dateIso ? formatDayLabel(item.dateIso, idx) : item.dayLabel,
+      })),
+      daily7d: weather.daily7d?.map((item, idx) => ({
         ...item,
         dayLabel: item.dateIso ? formatDayLabel(item.dateIso, idx) : item.dayLabel,
       })),
