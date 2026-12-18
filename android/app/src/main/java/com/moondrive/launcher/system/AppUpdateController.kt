@@ -307,7 +307,8 @@ class AppUpdateController(
                     throw UpdateException("HTTP_$code", "Сервер вернул ошибку HTTP $code")
                 }
 
-                val lenHeader = conn.contentLengthLong
+                // contentLengthLong есть только с Android 7 (API 24): читаем заголовок напрямую
+                val lenHeader = conn.getHeaderField("Content-Length")?.trim()?.toLongOrNull() ?: -1L
                 if (lenHeader > MAX_APK_BYTES) {
                     throw UpdateException("APK_TOO_LARGE", "Размер файла превышает допустимый лимит")
                 }
