@@ -208,7 +208,43 @@ class NativeMediaController(
         eventDispatcher.dispatch("moondrive:media", lastSnapshot)
     }
 
+    @Volatile
+    private var pausedBySleep = false
+
     fun isConnected(): Boolean = lastSnapshot.optBoolean("active", false)
+
+    fun pauseIfPlaying(): Boolean {
+        val ctrl = activeController
+        if (ctrl != null && isPlaybackPlaying(ctrl.playbackState)) {
+            mediaControl("pause", null)
+            pausedBySleep = true
+            return true
+        }
+        if (headUnitBtBridge?.pauseIfPlaying() == true) {
+            pausedBySleep = true
+            return true
+        }
+        if (audioManager?.isMusicActive == true) {
+            dispatchSystemMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+            pausedBySleep = true
+            return true
+        }
+        return false
+    }
+
+    fun resumeIfPausedBySleep(): Boolean {
+        if (!pausedBySleep) return false
+        pausedBySleep = false
+        val ctrl = activeController
+        if (ctrl != null) {
+            mediaControl("play", null)
+            return true
+        }
+        if (headUnitBtBridge?.resumeIfPausedBySleep() == true) {
+            return true
+        }
+        return dispatchSystemMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+    }
 
     fun getExternalMediaStateJson(): JSONObject = JSONObject(lastSnapshot.toString())
 

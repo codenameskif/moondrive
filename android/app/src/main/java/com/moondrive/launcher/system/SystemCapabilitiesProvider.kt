@@ -115,6 +115,8 @@ class SystemCapabilitiesProvider(
             put("canAssignDefaultLauncher", features.optBoolean("homeSettingsAvailable", false))
             put("canRebootShutdown", false)
             put("canControlFmTuner", false)
+            put("batteryOptimizationIgnored", permissionManager.isIgnoringBatteryOptimizations())
+            put("canInstallUpdates", permissionManager.canRequestPackageInstalls())
         }
     }
 
@@ -173,7 +175,10 @@ class SystemCapabilitiesProvider(
         val cellularOperator = readCellularOperatorName()
         val mcuMonitor = mcuMonitorProvider()
         val btMediaBridge = btMediaBridgeProvider()
+        val btController = btControllerProvider()
         val headlightsOn = mcuMonitor?.isHeadlightsOn()
+        val platformVendor = mcuMonitor?.getPlatformVendor() ?: if (btMediaBridge?.isTopwayDetected() == true) "topway" else "standard"
+        val platformChip = mcuMonitor?.getPlatformChip().orEmpty()
 
         return JSONObject().apply {
             put("wifiEnabled", wifiEnabled)
@@ -191,8 +196,18 @@ class SystemCapabilitiesProvider(
             put("brightnessAutoMode", brightnessController.isAutoBrightnessEnabled())
             put("wakeLockActive", wakeLockController.isActive())
             put("headlightsOn", headlightsOn ?: JSONObject.NULL)
-            put("fytMcuDetected", mcuMonitor?.isFytDetected() == true)
-            put("topwayBtDetected", btMediaBridge?.isTopwayDetected() == true)
+            put("accPowered", mcuMonitor?.isAccPowered() ?: JSONObject.NULL)
+            put("sleepState", mcuMonitor?.getSleepState() ?: "awake")
+            put("reverseGear", mcuMonitor?.isReverseGear() ?: JSONObject.NULL)
+            val mcuSrc = mcuMonitor?.getMcuSource().orEmpty()
+            if (mcuSrc.isNotEmpty()) put("mcuSource", mcuSrc)
+            mcuMonitor?.getWakeTimestamp()?.let { put("wakeTimestamp", it) }
+            put("platformVendor", platformVendor)
+            if (platformChip.isNotEmpty()) put("platformChip", platformChip)
+            put("fytMcuDetected", mcuMonitor?.isFytDetected() == true || btMediaBridge?.isFytDetected() == true)
+            put("topwayBtDetected", btMediaBridge?.isTopwayDetected() == true || mcuMonitor?.isTopwayDetected() == true)
+            put("mtcDetected", mcuMonitor?.isMtcDetected() == true || btMediaBridge?.isMtcDetected() == true)
+            btController?.getProfilesStatusJson()?.let { put("btProfilesReady", it) }
             put("launcher", getLauncherStatusJson())
             put("capabilities", getCapabilitiesJson())
             put("deviceFeatures", featureChecker.getDeviceFeaturesJson())
@@ -239,6 +254,28 @@ class SystemCapabilitiesProvider(
         if (section == "bt_enable") {
             if (onLaunchBtEnableDialog()) {
                 return true
+            }
+        }
+        if (section == "battery" || section == "battery_optimization") {
+            val batIntent = permissionManager.buildSpecialSettingsIntent(PermissionManager.KEY_BATTERY_OPTIMIZATION).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            return try {
+                appContext.startActivity(batIntent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+        if (section == "install_packages" || section == "unknown_sources") {
+            val instIntent = permissionManager.buildSpecialSettingsIntent(PermissionManager.KEY_INSTALL_PACKAGES).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            return try {
+                appContext.startActivity(instIntent)
+                true
+            } catch (_: Exception) {
+                false
             }
         }
         val intent = when (section) {

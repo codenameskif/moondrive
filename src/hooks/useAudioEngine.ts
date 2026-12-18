@@ -110,6 +110,7 @@ export function useAudioEngine(
   const externalSeekTimerRef = useRef<number | null>(null);
   const lastExternalSeekSentAtRef = useRef<number>(0);
   const pendingExternalSeekSecRef = useRef<number | null>(null);
+  const pausedBySleepRef = useRef<boolean>(false);
 
   const localTrack: MediaTrack | null = tracks[trackIndex] ?? null;
 
@@ -932,6 +933,45 @@ export function useAudioEngine(
     updateLocalElapsed(0);
   }, [canControlExternalMedia, invokeMediaControl, tracks.length, updateLocalElapsed]);
 
+  const pauseForSleep = useCallback((): boolean => {
+    if (canControlExternalMedia) {
+      if (usingExternalMedia && externalMedia?.isPlaying) {
+        pausedBySleepRef.current = true;
+        invokeMediaControl('pause', 0);
+        return true;
+      }
+      return false;
+    }
+    const el = audioElRef.current;
+    if (isPlayingRef.current && el) {
+      el.pause();
+      setIsPlaying(false);
+      pausedBySleepRef.current = true;
+      return true;
+    }
+    return false;
+  }, [canControlExternalMedia, usingExternalMedia, externalMedia?.isPlaying, invokeMediaControl]);
+
+  const resumeAfterWake = useCallback((): boolean => {
+    if (!pausedBySleepRef.current) return false;
+    pausedBySleepRef.current = false;
+    if (canControlExternalMedia) {
+      invokeMediaControl('play', 0);
+      return true;
+    }
+    const el = audioElRef.current;
+    const target = tracksRef.current[trackIndexRef.current];
+    if (target?.url && el) {
+      ensureAudioGraph();
+      void el
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => setIsPlaying(false));
+      return true;
+    }
+    return false;
+  }, [canControlExternalMedia, ensureAudioGraph, invokeMediaControl]);
+
   const selectTrack = useCallback(
     (index: number) => {
       const target = tracks[index];
@@ -1025,6 +1065,8 @@ export function useAudioEngine(
     togglePlay,
     nextTrack,
     prevTrack,
+    pauseForSleep,
+    resumeAfterWake,
     selectTrack,
     addAudioFiles,
     readSpectrum,

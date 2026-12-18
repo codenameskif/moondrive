@@ -335,7 +335,11 @@ export function useObdState({
 
   const resetSessionState = useCallback(() => {
     tripTrackerRef.current = createInitialTripTracker();
-    setCanStatus(INITIAL_CAN_STATUS);
+    setCanStatus((prev) => ({
+      ...INITIAL_CAN_STATUS,
+      autoReconnect: prev.autoReconnect ?? INITIAL_CAN_STATUS.autoReconnect,
+      lastAddress: prev.lastAddress ?? null,
+    }));
     const keepBtTpms =
       tpmsStatusRef.current.connected &&
       (tpmsStatusRef.current.source === 'ble-tpms' ||
@@ -344,7 +348,11 @@ export function useObdState({
       keepBtTpms ? { ...EMPTY_TELEMETRY, tiresBar: prev.tiresBar } : EMPTY_TELEMETRY,
     );
     if (!keepBtTpms) {
-      setTpmsStatus(INITIAL_TPMS_STATUS);
+      setTpmsStatus((prev) => ({
+        ...INITIAL_TPMS_STATUS,
+        autoReconnect: prev.autoReconnect ?? INITIAL_TPMS_STATUS.autoReconnect,
+        lastAddress: prev.lastAddress ?? null,
+      }));
     }
     obdValuesRef.current = {};
     obdHistoryRef.current = {};

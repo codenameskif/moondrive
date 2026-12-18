@@ -402,4 +402,114 @@ describe('githubUpdater release normalization, URL pinning & integrity trust cha
     });
     expect(new GitHubRateLimitError('limit', 12345).resetAtMs).toBe(12345);
   });
+
+  it('normalizes Aero TV and StradaOS update.json manifests and pins untrusted URLs', async () => {
+    const mod = await import('./githubUpdater');
+    const validHash = 'b3b9c2beca0e7a9d8dc0315c13ac22f74e30d5a841b204000fdab5ad902c64f6';
+
+    const aeroStyle = mod.normalizeUpdateManifest(
+      {
+        versionCode: 12,
+        versionName: '1.4.0',
+        apkUrl: 'https://github.com/codenameskif/moondrive/releases/download/v1.4.0/MoonDrive-1.4.0.apk',
+        size: 5_200_000,
+        sha256: validHash,
+        notes: 'Русский\nНовые функции\n\nEnglish\nNew features',
+      },
+      'release-manifest',
+    );
+    expect(aeroStyle?.version).toBe('1.4.0');
+    expect(aeroStyle?.versionCode).toBe(12);
+    expect(aeroStyle?.apkAsset?.digest).toBe(`sha256:${validHash}`);
+    expect(aeroStyle?.source).toBe('release-manifest');
+
+    const stradaStyle = mod.normalizeUpdateManifest(
+      {
+        version: '1.5.0',
+        notes: 'Mejoras',
+        url: 'https://github.com/codenameskif/moondrive/releases/tag/v1.5.0',
+        apk: 'https://evil.example/hijacked.apk',
+      },
+      'github-raw',
+    );
+    expect(stradaStyle?.version).toBe('1.5.0');
+    // Untrusted apk URL must be rejected
+    expect(stradaStyle?.apkAsset).toBeNull();
+  });
+
+  it('extracts localized release notes for StradaOS markers and Aero TV headers and strips install footer', async () => {
+    const mod = await import('./githubUpdater');
+
+    const stradaBody =
+      'Исправлено соединение\n---\nСкачать вручную\n[](#lang-en)\nFixed connection\n---\nDownload manually\n[](#lang-kk)\nБайланыс түзетілді';
+    expect(mod.extractLocalizedReleaseNotes(stradaBody, 'en', { stripInstallFooter: true })).toBe(
+      'Fixed connection',
+    );
+    expect(mod.extractLocalizedReleaseNotes(stradaBody, 'kk', { stripInstallFooter: true })).toBe(
+      'Байланыс түзетілді',
+    );
+
+    const aeroBody = 'Русский\n- Пункт 1\n\nEnglish\n- Item 1\n\nҚазақша\n- Тапсырма 1';
+    expect(mod.parseReleaseNotesLines(aeroBody, { lang: 'en' })).toEqual(['Item 1']);
+    expect(mod.parseReleaseNotesLines(aeroBody, { lang: 'ru' })).toEqual(['Пункт 1']);
+  });
+
+  it('falls back to update.json manifests when GitHub REST API is rate-limited', async () => {
+    const mod = await import('./githubUpdater');
+    vi.stubGlobal('window', {
+      setTimeout,
+      clearTimeout,
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    });
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('releases/latest/download/update.json')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            versionCode: 9,
+            versionName: '1.3.0',
+            apkUrl: 'https://github.com/codenameskif/moondrive/releases/download/v1.3.0/MoonDrive-1.3.0.apk',
+            size: 4_100_000,
+            sha256: 'a'.repeat(64),
+            notes: 'English\nManifest release',
+          }),
+        };
+      }
+      if (url.includes('api.github.com')) {
+        return {
+          ok: false,
+          status: 403,
+          headers: new Headers(),
+        };
+      }
+      return { ok: false, status: 404, headers: new Headers() };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const resolved = await mod.fetchLatestUpdateWithFallback();
+    expect(resolved.version).toBe('1.3.0');
+    expect(resolved.source).toBe('release-manifest');
+    expect(resolved.apkAsset?.name).toBe('MoonDrive-1.3.0.apk');
+  });
+
+  it('persists and clears skipped update version cleanly', async () => {
+    const mod = await import('./githubUpdater');
+    const store = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+        removeItem: (k: string) => store.delete(k),
+      },
+    });
+
+    expect(mod.readSkippedUpdateVersion()).toBeNull();
+    mod.writeSkippedUpdateVersion('1.4.0');
+    expect(mod.readSkippedUpdateVersion()).toBe('1.4.0');
+    mod.clearSkippedUpdateVersion();
+    expect(mod.readSkippedUpdateVersion()).toBeNull();
+  });
 });

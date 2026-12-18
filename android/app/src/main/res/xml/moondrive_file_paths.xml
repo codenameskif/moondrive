@@ -3,6 +3,9 @@
     <cache-path
         name="anr_share"
         path="anr_share/" />
+    <cache-path
+        name="apk_updates"
+        path="updates/" />
     <files-path
         name="diagnostics"
         path="diagnostics/" />

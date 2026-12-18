@@ -626,6 +626,12 @@ export function sanitizeLauncherSettings(
       autoFetchCovers: Boolean(
         input.mediaSettings?.autoFetchCovers ?? defaults.mediaSettings.autoFetchCovers ?? true,
       ),
+      autoPauseOnSleep: Boolean(
+        input.mediaSettings?.autoPauseOnSleep ?? defaults.mediaSettings.autoPauseOnSleep ?? true,
+      ),
+      autoResumeOnWake: Boolean(
+        input.mediaSettings?.autoResumeOnWake ?? defaults.mediaSettings.autoResumeOnWake ?? false,
+      ),
       quickMusicApp:
         input.mediaSettings?.quickMusicApp && VALID_QUICK_MUSIC.includes(input.mediaSettings.quickMusicApp)
           ? input.mediaSettings.quickMusicApp
@@ -913,6 +919,12 @@ export function sanitizeLauncherSettings(
         Number.isFinite(input.systemSettings.lastBackupAt)
           ? input.systemSettings.lastBackupAt
           : defaults.systemSettings.lastBackupAt,
+      obdAutoReconnect: Boolean(
+        input.systemSettings?.obdAutoReconnect ?? defaults.systemSettings.obdAutoReconnect ?? true,
+      ),
+      tpmsAutoReconnect: Boolean(
+        input.systemSettings?.tpmsAutoReconnect ?? defaults.systemSettings.tpmsAutoReconnect ?? true,
+      ),
       anrTelemetryEndpoint: (() => {
         const raw = safeBoundedString(
           input.systemSettings?.anrTelemetryEndpoint,

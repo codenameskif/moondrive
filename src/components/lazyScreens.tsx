@@ -1,0 +1,76 @@
+import { lazy, Suspense, type ComponentProps, type ComponentType } from 'react';
+
+/**
+ * Редко открываемые экраны и окна грузятся отдельными файлами: главный экран
+ * запускается быстрее, а сами экраны подгружаются в фоне (см. preloadSecondaryScreens),
+ * поэтому при нажатии открываются без задержки.
+ */
+function lazyScreen<M, P extends object>(
+  importer: () => Promise<M>,
+  pick: (module: M) => ComponentType<P>,
+) {
+  const loader = () => importer().then((m) => ({ default: pick(m) }));
+  const Lazy = lazy(loader);
+  const Wrapped = (props: P) => (
+    <Suspense fallback={null}>
+      <Lazy {...(props as ComponentProps<typeof Lazy>)} />
+    </Suspense>
+  );
+  return { Wrapped, loader };
+}
+
+const settings = lazyScreen(() => import('./views/SettingsView'), (m) => m.SettingsView);
+const checklist = lazyScreen(() => import('./views/RoadChecklistView'), (m) => m.RoadChecklistView);
+const phone = lazyScreen(() => import('./views/PhoneView'), (m) => m.PhoneView);
+const apps = lazyScreen(() => import('./views/AppsView'), (m) => m.AppsView);
+const connections = lazyScreen(() => import('./ConnectionsModal'), (m) => m.ConnectionsModal);
+const telemetry = lazyScreen(() => import('./TelemetryModal'), (m) => m.TelemetryModal);
+const tpms = lazyScreen(() => import('./modals/VehicleTpmsModal'), (m) => m.VehicleTpmsModal);
+const warnings = lazyScreen(() => import('./modals/WarningsModal'), (m) => m.WarningsModal);
+const maintenance = lazyScreen(() => import('./modals/NearestMaintenanceModal'), (m) => m.NearestMaintenanceModal);
+const calendar = lazyScreen(() => import('./modals/CalendarModal'), (m) => m.CalendarModal);
+const blePicker = lazyScreen(() => import('./modals/BleObdPickerModal'), (m) => m.BleObdPickerModal);
+const appUpdate = lazyScreen(() => import('./modals/AppUpdateModal'), (m) => m.AppUpdateModal);
+const pairing = lazyScreen(() => import('./modals/DevicePairingModal'), (m) => m.DevicePairingModal);
+const firstRun = lazyScreen(() => import('./modals/FirstRunSetupModal'), (m) => m.FirstRunSetupModal);
+
+export const SettingsView = settings.Wrapped;
+export const RoadChecklistView = checklist.Wrapped;
+export const PhoneView = phone.Wrapped;
+export const AppsView = apps.Wrapped;
+export const ConnectionsModal = connections.Wrapped;
+export const TelemetryModal = telemetry.Wrapped;
+export const VehicleTpmsModal = tpms.Wrapped;
+export const WarningsModal = warnings.Wrapped;
+export const NearestMaintenanceModal = maintenance.Wrapped;
+export const CalendarModal = calendar.Wrapped;
+export const BleObdPickerModal = blePicker.Wrapped;
+export const AppUpdateModal = appUpdate.Wrapped;
+export const DevicePairingModal = pairing.Wrapped;
+export const FirstRunSetupModal = firstRun.Wrapped;
+
+// Порядок: сначала то, что открывают чаще всего
+export const SECONDARY_SCREEN_LOADERS = [
+  apps, settings, phone, checklist, connections, telemetry, warnings, maintenance,
+  calendar, tpms, pairing, blePicker, appUpdate, firstRun,
+].map((x) => x.loader);
+
+/** Подгружает остальные экраны в фоне, пока приложение простаивает. */
+export function preloadSecondaryScreens(): () => void {
+  let cancelled = false;
+  let index = 0;
+  const PRELOAD_ORDER = SECONDARY_SCREEN_LOADERS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const next = () => {
+    if (cancelled || index >= PRELOAD_ORDER.length) return;
+    const loader = PRELOAD_ORDER[index++];
+    void loader().catch(() => undefined).finally(() => {
+      if (!cancelled) timer = setTimeout(next, 400);
+    });
+  };
+  timer = setTimeout(next, 2500);
+  return () => {
+    cancelled = true;
+    if (timer) clearTimeout(timer);
+  };
+}

@@ -1787,6 +1787,28 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
             }))
           }
         />
+        <ToggleCard
+          label={t('Пауза медиа при засыпании ГУ (MCU)')}
+          hint={t('Автоматически ставит воспроизведение на паузу при отключении ACC или уходе магнитолы в сон')}
+          checked={settings.mediaSettings.autoPauseOnSleep !== false}
+          onChange={(v) =>
+            onUpdateSettings((p) => ({
+              ...p,
+              mediaSettings: { ...p.mediaSettings, autoPauseOnSleep: v },
+            }))
+          }
+        />
+        <ToggleCard
+          label={t('Возобновлять при пробуждении')}
+          hint={t('Продолжает воспроизведение после возврата питания ACC, если пауза была вызвана сном ГУ')}
+          checked={settings.mediaSettings.autoResumeOnWake === true}
+          onChange={(v) =>
+            onUpdateSettings((p) => ({
+              ...p,
+              mediaSettings: { ...p.mediaSettings, autoResumeOnWake: v },
+            }))
+          }
+        />
         {(() => {
           const notifPerm = permissionsState?.permissions?.find(
             (item) => item.key === 'notification_listener',

@@ -28,9 +28,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.moondrive.launcher.media.NativeMediaController
+import com.moondrive.launcher.obd.BleTpmsManager
 import com.moondrive.launcher.obd.ObdConnectionManager
 import com.moondrive.launcher.system.AnrTelemetryStore
 import com.moondrive.launcher.system.AnrWatchdog
+import com.moondrive.launcher.system.AppUpdateController
 import com.moondrive.launcher.system.BluetoothProfileController
 import com.moondrive.launcher.system.DeviceFeatureChecker
 import com.moondrive.launcher.system.HeadUnitMcuMonitor
@@ -61,6 +63,7 @@ class MoonDriveJsBridge(
     private val capabilitiesProvider: SystemCapabilitiesProvider,
     private val bluetoothController: BluetoothProfileController,
     private val obdManager: ObdConnectionManager,
+    private val bleTpmsManager: BleTpmsManager? = null,
     private val mediaController: NativeMediaController,
     private val locationController: NativeLocationController,
     private val phoneController: NativePhoneController,
@@ -73,6 +76,7 @@ class MoonDriveJsBridge(
     private val anrConfigProvider: (() -> Pair<String, Boolean>)? = null,
     private val onSetAnrTelemetryConfig: ((String, Boolean) -> Unit)? = null,
     private val onUploadAnrTelemetry: ((String?, String?) -> JSONObject)? = null,
+    private val appUpdateController: AppUpdateController? = null,
     private val onRequestRuntimePermissions: (List<String>?, String?) -> Boolean,
     private val onOpenPermissionSettings: (String, String?) -> Boolean,
     private val onRequestDefaultLauncher: (String?) -> JSONObject,
@@ -410,6 +414,58 @@ class MoonDriveJsBridge(
     }
 
     // =========================================================================
+    // Native In-App APK Self-Updater (StradaOS + Aero TV pattern)
+    // =========================================================================
+
+    @JavascriptInterface
+    fun getAppUpdateState(): String {
+        if (!isCallerTrusted()) return "{}"
+        return appUpdateController?.getStateJson()?.toString() ?: "{}"
+    }
+
+    @JavascriptInterface
+    fun downloadAndInstallUpdateAsync(
+        apkUrl: String?,
+        version: String?,
+        expectedSha256: String?,
+        requestId: String?,
+    ): String {
+        if (!isCallerTrusted()) return untrustedResult("downloadUpdate", requestId)
+        val controller = appUpdateController
+            ?: return BridgeResult.unavailable(
+                operation = "downloadUpdate",
+                reason = "Модуль обновлений Android недоступен",
+                code = "UPDATER_UNAVAILABLE",
+                requestId = requestId,
+            ).toString()
+        return controller.downloadAndInstallAsync(apkUrl, version, expectedSha256, requestId).toString()
+    }
+
+    @JavascriptInterface
+    fun installDownloadedUpdate(): String {
+        if (!isCallerTrusted()) return untrustedResult("installUpdate")
+        val controller = appUpdateController
+            ?: return BridgeResult.unavailable(
+                operation = "installUpdate",
+                reason = "Модуль обновлений Android недоступен",
+                code = "UPDATER_UNAVAILABLE",
+            ).toString()
+        return controller.installDownloadedUpdate().toString()
+    }
+
+    @JavascriptInterface
+    fun cancelUpdateDownload(): String {
+        if (!isCallerTrusted()) return untrustedResult("cancelUpdateDownload")
+        val controller = appUpdateController
+            ?: return BridgeResult.unavailable(
+                operation = "cancelUpdateDownload",
+                reason = "Модуль обновлений Android недоступен",
+                code = "UPDATER_UNAVAILABLE",
+            ).toString()
+        return controller.cancelDownload().toString()
+    }
+
+    // =========================================================================
     // Unified PermissionManager (Runtime & Special System Permissions)
     // =========================================================================
 
@@ -616,6 +672,72 @@ class MoonDriveJsBridge(
             BridgeResult.error(
                 operation = "requestAllRuntimePermissions",
                 reason = "Не удалось запустить системный диалог разрешений",
+                requestId = cleanReqId,
+            ).toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun requestPermissionsForKeys(keysCsv: String?): String =
+        requestPermissionsForKeysAsync(keysCsv, null)
+
+    @JavascriptInterface
+    fun requestPermissionsForKeysAsync(keysCsv: String?, requestId: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("requestPermissionsForKeys", requestId)
+        val cleanReqId = requestId?.trim()?.takeIf { it.isNotEmpty() }
+        val keys = keysCsv?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() && it in RUNTIME_PERMISSION_KEYS }
+            ?.distinct()
+            .orEmpty()
+        if (keys.isEmpty()) {
+            return requestAllRuntimePermissionsAsync(cleanReqId)
+        }
+        val missing = permissionManager.getMissingRuntimePermissionsForKeys(keys)
+        if (missing.isEmpty()) {
+            return BridgeResult.success(
+                operation = "requestPermissionsForKeys",
+                message = "Выбранные разрешения уже выданы",
+                extra = mapOf("granted" to true, "keys" to keys.joinToString(",")),
+                requestId = cleanReqId,
+            ).toString()
+        }
+        val snapshot = permissionManager.buildSnapshot(activityProvider())
+        val deniedRequested = snapshot.filter { it.key in keys && it.kind == "runtime" && !it.granted }
+        if (deniedRequested.isNotEmpty() && deniedRequested.all { it.permanentlyDenied }) {
+            val queued = runIfTrustedOnMain {
+                onOpenPermissionSettings(PermissionManager.KEY_APP_SETTINGS, cleanReqId)
+            }
+            val result = BridgeResult.rejected(
+                operation = "requestPermissionsForKeys",
+                reason = "Разрешения заблокированы — открыты настройки приложения",
+                code = "PERMANENTLY_DENIED",
+                extra = mapOf("permanentlyDenied" to true, "openedSettings" to queued),
+                requestId = cleanReqId,
+            )
+            systemEventLog.recordFromResult("permissions", result)
+            return result.toString()
+        }
+        val queued = runIfTrustedOnMain { onRequestRuntimePermissions(keys, cleanReqId) }
+        return if (queued) {
+            if (cleanReqId != null) {
+                BridgeResult.pending(
+                    operation = "requestPermissionsForKeys",
+                    requestId = cleanReqId,
+                    message = "Системный диалог разрешений открыт",
+                    extra = mapOf("requested" to true),
+                ).toString()
+            } else {
+                BridgeResult.success(
+                    operation = "requestPermissionsForKeys",
+                    message = "Системный диалог разрешений открыт",
+                    extra = mapOf("requested" to true),
+                ).toString()
+            }
+        } else {
+            BridgeResult.error(
+                operation = "requestPermissionsForKeys",
+                reason = "Не удалось запустить системный запрос разрешений",
                 requestId = cleanReqId,
             ).toString()
         }
@@ -979,6 +1101,101 @@ class MoonDriveJsBridge(
     }
 
     @JavascriptInterface
+    fun setObdAutoReconnect(enabled: Boolean): String {
+        if (!isCallerTrusted()) return untrustedResult("setObdAutoReconnect")
+        return obdManager.setAutoReconnect(enabled).toString()
+    }
+
+    @JavascriptInterface
+    fun triggerObdReconnect(): String {
+        if (!isCallerTrusted()) return untrustedResult("triggerObdReconnect")
+        return obdManager.triggerAutoReconnect().toString()
+    }
+
+    @JavascriptInterface
+    fun getTpmsStatus(): String {
+        if (!isCallerTrusted()) return "{}"
+        return bleTpmsManager?.getStatusJson()?.toString() ?: "{}"
+    }
+
+    @JavascriptInterface
+    fun getTpmsScanState(): String {
+        if (!isCallerTrusted()) return "{}"
+        return bleTpmsManager?.getScanStateJson()?.toString() ?: "{}"
+    }
+
+    @JavascriptInterface
+    fun startTpmsBleScan(): String {
+        if (!isCallerTrusted()) return untrustedResult("startTpmsBleScan")
+        val tpms = bleTpmsManager ?: return BridgeResult.unavailable(
+            "startTpmsBleScan",
+            "BLE TPMS модуль недоступен",
+            "TPMS_UNAVAILABLE",
+        ).toString()
+        return tpms.startScan().toString()
+    }
+
+    @JavascriptInterface
+    fun stopTpmsBleScan(): String {
+        if (!isCallerTrusted()) return untrustedResult("stopTpmsBleScan")
+        val tpms = bleTpmsManager ?: return BridgeResult.unavailable(
+            "stopTpmsBleScan",
+            "BLE TPMS модуль недоступен",
+            "TPMS_UNAVAILABLE",
+        ).toString()
+        return tpms.stopScan().toString()
+    }
+
+    @JavascriptInterface
+    fun connectBleTpms(address: String?): String = connectBleTpmsAsync(address, null)
+
+    @JavascriptInterface
+    fun connectBleTpmsAsync(address: String?, requestId: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("connectBleTpms", requestId)
+        val cleanReqId = requestId?.trim()?.takeIf { it.isNotEmpty() }
+        val tpms = bleTpmsManager ?: return BridgeResult.unavailable(
+            "connectBleTpms",
+            "BLE TPMS модуль недоступен",
+            "TPMS_UNAVAILABLE",
+            requestId = cleanReqId,
+        ).toString()
+        return tpms.connect(address, cleanReqId).toString()
+    }
+
+    @JavascriptInterface
+    fun disconnectBleTpms(): String {
+        if (!isCallerTrusted()) return untrustedResult("disconnectBleTpms")
+        val tpms = bleTpmsManager ?: return BridgeResult.unavailable(
+            "disconnectBleTpms",
+            "BLE TPMS модуль недоступен",
+            "TPMS_UNAVAILABLE",
+        ).toString()
+        return tpms.disconnect().toString()
+    }
+
+    @JavascriptInterface
+    fun setTpmsAutoReconnect(enabled: Boolean): String {
+        if (!isCallerTrusted()) return untrustedResult("setTpmsAutoReconnect")
+        val tpms = bleTpmsManager ?: return BridgeResult.unavailable(
+            "setTpmsAutoReconnect",
+            "BLE TPMS модуль недоступен",
+            "TPMS_UNAVAILABLE",
+        ).toString()
+        return tpms.setAutoReconnect(enabled).toString()
+    }
+
+    @JavascriptInterface
+    fun triggerTpmsReconnect(): String {
+        if (!isCallerTrusted()) return untrustedResult("triggerTpmsReconnect")
+        val tpms = bleTpmsManager ?: return BridgeResult.unavailable(
+            "triggerTpmsReconnect",
+            "BLE TPMS модуль недоступен",
+            "TPMS_UNAVAILABLE",
+        ).toString()
+        return tpms.triggerAutoReconnect().toString()
+    }
+
+    @JavascriptInterface
     fun sendObdRaw(command: String?): String {
         if (!isCallerTrusted()) return "UNTRUSTED_ORIGIN"
         return obdManager.sendObdRawSync(command)
@@ -1017,6 +1234,8 @@ class MoonDriveJsBridge(
         }
         return JSONObject().apply {
             put("obd", obdStatus)
+            put("tpms", bleTpmsManager?.getStatusJson() ?: JSONObject().put("available", false).put("connected", false))
+            put("mcu", mcuMonitor?.getSnapshotJson() ?: JSONObject())
             put("can", JSONObject().put("available", false).put("connected", false))
             put("telemetry", JSONObject().put("available", true).put("connected", obdManager.isConnected()))
             put("gps", JSONObject().put("available", permissionManager.isGranted(PermissionManager.KEY_LOCATION)).put("connected", locationController.isConnected()))
@@ -1118,6 +1337,24 @@ class MoonDriveJsBridge(
         return mediaController.openMediaApp(packageName).toString()
     }
 
+    @JavascriptInterface
+    fun setMcuMediaPolicy(autoPauseOnSleep: Boolean, autoResumeOnWake: Boolean): String {
+        if (!isCallerTrusted()) return untrustedResult("setMcuMediaPolicy")
+        appContext.getSharedPreferences("moondrive_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("auto_pause_on_sleep", autoPauseOnSleep)
+            .putBoolean("auto_resume_on_wake", autoResumeOnWake)
+            .apply()
+        return BridgeResult.success(
+            operation = "setMcuMediaPolicy",
+            message = "Политика сна MCU для медиа сохранена",
+            extra = mapOf(
+                "autoPauseOnSleep" to autoPauseOnSleep,
+                "autoResumeOnWake" to autoResumeOnWake,
+            ),
+        ).toString()
+    }
+
     // =========================================================================
     // Android HOME Launcher & System Settings
     // =========================================================================
@@ -1147,8 +1384,19 @@ class MoonDriveJsBridge(
     fun openSystemSettings(section: String?): Boolean {
         if (!isCallerTrusted()) return false
         val safeSection = when (section?.trim()) {
-            "wifi", "internet", "hotspot", "bluetooth", "bt_enable", "display", "location", "main" ->
-                section.trim()
+            "wifi",
+            "internet",
+            "hotspot",
+            "bluetooth",
+            "bt_enable",
+            "display",
+            "location",
+            "battery",
+            "battery_optimization",
+            "install_packages",
+            "unknown_sources",
+            "main",
+            -> section.trim()
             else -> "main"
         }
         return capabilitiesProvider.openSystemSettings(safeSection)
@@ -1401,6 +1649,12 @@ class MoonDriveJsBridge(
         const val APP_ICON_CACHE_MAX_ENTRIES = AppIconLruCache.DEFAULT_MAX_ENTRIES
         const val APP_ICON_CACHE_TRIM_SIZE = AppIconLruCache.LOW_MEMORY_TRIM_ENTRIES
         private val PACKAGE_NAME_REGEX = Regex("^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+$")
+        private val RUNTIME_PERMISSION_KEYS = setOf(
+            PermissionManager.KEY_LOCATION,
+            PermissionManager.KEY_BLUETOOTH,
+            PermissionManager.KEY_PHONE,
+            PermissionManager.KEY_NOTIFICATIONS,
+        )
         private val ALLOWED_PERMISSION_KEYS = setOf(
             PermissionManager.KEY_LOCATION,
             PermissionManager.KEY_BLUETOOTH,
@@ -1408,6 +1662,8 @@ class MoonDriveJsBridge(
             PermissionManager.KEY_NOTIFICATIONS,
             PermissionManager.KEY_WRITE_SETTINGS,
             PermissionManager.KEY_NOTIFICATION_LISTENER,
+            PermissionManager.KEY_BATTERY_OPTIMIZATION,
+            PermissionManager.KEY_INSTALL_PACKAGES,
             PermissionManager.KEY_APP_SETTINGS,
             PermissionManager.KEY_LOCATION_SOURCE,
             PermissionManager.KEY_BLUETOOTH_SETTINGS,

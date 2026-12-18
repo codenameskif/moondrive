@@ -8,7 +8,11 @@ export const GITHUB_REPO_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO
 export const GITHUB_RELEASES_PAGE_URL = `${GITHUB_REPO_URL}/releases`;
 export const GITHUB_RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=10`;
 export const GITHUB_LATEST_API_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+export const GITHUB_RELEASE_MANIFEST_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest/download/update.json`;
+export const GITHUB_RAW_MANIFEST_URL = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/main/update.json`;
+export const JSDELIVR_MANIFEST_URL = `https://cdn.jsdelivr.net/gh/${GITHUB_OWNER}/${GITHUB_REPO}@main/update.json`;
 export const UPDATE_CHECK_CACHE_KEY = 'moondrive_github_update_cache_v1';
+export const SKIPPED_UPDATE_VERSION_KEY = 'moondrive_skipped_update_version_v1';
 export const UPDATE_CHECK_TTL_MS = 8 * 60 * 60 * 1000;
 export const UPDATE_ERROR_COOLDOWN_MS = 60 * 60 * 1000;
 
@@ -42,11 +46,33 @@ export interface GitHubReleaseAsset {
   updatedAt: string;
 }
 
+export type UpdateSourceKind =
+  | 'github-api'
+  | 'release-manifest'
+  | 'github-raw'
+  | 'jsdelivr';
+
+export interface RawUpdateManifest {
+  versionCode?: unknown;
+  versionName?: unknown;
+  version?: unknown;
+  tagName?: unknown;
+  name?: unknown;
+  apkUrl?: unknown;
+  apk?: unknown;
+  url?: unknown;
+  size?: unknown;
+  sha256?: unknown;
+  notes?: unknown;
+  publishedAt?: unknown;
+}
+
 export interface GitHubReleaseInfo {
   id: number;
   tagName: string;
   name: string;
   version: string;
+  versionCode?: number;
   htmlUrl: string;
   publishedAt: string;
   body: string;
@@ -54,6 +80,7 @@ export interface GitHubReleaseInfo {
   assets: GitHubReleaseAsset[];
   apkAsset: GitHubReleaseAsset | null;
   tagVerification?: GitHubTagVerificationInfo;
+  source?: UpdateSourceKind;
 }
 
 export interface GitHubUpdateCacheEntry {
@@ -402,6 +429,84 @@ export function normalizeGitHubRelease(raw: unknown): GitHubReleaseInfo | null {
   };
 }
 
+export function normalizeUpdateManifest(
+  raw: unknown,
+  source: UpdateSourceKind = 'release-manifest',
+): GitHubReleaseInfo | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as RawUpdateManifest;
+
+  const rawVersion =
+    typeof m.versionName === 'string' && m.versionName.trim()
+      ? m.versionName.trim()
+      : typeof m.version === 'string' && m.version.trim()
+        ? m.version.trim()
+        : typeof m.tagName === 'string' && m.tagName.trim()
+          ? m.tagName.trim()
+          : '';
+  const parts = parseVersionParts(rawVersion);
+  if (!parts || parts.length === 0) return null;
+  const version = parts.join('.');
+
+  const tagName =
+    typeof m.tagName === 'string' && SAFE_TAG_NAME_RE.test(m.tagName.trim())
+      ? m.tagName.trim()
+      : `v${version}`;
+  const name =
+    typeof m.name === 'string' && m.name.trim() ? m.name.trim() : `MoonDrive ${version}`;
+  const notes = typeof m.notes === 'string' ? m.notes : '';
+  const publishedAt = typeof m.publishedAt === 'string' ? m.publishedAt.trim() : '';
+  const versionCode =
+    typeof m.versionCode === 'number' && Number.isFinite(m.versionCode) && m.versionCode > 0
+      ? Math.round(m.versionCode)
+      : undefined;
+
+  // Строгая привязка URL к официальному репозиторию (StradaOS + Aero TV pattern)
+  const rawPageUrl = typeof m.url === 'string' ? m.url : `${GITHUB_RELEASES_PAGE_URL}/tag/${tagName}`;
+  const htmlUrl = toTrustedGitHubUrl(rawPageUrl, 'releasePage') ?? GITHUB_RELEASES_PAGE_URL;
+
+  const rawApkField = typeof m.apkUrl === 'string' ? m.apkUrl : typeof m.apk === 'string' ? m.apk : '';
+  const canonicalApkUrl = `${GITHUB_REPO_URL}/releases/download/${encodeURIComponent(tagName)}/MoonDrive-${version}.apk`;
+  const validatedApkUrl = rawApkField.trim()
+    ? toTrustedGitHubUrl(rawApkField, 'assetDownload')
+    : toTrustedGitHubUrl(canonicalApkUrl, 'assetDownload');
+
+  // Если поле apkUrl явно задано, но не прошло проверку домена — блокируем такой asset
+  const shaHex = parseSha256Hex(m.sha256) ?? extractSha256FromReleaseBody(notes);
+  const size = typeof m.size === 'number' && Number.isFinite(m.size) && m.size > 0 ? m.size : 0;
+  const apkName = validatedApkUrl
+    ? decodeURIComponent(validatedApkUrl.split('/').pop() || `MoonDrive-${version}.apk`)
+    : '';
+
+  const apkAsset: GitHubReleaseAsset | null = validatedApkUrl
+    ? {
+        id: 0,
+        name: apkName,
+        size,
+        downloadUrl: validatedApkUrl,
+        contentType: 'application/vnd.android.package-archive',
+        digest: shaHex ? `sha256:${shaHex}` : null,
+        downloadCount: 0,
+        updatedAt: publishedAt,
+      }
+    : null;
+
+  return {
+    id: versionCode ?? 0,
+    tagName,
+    name,
+    version,
+    ...(versionCode !== undefined ? { versionCode } : {}),
+    htmlUrl,
+    publishedAt,
+    body: notes,
+    prerelease: false,
+    assets: apkAsset ? [apkAsset] : [],
+    apkAsset,
+    source,
+  };
+}
+
 export function evaluateReleaseTrust(
   release: GitHubReleaseInfo | null | undefined,
   expectedSha256?: string | null,
@@ -504,12 +609,94 @@ export function formatCheckedTimeRu(timestamp: number): string {
   })}, ${timeStr}`;
 }
 
-export function parseReleaseNotesLines(body: string): string[] {
+const LANG_MARKER_RE = /^\s*\[\]\(#lang-([a-zA-Z]{2})\)\s*$/;
+const AERO_LANG_HEADERS: Array<{ lang: 'ru' | 'en' | 'kk'; re: RegExp }> = [
+  { lang: 'ru', re: /^(?:русский|russian)$/i },
+  { lang: 'en', re: /^english$/i },
+  { lang: 'kk', re: /^(?:қазақша|казахский|kazakh)$/i },
+];
+
+/**
+ * Извлекает примечания к релизу на языке интерфейса.
+ * Поддерживает маркеры StradaOS (`[](#lang-ru)`, `[](#lang-en)`, `[](#lang-kk)`)
+ * и языковые заголовки Aero TV (`Русский`, `English`, `Қазақша`).
+ * При `stripInstallFooter = true` убирает блок инструкций после `---`.
+ */
+export function extractLocalizedReleaseNotes(
+  body: string | null | undefined,
+  lang: string = 'ru',
+  options?: { stripInstallFooter?: boolean },
+): string {
+  if (typeof body !== 'string' || !body.trim()) return '';
+  const normalizedLang = lang.toLowerCase().slice(0, 2);
+  const stripFooter = options?.stripInstallFooter ?? false;
+  const lines = body.replace(/\r/g, '').split('\n');
+
+  const hasStradaMarkers = lines.some((l) => LANG_MARKER_RE.test(l));
+  const hasAeroHeaders = lines.some((l) => AERO_LANG_HEADERS.some((h) => h.re.test(l.trim())));
+
+  if (!hasStradaMarkers && !hasAeroHeaders) {
+    if (!stripFooter) return body.trim();
+    const cutIdx = lines.findIndex((l) => l.trim() === '---');
+    return (cutIdx >= 0 ? lines.slice(0, cutIdx) : lines).join('\n').trim();
+  }
+
+  const sections = new Map<string, string[]>();
+  let currentLang = hasStradaMarkers ? 'default' : 'default';
+  let cut = false;
+
+  for (const line of lines) {
+    const markerMatch = LANG_MARKER_RE.exec(line);
+    if (markerMatch) {
+      currentLang = markerMatch[1].toLowerCase();
+      cut = false;
+      if (!sections.has(currentLang)) sections.set(currentLang, []);
+      continue;
+    }
+
+    const headerMatch = AERO_LANG_HEADERS.find((h) => h.re.test(line.trim()));
+    if (headerMatch) {
+      currentLang = headerMatch.lang;
+      cut = false;
+      if (!sections.has(currentLang)) sections.set(currentLang, []);
+      continue;
+    }
+
+    if (stripFooter && line.trim() === '---') {
+      cut = true;
+    }
+    if (!cut) {
+      const bucket = sections.get(currentLang) ?? [];
+      bucket.push(line);
+      sections.set(currentLang, bucket);
+    }
+  }
+
+  const pick =
+    sections.get(normalizedLang)?.join('\n').trim() ||
+    (normalizedLang === 'ru' ? sections.get('default')?.join('\n').trim() : '') ||
+    sections.get('en')?.join('\n').trim() ||
+    sections.get('ru')?.join('\n').trim() ||
+    sections.get('default')?.join('\n').trim() ||
+    '';
+
+  return pick || body.trim();
+}
+
+export function parseReleaseNotesLines(
+  body: string,
+  options?: { lang?: string; stripInstallFooter?: boolean },
+): string[] {
   if (!body || !body.trim()) return [];
-  return body
+  const sourceText = options?.lang
+    ? extractLocalizedReleaseNotes(body, options.lang, {
+        stripInstallFooter: options.stripInstallFooter,
+      })
+    : body;
+  return sourceText
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line.length > 0)
+    .filter((line) => line.length > 0 && !LANG_MARKER_RE.test(line))
     .map((line) =>
       line
         .replace(/^#{1,6}\s+/, '')
@@ -519,6 +706,34 @@ export function parseReleaseNotesLines(body: string): string[] {
         .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '$1'),
     )
     .filter((line) => !/^full changelog:\s*https?:\/\//i.test(line));
+}
+
+export function readSkippedUpdateVersion(): string | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(SKIPPED_UPDATE_VERSION_KEY);
+    return raw && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSkippedUpdateVersion(version: string): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(SKIPPED_UPDATE_VERSION_KEY, version.trim());
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearSkippedUpdateVersion(): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.removeItem(SKIPPED_UPDATE_VERSION_KEY);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function readCachedUpdateState(): GitHubUpdateCacheEntry | null {
@@ -555,13 +770,20 @@ export function readCachedUpdateState(): GitHubUpdateCacheEntry | null {
             : [],
         })
       : null;
+    const enrichedRelease = release
+      ? {
+          ...release,
+          ...(parsed.release?.source ? { source: parsed.release.source } : {}),
+          ...(parsed.release?.versionCode ? { versionCode: parsed.release.versionCode } : {}),
+        }
+      : null;
     const errorCooldownUntil =
       typeof parsed.errorCooldownUntil === 'number' && Number.isFinite(parsed.errorCooldownUntil)
         ? parsed.errorCooldownUntil
         : null;
     return {
       checkedAt: parsed.checkedAt,
-      release,
+      release: enrichedRelease,
       ...(errorCooldownUntil !== null ? { errorCooldownUntil } : {}),
     };
   } catch {
@@ -793,6 +1015,7 @@ export async function fetchLatestGitHubRelease(options?: {
     });
     return {
       ...selected,
+      source: 'github-api',
       tagVerification,
     };
   } catch (err) {
@@ -809,4 +1032,137 @@ export async function fetchLatestGitHubRelease(options?: {
   } finally {
     window.clearTimeout(timerId);
   }
+}
+
+export async function fetchUpdateManifest(
+  url: string,
+  source: UpdateSourceKind,
+  options?: { timeoutMs?: number; signal?: AbortSignal },
+): Promise<GitHubReleaseInfo | null> {
+  const timeoutMs = options?.timeoutMs ?? 8_000;
+  const controller = new AbortController();
+  const parentSignal = options?.signal;
+  const onParentAbort = () => controller.abort();
+  parentSignal?.addEventListener('abort', onParentAbort, { once: true });
+  const timerId = window.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const raw = (await res.json()) as unknown;
+    return normalizeUpdateManifest(raw, source);
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timerId);
+    parentSignal?.removeEventListener('abort', onParentAbort);
+  }
+}
+
+/**
+ * Многоисточниковая проверка обновлений по архитектуре StradaOS + Aero TV:
+ * 1. `releases/latest/download/update.json` (Aero TV, без лимитов GitHub API)
+ * 2. `raw.githubusercontent.com/.../main/update.json` (StradaOS)
+ * 3. `api.github.com/repos/.../releases` (полные релизы + подписи тегов)
+ * 4. `cdn.jsdelivr.net/gh/.../update.json` (CDN fallback, если GitHub недоступен)
+ * Из доступных источников выбирается самая свежая версия.
+ */
+export async function fetchLatestUpdateWithFallback(options?: {
+  includePrereleases?: boolean;
+  timeoutMs?: number;
+}): Promise<GitHubReleaseInfo> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error(t('Нет подключения к интернету'));
+  }
+
+  const timeoutMs = options?.timeoutMs ?? 12_000;
+  const includePrereleases = options?.includePrereleases ?? false;
+
+  const [releaseManifestRes, rawManifestRes, apiRes] = await Promise.allSettled([
+    includePrereleases
+      ? Promise.resolve(null)
+      : fetchUpdateManifest(GITHUB_RELEASE_MANIFEST_URL, 'release-manifest', { timeoutMs: 7_000 }),
+    includePrereleases
+      ? Promise.resolve(null)
+      : fetchUpdateManifest(GITHUB_RAW_MANIFEST_URL, 'github-raw', { timeoutMs: 7_000 }),
+    fetchLatestGitHubRelease({ includePrereleases, timeoutMs }),
+  ]);
+
+  const candidates: GitHubReleaseInfo[] = [];
+  if (releaseManifestRes.status === 'fulfilled' && releaseManifestRes.value) {
+    candidates.push(releaseManifestRes.value);
+  }
+  if (rawManifestRes.status === 'fulfilled' && rawManifestRes.value) {
+    candidates.push(rawManifestRes.value);
+  }
+  if (apiRes.status === 'fulfilled' && apiRes.value) {
+    candidates.push(apiRes.value);
+  }
+
+  if (candidates.length === 0) {
+    const cdnCandidate = await fetchUpdateManifest(JSDELIVR_MANIFEST_URL, 'jsdelivr', {
+      timeoutMs: 8_000,
+    });
+    if (cdnCandidate) {
+      candidates.push(cdnCandidate);
+    }
+  }
+
+  if (candidates.length === 0) {
+    if (apiRes.status === 'rejected') {
+      throw apiRes.reason;
+    }
+    throw new Error(t('Опубликованные релизы на GitHub пока не найдены'));
+  }
+
+  const manifestCandidate = candidates.find(
+    (c) => c.source === 'release-manifest' || c.source === 'github-raw' || c.source === 'jsdelivr',
+  );
+  const apiCandidate = candidates.find((c) => c.source === 'github-api');
+
+  const sorted = [...candidates].sort((a, b) => {
+    const cmp = compareVersions(b.version, a.version);
+    if (cmp !== 0) return cmp;
+    // При совпадении версий приоритет у GitHub API (есть tagVerification) или release-manifest (есть sha256)
+    if (a.source === 'github-api') return -1;
+    if (b.source === 'github-api') return 1;
+    if (a.source === 'release-manifest') return -1;
+    if (b.source === 'release-manifest') return 1;
+    return 0;
+  });
+
+  const best = sorted[0];
+  if (
+    best.source === 'github-api' &&
+    manifestCandidate &&
+    compareVersions(manifestCandidate.version, best.version) === 0
+  ) {
+    return {
+      ...best,
+      versionCode: best.versionCode ?? manifestCandidate.versionCode,
+      apkAsset: best.apkAsset
+        ? {
+            ...best.apkAsset,
+            digest: best.apkAsset.digest ?? manifestCandidate.apkAsset?.digest ?? null,
+          }
+        : manifestCandidate.apkAsset,
+    };
+  }
+  if (
+    best.source !== 'github-api' &&
+    apiCandidate &&
+    compareVersions(apiCandidate.version, best.version) === 0
+  ) {
+    return {
+      ...best,
+      tagVerification: apiCandidate.tagVerification ?? best.tagVerification,
+    };
+  }
+
+  return best;
 }

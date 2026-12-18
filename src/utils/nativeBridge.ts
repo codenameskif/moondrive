@@ -26,6 +26,8 @@ export const NATIVE_EVENTS = {
   wifi: 'moondrive:wifi',
   bluetoothScan: 'moondrive:bluetooth_scan',
   obdBleScan: 'moondrive:obd_ble_scan',
+  tpmsScan: 'moondrive:tpms_scan',
+  update: 'moondrive:update',
 } as const;
 
 export const LEGACY_NATIVE_EVENTS: Record<keyof typeof NATIVE_EVENTS, string> = {
@@ -48,6 +50,8 @@ export const LEGACY_NATIVE_EVENTS: Record<keyof typeof NATIVE_EVENTS, string> = 
   wifi: 'monodrive:wifi',
   bluetoothScan: 'monodrive:bluetooth_scan',
   obdBleScan: 'monodrive:obd_ble_scan',
+  tpmsScan: 'monodrive:tpms_scan',
+  update: 'monodrive:update',
 };
 
 let opCounter = 0;

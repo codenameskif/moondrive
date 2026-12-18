@@ -1,12 +1,15 @@
 package com.moondrive.launcher.system
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
@@ -14,6 +17,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Parcel
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -21,14 +25,17 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 /**
- * Наблюдатель MCU головного устройства (FYT / Topway):
- * - читает состояние фар/габаритов (ILL) через Settings.System ("car_mode");
- * - при наличии сервиса com.syu.ms (FYT) подключается к IRemoteToolkit (модули MAIN=0 и CANBUS=7)
- *   и получает напряжение бортсети (code 114) и температуру за бортом (code 40) как пассивный fallback,
- *   когда не подключён внешний адаптер OBD-II.
+ * Наблюдатель MCU головного устройства (FYT / Topway / MTC-HCT):
+ * - читает состояние фар/габаритов (ILL), ACC питания, сна MCU и заднего хода (Backcar/Reverse);
+ * - FYT: Settings.System ("car_mode") + com.syu.ms IRemoteToolkit (MAIN=0, CANBUS=7) + com.syu.ms.*;
+ * - Topway: Settings.System ("illumination_on") + com.tw.car.* (ill/acc/power/backcar/reverse);
+ * - MTC / HCT: com.microntek.* (bootcheck, acc, poweroff, backcar, reverse, ill, canbus.display);
+ * - системные ACTION_POWER_CONNECTED/DISCONNECTED и SCREEN_OFF/SCREEN_ON.
  */
 class HeadUnitMcuMonitor(
     context: Context,
+    private val onSleepStateChanged: ((Boolean) -> Unit)? = null,
+    private val onAccStateChanged: ((Boolean) -> Unit)? = null,
     private val onStateChanged: (JSONObject) -> Unit,
 ) {
     private val appContext = context.applicationContext
@@ -38,6 +45,8 @@ class HeadUnitMcuMonitor(
     private var workerExecutor: ScheduledExecutorService? = null
     private var started = false
     private var carModeObserverRegistered = false
+    private var illuminationObserverRegistered = false
+    private var oemReceiverRegistered = false
     private var serviceBound = false
     private var released = false
 
@@ -54,6 +63,24 @@ class HeadUnitMcuMonitor(
     private var headlightsOn: Boolean? = null
 
     @Volatile
+    private var illuminationSource: String = ""
+
+    @Volatile
+    private var accPowered: Boolean? = null
+
+    @Volatile
+    private var sleepState: String = SLEEP_AWAKE
+
+    @Volatile
+    private var reverseGear: Boolean? = null
+
+    @Volatile
+    private var mcuSource: String = ""
+
+    @Volatile
+    private var wakeTimestamp: Long = System.currentTimeMillis()
+
+    @Volatile
     private var voltage12v: Double? = null
 
     @Volatile
@@ -66,13 +93,160 @@ class HeadUnitMcuMonitor(
     private var fytPackageInstalled: Boolean = isPackageInstalled(FYT_MS_PACKAGE)
 
     @Volatile
+    private var topwayPackageInstalled: Boolean =
+        isPackageInstalled(TOPWAY_CMD_PACKAGE) || isPackageInstalled(TOPWAY_BT_PACKAGE)
+
+    @Volatile
+    private var mtcPackageInstalled: Boolean =
+        isPackageInstalled(MTC_SERVICE_PACKAGE) || isPackageInstalled(MTC_ALT_PACKAGE)
+
+    @Volatile
     private var carModeSettingExists: Boolean = false
+
+    @Volatile
+    private var illuminationSettingExists: Boolean = false
+
+    private val platformChip: String = detectPlatformChip()
 
     private val carModeObserver = object : ContentObserver(mainHandler) {
         override fun onChange(selfChange: Boolean, uri: Uri?) {
             val prev = headlightsOn
             readCarModeSetting()
             if (headlightsOn != prev) {
+                emitStateChanged()
+            }
+        }
+    }
+
+    private val illuminationObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            val prev = headlightsOn
+            readCarModeSetting()
+            if (headlightsOn != prev) {
+                emitStateChanged()
+            }
+        }
+    }
+
+    private val oemBroadcastReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            var changed = false
+            when (action) {
+                ACTION_FYT_ILL, ACTION_TOPWAY_ILL, ACTION_MTC_ILL -> {
+                    val ill = extractBooleanExtra(intent, "ill", "state", "status", "illumination")
+                    if (ill != null && headlightsOn != ill) {
+                        headlightsOn = ill
+                        illuminationSource = when (action) {
+                            ACTION_FYT_ILL -> "fyt_broadcast"
+                            ACTION_TOPWAY_ILL -> "topway_broadcast"
+                            else -> "mtc_broadcast"
+                        }
+                        if (mcuSource.isEmpty()) {
+                            mcuSource = action
+                        }
+                        changed = true
+                    }
+                }
+                ACTION_FYT_BACKCAR, ACTION_TOPWAY_BACKCAR, ACTION_TOPWAY_REVERSE,
+                ACTION_MTC_BACKCAR, ACTION_MTC_REVERSE -> {
+                    val rev = extractBooleanExtra(intent, "backcar", "reverse", "state", "status")
+                    if (rev != null && reverseGear != rev) {
+                        reverseGear = rev
+                        mcuSource = action
+                        changed = true
+                    }
+                }
+                ACTION_FYT_ACC, ACTION_TOPWAY_ACC, ACTION_MTC_ACC -> {
+                    val acc = extractBooleanExtra(intent, "acc", "state", "status", "power")
+                    if (acc != null) {
+                        mcuSource = action
+                        if (applyAccAndSleep(acc = acc, sleep = !acc)) {
+                            changed = true
+                        }
+                    }
+                }
+                ACTION_FYT_POWER, ACTION_TOPWAY_POWER -> {
+                    val stateStr = intent.getStringExtra("state")?.lowercase().orEmpty()
+                    val sleeping = when {
+                        stateStr.contains("sleep") || stateStr.contains("off") || stateStr.contains("suspend") -> true
+                        stateStr.contains("wake") || stateStr.contains("on") || stateStr.contains("resume") -> false
+                        else -> extractBooleanExtra(intent, "sleep", "poweroff")?.let { it }
+                            ?: extractBooleanExtra(intent, "power", "acc")?.let { !it }
+                    }
+                    if (sleeping != null) {
+                        mcuSource = action
+                        if (applyAccAndSleep(acc = !sleeping, sleep = sleeping)) {
+                            changed = true
+                        }
+                    }
+                }
+                ACTION_MTC_POWEROFF -> {
+                    mcuSource = action
+                    if (applyAccAndSleep(acc = false, sleep = true)) {
+                        changed = true
+                    }
+                }
+                ACTION_MTC_BOOTCHECK -> {
+                    val cls = intent.getStringExtra("class")?.trim()?.lowercase().orEmpty()
+                    val sleeping = when (cls) {
+                        "poweroff", "suspend", "sleep" -> true
+                        "poweron", "resume", "wakeup" -> false
+                        "acc" -> extractBooleanExtra(intent, "state", "acc", "status")?.let { !it }
+                        else -> null
+                    }
+                    if (sleeping != null) {
+                        mcuSource = "$action:$cls"
+                        if (applyAccAndSleep(acc = !sleeping, sleep = sleeping)) {
+                            changed = true
+                        }
+                    }
+                }
+                ACTION_MTC_CANBUS_DISPLAY -> {
+                    val tempVal = intent.extras?.get("outtemp")?.let { (it as? Number)?.toDouble() }
+                        ?: intent.extras?.get("temp")?.let { (it as? Number)?.toDouble() }
+                    if (tempVal != null && tempVal in -60.0..85.0 && outsideTempC != tempVal) {
+                        outsideTempC = tempVal
+                        mcuSource = action
+                        changed = true
+                    }
+                    val voltVal = intent.extras?.get("voltage")?.let { (it as? Number)?.toDouble() }
+                    if (voltVal != null && voltVal in 6.0..20.0 && voltage12v != voltVal) {
+                        voltage12v = voltVal
+                        mcuSource = action
+                        changed = true
+                    }
+                }
+                Intent.ACTION_POWER_CONNECTED -> {
+                    mcuSource = "android_power_connected"
+                    if (applyAccAndSleep(acc = true, sleep = false)) {
+                        changed = true
+                    }
+                }
+                Intent.ACTION_POWER_DISCONNECTED -> {
+                    mcuSource = "android_power_disconnected"
+                    if (applyAccAndSleep(acc = false, sleep = null)) {
+                        changed = true
+                    }
+                }
+                Intent.ACTION_SCREEN_OFF -> {
+                    if (sleepState != SLEEP_SLEEPING) {
+                        mcuSource = "android_screen_off"
+                        if (applyAccAndSleep(acc = accPowered, sleep = true)) {
+                            changed = true
+                        }
+                    }
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    if (sleepState != SLEEP_AWAKE) {
+                        mcuSource = "android_screen_on"
+                        if (applyAccAndSleep(acc = accPowered ?: true, sleep = false)) {
+                            changed = true
+                        }
+                    }
+                }
+            }
+            if (changed) {
                 emitStateChanged()
             }
         }
@@ -161,6 +335,10 @@ class HeadUnitMcuMonitor(
             if (released) return
             started = true
             fytPackageInstalled = isPackageInstalled(FYT_MS_PACKAGE)
+            topwayPackageInstalled =
+                isPackageInstalled(TOPWAY_CMD_PACKAGE) || isPackageInstalled(TOPWAY_BT_PACKAGE)
+            mtcPackageInstalled =
+                isPackageInstalled(MTC_SERVICE_PACKAGE) || isPackageInstalled(MTC_ALT_PACKAGE)
             if (workerExecutor == null || workerExecutor?.isShutdown == true) {
                 workerExecutor = Executors.newSingleThreadScheduledExecutor()
             }
@@ -168,7 +346,9 @@ class HeadUnitMcuMonitor(
 
         val prevHeadlights = headlightsOn
         readCarModeSetting()
+        readAccPowerHint()
         registerCarModeObserverIfNeeded()
+        registerOemReceiverIfNeeded()
         if (fytPackageInstalled) {
             bindToolkitService()
         }
@@ -182,6 +362,7 @@ class HeadUnitMcuMonitor(
             started = false
         }
         unregisterCarModeObserver()
+        unregisterOemReceiver()
         unbindToolkitService()
     }
 
@@ -191,6 +372,7 @@ class HeadUnitMcuMonitor(
             started = false
         }
         unregisterCarModeObserver()
+        unregisterOemReceiver()
         unbindToolkitService()
         synchronized(lock) {
             workerExecutor?.shutdownNow()
@@ -200,18 +382,102 @@ class HeadUnitMcuMonitor(
 
     fun isFytDetected(): Boolean = fytPackageInstalled || carModeSettingExists
 
+    fun isTopwayDetected(): Boolean = topwayPackageInstalled
+
+    fun isMtcDetected(): Boolean = mtcPackageInstalled
+
+    fun getPlatformVendor(): String = when {
+        isFytDetected() -> "fyt"
+        isTopwayDetected() -> "topway"
+        isMtcDetected() -> "mtc"
+        else -> "standard"
+    }
+
+    fun getPlatformChip(): String = platformChip
+
     fun isHeadlightsOn(): Boolean? = headlightsOn
+
+    fun isAccPowered(): Boolean? = accPowered
+
+    fun getSleepState(): String = sleepState
+
+    fun isReverseGear(): Boolean? = reverseGear
+
+    fun getMcuSource(): String = mcuSource
+
+    fun getWakeTimestamp(): Long = wakeTimestamp
 
     fun getVoltage12v(): Double? = voltage12v
 
     fun getOutsideTempC(): Double? = outsideTempC
 
     fun getSnapshotJson(): JSONObject = JSONObject().apply {
+        put("platformVendor", getPlatformVendor())
+        if (platformChip.isNotEmpty()) put("platformChip", platformChip)
         put("fytMcuDetected", isFytDetected())
+        put("topwayDetected", isTopwayDetected())
+        put("mtcDetected", isMtcDetected())
         headlightsOn?.let { put("headlightsOn", it) } ?: put("headlightsOn", JSONObject.NULL)
+        if (illuminationSource.isNotEmpty()) put("illuminationSource", illuminationSource)
+        accPowered?.let { put("accPowered", it) }
+        put("sleepState", sleepState)
+        reverseGear?.let { put("reverseGear", it) }
+        if (mcuSource.isNotEmpty()) put("mcuSource", mcuSource)
+        put("wakeTimestamp", wakeTimestamp)
         voltage12v?.let { put("voltage12v", it) }
         outsideTempC?.let { put("outsideTempC", it) }
         canTypeId?.let { put("canTypeId", it) }
+    }
+
+    private fun extractBooleanExtra(intent: Intent, vararg keys: String): Boolean? {
+        val extras = intent.extras ?: return null
+        for (key in keys) {
+            if (!extras.containsKey(key)) continue
+            @Suppress("DEPRECATION")
+            when (val raw = extras.get(key)) {
+                is Boolean -> return raw
+                is Number -> return raw.toInt() != 0
+                is String -> {
+                    val lower = raw.trim().lowercase()
+                    if (lower == "true" || lower == "1" || lower == "on") return true
+                    if (lower == "false" || lower == "0" || lower == "off") return false
+                }
+            }
+        }
+        return null
+    }
+
+    private fun applyAccAndSleep(acc: Boolean?, sleep: Boolean?): Boolean {
+        var changed = false
+        val prevAcc = accPowered
+        val prevSleep = sleepState
+
+        if (acc != null && prevAcc != acc) {
+            accPowered = acc
+            changed = true
+            onAccStateChanged?.let { cb ->
+                mainHandler.post {
+                    if (!released) cb(acc)
+                }
+            }
+        }
+
+        if (sleep != null) {
+            val nextSleep = if (sleep) SLEEP_SLEEPING else SLEEP_AWAKE
+            if (prevSleep != nextSleep) {
+                sleepState = nextSleep
+                if (!sleep) {
+                    wakeTimestamp = System.currentTimeMillis()
+                }
+                changed = true
+                onSleepStateChanged?.let { cb ->
+                    mainHandler.post {
+                        if (!released) cb(sleep)
+                    }
+                }
+            }
+        }
+        return changed
     }
 
     private fun readCarModeSetting() {
@@ -219,32 +485,120 @@ class HeadUnitMcuMonitor(
             val value = Settings.System.getInt(appContext.contentResolver, SETTING_CAR_MODE)
             carModeSettingExists = true
             headlightsOn = value == 1
+            illuminationSource = "car_mode"
+            return
         } catch (_: Settings.SettingNotFoundException) {
             carModeSettingExists = false
-            headlightsOn = if (fytPackageInstalled) false else null
         } catch (_: Exception) {
-            headlightsOn = if (fytPackageInstalled) false else null
+        }
+
+        try {
+            val illValue = Settings.System.getInt(appContext.contentResolver, SETTING_ILLUMINATION_ON)
+            illuminationSettingExists = true
+            headlightsOn = illValue != 0
+            illuminationSource = "illumination_on"
+            return
+        } catch (_: Settings.SettingNotFoundException) {
+            illuminationSettingExists = false
+        } catch (_: Exception) {
+        }
+
+        headlightsOn = if (fytPackageInstalled || topwayPackageInstalled || mtcPackageInstalled) false else null
+        if (headlightsOn == null) illuminationSource = ""
+    }
+
+    private fun readAccPowerHint() {
+        try {
+            val statusIntent = appContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val plugged = statusIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+            accPowered = plugged != 0
+        } catch (_: Exception) {
         }
     }
 
     private fun registerCarModeObserverIfNeeded() {
-        if (carModeObserverRegistered) return
-        if (!fytPackageInstalled && !carModeSettingExists) return
-        try {
-            val uri = Settings.System.getUriFor(SETTING_CAR_MODE) ?: return
-            appContext.contentResolver.registerContentObserver(uri, false, carModeObserver)
-            carModeObserverRegistered = true
-        } catch (_: Exception) {
+        if (!carModeObserverRegistered && (fytPackageInstalled || carModeSettingExists)) {
+            try {
+                val uri = Settings.System.getUriFor(SETTING_CAR_MODE)
+                if (uri != null) {
+                    appContext.contentResolver.registerContentObserver(uri, false, carModeObserver)
+                    carModeObserverRegistered = true
+                }
+            } catch (_: Exception) {
+            }
+        }
+        if (!illuminationObserverRegistered && (topwayPackageInstalled || mtcPackageInstalled || illuminationSettingExists)) {
+            try {
+                val uri = Settings.System.getUriFor(SETTING_ILLUMINATION_ON)
+                if (uri != null) {
+                    appContext.contentResolver.registerContentObserver(uri, false, illuminationObserver)
+                    illuminationObserverRegistered = true
+                }
+            } catch (_: Exception) {
+            }
         }
     }
 
     private fun unregisterCarModeObserver() {
-        if (!carModeObserverRegistered) return
+        if (carModeObserverRegistered) {
+            try {
+                appContext.contentResolver.unregisterContentObserver(carModeObserver)
+            } catch (_: Exception) {
+            }
+            carModeObserverRegistered = false
+        }
+        if (illuminationObserverRegistered) {
+            try {
+                appContext.contentResolver.unregisterContentObserver(illuminationObserver)
+            } catch (_: Exception) {
+            }
+            illuminationObserverRegistered = false
+        }
+    }
+
+    private fun registerOemReceiverIfNeeded() {
+        if (oemReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(ACTION_FYT_ILL)
+            addAction(ACTION_FYT_ACC)
+            addAction(ACTION_FYT_BACKCAR)
+            addAction(ACTION_FYT_POWER)
+            addAction(ACTION_TOPWAY_ILL)
+            addAction(ACTION_TOPWAY_ACC)
+            addAction(ACTION_TOPWAY_POWER)
+            addAction(ACTION_TOPWAY_BACKCAR)
+            addAction(ACTION_TOPWAY_REVERSE)
+            addAction(ACTION_MTC_BOOTCHECK)
+            addAction(ACTION_MTC_ACC)
+            addAction(ACTION_MTC_POWEROFF)
+            addAction(ACTION_MTC_BACKCAR)
+            addAction(ACTION_MTC_REVERSE)
+            addAction(ACTION_MTC_ILL)
+            addAction(ACTION_MTC_CANBUS_DISPLAY)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
         try {
-            appContext.contentResolver.unregisterContentObserver(carModeObserver)
+            ContextCompat.registerReceiver(
+                appContext,
+                oemBroadcastReceiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+            oemReceiverRegistered = true
         } catch (_: Exception) {
         }
-        carModeObserverRegistered = false
+    }
+
+    private fun unregisterOemReceiver() {
+        if (!oemReceiverRegistered) return
+        try {
+            appContext.unregisterReceiver(oemBroadcastReceiver)
+        } catch (_: Exception) {
+        }
+        oemReceiverRegistered = false
     }
 
     private fun bindToolkitService() {
@@ -289,6 +643,8 @@ class HeadUnitMcuMonitor(
             }
         }
         submitWorker {
+            unregisterFytCode(mainMod, mainModuleCallback, FYT_CODE_MCU_POWER)
+            unregisterFytCode(mainMod, mainModuleCallback, FYT_CODE_BACKCAR)
             unregisterFytCode(mainMod, mainModuleCallback, FYT_CODE_VOLT)
             unregisterFytCode(mainMod, mainModuleCallback, FYT_CODE_TEMP)
             unregisterFytCode(canMod, canbusModuleCallback, FYT_CODE_CANTYPE)
@@ -340,6 +696,8 @@ class HeadUnitMcuMonitor(
             canbusModuleBinder = canMod
         }
         if (mainMod != null) {
+            registerFytCode(mainMod, mainModuleCallback, FYT_CODE_MCU_POWER)
+            registerFytCode(mainMod, mainModuleCallback, FYT_CODE_BACKCAR)
             registerFytCode(mainMod, mainModuleCallback, FYT_CODE_VOLT)
             registerFytCode(mainMod, mainModuleCallback, FYT_CODE_TEMP)
         }
@@ -353,6 +711,21 @@ class HeadUnitMcuMonitor(
         val raw = ints[0]
         var changed = false
         when (updateCode) {
+            FYT_CODE_MCU_POWER -> {
+                val isSleeping = raw == 0
+                mcuSource = "fyt_main_power"
+                if (applyAccAndSleep(acc = !isSleeping, sleep = isSleeping)) {
+                    changed = true
+                }
+            }
+            FYT_CODE_BACKCAR -> {
+                val rev = raw != 0
+                if (reverseGear != rev) {
+                    reverseGear = rev
+                    mcuSource = "fyt_main_backcar"
+                    changed = true
+                }
+            }
             FYT_CODE_VOLT -> {
                 if (raw in 60..200) {
                     val v = ((raw / 10.0) * 10.0).roundToInt() / 10.0
@@ -447,11 +820,45 @@ class HeadUnitMcuMonitor(
         }
     }
 
+    private fun detectPlatformChip(): String {
+        val raw = listOf(Build.HARDWARE, Build.BOARD, Build.PRODUCT, Build.MODEL)
+            .joinToString(" ")
+            .lowercase()
+        val known = listOf("uis7862", "ums512", "sc9863", "ac8227", "ac8257", "mt8168", "px5", "px6", "rk3588", "rk3399", "qcm6125", "sdm450")
+        return known.firstOrNull { raw.contains(it) }?.uppercase() ?: Build.HARDWARE.orEmpty()
+    }
+
     companion object {
+        private const val SLEEP_AWAKE = "awake"
+        private const val SLEEP_SLEEPING = "sleeping"
+
         private const val SETTING_CAR_MODE = "car_mode"
+        private const val SETTING_ILLUMINATION_ON = "illumination_on"
         private const val FYT_MS_PACKAGE = "com.syu.ms"
+        private const val TOPWAY_BT_PACKAGE = "com.tw.bt"
+        private const val TOPWAY_CMD_PACKAGE = "com.tw.service.xt"
+        private const val MTC_SERVICE_PACKAGE = "android.microntek.service"
+        private const val MTC_ALT_PACKAGE = "com.microntek.service"
         private const val FYT_TOOLKIT_ACTION = "com.syu.ms.toolkit"
         private const val FYT_TOOLKIT_CLASS = "app.ToolkitService"
+        private const val ACTION_FYT_ILL = "com.syu.ms.ill"
+        private const val ACTION_FYT_ACC = "com.syu.ms.acc"
+        private const val ACTION_FYT_BACKCAR = "com.syu.ms.backcar"
+        private const val ACTION_FYT_POWER = "com.syu.ms.power"
+
+        private const val ACTION_TOPWAY_ILL = "com.tw.car.ill"
+        private const val ACTION_TOPWAY_ACC = "com.tw.car.acc"
+        private const val ACTION_TOPWAY_POWER = "com.tw.car.power"
+        private const val ACTION_TOPWAY_BACKCAR = "com.tw.car.backcar"
+        private const val ACTION_TOPWAY_REVERSE = "com.tw.car.reverse"
+
+        private const val ACTION_MTC_BOOTCHECK = "com.microntek.bootcheck"
+        private const val ACTION_MTC_ACC = "com.microntek.acc"
+        private const val ACTION_MTC_POWEROFF = "com.microntek.poweroff"
+        private const val ACTION_MTC_BACKCAR = "com.microntek.backcar"
+        private const val ACTION_MTC_REVERSE = "com.microntek.reverse"
+        private const val ACTION_MTC_ILL = "com.microntek.ill"
+        private const val ACTION_MTC_CANBUS_DISPLAY = "com.microntek.canbus.display"
 
         private const val DESCRIPTOR_TOOLKIT = "com.syu.ipc.IRemoteToolkit"
         private const val DESCRIPTOR_MODULE = "com.syu.ipc.IRemoteModule"
@@ -464,6 +871,8 @@ class HeadUnitMcuMonitor(
 
         private const val FYT_MODULE_MAIN = 0
         private const val FYT_MODULE_CANBUS = 7
+        private const val FYT_CODE_MCU_POWER = 0
+        private const val FYT_CODE_BACKCAR = 12
         private const val FYT_CODE_TEMP = 40
         private const val FYT_CODE_VOLT = 114
         private const val FYT_CODE_CANTYPE = 1000

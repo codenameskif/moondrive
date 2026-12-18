@@ -119,6 +119,10 @@ export interface CanBusStatus {
   dtcCodes: string[];
   lastFrameAt: number | null;
   error: string | null;
+  reconnecting?: boolean;
+  reconnectAttempt?: number;
+  autoReconnect?: boolean;
+  lastAddress?: string | null;
 }
 
 export interface TpmsBridgeStatus {
@@ -127,6 +131,10 @@ export interface TpmsBridgeStatus {
   deviceName: string | null;
   lastFrameAt: number | null;
   error: string | null;
+  reconnecting?: boolean;
+  reconnectAttempt?: number;
+  autoReconnect?: boolean;
+  lastAddress?: string | null;
 }
 
 export type FontScaleIdx = 0 | 1 | 2 | 3;
@@ -233,6 +241,8 @@ export interface MapWeatherSettings {
 export interface MediaSettingsConfig {
   interceptExternalMedia: boolean;
   autoFetchCovers?: boolean;
+  autoPauseOnSleep?: boolean;
+  autoResumeOnWake?: boolean;
   quickMusicApp: QuickMusicAppTarget;
   customAppLabel: string;
   customAppPackage: string;
@@ -366,6 +376,8 @@ export interface SystemSettings {
   language: LanguageCode;
   autoBackup: boolean;
   lastBackupAt: number | null;
+  obdAutoReconnect?: boolean;
+  tpmsAutoReconnect?: boolean;
   anrTelemetryEndpoint?: string;
   anrAutoUpload?: boolean;
 }

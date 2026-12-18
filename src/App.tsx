@@ -1,25 +1,36 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomDock } from './components/BottomDock';
-import { ConnectionsModal, type ConnectionsModalTab } from './components/ConnectionsModal';
+import type { ConnectionsModalTab } from './components/ConnectionsModal';
+import type { DevicePairingTab } from './components/modals/DevicePairingModal';
+import type { MaintenanceModalTarget } from './components/modals/NearestMaintenanceModal';
+import type { SettingsCategory } from './components/views/SettingsView';
+import {
+  AppUpdateModal,
+  AppsView,
+  BleObdPickerModal,
+  CalendarModal,
+  ConnectionsModal,
+  DevicePairingModal,
+  FirstRunSetupModal,
+  NearestMaintenanceModal,
+  PhoneView,
+  RoadChecklistView,
+  SettingsView,
+  TelemetryModal,
+  VehicleTpmsModal,
+  WarningsModal,
+  preloadSecondaryScreens,
+} from './components/lazyScreens';
 import { DrivingSpeedScreen } from './components/DrivingSpeedScreen';
 import { GestureOverlayHud } from './components/GestureOverlayHud';
 import { LauncherBackground } from './components/LauncherBackground';
 import { LauncherOverlayContext } from './components/LauncherOverlayContext';
-import { BleObdPickerModal } from './components/modals/BleObdPickerModal';
-import { CalendarModal } from './components/modals/CalendarModal';
 import {
-  NearestMaintenanceModal,
-  type MaintenanceModalTarget,
-} from './components/modals/NearestMaintenanceModal';
-import { VehicleTpmsModal } from './components/modals/VehicleTpmsModal';
-import { WarningsModal } from './components/modals/WarningsModal';
-import { TelemetryModal } from './components/TelemetryModal';
+  FIRST_RUN_SETUP_STORAGE_KEY,
+  shouldAutoOpenFirstRunWizard,
+} from './components/modals/firstRunSetup';
 import { TopStatusBar } from './components/TopStatusBar';
-import { AppsView } from './components/views/AppsView';
 import { HomeView } from './components/views/HomeView';
-import { PhoneView } from './components/views/PhoneView';
-import { RoadChecklistView } from './components/views/RoadChecklistView';
-import { SettingsView, type SettingsCategory } from './components/views/SettingsView';
 import { WeatherView } from './components/views/WeatherView';
 import { EngineWarmupWidget } from './components/widgets/EngineWarmupWidget';
 import { MediaWidget } from './components/widgets/MediaWidget';
@@ -31,6 +42,7 @@ import {
 } from './data/dockIcons';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { computeEffectiveBrightness, useAutoNightMode } from './hooks/useAutoNightMode';
+import { useGitHubUpdate } from './hooks/useGitHubUpdate';
 import { useHeadUnitHardware } from './hooks/useHeadUnitHardware';
 import { useLocalSettings } from './hooks/useLocalSettings';
 import { useLongTripAssistant } from './hooks/useLongTripAssistant';
@@ -68,6 +80,7 @@ import type {
   NativeHardwareActionResult,
   NativeHardwareEventPayload,
   NativeLauncherEventPayload,
+  NativeMcuEventPayload,
   NativeSystemSettingsSection,
 } from './types/nativeBridge';
 import type {
@@ -85,6 +98,8 @@ import type {
 } from './types/launcher';
 
 export default function App() {
+  useEffect(() => preloadSecondaryScreens(), []);
+
   const lang = useLang();
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
   const [expandedWidget, setExpandedWidget] = useState<WidgetId | null>(null);
@@ -97,6 +112,13 @@ export default function App() {
   const [tpmsModalOpen, setTpmsModalOpen] = useState<boolean>(false);
   const [warningsModalOpen, setWarningsModalOpen] = useState<boolean>(false);
   const [calendarModalOpen, setCalendarModalOpen] = useState<boolean>(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState<boolean>(false);
+  const [devicePairingOpen, setDevicePairingOpen] = useState<boolean>(false);
+  const [devicePairingTab, setDevicePairingTab] = useState<DevicePairingTab>('bluetooth');
+  const [firstRunSetupOpen, setFirstRunSetupOpen] = useState<boolean>(false);
+  const firstRunPromptedRef = useRef<boolean>(false);
+  const prevMcuSleepStateRef = useRef<string | null>(null);
+  const updatePromptShownRef = useRef<string | null>(null);
   const [maintModalTarget, setMaintModalTarget] = useState<MaintenanceModalTarget | null>(null);
   const [displayOff, setDisplayOff] = useState<boolean>(false);
   const [powerOff, setPowerOff] = useState<boolean>(false);
@@ -161,6 +183,7 @@ export default function App() {
     setDemoScenario,
     blePickerOpen,
     bleScanState,
+    tpmsScanState,
     bleConnectingAddress,
     blePickerError,
     closeBlePicker,
@@ -173,6 +196,14 @@ export default function App() {
     connectSerialObd,
     connectBleObd,
     connectWifiObd,
+    setObdAutoReconnectEnabled,
+    triggerObdReconnect,
+    refreshNativeTpmsState,
+    startTpmsScan,
+    stopTpmsScan,
+    connectNativeTpmsDevice,
+    setTpmsAutoReconnectEnabled,
+    triggerTpmsReconnect,
     connectBleTpms,
     disconnectBleTpms,
     startDemoObd,
@@ -229,8 +260,10 @@ export default function App() {
     recheckPermissions,
     requestPermission,
     requestAllRuntimePermissions,
+    requestPermissionsForKeys,
     openPermissionSettings,
     isNativeAndroid,
+    headUnitPlatform,
     ramTotalGb,
     readJsHeapMb,
   } = useHeadUnitHardware(
@@ -278,6 +311,27 @@ export default function App() {
       : correctedGps.speedKmh !== null && Number.isFinite(correctedGps.speedKmh)
         ? 'GPS'
         : null;
+
+  const githubUpdate = useGitHubUpdate(true);
+
+  useEffect(() => {
+    const release = githubUpdate.latestRelease;
+    if (!githubUpdate.hasUpdate || githubUpdate.isVersionSkipped || !release) return;
+    if (updatePromptShownRef.current === release.version) return;
+    // Безопасность за рулём: показываем диалог обновления только на стоянке
+    if ((liveSpeedKmh ?? 0) > 5 || drivingScreenMode !== 'closed') return;
+    const timer = window.setTimeout(() => {
+      updatePromptShownRef.current = release.version;
+      setUpdateModalOpen(true);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [
+    drivingScreenMode,
+    githubUpdate.hasUpdate,
+    githubUpdate.isVersionSkipped,
+    githubUpdate.latestRelease,
+    liveSpeedKmh,
+  ]);
 
   const { roadInfo: osmRoadInfo } = useOsmRoadData({
     gps: correctedGps,
@@ -358,6 +412,80 @@ export default function App() {
       audio.speedVolumeSpeedKmh,
     ],
   );
+
+  // Sync MCU sleep/wake media pause-resume policy to Android native bridge
+  const autoPauseOnSleep = profile.mediaSettings.autoPauseOnSleep !== false;
+  const autoResumeOnWake = profile.mediaSettings.autoResumeOnWake === true;
+  const mediaSleepPolicyRef = useRef({ autoPauseOnSleep, autoResumeOnWake });
+  mediaSleepPolicyRef.current = { autoPauseOnSleep, autoResumeOnWake };
+  const pauseForSleepRef = useRef(audio.pauseForSleep);
+  pauseForSleepRef.current = audio.pauseForSleep;
+  const resumeAfterWakeRef = useRef(audio.resumeAfterWake);
+  resumeAfterWakeRef.current = audio.resumeAfterWake;
+
+  useEffect(() => {
+    getNativeBridge()?.setMcuMediaPolicy?.(autoPauseOnSleep, autoResumeOnWake);
+  }, [autoPauseOnSleep, autoResumeOnWake]);
+
+  // Sync OBD-II and BLE TPMS auto-reconnect policies
+  const obdAutoReconnect = profile.systemSettings.obdAutoReconnect !== false;
+  const tpmsAutoReconnect = profile.systemSettings.tpmsAutoReconnect !== false;
+  useEffect(() => {
+    setObdAutoReconnectEnabled(obdAutoReconnect);
+  }, [obdAutoReconnect, setObdAutoReconnectEnabled]);
+
+  useEffect(() => {
+    setTpmsAutoReconnectEnabled(tpmsAutoReconnect);
+  }, [tpmsAutoReconnect, setTpmsAutoReconnectEnabled]);
+
+  // React to MCU sleep/wake broadcasts for web/local audio engine pause & resume
+  useEffect(() => {
+    if (headUnitPlatform?.sleepState && prevMcuSleepStateRef.current === null) {
+      prevMcuSleepStateRef.current = headUnitPlatform.sleepState;
+    }
+    const onMcuEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<NativeMcuEventPayload | undefined>).detail;
+      const nextSleep = detail?.sleepState;
+      if (!nextSleep) return;
+      const prevSleep = prevMcuSleepStateRef.current;
+      prevMcuSleepStateRef.current = nextSleep;
+      const isSleeping = nextSleep === 'sleeping' || nextSleep === 'shutting_down';
+      const wasSleeping = prevSleep === 'sleeping' || prevSleep === 'shutting_down';
+      if (isSleeping && !wasSleeping && mediaSleepPolicyRef.current.autoPauseOnSleep) {
+        pauseForSleepRef.current();
+      } else if (nextSleep === 'awake' && wasSleeping && mediaSleepPolicyRef.current.autoResumeOnWake) {
+        resumeAfterWakeRef.current();
+      }
+    };
+    return subscribeNativeEvent('mcu', onMcuEvent);
+  }, [headUnitPlatform?.sleepState]);
+
+  // Auto-open 3-step first-run setup wizard on native Android only when parked
+  useEffect(() => {
+    if (firstRunPromptedRef.current) return;
+    let alreadyDone = false;
+    try {
+      alreadyDone = window.localStorage.getItem(FIRST_RUN_SETUP_STORAGE_KEY) === '1';
+    } catch {
+      alreadyDone = false;
+    }
+    if (
+      !shouldAutoOpenFirstRunWizard({
+        isNativeAndroid,
+        alreadyDone,
+        drivingScreenMode,
+        liveSpeedKmh,
+        updateModalOpen,
+      })
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      firstRunPromptedRef.current = true;
+      setFirstRunSetupOpen(true);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [isNativeAndroid, drivingScreenMode, liveSpeedKmh, updateModalOpen]);
 
   // Keep installed Android apps synchronized across Dock and AppsView
   useEffect(() => {
@@ -663,6 +791,8 @@ export default function App() {
         setTelemetryModalOpen(false);
         setTpmsModalOpen(false);
         setWarningsModalOpen(false);
+        setDevicePairingOpen(false);
+        setFirstRunSetupOpen(false);
         setMaintModalTarget(null);
         setExpandedWidget(null);
         setActiveScreen('home');
@@ -986,6 +1116,28 @@ export default function App() {
   const openConnectionsModal = useCallback((tab: ConnectionsModalTab = 'bluetooth') => {
     setConnectionsModalTab(tab);
     setConnectionsModalOpen(true);
+  }, []);
+
+  const handleOpenDevicePairing = useCallback(
+    (tab: DevicePairingTab = 'bluetooth') => {
+      setDevicePairingTab(tab);
+      setDevicePairingOpen(true);
+      if (isNativeAndroid) {
+        refreshNativeBluetooth();
+        refreshNativeTpmsState();
+      }
+    },
+    [isNativeAndroid, refreshNativeBluetooth, refreshNativeTpmsState],
+  );
+
+  const handleFinishFirstRunSetup = useCallback(() => {
+    try {
+      localStorage.setItem(FIRST_RUN_SETUP_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage errors in restricted webviews
+    }
+    firstRunPromptedRef.current = true;
+    setFirstRunSetupOpen(false);
   }, []);
 
   const buildPinnedAndroidAppsMap = useCallback(
@@ -1460,6 +1612,8 @@ export default function App() {
       tpmsModalOpen ||
       warningsModalOpen ||
       calendarModalOpen ||
+      devicePairingOpen ||
+      firstRunSetupOpen ||
       maintModalTarget !== null ||
       blePickerOpen);
 
@@ -1828,6 +1982,7 @@ export default function App() {
                   onRequestAllRuntimePermissions={requestAllRuntimePermissions}
                   onOpenPermissionSettings={openPermissionSettings}
                   isNativeAndroid={isNativeAndroid}
+                  headUnitPlatform={headUnitPlatform}
                   hardwareFeedback={hardwareFeedback}
                   savedCityName={weatherState.savedCityName}
                   weatherData={weatherState.weather}
@@ -1851,6 +2006,24 @@ export default function App() {
                   onConnectWifiObd={connectWifiObd}
                   onConnectBleTpms={connectBleTpms}
                   onDisconnectBleTpms={disconnectBleTpms}
+                  onSetObdAutoReconnect={(enabled) => {
+                    updateProfile((p) => ({
+                      ...p,
+                      systemSettings: { ...p.systemSettings, obdAutoReconnect: enabled },
+                    }));
+                    setObdAutoReconnectEnabled(enabled);
+                  }}
+                  onTriggerObdReconnect={triggerObdReconnect}
+                  onSetTpmsAutoReconnect={(enabled) => {
+                    updateProfile((p) => ({
+                      ...p,
+                      systemSettings: { ...p.systemSettings, tpmsAutoReconnect: enabled },
+                    }));
+                    setTpmsAutoReconnectEnabled(enabled);
+                  }}
+                  onTriggerTpmsReconnect={triggerTpmsReconnect}
+                  onOpenDevicePairing={handleOpenDevicePairing}
+                  onOpenFirstRunWizard={() => setFirstRunSetupOpen(true)}
                   onToggleDemoObd={toggleDemoObd}
                   onOpenTelemetryModal={handleOpenTelemetryModal}
                   onConnectWsCan={connectWsCan}
@@ -1860,6 +2033,7 @@ export default function App() {
                   onResetDefaults={resetDefaults}
                   onTestDrivingMode={handleTestDrivingMode}
                   speedVolumeStatus={speedVolumeStatus}
+                  githubUpdate={githubUpdate}
                 />
               )}
             </>
@@ -1947,6 +2121,8 @@ export default function App() {
               gps={gps}
               canStatus={canStatus}
               isNativeAndroid={isNativeAndroid}
+              headUnitPlatform={headUnitPlatform}
+              permissionsState={permissionsState}
               capabilities={capabilities}
               hardwareFeedback={hardwareFeedback}
               btFeedback={btFeedback}
@@ -1986,6 +2162,7 @@ export default function App() {
               }
               onDisplayOff={() => setDisplayOff(true)}
               onOpenSettings={() => setActiveScreen('settings')}
+              onOpenDevicePairing={handleOpenDevicePairing}
               onOpenPermissionSettings={openPermissionSettings}
               onReboot={() => {
                 const bridge = getNativeBridge();
@@ -2193,6 +2370,106 @@ export default function App() {
               onRequestPermission={requestBleScanPermission}
               onOpenBluetoothSettings={openBleBluetoothSettings}
             />
+        )}
+
+        {/* Startup / In-App Update Modal (StradaOS + Aero TV pattern) */}
+        {updateModalOpen && (
+          <AppUpdateModal
+              open
+              updater={githubUpdate}
+              isNativeAndroid={isNativeAndroid}
+              onClose={() => setUpdateModalOpen(false)}
+              onOpenAboutSettings={() => {
+                setSettingsCategory('apk');
+                setActiveScreen('settings');
+              }}
+            />
+        )}
+
+        {/* Unified Bluetooth / OBD-II / BLE TPMS Discovery & Pairing Modal */}
+        {devicePairingOpen && (
+          <DevicePairingModal
+            open
+            initialTab={devicePairingTab}
+            onClose={() => setDevicePairingOpen(false)}
+            isNativeAndroid={isNativeAndroid}
+            bluetoothEnabled={profile.hardwareModules.bluetoothEnabled}
+            canAccessBluetooth={capabilities.canAccessBluetooth}
+            androidPairedDevices={androidPairedDevices}
+            savedBtDevices={savedBtDevices}
+            btScanState={btScanState}
+            btFeedback={btFeedback}
+            onRefreshBluetooth={refreshNativeBluetooth}
+            onScanBluetooth={scanBluetoothDevices}
+            onStopBluetoothScan={stopBluetoothScan}
+            onPairBluetooth={pairBluetoothDevice}
+            onUnpairBluetooth={unpairBluetoothDevice}
+            onConnectBtDevice={handleConnectBtDevice}
+            onSaveBtDevice={saveBtDevice}
+            onRemoveSavedBtDevice={removeSavedBtDevice}
+            onRequestPermission={requestPermission}
+            onOpenBtSettings={() => getNativeBridge()?.openSystemSettings?.('bluetooth')}
+            canStatus={canStatus}
+            obdAutoReconnect={profile.systemSettings.obdAutoReconnect !== false}
+            onSetObdAutoReconnect={(enabled) => {
+              updateProfile((p) => ({
+                ...p,
+                systemSettings: { ...p.systemSettings, obdAutoReconnect: enabled },
+              }));
+              setObdAutoReconnectEnabled(enabled);
+            }}
+            onTriggerObdReconnect={triggerObdReconnect}
+            bleScanState={bleScanState}
+            onStartObdBleScan={rescanBleObd}
+            onStopObdBleScan={stopBleScanObd}
+            onSelectObdBleDevice={selectBleObdDevice}
+            onConnectBleObdWeb={connectBleObd}
+            onConnectSerialObd={connectSerialObd}
+            onConnectWifiObd={(addr) => connectWifiObd(addr ?? profile.obdWifiAddress)}
+            onConnectWsCan={connectWsCan}
+            onToggleDemoObd={toggleDemoObd}
+            onDisconnectCan={disconnectCan}
+            obdWifiAddress={profile.obdWifiAddress ?? '192.168.0.10:35000'}
+            canWsUrl={profile.canWsUrl}
+            tpmsStatus={tpmsStatus}
+            tpmsScanState={tpmsScanState}
+            tpmsAutoReconnect={profile.systemSettings.tpmsAutoReconnect !== false}
+            telemetry={telemetry}
+            tpmsUnit={profile.vehicleSettings.tpmsUnit}
+            onSetTpmsAutoReconnect={(enabled) => {
+              updateProfile((p) => ({
+                ...p,
+                systemSettings: { ...p.systemSettings, tpmsAutoReconnect: enabled },
+              }));
+              setTpmsAutoReconnectEnabled(enabled);
+            }}
+            onTriggerTpmsReconnect={triggerTpmsReconnect}
+            onStartTpmsScan={startTpmsScan}
+            onStopTpmsScan={stopTpmsScan}
+            onConnectTpmsDevice={connectNativeTpmsDevice}
+            onConnectBleTpmsWeb={connectBleTpms}
+            onDisconnectBleTpms={disconnectBleTpms}
+          />
+        )}
+
+        {/* 3-Step First-Run Setup & Permissions Wizard */}
+        {firstRunSetupOpen && (
+          <FirstRunSetupModal
+            open
+            onClose={() => setFirstRunSetupOpen(false)}
+            onFinish={handleFinishFirstRunSetup}
+            isNativeAndroid={isNativeAndroid}
+            permissionsState={permissionsState}
+            permissionFeedback={permissionFeedback}
+            launcherStatus={launcherStatus}
+            headUnitPlatform={headUnitPlatform}
+            onRequestPermissionsForKeys={requestPermissionsForKeys}
+            onRequestPermission={requestPermission}
+            onOpenPermissionSettings={openPermissionSettings}
+            onRecheckPermissions={recheckPermissions}
+            onRequestDefaultLauncher={requestDefaultLauncher}
+            onOpenDevicePairing={handleOpenDevicePairing}
+          />
         )}
 
         {/* Portaled Modals & Dock/Visualizer Overlays (clamped to launcher frame, below DrivingScreen z-[65] and dimmer z-[90]) */}

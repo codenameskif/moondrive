@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -38,6 +39,8 @@ class PermissionManager(context: Context) {
         val label: String,
         val description: String,
         val kind: Kind,
+        val group: String = GROUP_DRIVING,
+        val priority: String = PRIORITY_ESSENTIAL,
         val androidPermissions: List<String> = emptyList(),
     ) {
         enum class Kind {
@@ -51,6 +54,8 @@ class PermissionManager(context: Context) {
         val label: String,
         val description: String,
         val kind: String,
+        val group: String,
+        val priority: String,
         val granted: Boolean,
         val permanentlyDenied: Boolean,
         val canRequestInApp: Boolean,
@@ -62,6 +67,8 @@ class PermissionManager(context: Context) {
             put("label", label)
             put("description", description)
             put("kind", kind)
+            put("group", group)
+            put("priority", priority)
             put("granted", granted)
             put("permanentlyDenied", permanentlyDenied)
             put("canRequestInApp", canRequestInApp)
@@ -100,8 +107,10 @@ class PermissionManager(context: Context) {
             PermissionDescriptor(
                 key = KEY_LOCATION,
                 label = "Геолокация (GPS)",
-                description = "Координаты автомобиля, скорость по GPS и локальная погода",
+                description = "Скорость по спутникам, координаты, погода и список Wi-Fi сетей",
                 kind = PermissionDescriptor.Kind.RUNTIME,
+                group = GROUP_DRIVING,
+                priority = PRIORITY_ESSENTIAL,
                 androidPermissions = listOf(
                     Manifest.permission.ACCESS_FINE_LOCATION,
                     Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -109,36 +118,62 @@ class PermissionManager(context: Context) {
             ),
             PermissionDescriptor(
                 key = KEY_BLUETOOTH,
-                label = "Bluetooth (OBD-II / Аудио)",
-                description = "Спаренные устройства Android, диагностика ELM327 и аудиопрофили",
+                label = "Bluetooth (OBD-II и аудио)",
+                description = "Адаптеры ELM327, спаренные телефоны и профили A2DP/HFP",
                 kind = PermissionDescriptor.Kind.RUNTIME,
+                group = GROUP_DRIVING,
+                priority = PRIORITY_ESSENTIAL,
                 androidPermissions = btPerms,
             ),
             PermissionDescriptor(
                 key = KEY_PHONE,
                 label = "Телефон и контакты",
-                description = "Набор номера, журнал вызовов и телефонная книга Android",
+                description = "Звонки за рулём, адресная книга и журнал вызовов",
                 kind = PermissionDescriptor.Kind.RUNTIME,
+                group = GROUP_DRIVING,
+                priority = PRIORITY_RECOMMENDED,
                 androidPermissions = phonePerms,
             ),
             PermissionDescriptor(
                 key = KEY_NOTIFICATIONS,
-                label = "Уведомления (POST_NOTIFICATIONS)",
-                description = "Системные уведомления OBD-II, фоновые статусы и работа сервисов на Android 13+",
+                label = "Уведомления системы",
+                description = "Уведомления OBD-II, фоновые сервисы и оповещения на Android 13+",
                 kind = PermissionDescriptor.Kind.RUNTIME,
+                group = GROUP_SYSTEM,
+                priority = PRIORITY_RECOMMENDED,
                 androidPermissions = notificationPerms,
             ),
             PermissionDescriptor(
                 key = KEY_WRITE_SETTINGS,
-                label = "Глобальная яркость (WRITE_SETTINGS)",
-                description = "Изменение системной яркости экрана головного устройства",
+                label = "Системная яркость экрана",
+                description = "Автоматическая и ручная регулировка яркости дисплея ГУ",
                 kind = PermissionDescriptor.Kind.SPECIAL,
+                group = GROUP_SYSTEM,
+                priority = PRIORITY_ESSENTIAL,
             ),
             PermissionDescriptor(
                 key = KEY_NOTIFICATION_LISTENER,
-                label = "Доступ к медиауведомлениям",
-                description = "Чтение и управление внешними плеерами через Android MediaSession",
+                label = "Доступ к медиапотоку",
+                description = "Отображение треков и управление внешними плеерами",
                 kind = PermissionDescriptor.Kind.SPECIAL,
+                group = GROUP_SYSTEM,
+                priority = PRIORITY_ESSENTIAL,
+            ),
+            PermissionDescriptor(
+                key = KEY_BATTERY_OPTIMIZATION,
+                label = "Работа без сна (батарея)",
+                description = "Защита GPS, OBD-II и медиамоста от остановки системой Android",
+                kind = PermissionDescriptor.Kind.SPECIAL,
+                group = GROUP_SYSTEM,
+                priority = PRIORITY_RECOMMENDED,
+            ),
+            PermissionDescriptor(
+                key = KEY_INSTALL_PACKAGES,
+                label = "Установка обновлений APK",
+                description = "Прямое обновление MoonDrive из приложения без браузера",
+                kind = PermissionDescriptor.Kind.SPECIAL,
+                group = GROUP_SYSTEM,
+                priority = PRIORITY_RECOMMENDED,
             ),
         )
     }
@@ -181,7 +216,21 @@ class PermissionManager(context: Context) {
             }
             KEY_WRITE_SETTINGS -> canWriteSettings()
             KEY_NOTIFICATION_LISTENER -> isNotificationListenerEnabled()
+            KEY_BATTERY_OPTIMIZATION -> isIgnoringBatteryOptimizations()
+            KEY_INSTALL_PACKAGES -> canRequestPackageInstalls()
             else -> false
+        }
+    }
+
+    fun canRequestPackageInstalls(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                appContext.packageManager.canRequestPackageInstalls()
+            } catch (_: Exception) {
+                true
+            }
+        } else {
+            true
         }
     }
 
@@ -189,6 +238,16 @@ class PermissionManager(context: Context) {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             Settings.System.canWrite(appContext)
         } else {
+            true
+        }
+    }
+
+    fun isIgnoringBatteryOptimizations(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        return try {
+            val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.isIgnoringBatteryOptimizations(appContext.packageName) == true
+        } catch (_: Exception) {
             true
         }
     }
@@ -386,6 +445,34 @@ class PermissionManager(context: Context) {
                     Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                 }
             }
+            KEY_BATTERY_OPTIMIZATION -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val requestIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:${appContext.packageName}")
+                    }
+                    if (requestIntent.resolveActivity(appContext.packageManager) != null) {
+                        requestIntent
+                    } else {
+                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    }
+                } else {
+                    buildAppDetailsIntent()
+                }
+            }
+            KEY_INSTALL_PACKAGES -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val installIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                        data = Uri.parse("package:${appContext.packageName}")
+                    }
+                    if (installIntent.resolveActivity(appContext.packageManager) != null) {
+                        installIntent
+                    } else {
+                        buildAppDetailsIntent()
+                    }
+                } else {
+                    Intent(Settings.ACTION_SECURITY_SETTINGS)
+                }
+            }
             KEY_LOCATION_SOURCE -> {
                 Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             }
@@ -423,6 +510,8 @@ class PermissionManager(context: Context) {
                 label = desc.label,
                 description = desc.description,
                 kind = "runtime",
+                group = desc.group,
+                priority = desc.priority,
                 granted = true,
                 permanentlyDenied = false,
                 canRequestInApp = false,
@@ -438,6 +527,8 @@ class PermissionManager(context: Context) {
                 label = desc.label,
                 description = desc.description,
                 kind = "runtime",
+                group = desc.group,
+                priority = desc.priority,
                 granted = true,
                 permanentlyDenied = false,
                 canRequestInApp = false,
@@ -452,6 +543,8 @@ class PermissionManager(context: Context) {
             label = desc.label,
             description = desc.description,
             kind = "runtime",
+            group = desc.group,
+            priority = desc.priority,
             granted = false,
             permanentlyDenied = permanentlyDenied,
             canRequestInApp = !permanentlyDenied,
@@ -467,6 +560,8 @@ class PermissionManager(context: Context) {
             label = desc.label,
             description = desc.description,
             kind = "special",
+            group = desc.group,
+            priority = desc.priority,
             granted = granted,
             permanentlyDenied = false,
             canRequestInApp = false,
@@ -501,12 +596,19 @@ class PermissionManager(context: Context) {
     companion object {
         private const val PREFS_NAME = "moondrive_permissions"
 
+        const val GROUP_DRIVING = "driving"
+        const val GROUP_SYSTEM = "system"
+        const val PRIORITY_ESSENTIAL = "essential"
+        const val PRIORITY_RECOMMENDED = "recommended"
+
         const val KEY_LOCATION = "location"
         const val KEY_BLUETOOTH = "bluetooth"
         const val KEY_PHONE = "phone"
         const val KEY_NOTIFICATIONS = "notifications"
         const val KEY_WRITE_SETTINGS = "write_settings"
         const val KEY_NOTIFICATION_LISTENER = "notification_listener"
+        const val KEY_BATTERY_OPTIMIZATION = "battery_optimization"
+        const val KEY_INSTALL_PACKAGES = "install_packages"
         const val KEY_APP_SETTINGS = "app_settings"
         const val KEY_LOCATION_SOURCE = "location_source"
         const val KEY_BLUETOOTH_SETTINGS = "bluetooth_settings"

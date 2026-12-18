@@ -1,17 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  Bell,
   Car,
   CloudSun,
   Cpu,
-  HeartPulse,
   Info,
-  Music,
   Palette,
-  Shield,
 } from 'lucide-react';
 import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
-import { useGitHubUpdate } from '../../hooks/useGitHubUpdate';
+import { useGitHubUpdate, type UseGitHubUpdateResult } from '../../hooks/useGitHubUpdate';
 import type { SpeedVolumeStatus } from '../../utils/speedVolume';
 import type { CitySearchResult, WeatherData } from '../../hooks/useWeather';
 import type {
@@ -28,6 +24,7 @@ import type {
   AnrTelemetrySnapshot,
   DeviceFeaturesSnapshot,
   HardwareActionFeedback,
+  HeadUnitPlatformSnapshot,
   LauncherStatusSnapshot,
   NativeHardwareActionResult,
   NativeOperationResult,
@@ -38,6 +35,8 @@ import type {
   SystemEventLogEntry,
 } from '../../types/nativeBridge';
 import { t, useLang } from '../../utils/i18n';
+import { SegmentedSwitch } from '../SegmentedSwitch';
+import type { DevicePairingTab } from '../modals/DevicePairingModal';
 import { SettingsPrimaryTabs } from './settings/SettingsPrimaryTabs';
 import { SettingsSecondaryTabs } from './settings/SettingsSecondaryTabs';
 
@@ -51,6 +50,37 @@ export type SettingsCategory =
   | 'safe'
   | 'system'
   | 'apk';
+
+export type SettingsTopTab = 'view' | 'wx' | 'maint' | 'system' | 'apk';
+
+export function resolveSettingsTopTab(cat: SettingsCategory): SettingsTopTab {
+  switch (cat) {
+    case 'view':
+    case 'bar':
+      return 'view';
+    case 'wx':
+    case 'media':
+      return 'wx';
+    case 'maint':
+    case 'kit':
+    case 'safe':
+      return 'maint';
+    case 'system':
+      return 'system';
+    case 'apk':
+      return 'apk';
+  }
+}
+
+export function getSettingsTopCats(): { id: SettingsTopTab; label: string; icon: React.ReactNode }[] {
+  return [
+    { id: 'view', label: t('Экран и панель'), icon: <Palette className="w-4 h-4 shrink-0" /> },
+    { id: 'wx', label: t('Навигация и медиа'), icon: <CloudSun className="w-4 h-4 shrink-0" /> },
+    { id: 'maint', label: t('Авто и безопасность'), icon: <Car className="w-4 h-4 shrink-0" /> },
+    { id: 'system', label: t('Подключения и ГУ'), icon: <Cpu className="w-4 h-4 shrink-0" /> },
+    { id: 'apk', label: t('Система и обновления'), icon: <Info className="w-4 h-4 shrink-0" /> },
+  ];
+}
 
 interface SettingsViewProps {
   settings: LauncherSettings;
@@ -79,6 +109,7 @@ interface SettingsViewProps {
   onRequestAllRuntimePermissions: () => NativePermissionRequestResult;
   onOpenPermissionSettings: (key: NativePermissionKey | string) => boolean;
   isNativeAndroid: boolean;
+  headUnitPlatform?: HeadUnitPlatformSnapshot | null;
   hardwareFeedback?: HardwareActionFeedback | null;
   savedCityName: string | null;
   weatherData: WeatherData | null;
@@ -104,6 +135,12 @@ interface SettingsViewProps {
   onConnectWifiObd?: (addressOrPort?: string) => void;
   onConnectBleTpms?: () => void;
   onDisconnectBleTpms?: () => void;
+  onSetObdAutoReconnect?: (enabled: boolean) => void;
+  onTriggerObdReconnect?: () => void;
+  onSetTpmsAutoReconnect?: (enabled: boolean) => void;
+  onTriggerTpmsReconnect?: () => void;
+  onOpenDevicePairing?: (tab?: DevicePairingTab) => void;
+  onOpenFirstRunWizard?: () => void;
   onToggleDemoObd: () => void;
   onOpenTelemetryModal: () => void;
   onConnectWsCan: (url: string) => void;
@@ -113,20 +150,7 @@ interface SettingsViewProps {
   onResetDefaults: () => void;
   onTestDrivingMode: () => void;
   speedVolumeStatus?: SpeedVolumeStatus;
-}
-
-function getSettingsCats(): { id: SettingsCategory; label: string; icon: React.ReactNode }[] {
-  return [
-    { id: 'view', label: t('Внешний вид'), icon: <Palette className="w-4 h-4 shrink-0" /> },
-    { id: 'bar', label: t('Строка состояния'), icon: <Bell className="w-4 h-4 shrink-0" /> },
-    { id: 'wx', label: t('Карта и погода'), icon: <CloudSun className="w-4 h-4 shrink-0" /> },
-    { id: 'media', label: t('Музыка'), icon: <Music className="w-4 h-4 shrink-0" /> },
-    { id: 'maint', label: t('Обслуживание'), icon: <Car className="w-4 h-4 shrink-0" /> },
-    { id: 'kit', label: t('Аптечка и ЧС'), icon: <HeartPulse className="w-4 h-4 shrink-0" /> },
-    { id: 'safe', label: t('Безопасность'), icon: <Shield className="w-4 h-4 shrink-0" /> },
-    { id: 'system', label: t('Система'), icon: <Cpu className="w-4 h-4 shrink-0" /> },
-    { id: 'apk', label: t('О программе'), icon: <Info className="w-4 h-4 shrink-0" /> },
-  ];
+  githubUpdate?: UseGitHubUpdateResult;
 }
 
 export const SettingsView = React.memo<SettingsViewProps>(({
@@ -156,6 +180,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   onRequestAllRuntimePermissions,
   onOpenPermissionSettings,
   isNativeAndroid,
+  headUnitPlatform,
   hardwareFeedback,
   savedCityName,
   weatherData,
@@ -179,6 +204,12 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   onConnectWifiObd,
   onConnectBleTpms,
   onDisconnectBleTpms,
+  onSetObdAutoReconnect,
+  onTriggerObdReconnect,
+  onSetTpmsAutoReconnect,
+  onTriggerTpmsReconnect,
+  onOpenDevicePairing,
+  onOpenFirstRunWizard,
   onToggleDemoObd,
   onOpenTelemetryModal,
   onConnectWsCan,
@@ -188,10 +219,13 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   onResetDefaults,
   onTestDrivingMode,
   speedVolumeStatus,
+  githubUpdate: providedGithubUpdate,
 }) => {
   const lang = useLang();
   const [internalTab, setInternalTab] = useState<SettingsCategory>('view');
   const activeTab = activeCategory ?? internalTab;
+  const activeTopTab = resolveSettingsTopTab(activeTab);
+
   const setActiveTab = useCallback(
     (cat: SettingsCategory) => {
       if (onCategoryChange) onCategoryChange(cat);
@@ -202,28 +236,37 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   const handleOpenApkDiagnostics = useCallback(() => setActiveTab('apk'), [setActiveTab]);
   const detailScrollRef = useRef<HTMLElement | null>(null);
 
-  const scrollDetailToTop = () => {
+  const scrollDetailToTop = useCallback(() => {
     if (detailScrollRef.current) {
       detailScrollRef.current.scrollTop = 0;
     }
-  };
+  }, []);
 
-  useEffect(() => {
+  React.useEffect(() => {
     scrollDetailToTop();
-  }, [activeTab]);
+  }, [activeTab, scrollDetailToTop]);
 
   const kitSummary = useMemo(
     () => summarizeFirstAid(settings.firstAidSettings),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [settings.firstAidSettings, lang],
   );
-  const githubUpdate = useGitHubUpdate(true);
+  const localGithubUpdate = useGitHubUpdate(!providedGithubUpdate);
+  const githubUpdate = providedGithubUpdate ?? localGithubUpdate;
 
-  const kitDotColorFor = (id: SettingsCategory) => {
+  const dotColorFor = (id: SettingsTopTab) => {
     if (id === 'apk') {
-      return githubUpdate.hasUpdate ? 'bg-emerald-500' : null;
+      if (githubUpdate.hasUpdate) return 'bg-emerald-500';
+      if (
+        isNativeAndroid &&
+        permissionsState?.summary &&
+        permissionsState.summary.granted < permissionsState.summary.total
+      ) {
+        return 'bg-amber-500';
+      }
+      return null;
     }
-    if (id !== 'kit') return null;
+    if (id !== 'maint') return null;
     const tEval = evaluateTourniquetTimer(settings.firstAidSettings?.tourniquetTimer);
     if (kitSummary.critCount > 0 || tEval.overLimit) return 'bg-red-500';
     if (kitSummary.warnCount > 0 || tEval.running) return 'bg-amber-500';
@@ -233,35 +276,45 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   const isPrimaryTab =
     activeTab === 'view' || activeTab === 'bar' || activeTab === 'wx' || activeTab === 'media';
 
-  const settingsCats = useMemo(
-    () => getSettingsCats(),
+  const topCats = useMemo(
+    () => getSettingsTopCats(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lang],
   );
 
+  const handleSelectTopTab = (topId: SettingsTopTab) => {
+    if (topId === activeTopTab) return;
+    setActiveTab(topId);
+  };
+
   return (
     <div className="h-full p-2 overflow-hidden">
-      <div className="h-full grid grid-cols-1 md:grid-cols-[minmax(170px,max-content)_1fr] gap-2">
-        {/* Left Navigation Sidebar */}
-        <aside className="md-card p-2 flex md:flex-col gap-1 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto car-scroll shrink-0">
-          {settingsCats.map((item) => {
-            const active = activeTab === item.id;
-            const kitDotColor = kitDotColorFor(item.id);
+      <div className="h-full grid grid-cols-1 md:grid-cols-[minmax(200px,max-content)_1fr] gap-2">
+        {/* Left Navigation Sidebar — 5 driving-safe top-level groups */}
+        <aside className="md-card p-2 flex md:flex-col gap-1.5 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto car-scroll shrink-0">
+          {topCats.map((item, idx) => {
+            const active = activeTopTab === item.id;
+            const dotColor = dotColorFor(item.id);
+            const showDivider = idx === 3;
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`min-h-[40px] px-3 rounded-xl flex items-center gap-2.5 text-left text-xs sm:text-sm font-medium car-transition cursor-pointer whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'md-dock-btn-active'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-[#333742]/80'
-                }`}
-              >
-                {item.icon}
-                <span className="flex-1 truncate">{item.label}</span>
-                {kitDotColor && <span className={`w-2 h-2 rounded-full shrink-0 ${kitDotColor}`} />}
-              </button>
+              <React.Fragment key={item.id}>
+                {showDivider && (
+                  <div className="hidden md:block my-1 border-t border-zinc-200/70 dark:border-zinc-700/70" />
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleSelectTopTab(item.id)}
+                  className={`min-h-[48px] px-3.5 rounded-xl flex items-center gap-2.5 text-left text-xs sm:text-sm font-medium car-transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'md-dock-btn-active'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-[#333742]/80'
+                  }`}
+                >
+                  {item.icon}
+                  <span className="flex-1 truncate">{item.label}</span>
+                  {dotColor && <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />}
+                </button>
+              </React.Fragment>
             );
           })}
         </aside>
@@ -269,78 +322,128 @@ export const SettingsView = React.memo<SettingsViewProps>(({
         {/* Right Detail Panel */}
         <section
           ref={detailScrollRef}
-          className="md-card p-5 sm:p-6 overflow-y-auto car-scroll"
+          className="md-card p-5 sm:p-6 overflow-y-auto car-scroll space-y-5"
         >
+          {activeTopTab === 'view' && (
+            <SegmentedSwitch<'view' | 'bar'>
+              value={activeTab === 'bar' ? 'bar' : 'view'}
+              options={[
+                { value: 'view', label: t('Внешний вид') },
+                { value: 'bar', label: t('Строка состояния') },
+              ]}
+              onChange={(sub) => setActiveTab(sub)}
+              fullWidth
+              size="md"
+              ariaLabel={t('Разделы экрана и панели')}
+            />
+          )}
+
+          {activeTopTab === 'wx' && (
+            <SegmentedSwitch<'wx' | 'media'>
+              value={activeTab === 'media' ? 'media' : 'wx'}
+              options={[
+                { value: 'wx', label: t('Карта и погода') },
+                { value: 'media', label: t('Музыка') },
+              ]}
+              onChange={(sub) => setActiveTab(sub)}
+              fullWidth
+              size="md"
+              ariaLabel={t('Разделы навигации и медиа')}
+            />
+          )}
+
+          {activeTopTab === 'maint' && (
+            <SegmentedSwitch<'maint' | 'safe' | 'kit'>
+              value={activeTab === 'safe' || activeTab === 'kit' ? activeTab : 'maint'}
+              options={[
+                { value: 'maint', label: t('Обслуживание') },
+                { value: 'safe', label: t('Безопасность') },
+                { value: 'kit', label: t('Аптечка и ЧС') },
+              ]}
+              onChange={(sub) => setActiveTab(sub)}
+              fullWidth
+              size="md"
+              ariaLabel={t('Разделы авто и безопасности')}
+            />
+          )}
+
           {isPrimaryTab ? (
-              <SettingsPrimaryTabs
-                activeTab={activeTab}
-                settings={settings}
-                isDark={isDark}
-                nightReason={nightReason}
-                savedCityName={savedCityName}
-                weatherData={weatherData}
-                weatherLoading={weatherLoading}
-                gpsActive={gpsActive}
-                permissionsState={permissionsState}
-                onRecheckPermissions={onRecheckPermissions}
-                onSearchCities={onSearchCities}
-                onSelectCity={onSelectCity}
-                onUseAutoLocation={onUseAutoLocation}
-                onRefreshWeather={onRefreshWeather}
-                onUpdateSettings={onUpdateSettings}
-                onScrollTop={scrollDetailToTop}
-                speedVolumeStatus={speedVolumeStatus}
-              />
-            ) : (
-              <SettingsSecondaryTabs
-                activeTab={activeTab}
-                settings={settings}
-                network={network}
-                canStatus={canStatus}
-                obdState={obdState}
-                obdEvents={obdEvents}
-                onOpenApkDiagnostics={handleOpenApkDiagnostics}
-                savedBtDevices={savedBtDevices}
-                androidPairedDevices={androidPairedDevices}
-                connectedBtDevices={connectedBtDevices}
-                capabilities={capabilities}
-                deviceFeatures={deviceFeatures}
-                launcherStatus={launcherStatus}
-                systemEvents={systemEvents}
-                anrTelemetry={anrTelemetry}
-                onClearSystemEvents={onClearSystemEvents}
-                onClearAnrReports={onClearAnrReports}
-                onRefreshSystemDiagnostics={onRefreshSystemDiagnostics}
-                onRequestDefaultLauncher={onRequestDefaultLauncher}
-                permissionsState={permissionsState}
-                permissionFeedback={permissionFeedback}
-                onRecheckPermissions={onRecheckPermissions}
-                onRequestPermission={onRequestPermission}
-                onRequestAllRuntimePermissions={onRequestAllRuntimePermissions}
-                onOpenPermissionSettings={onOpenPermissionSettings}
-                isNativeAndroid={isNativeAndroid}
-                hardwareFeedback={hardwareFeedback}
-                onRefreshBluetooth={onRefreshBluetooth}
-                onConnectBtDevice={onConnectBtDevice}
-                onSaveBtDevice={onSaveBtDevice}
-                onRemoveSavedBtDevice={onRemoveSavedBtDevice}
-                onToggleHardware={onToggleHardware}
-                onConnectSerialObd={onConnectSerialObd}
-                onConnectBleObd={onConnectBleObd}
-                onConnectWifiObd={onConnectWifiObd}
-                tpmsStatus={tpmsStatus}
-                hasTpmsData={hasTpmsData}
-                onConnectBleTpms={onConnectBleTpms}
-                onDisconnectBleTpms={onDisconnectBleTpms}
-                onToggleDemoObd={onToggleDemoObd}
-                onOpenTelemetryModal={onOpenTelemetryModal}
-                onConnectWsCan={onConnectWsCan}
-                onDisconnectCan={onDisconnectCan}
-                onClearObdEvents={onClearObdEvents}
-                onUpdateSettings={onUpdateSettings}
-                onResetDefaults={onResetDefaults}
-                onTestDrivingMode={onTestDrivingMode}
-                githubUpdate={githubUpdate}
+            <SettingsPrimaryTabs
+              activeTab={activeTab}
+              settings={settings}
+              isDark={isDark}
+              nightReason={nightReason}
+              savedCityName={savedCityName}
+              weatherData={weatherData}
+              weatherLoading={weatherLoading}
+              gpsActive={gpsActive}
+              permissionsState={permissionsState}
+              onRecheckPermissions={onRecheckPermissions}
+              onSearchCities={onSearchCities}
+              onSelectCity={onSelectCity}
+              onUseAutoLocation={onUseAutoLocation}
+              onRefreshWeather={onRefreshWeather}
+              onUpdateSettings={onUpdateSettings}
+              onScrollTop={scrollDetailToTop}
+              speedVolumeStatus={speedVolumeStatus}
+            />
+          ) : (
+            <SettingsSecondaryTabs
+              activeTab={activeTab}
+              settings={settings}
+              network={network}
+              canStatus={canStatus}
+              obdState={obdState}
+              obdEvents={obdEvents}
+              onOpenApkDiagnostics={handleOpenApkDiagnostics}
+              savedBtDevices={savedBtDevices}
+              androidPairedDevices={androidPairedDevices}
+              connectedBtDevices={connectedBtDevices}
+              capabilities={capabilities}
+              deviceFeatures={deviceFeatures}
+              launcherStatus={launcherStatus}
+              systemEvents={systemEvents}
+              anrTelemetry={anrTelemetry}
+              onClearSystemEvents={onClearSystemEvents}
+              onClearAnrReports={onClearAnrReports}
+              onRefreshSystemDiagnostics={onRefreshSystemDiagnostics}
+              onRequestDefaultLauncher={onRequestDefaultLauncher}
+              permissionsState={permissionsState}
+              permissionFeedback={permissionFeedback}
+              onRecheckPermissions={onRecheckPermissions}
+              onRequestPermission={onRequestPermission}
+              onRequestAllRuntimePermissions={onRequestAllRuntimePermissions}
+              onOpenPermissionSettings={onOpenPermissionSettings}
+              isNativeAndroid={isNativeAndroid}
+              headUnitPlatform={headUnitPlatform}
+              hardwareFeedback={hardwareFeedback}
+              onRefreshBluetooth={onRefreshBluetooth}
+              onConnectBtDevice={onConnectBtDevice}
+              onSaveBtDevice={onSaveBtDevice}
+              onRemoveSavedBtDevice={onRemoveSavedBtDevice}
+              onToggleHardware={onToggleHardware}
+              onConnectSerialObd={onConnectSerialObd}
+              onConnectBleObd={onConnectBleObd}
+              onConnectWifiObd={onConnectWifiObd}
+              tpmsStatus={tpmsStatus}
+              hasTpmsData={hasTpmsData}
+              onConnectBleTpms={onConnectBleTpms}
+              onDisconnectBleTpms={onDisconnectBleTpms}
+              onSetObdAutoReconnect={onSetObdAutoReconnect}
+              onTriggerObdReconnect={onTriggerObdReconnect}
+              onSetTpmsAutoReconnect={onSetTpmsAutoReconnect}
+              onTriggerTpmsReconnect={onTriggerTpmsReconnect}
+              onOpenDevicePairing={onOpenDevicePairing}
+              onOpenFirstRunWizard={onOpenFirstRunWizard}
+              onToggleDemoObd={onToggleDemoObd}
+              onOpenTelemetryModal={onOpenTelemetryModal}
+              onConnectWsCan={onConnectWsCan}
+              onDisconnectCan={onDisconnectCan}
+              onClearObdEvents={onClearObdEvents}
+              onUpdateSettings={onUpdateSettings}
+              onResetDefaults={onResetDefaults}
+              onTestDrivingMode={onTestDrivingMode}
+              githubUpdate={githubUpdate}
             />
           )}
         </section>

@@ -50,9 +50,11 @@ import com.moondrive.launcher.bridge.NativeEventDispatcher
 import com.moondrive.launcher.bridge.SystemEventLog
 import com.moondrive.launcher.media.HeadUnitBtMediaBridge
 import com.moondrive.launcher.media.NativeMediaController
+import com.moondrive.launcher.obd.BleTpmsManager
 import com.moondrive.launcher.obd.ObdConnectionManager
 import com.moondrive.launcher.system.AnrTelemetryStore
 import com.moondrive.launcher.system.AnrWatchdog
+import com.moondrive.launcher.system.AppUpdateController
 import com.moondrive.launcher.system.BluetoothProfileController
 import com.moondrive.launcher.system.DeviceFeatureChecker
 import com.moondrive.launcher.system.HeadUnitMcuMonitor
@@ -85,6 +87,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var wakeLockController: WakeLockController
     private lateinit var bluetoothController: BluetoothProfileController
     private lateinit var obdManager: ObdConnectionManager
+    private lateinit var bleTpmsManager: BleTpmsManager
     private lateinit var headUnitBtBridge: HeadUnitBtMediaBridge
     private lateinit var mediaController: NativeMediaController
     private lateinit var locationController: NativeLocationController
@@ -93,6 +96,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var mcuMonitor: HeadUnitMcuMonitor
     private lateinit var anrTelemetryStore: AnrTelemetryStore
     private lateinit var anrWatchdog: AnrWatchdog
+    private lateinit var appUpdateController: AppUpdateController
     private lateinit var capabilitiesProvider: SystemCapabilitiesProvider
     private lateinit var jsBridge: MoonDriveJsBridge
 
@@ -210,6 +214,9 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult(),
     ) {
         recheckPermissionsAfterSettings()
+        if (::appUpdateController.isInitialized) {
+            appUpdateController.onHostResume()
+        }
         mediaController.refreshOnResume()
         locationController.syncRegistration()
         phoneController.refreshOnResume()
@@ -440,6 +447,14 @@ class MainActivity : AppCompatActivity() {
             onStateChanged = { pushHardwareStateSync() },
         )
 
+        bleTpmsManager = BleTpmsManager(
+            context = this,
+            permissionManager = permissionManager,
+            eventDispatcher = eventDispatcher,
+            systemEventLog = systemEventLog,
+            onStateChanged = { pushHardwareStateSync() },
+        )
+
         bluetoothController = BluetoothProfileController(
             context = this,
             permissionManager = permissionManager,
@@ -481,7 +496,30 @@ class MainActivity : AppCompatActivity() {
             systemEventLog = systemEventLog,
         )
 
-        mcuMonitor = HeadUnitMcuMonitor(this) { snapshot ->
+        mcuMonitor = HeadUnitMcuMonitor(
+            context = this,
+            onSleepStateChanged = { sleeping ->
+                val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                if (sleeping) {
+                    if (prefs.getBoolean(PREF_AUTO_PAUSE_ON_SLEEP, true)) {
+                        mediaController.pauseIfPlaying()
+                    }
+                } else {
+                    if (::obdManager.isInitialized) obdManager.onWakeFromSleep()
+                    if (::bleTpmsManager.isInitialized) bleTpmsManager.onWakeFromSleep()
+                    if (::bluetoothController.isInitialized) bluetoothController.start()
+                    if (prefs.getBoolean(PREF_AUTO_RESUME_ON_WAKE, false)) {
+                        mediaController.resumeIfPausedBySleep()
+                    }
+                }
+            },
+            onAccStateChanged = { accOn ->
+                if (accOn) {
+                    if (::obdManager.isInitialized) obdManager.onWakeFromSleep()
+                    if (::bleTpmsManager.isInitialized) bleTpmsManager.onWakeFromSleep()
+                }
+            },
+        ) { snapshot ->
             if (isTrustedOriginLoaded) {
                 eventDispatcher.dispatch("moondrive:mcu", snapshot)
                 pushHardwareStateSync()
@@ -504,6 +542,17 @@ class MainActivity : AppCompatActivity() {
             onLaunchBtEnableDialog = { launchBluetoothEnableDialog() },
         )
 
+        appUpdateController = AppUpdateController(
+            context = this,
+            permissionManager = permissionManager,
+            eventDispatcher = eventDispatcher,
+            systemEventLog = systemEventLog,
+            trustedOriginFlag = { isTrustedOriginLoaded },
+            onOpenInstallPermissionSettings = { reqId ->
+                launchSpecialPermissionSettings(PermissionManager.KEY_INSTALL_PACKAGES, reqId)
+            },
+        )
+
         jsBridge = MoonDriveJsBridge(
             context = this,
             webView = webView,
@@ -519,6 +568,7 @@ class MainActivity : AppCompatActivity() {
             capabilitiesProvider = capabilitiesProvider,
             bluetoothController = bluetoothController,
             obdManager = obdManager,
+            bleTpmsManager = bleTpmsManager,
             mediaController = mediaController,
             locationController = locationController,
             phoneController = phoneController,
@@ -531,6 +581,7 @@ class MainActivity : AppCompatActivity() {
             anrConfigProvider = { readAnrTelemetryConfig() },
             onSetAnrTelemetryConfig = { url, auto -> saveAnrTelemetryConfig(url, auto) },
             onUploadAnrTelemetry = { url, reqId -> uploadAnrTelemetry(url, reqId, isAuto = false) },
+            appUpdateController = appUpdateController,
             onRequestRuntimePermissions = { keys, reqId -> launchRuntimePermissionsRequest(keys, reqId) },
             onOpenPermissionSettings = { key, reqId -> launchSpecialPermissionSettings(key, reqId) },
             onRequestDefaultLauncher = { reqId -> requestHomeLauncherRoleOrChooser(reqId) },
@@ -540,6 +591,7 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
 
         obdManager.start()
+        bleTpmsManager.start()
         bluetoothController.start()
         headUnitBtBridge.start()
         mcuMonitor.start()
@@ -584,6 +636,7 @@ class MainActivity : AppCompatActivity() {
         brightnessController.registerObserver()
         capabilitiesProvider.registerReceivers()
         obdManager.start()
+        bleTpmsManager.start()
         bluetoothController.start()
         headUnitBtBridge.start()
         mcuMonitor.start()
@@ -598,9 +651,13 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         obdManager.onHostResume()
+        bleTpmsManager.onHostResume()
         anrWatchdog.setForegroundActive(true)
         wakeLockController.reacquireIfNeeded(window)
         recheckPermissionsAfterSettings()
+        if (::appUpdateController.isInitialized) {
+            appUpdateController.onHostResume()
+        }
         mediaController.refreshOnResume()
         locationController.syncRegistration()
         lightSensorController.start()
@@ -613,6 +670,7 @@ class MainActivity : AppCompatActivity() {
         anrWatchdog.setForegroundActive(false)
         wakeLockController.releaseOnPauseOrStop(window, isFinishing)
         obdManager.onHostPause()
+        bleTpmsManager.onHostPause()
         super.onPause()
     }
 
@@ -674,6 +732,9 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         finishFakeHomeReset()
         anrWatchdog.release()
+        if (::appUpdateController.isInitialized) {
+            appUpdateController.release()
+        }
         telemetryExecutor.shutdownNow()
         pendingFileChooserCallback?.let { cb ->
             pendingFileChooserCallback = null
@@ -684,6 +745,7 @@ class MainActivity : AppCompatActivity() {
         }
         wakeLockController.releaseAll(window)
         obdManager.release()
+        bleTpmsManager.release()
         bluetoothController.release()
         headUnitBtBridge.release()
         mcuMonitor.release()
@@ -1292,6 +1354,9 @@ class MainActivity : AppCompatActivity() {
             setSupportMultipleWindows(false)
             mediaPlaybackRequiresUserGesture = false
 
+            // Заранее рисует область за краем экрана: меньше «пустых» мест при быстрой прокрутке
+            offscreenPreRaster = true
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 safeBrowsingEnabled = true
             }
@@ -1626,6 +1691,8 @@ class MainActivity : AppCompatActivity() {
         private const val PREFS_NAME = "moondrive_prefs"
         private const val PREF_ANR_ENDPOINT = "anr_telemetry_endpoint"
         private const val PREF_ANR_AUTO_UPLOAD = "anr_auto_upload"
+        private const val PREF_AUTO_PAUSE_ON_SLEEP = "auto_pause_on_sleep"
+        private const val PREF_AUTO_RESUME_ON_WAKE = "auto_resume_on_wake"
         private const val ANR_AUTO_UPLOAD_COOLDOWN_MS = 60_000L
     }
 }

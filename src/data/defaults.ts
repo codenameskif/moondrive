@@ -175,6 +175,8 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
   mediaSettings: {
     interceptExternalMedia: true,
     autoFetchCovers: true,
+    autoPauseOnSleep: true,
+    autoResumeOnWake: false,
     quickMusicApp: 'builtin',
     customAppLabel: '',
     customAppPackage: '',
@@ -232,6 +234,8 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     language: 'auto',
     autoBackup: true,
     lastBackupAt: null,
+    obdAutoReconnect: true,
+    tpmsAutoReconnect: true,
     anrTelemetryEndpoint: '',
     anrAutoUpload: false,
   },
@@ -279,6 +283,10 @@ export const INITIAL_CAN_STATUS: CanBusStatus = {
   dtcCodes: [],
   lastFrameAt: null,
   error: null,
+  reconnecting: false,
+  reconnectAttempt: 0,
+  autoReconnect: true,
+  lastAddress: null,
 };
 
 export const INITIAL_TPMS_STATUS: TpmsBridgeStatus = {
@@ -287,6 +295,10 @@ export const INITIAL_TPMS_STATUS: TpmsBridgeStatus = {
   deviceName: null,
   lastFrameAt: null,
   error: null,
+  reconnecting: false,
+  reconnectAttempt: 0,
+  autoReconnect: true,
+  lastAddress: null,
 };
 
 export const EQ_PRESET_BANDS: Record<Exclude<EqPreset, 'custom'>, [number, number, number, number, number]> = {

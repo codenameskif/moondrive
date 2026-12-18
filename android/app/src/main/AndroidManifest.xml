@@ -53,8 +53,10 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- WakeLock & System Brightness -->
+    <!-- WakeLock, Background Service Stability, System Brightness & In-App Updates -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
@@ -95,6 +97,8 @@
         <package android:name="com.syu.bt" />
         <package android:name="com.tw.bt" />
         <package android:name="com.tw.service.xt" />
+        <package android:name="android.microntek.service" />
+        <package android:name="com.microntek.service" />
     </queries>
 
     <application

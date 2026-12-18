@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  BatteryCharging,
   Bluetooth,
   BluetoothConnected,
   Compass,
@@ -8,6 +9,7 @@ import {
   ExternalLink,
   Gauge,
   Headphones,
+  Info,
   Lock,
   MonitorOff,
   Moon,
@@ -38,8 +40,10 @@ import type {
 } from '../types/launcher';
 import type {
   HardwareActionFeedback,
+  HeadUnitPlatformSnapshot,
   NativeBtScanStateSnapshot,
   NativeOperationResult,
+  NativePermissionsSnapshot,
   NativeSystemSettingsSection,
   NativeWifiStateSnapshot,
   SystemCapabilities,
@@ -61,6 +65,8 @@ interface ConnectionsModalProps {
   canStatus: CanBusStatus;
   isNativeAndroid: boolean;
   capabilities: SystemCapabilities;
+  headUnitPlatform?: HeadUnitPlatformSnapshot | null;
+  permissionsState?: NativePermissionsSnapshot | null;
   hardwareFeedback?: HardwareActionFeedback | null;
   btFeedback?: string | null;
   onClearBtFeedback?: () => void;
@@ -81,7 +87,7 @@ interface ConnectionsModalProps {
   onStopBluetoothScan: () => NativeOperationResult;
   onPairBluetooth: (address: string) => NativeOperationResult;
   onUnpairBluetooth: (address: string) => NativeOperationResult;
-  onRefreshWifi: () => NativeWifiStateSnapshot | null;
+  onRefreshWifi: () => NativeOperationResult | NativeWifiStateSnapshot | null;
   onScanWifi: () => NativeOperationResult;
   onRequestPermission: (key: string) => void;
   onOpenTelemetry: () => void;
@@ -94,6 +100,7 @@ interface ConnectionsModalProps {
   onThemeModeChange: (mode: ThemeMode) => void;
   onDisplayOff: () => void;
   onOpenSettings: () => void;
+  onOpenDevicePairing?: (tab?: 'bluetooth' | 'obd' | 'tpms') => void;
   onOpenPermissionSettings?: (key: string) => boolean;
   onReboot: () => void;
   onPowerOff: () => void;
@@ -145,6 +152,22 @@ function renderBtIcon(type: string | undefined) {
   return <Headphones className="w-4 h-4 shrink-0" />;
 }
 
+function getBtTypeLabel(type: string | undefined): string | null {
+  if (type === 'tpms') return 'TPMS';
+  if (type === 'obd') return 'OBD-II';
+  if (type === 'phone') return t('Телефон');
+  if (type === 'audio') return t('Аудио');
+  return null;
+}
+
+function getPlatformVendorLabel(platform?: HeadUnitPlatformSnapshot | null): string {
+  if (!platform) return 'Android';
+  if (platform.platformVendor === 'fyt' || platform.fytMcuDetected) return 'FYT MCU';
+  if (platform.platformVendor === 'topway' || platform.topwayBtDetected) return 'Topway';
+  if (platform.platformVendor === 'mtc' || platform.mtcDetected) return 'MTC / HCT';
+  return 'Android';
+}
+
 export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
   open,
   initialTab = 'bluetooth',
@@ -155,6 +178,8 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
   canStatus,
   isNativeAndroid,
   capabilities,
+  headUnitPlatform,
+  permissionsState,
   hardwareFeedback,
   btFeedback,
   onClearBtFeedback,
@@ -183,6 +208,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
   onThemeModeChange,
   onDisplayOff,
   onOpenSettings,
+  onOpenDevicePairing,
   onOpenPermissionSettings,
   onReboot,
   onPowerOff,
@@ -514,7 +540,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     type="button"
                     onClick={handleScanBtClick}
                     disabled={!hardware.bluetoothEnabled}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 disabled:opacity-40 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 disabled:opacity-40 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     {btScanState?.scanning ? (
                       <>
@@ -531,16 +557,29 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => onRefreshBluetooth()}
-                    className="min-h-[40px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     {t('Обновить')}
                   </button>
+                  {onOpenDevicePairing && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleClose();
+                        onOpenDevicePairing('bluetooth');
+                      }}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-900 dark:text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Bluetooth className="w-3.5 h-3.5" />
+                      {t('Мастер устройств (BT · OBD · TPMS)')}
+                    </button>
+                  )}
                   {isNativeAndroid && (
                     <button
                       type="button"
                       onClick={() => openNativePanelOrSettings('bluetooth')}
-                      className="min-h-[40px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       {t('Настройки BT ОС')}
@@ -555,12 +594,40 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => onRequestPermission('bluetooth')}
-                    className="min-h-[36px] px-3 rounded-xl bg-amber-500 text-white font-semibold cursor-pointer shrink-0 whitespace-nowrap"
+                    className="min-h-[44px] px-3.5 rounded-xl bg-amber-500 text-white font-semibold cursor-pointer shrink-0 whitespace-nowrap"
                   >
                     {t('Разрешить Bluetooth')}
                   </button>
                 </div>
               )}
+
+              {isNativeAndroid &&
+                (headUnitPlatform?.fytMcuDetected ||
+                  headUnitPlatform?.topwayBtDetected ||
+                  headUnitPlatform?.mtcDetected ||
+                  (headUnitPlatform?.btProfilesReady &&
+                    (!headUnitPlatform.btProfilesReady.a2dpProxyReady ||
+                      !headUnitPlatform.btProfilesReady.headsetProxyReady))) && (
+                  <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-[#333742]/80 border border-zinc-200 dark:border-zinc-700 flex items-start gap-2.5 text-xs text-zinc-700 dark:text-zinc-300">
+                    <Info className="w-4 h-4 shrink-0 mt-0.5 text-zinc-500 dark:text-zinc-400" />
+                    <div className="min-w-0 space-y-1">
+                      <div className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        {headUnitPlatform?.fytMcuDetected ||
+                        headUnitPlatform?.topwayBtDetected ||
+                        headUnitPlatform?.mtcDetected
+                          ? t('Обнаружен OEM-модуль ГУ: {}', getPlatformVendorLabel(headUnitPlatform))
+                          : t('Статус профилей Android Bluetooth')}
+                      </div>
+                      <div className="text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+                        {headUnitPlatform?.fytMcuDetected ||
+                        headUnitPlatform?.topwayBtDetected ||
+                        headUnitPlatform?.mtcDetected
+                          ? t('На магнитолах OEM звонки и A2DP могут управляться отдельным Bluetooth-модулем MCU, а OBD-II / BLE работают напрямую через Android.')
+                          : t('Ожидание системных профилей A2DP / HFP от Android Bluetooth.')}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
               {/* Paired & Connected Devices */}
               <div className="space-y-2">
@@ -572,10 +639,11 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80 border border-zinc-200 dark:border-zinc-700 rounded-2xl overflow-hidden bg-zinc-50/70 dark:bg-[#333742]/50">
                     {sortedPaired.map((dev) => {
                       const targetAddr = dev.address || dev.id;
+                      const typeLabel = getBtTypeLabel(dev.type);
                       return (
                         <div
                           key={dev.id}
-                          className="min-h-[60px] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                          className="min-h-[64px] px-3.5 py-2.5 flex items-center justify-between gap-3"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <div
@@ -597,6 +665,12 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                               </div>
                               <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate font-mono-tabular">
                                 <span>{dev.connected ? t('Подключено') : t('Спарено')}</span>
+                                {typeLabel ? (
+                                  <>
+                                    <span aria-hidden="true"> · </span>
+                                    <span>{typeLabel}</span>
+                                  </>
+                                ) : null}
                                 {dev.profiles ? (
                                   <>
                                     <span aria-hidden="true"> · </span>
@@ -617,7 +691,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                             <button
                               type="button"
                               onClick={() => onConnectBtDevice(targetAddr, !dev.connected)}
-                              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                              className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap ${
                                 dev.connected
                                   ? 'bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-zinc-800 dark:text-zinc-200'
                                   : 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
@@ -631,7 +705,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                                 onClick={() => onUnpairBluetooth(dev.address!)}
                                 title={t('Удалить сопряжение')}
                                 aria-label={t('Удалить пару {}', dev.name)}
-                                className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-500 hover:text-rose-600 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 cursor-pointer"
+                                className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-500 hover:text-rose-600 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 cursor-pointer"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -663,41 +737,50 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
 
                 {btScanState?.discovered && btScanState.discovered.length > 0 ? (
                   <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80 border border-zinc-200 dark:border-zinc-700 rounded-2xl overflow-hidden bg-white dark:bg-[#333742]/30">
-                    {btScanState.discovered.map((dev) => (
-                      <div
-                        key={dev.address}
-                        className="min-h-[56px] px-3.5 py-2.5 flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-300 shrink-0">
-                            {renderBtIcon(dev.type)}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                              {dev.name}
-                            </div>
-                            <div className="text-[11px] text-zinc-600 dark:text-zinc-400 font-mono-tabular truncate">
-                              <span>{dev.address}</span>
-                              {typeof dev.rssi === 'number' && dev.rssi > -150 ? (
-                                <>
-                                  <span aria-hidden="true"> · </span>
-                                  <span>{dev.rssi} dBm</span>
-                                </>
-                              ) : null}
-                            </div>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          disabled={dev.bonding}
-                          onClick={() => onPairBluetooth(dev.address)}
-                          className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 disabled:opacity-50 text-xs font-semibold cursor-pointer shrink-0 whitespace-nowrap"
+                    {btScanState.discovered.map((dev) => {
+                      const typeLabel = getBtTypeLabel(dev.type);
+                      return (
+                        <div
+                          key={dev.address}
+                          className="min-h-[60px] px-3.5 py-2.5 flex items-center justify-between gap-3"
                         >
-                          {dev.bonding ? t('Сопряжение...') : t('Связать')}
-                        </button>
-                      </div>
-                    ))}
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-700 flex items-center justify-center text-zinc-600 dark:text-zinc-300 shrink-0">
+                              {renderBtIcon(dev.type)}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                                {dev.name}
+                              </div>
+                              <div className="text-[11px] text-zinc-600 dark:text-zinc-400 font-mono-tabular truncate">
+                                <span>{dev.address}</span>
+                                {typeLabel ? (
+                                  <>
+                                    <span aria-hidden="true"> · </span>
+                                    <span>{typeLabel}</span>
+                                  </>
+                                ) : null}
+                                {typeof dev.rssi === 'number' && dev.rssi > -150 ? (
+                                  <>
+                                    <span aria-hidden="true"> · </span>
+                                    <span>{dev.rssi} dBm</span>
+                                  </>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={dev.bonding}
+                            onClick={() => onPairBluetooth(dev.address)}
+                            className="min-h-[44px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 disabled:opacity-50 text-xs font-semibold cursor-pointer shrink-0 whitespace-nowrap"
+                          >
+                            {dev.bonding ? t('Сопряжение...') : t('Связать')}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="px-4 py-4 rounded-2xl bg-zinc-50 dark:bg-[#333742]/50 border border-zinc-200 dark:border-zinc-700 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
@@ -937,15 +1020,27 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                       handleClose();
                       onOpenTelemetry();
                     }}
-                    className="min-h-[40px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer whitespace-nowrap"
                   >
                     {t('Открыть диагностику OBD-II')}
                   </button>
+                  {onOpenDevicePairing && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleClose();
+                        onOpenDevicePairing('obd');
+                      }}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold text-zinc-900 dark:text-zinc-100 cursor-pointer whitespace-nowrap"
+                    >
+                      {t('Мастер OBD · TPMS')}
+                    </button>
+                  )}
                   {canStatus.connected && (
                     <button
                       type="button"
                       onClick={onDisconnectCan}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer whitespace-nowrap"
                     >
                       {t('Отключить')}
                     </button>
@@ -972,11 +1067,52 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => openNativePanelOrSettings('location')}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   {t('Настройки GPS')}
                 </button>
               </div>
+
+              {isNativeAndroid && (
+                <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
+                      {t('Платформа ГУ и MCU')}
+                    </div>
+                    <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 font-mono-tabular">
+                      {getPlatformVendorLabel(headUnitPlatform)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700">
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('Чип / плата')}</div>
+                      <div className="font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5 truncate">
+                        {headUnitPlatform?.platformChip || t('Стандартный Android')}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700">
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('Сигнал габаритов (ILL)')}</div>
+                      <div className="font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                        {headUnitPlatform?.headlightsOn === true
+                          ? t('Фары включены')
+                          : headUnitPlatform?.headlightsOn === false
+                            ? t('Фары выключены')
+                            : t('Авто / не задан')}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700">
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('Питание ACC')}</div>
+                      <div className="font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                        {headUnitPlatform?.accPowered === true
+                          ? t('Активно')
+                          : headUnitPlatform?.accPowered === false
+                            ? t('Отключено')
+                            : t('Отслеживается')}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1016,6 +1152,56 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     )}
                   </div>
                 )}
+
+                {isNativeAndroid && capabilities.batteryOptimizationIgnored === false && (
+                  <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <BatteryCharging className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                          {t('Фоновая работа без ограничений')}
+                        </div>
+                        <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
+                          {t('Отключите экономию заряда, чтобы OBD и музыка не засыпали')}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onOpenPermissionSettings?.('battery_optimization')) return;
+                        openNativePanelOrSettings('battery_optimization');
+                      }}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-amber-500 text-white font-semibold cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      {t('Разрешить')}
+                    </button>
+                  </div>
+                )}
+
+                {isNativeAndroid &&
+                  permissionsState?.summary &&
+                  permissionsState.summary.granted < permissionsState.summary.total && (
+                    <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-zinc-600 dark:text-zinc-400">
+                      <span>
+                        {t(
+                          'Права Android: {} из {}',
+                          permissionsState.summary.granted,
+                          permissionsState.summary.total,
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleClose();
+                          onOpenSettings();
+                        }}
+                        className="font-medium text-zinc-800 dark:text-zinc-200 underline underline-offset-2 cursor-pointer shrink-0"
+                      >
+                        {t('Настроить права')}
+                      </button>
+                    </div>
+                  )}
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">

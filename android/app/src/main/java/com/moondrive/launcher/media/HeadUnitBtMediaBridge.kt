@@ -52,6 +52,11 @@ class HeadUnitBtMediaBridge(
         isPackageInstalled(TOPWAY_BT_PACKAGE) || isPackageInstalled(TOPWAY_CMD_PACKAGE)
 
     @Volatile
+    private var mtcInstalled: Boolean =
+        isPackageInstalled(MTC_BT_PACKAGE) || isPackageInstalled(MTC_MUSIC_PACKAGE) ||
+            isPackageInstalled(MTC_SERVICE_PACKAGE) || isPackageInstalled(MTC_ALT_PACKAGE)
+
+    @Volatile
     private var fytToolkitBinder: IBinder? = null
 
     @Volatile
@@ -82,6 +87,9 @@ class HeadUnitBtMediaBridge(
     private var isPlaying: Boolean = false
 
     @Volatile
+    private var pausedBySleep: Boolean = false
+
+    @Volatile
     private var btA2dpConnected: Boolean = false
 
     @Volatile
@@ -93,6 +101,7 @@ class HeadUnitBtMediaBridge(
             when (action) {
                 ACTION_TOPWAY_ID3_INFO -> handleTopwayId3(intent)
                 ACTION_TOPWAY_BT_CONNECTED -> handleTopwayBtConnection(intent)
+                ACTION_MTC_BT_REPORT, ACTION_MTC_MUSIC_REPORT -> handleMtcReport(intent)
                 ACTION_AVRCP_TRACK_EVENT -> handleAvrcpTrackEvent(intent)
             }
         }
@@ -167,6 +176,9 @@ class HeadUnitBtMediaBridge(
             fytInstalled = isPackageInstalled(FYT_MS_PACKAGE) && isPackageInstalled(FYT_BT_PACKAGE)
             topwayInstalled =
                 isPackageInstalled(TOPWAY_BT_PACKAGE) || isPackageInstalled(TOPWAY_CMD_PACKAGE)
+            mtcInstalled =
+                isPackageInstalled(MTC_BT_PACKAGE) || isPackageInstalled(MTC_MUSIC_PACKAGE) ||
+                isPackageInstalled(MTC_SERVICE_PACKAGE) || isPackageInstalled(MTC_ALT_PACKAGE)
             if (workerExecutor == null || workerExecutor?.isShutdown == true) {
                 workerExecutor = Executors.newSingleThreadScheduledExecutor()
             }
@@ -204,11 +216,13 @@ class HeadUnitBtMediaBridge(
         }
     }
 
-    fun isAvailable(): Boolean = fytInstalled || topwayInstalled || hasActiveTrack()
+    fun isAvailable(): Boolean = fytInstalled || topwayInstalled || mtcInstalled || hasActiveTrack()
 
     fun isTopwayDetected(): Boolean = topwayInstalled || activeBackend == BACKEND_TOPWAY
 
     fun isFytDetected(): Boolean = fytInstalled || activeBackend == BACKEND_FYT
+
+    fun isMtcDetected(): Boolean = mtcInstalled || activeBackend == BACKEND_MTC
 
     fun hasActiveTrack(): Boolean {
         val cleanTitle = trackTitle.trim()
@@ -217,12 +231,29 @@ class HeadUnitBtMediaBridge(
             (!fytInstalled || btA2dpConnected || isPlaying || activeBackend != BACKEND_FYT)
     }
 
+    fun pauseIfPlaying(): Boolean {
+        if (!isPlaying) return false
+        val ok = sendMediaCommand("pause")
+        if (ok) {
+            pausedBySleep = true
+        }
+        return ok
+    }
+
+    fun resumeIfPausedBySleep(): Boolean {
+        if (!pausedBySleep) return false
+        pausedBySleep = false
+        return sendMediaCommand("play")
+    }
+
     fun getActivePackageName(): String? = when (activeBackend) {
         BACKEND_FYT -> FYT_BT_PACKAGE
         BACKEND_TOPWAY -> TOPWAY_BT_PACKAGE
+        BACKEND_MTC -> if (isPackageInstalled(MTC_BT_PACKAGE)) MTC_BT_PACKAGE else MTC_MUSIC_PACKAGE
         else -> when {
             fytInstalled -> FYT_BT_PACKAGE
             topwayInstalled -> TOPWAY_BT_PACKAGE
+            mtcInstalled -> if (isPackageInstalled(MTC_BT_PACKAGE)) MTC_BT_PACKAGE else MTC_MUSIC_PACKAGE
             else -> null
         }
     }
@@ -230,6 +261,7 @@ class HeadUnitBtMediaBridge(
     fun getActiveAppName(): String = when (activeBackend) {
         BACKEND_FYT -> "Bluetooth Audio (FYT)"
         BACKEND_TOPWAY -> "Bluetooth Audio (Topway)"
+        BACKEND_MTC -> "Bluetooth Audio (MTC)"
         BACKEND_AVRCP -> "Bluetooth AVRCP"
         else -> "Bluetooth Audio"
     }
@@ -265,9 +297,15 @@ class HeadUnitBtMediaBridge(
                 else -> return false
             }
             if (sendFytBtCommand(fytMod, code)) {
-                if (clean == "play") isPlaying = true
+                if (clean == "play") {
+                    isPlaying = true
+                    pausedBySleep = false
+                }
                 if (clean == "pause") isPlaying = false
-                if (clean == "toggle") isPlaying = !isPlaying
+                if (clean == "toggle") {
+                    isPlaying = !isPlaying
+                    if (isPlaying) pausedBySleep = false
+                }
                 notifyChanged()
                 return true
             }
@@ -284,12 +322,59 @@ class HeadUnitBtMediaBridge(
                 else -> return false
             }
             if (sendTopwayCommand(twBinder, tx)) {
-                if (clean == "play") isPlaying = true
+                if (clean == "play") {
+                    isPlaying = true
+                    pausedBySleep = false
+                }
                 if (clean == "pause") isPlaying = false
-                if (clean == "toggle") isPlaying = !isPlaying
+                if (clean == "toggle") {
+                    isPlaying = !isPlaying
+                    if (isPlaying) pausedBySleep = false
+                }
                 requestTopwayId3Info()
                 notifyChanged()
                 return true
+            }
+        }
+
+        if (activeBackend == BACKEND_MTC || (mtcInstalled && activeBackend.isEmpty())) {
+            val mtcCmd = when (clean) {
+                "play" -> "play"
+                "pause" -> "pause"
+                "toggle" -> "pp"
+                "prev", "previous" -> "prev"
+                "next" -> "next"
+                else -> null
+            }
+            val irKey = when (clean) {
+                "play", "pause", "toggle" -> 3
+                "prev", "previous" -> 46
+                "next" -> 45
+                else -> -1
+            }
+            if (mtcCmd != null) {
+                try {
+                    appContext.sendBroadcast(
+                        Intent(ACTION_MTC_BT_CONTROL).putExtra("cmd", mtcCmd),
+                    )
+                    if (irKey > 0) {
+                        appContext.sendBroadcast(
+                            Intent(ACTION_MTC_IRKEY_DOWN).putExtra("keyCode", irKey),
+                        )
+                    }
+                    if (clean == "play") {
+                        isPlaying = true
+                        pausedBySleep = false
+                    }
+                    if (clean == "pause") isPlaying = false
+                    if (clean == "toggle") {
+                        isPlaying = !isPlaying
+                        if (isPlaying) pausedBySleep = false
+                    }
+                    notifyChanged()
+                    return true
+                } catch (_: Exception) {
+                }
             }
         }
 
@@ -301,6 +386,8 @@ class HeadUnitBtMediaBridge(
         val filter = IntentFilter().apply {
             addAction(ACTION_TOPWAY_ID3_INFO)
             addAction(ACTION_TOPWAY_BT_CONNECTED)
+            addAction(ACTION_MTC_BT_REPORT)
+            addAction(ACTION_MTC_MUSIC_REPORT)
             addAction(ACTION_AVRCP_TRACK_EVENT)
         }
         try {
@@ -346,6 +433,38 @@ class HeadUnitBtMediaBridge(
         if (durMs > 0L) durationSec = (durMs / 1000L).toInt().coerceAtLeast(0)
         if (posMs >= 0L) positionSec = (posMs / 1000L).toInt().coerceAtLeast(0)
         isPlaying = trackTitle.isNotEmpty()
+        updatedAtMs = System.currentTimeMillis()
+        notifyChanged()
+    }
+
+    private fun handleMtcReport(intent: Intent) {
+        val title = (
+            intent.getStringExtra("title")
+                ?: intent.getStringExtra("music_name")
+                ?: intent.getStringExtra("song")
+            )?.trim().orEmpty()
+        val artist = (
+            intent.getStringExtra("artist")
+                ?: intent.getStringExtra("singer")
+            )?.trim().orEmpty()
+        val album = intent.getStringExtra("album")?.trim().orEmpty()
+        val stateRaw = intent.getStringExtra("type")?.lowercase().orEmpty()
+        val playingExtra = when {
+            intent.hasExtra("playing") -> intent.getBooleanExtra("playing", true)
+            intent.hasExtra("playstate") -> intent.getIntExtra("playstate", 1) == 1
+            stateRaw == "pause" || stateRaw == "stop" -> false
+            stateRaw == "play" -> true
+            else -> title.isNotEmpty()
+        }
+        if (title.isEmpty() && artist.isEmpty() && !intent.hasExtra("playstate") && !intent.hasExtra("playing")) {
+            return
+        }
+        activeBackend = BACKEND_MTC
+        btA2dpConnected = true
+        if (title.isNotEmpty()) trackTitle = title
+        if (artist.isNotEmpty() || title.isNotEmpty()) trackArtist = artist
+        if (album.isNotEmpty()) trackAlbum = album
+        isPlaying = playingExtra
         updatedAtMs = System.currentTimeMillis()
         notifyChanged()
     }
@@ -720,6 +839,7 @@ class HeadUnitBtMediaBridge(
     companion object {
         private const val BACKEND_FYT = "fyt"
         private const val BACKEND_TOPWAY = "topway"
+        private const val BACKEND_MTC = "mtc"
         private const val BACKEND_AVRCP = "avrcp"
 
         private const val FYT_MS_PACKAGE = "com.syu.ms"
@@ -768,6 +888,15 @@ class HeadUnitBtMediaBridge(
         private const val ACTION_TOPWAY_ID3_INFO = "com.unisound.intent.action.SEND_ID3_INFO"
         private const val ACTION_TOPWAY_GET_ID3 = "com.unisound.intent.action.GET_ID3_INFO"
         private const val ACTION_TOPWAY_BT_CONNECTED = "com.android.bt.connected"
+
+        private const val MTC_BT_PACKAGE = "com.microntek.btmusic"
+        private const val MTC_MUSIC_PACKAGE = "com.microntek.music"
+        private const val MTC_SERVICE_PACKAGE = "android.microntek.service"
+        private const val MTC_ALT_PACKAGE = "com.microntek.service"
+        private const val ACTION_MTC_BT_REPORT = "com.microntek.btmusic.report"
+        private const val ACTION_MTC_MUSIC_REPORT = "com.microntek.music.report"
+        private const val ACTION_MTC_BT_CONTROL = "com.microntek.btmusic.control"
+        private const val ACTION_MTC_IRKEY_DOWN = "com.microntek.irkeyDown"
 
         private const val ACTION_AVRCP_TRACK_EVENT =
             "android.bluetooth.avrcp-controller.profile.action.TRACK_EVENT"

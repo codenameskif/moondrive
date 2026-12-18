@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Bluetooth,
   BluetoothSearching,
-  CheckCircle2,
   Loader2,
   RefreshCw,
   Settings,
@@ -245,25 +244,12 @@ export const BleObdPickerModal: React.FC<BleObdPickerModalProps> = ({
                   }`}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-sm truncate">{displayName}</span>
-                      {dev.obdLikely && (
-                        <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-600 dark:text-sky-300 text-[10px] font-bold uppercase tracking-wider">
-                          {t('OBD-II')}
-                        </span>
-                      )}
-                      {dev.bonded && (
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-[10px] font-semibold flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3" />
-                          {t('Спарено')}
-                        </span>
-                      )}
-                      <span className="px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300 text-[10px] font-mono-tabular">
-                        {isClassicOnly ? 'BT SPP' : 'BLE'}
-                      </span>
-                    </div>
+                    <div className="font-semibold text-sm truncate">{displayName}</div>
                     <div className="mt-0.5 text-xs font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate">
-                      {dev.address}
+                      <span>{dev.address}</span>
+                      <span> · {isClassicOnly ? 'BT SPP' : 'BLE'}</span>
+                      {dev.obdLikely ? <> · {t('OBD-II')}</> : null}
+                      {dev.bonded ? <> · {t('Спарено')}</> : null}
                     </div>
                   </div>
 

@@ -348,6 +348,14 @@ class BluetoothProfileController(
         return array
     }
 
+    fun getProfilesStatusJson(): JSONObject = JSONObject().apply {
+        put("a2dpProxyReady", a2dpProxy != null)
+        put("headsetProxyReady", headsetProxy != null)
+        put("discovering", isDiscovering)
+        put("connectPermissionGranted", hasConnectPermission())
+        put("scanPermissionGranted", hasScanPermission())
+    }
+
     fun connectDevice(addressOrId: String?, requestId: String? = null): JSONObject {
         return changeDeviceConnection(addressOrId, connect = true, requestId = requestId)
     }
@@ -874,9 +882,16 @@ class BluetoothProfileController(
     @SuppressLint("MissingPermission")
     private fun classifyDeviceType(name: String, device: BluetoothDevice): String {
         val lower = name.lowercase()
+        if (lower.contains("tpms") || lower.contains("ble-tpms") || lower.contains("tire") ||
+            lower.startsWith("djk")
+        ) {
+            return "tpms"
+        }
         if (lower.contains("obd") || lower.contains("elm") || lower.contains("vgate") ||
             lower.contains("carista") || lower.contains("konnwei") || lower.contains("vlink") ||
-            lower.contains("ios-vlink")
+            lower.contains("ios-vlink") || lower.contains("obdlink") || lower.contains("veepeak") ||
+            lower.contains("ancel") || lower.contains("thinkdiag") || lower.contains("icar") ||
+            lower.contains("lelink") || lower.contains("bafx") || lower.contains("tonwon")
         ) {
             return "obd"
         }
@@ -894,6 +909,7 @@ class BluetoothProfileController(
 
     private fun defaultProfileLabel(type: String): String = when (type) {
         "obd" -> "SPP / BLE OBD-II"
+        "tpms" -> "BLE TPMS"
         "phone" -> "HFP · PBAP"
         else -> "A2DP · AVRCP"
     }

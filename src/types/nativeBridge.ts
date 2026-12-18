@@ -51,6 +51,11 @@ export interface NativeObdEventPayload {
   rx?: string;
   err?: string;
   error?: string | null;
+  reconnecting?: boolean;
+  reconnectAttempt?: number;
+  autoReconnect?: boolean;
+  lastTransport?: string | null;
+  lastAddress?: string | null;
 }
 
 export interface NativeObdAdapterInfo {
@@ -83,6 +88,25 @@ export interface NativeObdBleScanState {
   error?: string | null;
 }
 
+export interface NativeTpmsScanDevice {
+  address: string;
+  name: string;
+  rssi: number;
+  tpmsLikely?: boolean;
+  bonded?: boolean;
+  serviceUuids?: string[];
+  manufacturerIds?: number[];
+}
+
+export interface NativeTpmsScanState {
+  scanning: boolean;
+  devices: NativeTpmsScanDevice[];
+  permissionGranted?: boolean;
+  btEnabled?: boolean;
+  bleHardware?: boolean;
+  error?: string | null;
+}
+
 export interface NativeModuleStatus {
   available: boolean;
   connected: boolean;
@@ -93,11 +117,54 @@ export interface NativeModuleStatus {
   vin?: string | null;
   dtcCodes?: string[];
   error?: string | null;
+  reconnecting?: boolean;
+  reconnectAttempt?: number;
+  autoReconnect?: boolean;
+  lastTransport?: string | null;
+  lastAddress?: string | null;
 }
+
+export interface NativeTpmsStatus {
+  available?: boolean;
+  connected: boolean;
+  source?: 'none' | 'obd-can' | 'ble-tpms' | 'android-bt-tpms';
+  deviceName?: string | null;
+  reconnecting?: boolean;
+  reconnectAttempt?: number;
+  autoReconnect?: boolean;
+  lastAddress?: string | null;
+  lastFrameAt?: number | null;
+  tiresBar?: Partial<CarTelemetry['tiresBar']>;
+  error?: string | null;
+}
+
+export interface NativeMcuSnapshot {
+  available?: boolean;
+  connected?: boolean;
+  platformVendor?: 'fyt' | 'topway' | 'mtc' | 'standard' | string;
+  platformChip?: string;
+  fytMcuDetected?: boolean;
+  topwayDetected?: boolean;
+  mtcDetected?: boolean;
+  sleepState?: 'awake' | 'sleeping' | 'shutting_down' | string;
+  reverseGear?: boolean | null;
+  headlightsOn?: boolean | null;
+  illuminationSource?: string;
+  accPowered?: boolean | null;
+  mcuSource?: string;
+  wakeTimestamp?: number;
+  voltage12v?: number | null;
+  outsideTempC?: number | null;
+  canTypeId?: number | null;
+}
+
+export type NativeMcuEventPayload = NativeMcuSnapshot;
 
 export interface NativeModuleStates {
   obd?: NativeModuleStatus;
   can?: NativeModuleStatus;
+  tpms?: NativeTpmsStatus;
+  mcu?: NativeMcuSnapshot;
   telemetry?: { available: boolean; connected: boolean };
   gps?: { available: boolean; connected: boolean };
   bluetooth?: { available: boolean; connected: boolean };
@@ -132,6 +199,8 @@ export interface SystemCapabilities {
   canAssignDefaultLauncher?: boolean;
   canRebootShutdown: boolean;
   canControlFmTuner?: boolean;
+  batteryOptimizationIgnored?: boolean;
+  canInstallUpdates?: boolean;
 }
 
 export interface NativeWifiNetwork {
@@ -299,6 +368,8 @@ export type NativePermissionKey =
   | 'notifications'
   | 'write_settings'
   | 'notification_listener'
+  | 'battery_optimization'
+  | 'install_packages'
   | 'app_settings'
   | 'location_source'
   | 'bluetooth_settings';
@@ -315,6 +386,8 @@ export interface NativePermissionItem {
   label: string;
   description: string;
   kind: 'runtime' | 'special';
+  group?: 'driving' | 'system' | string;
+  priority?: 'essential' | 'recommended' | string;
   granted: boolean;
   permanentlyDenied: boolean;
   canRequestInApp: boolean;
@@ -356,6 +429,29 @@ export interface HardwareActionFeedback {
   openedSettings?: boolean;
 }
 
+export interface NativeBtProfilesReadySnapshot {
+  a2dpProxyReady?: boolean;
+  headsetProxyReady?: boolean;
+  discovering?: boolean;
+  connectPermissionGranted?: boolean;
+  scanPermissionGranted?: boolean;
+}
+
+export interface HeadUnitPlatformSnapshot {
+  platformVendor?: 'fyt' | 'topway' | 'mtc' | 'standard' | string;
+  platformChip?: string;
+  fytMcuDetected?: boolean;
+  topwayBtDetected?: boolean;
+  mtcDetected?: boolean;
+  headlightsOn?: boolean | null;
+  accPowered?: boolean | null;
+  sleepState?: 'awake' | 'sleeping' | string;
+  reverseGear?: boolean | null;
+  mcuSource?: string;
+  wakeTimestamp?: number;
+  btProfilesReady?: NativeBtProfilesReadySnapshot | null;
+}
+
 export interface NativeHardwareEventPayload extends Partial<HardwareModules> {
   pairedDevices?: BluetoothDevice[];
   connectedDevices?: BluetoothDevice[];
@@ -368,8 +464,17 @@ export interface NativeHardwareEventPayload extends Partial<HardwareModules> {
   brightnessAutoMode?: boolean;
   wakeLockActive?: boolean;
   headlightsOn?: boolean | null;
+  accPowered?: boolean | null;
+  sleepState?: 'awake' | 'sleeping' | string;
+  reverseGear?: boolean | null;
+  mcuSource?: string;
+  wakeTimestamp?: number;
+  platformVendor?: 'fyt' | 'topway' | 'mtc' | 'standard' | string;
+  platformChip?: string;
   fytMcuDetected?: boolean;
   topwayBtDetected?: boolean;
+  mtcDetected?: boolean;
+  btProfilesReady?: NativeBtProfilesReadySnapshot;
 }
 
 export type NativeMediaControlAction = 'play' | 'pause' | 'toggle' | 'next' | 'prev' | 'seek';
@@ -382,7 +487,36 @@ export type NativeSystemSettingsSection =
   | 'bluetooth'
   | 'bt_enable'
   | 'display'
-  | 'location';
+  | 'location'
+  | 'battery'
+  | 'battery_optimization'
+  | 'install_packages'
+  | 'unknown_sources';
+
+export type NativeAppUpdateStatus =
+  | 'idle'
+  | 'downloading'
+  | 'verifying'
+  | 'ready'
+  | 'needs_permission'
+  | 'installing'
+  | 'error';
+
+export interface NativeAppUpdateState {
+  status: NativeAppUpdateStatus;
+  version?: string | null;
+  apkName?: string | null;
+  downloadedBytes?: number;
+  totalBytes?: number;
+  progress?: number;
+  expectedSha256?: string | null;
+  verifiedSha256?: string | null;
+  signatureMatch?: boolean | null;
+  canInstall?: boolean;
+  hasReadyApk?: boolean;
+  error?: string | null;
+  code?: string | null;
+}
 
 export interface MoonDriveNativeBridge {
   // Telemetry & CAN / OBD-II
@@ -405,6 +539,17 @@ export interface MoonDriveNativeBridge {
     requestId: string,
   ) => NativeOperationResult | string | null;
   disconnectObd?: () => NativeOperationResult | string | void;
+  setObdAutoReconnect?: (enabled: boolean) => NativeOperationResult | string | void;
+  triggerObdReconnect?: () => NativeOperationResult | string | void;
+  getTpmsStatus?: () => NativeTpmsStatus | string | null;
+  getTpmsScanState?: () => NativeTpmsScanState | string | null;
+  startTpmsBleScan?: () => NativeOperationResult | string | null;
+  stopTpmsBleScan?: () => NativeOperationResult | string | null;
+  connectBleTpms?: (address?: string) => NativeOperationResult | string | null;
+  connectBleTpmsAsync?: (address: string, requestId: string) => NativeOperationResult | string | null;
+  disconnectBleTpms?: () => NativeOperationResult | string | null;
+  setTpmsAutoReconnect?: (enabled: boolean) => NativeOperationResult | string | null;
+  triggerTpmsReconnect?: () => NativeOperationResult | string | null;
   sendObdRaw?: (command: string) => string | Promise<string> | null;
   sendObdRawAsync?: (command: string, requestId: string) => NativeOperationResult | string | null;
 
@@ -422,6 +567,10 @@ export interface MoonDriveNativeBridge {
     positionSec?: number,
   ) => boolean | NativeOperationResult | string | void;
   mediaSeek?: (positionSec: number) => boolean | NativeOperationResult | string | void;
+  setMcuMediaPolicy?: (
+    autoPauseOnSleep: boolean,
+    autoResumeOnWake: boolean,
+  ) => NativeOperationResult | string | void;
   setFmFrequency?: (freq: string) => boolean | void;
   openMediaListenerSettings?: () => boolean | void;
 
@@ -489,6 +638,11 @@ export interface MoonDriveNativeBridge {
   ) => NativeOperationResult | string | null;
   requestAllRuntimePermissions?: () => NativeOperationResult | string | null;
   requestAllRuntimePermissionsAsync?: (requestId: string) => NativeOperationResult | string | null;
+  requestPermissionsForKeys?: (keysCsv: string) => NativeOperationResult | string | null;
+  requestPermissionsForKeysAsync?: (
+    keysCsv: string,
+    requestId: string,
+  ) => NativeOperationResult | string | null;
   openPermissionSettings?: (key?: NativePermissionKey | string) => boolean;
 
   // Phone (HFP / PBAP / Android Telephony)
@@ -523,6 +677,15 @@ export interface MoonDriveNativeBridge {
   openLauncherChooser?: () => NativeOperationResult | string | void;
   openSystemSettings?: (section?: NativeSystemSettingsSection) => boolean | void;
   getAppVersion?: () => string | null;
+  getAppUpdateState?: () => NativeAppUpdateState | string | null;
+  downloadAndInstallUpdateAsync?: (
+    apkUrl: string,
+    version: string,
+    expectedSha256: string,
+    requestId: string,
+  ) => NativeOperationResult | string | null;
+  installDownloadedUpdate?: () => NativeOperationResult | string | null;
+  cancelUpdateDownload?: () => NativeOperationResult | string | null;
   reboot?: () => void;
   shutdown?: () => void;
 }

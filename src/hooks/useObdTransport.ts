@@ -13,11 +13,14 @@ import type {
   NativeObdBleScanDevice,
   NativeObdBleScanState,
   NativeObdEventPayload,
+  NativeTpmsScanState,
+  NativeTpmsStatus,
 } from '../types/nativeBridge';
 import { t } from '../utils/i18n';
 import {
   awaitNativeOperation,
   getNativeBridge,
+  parseBridgeOperationResult,
   parseBridgePayload,
   sendBridgeCommand,
   subscribeNativeEvent,
@@ -440,6 +443,14 @@ export function useObdTransport({
   const [bleConnectingAddress, setBleConnectingAddress] = useState<string | null>(null);
   const [blePickerError, setBlePickerError] = useState<string | null>(null);
   const [bleScanState, setBleScanState] = useState<NativeObdBleScanState>(() => ({
+    scanning: false,
+    devices: [],
+    permissionGranted: true,
+    btEnabled: true,
+    bleHardware: true,
+    error: null,
+  }));
+  const [tpmsScanState, setTpmsScanState] = useState<NativeTpmsScanState>(() => ({
     scanning: false,
     devices: [],
     permissionGranted: true,
@@ -891,6 +902,8 @@ export function useObdTransport({
         parseBridgePayload<NativeModuleStatus>(bridge.getObdStatus?.()) ?? modStates?.obd ?? null;
       const canModule =
         parseBridgePayload<NativeModuleStatus>(bridge.getCanStatus?.()) ?? modStates?.can ?? null;
+      const tpmsModule =
+        parseBridgePayload<NativeTpmsStatus>(bridge.getTpmsStatus?.()) ?? modStates?.tpms ?? null;
       const activeModule = obdModule?.connected
         ? obdModule
         : canModule?.connected
@@ -914,6 +927,10 @@ export function useObdTransport({
           dtcCodes: activeModule.dtcCodes ?? [],
           lastFrameAt: Date.now(),
           error: activeModule.error ?? null,
+          reconnecting: Boolean(activeModule.reconnecting),
+          reconnectAttempt: activeModule.reconnectAttempt ?? 0,
+          autoReconnect: activeModule.autoReconnect ?? true,
+          lastAddress: activeModule.lastAddress ?? null,
         });
         if (activeModule.vin) {
           setObdState((prev) => ({ ...prev, demo: false, vin: activeModule.vin ?? prev.vin }));
@@ -929,6 +946,10 @@ export function useObdTransport({
           dtcCodes: [],
           lastFrameAt: Date.now(),
           error: null,
+          reconnecting: false,
+          reconnectAttempt: 0,
+          autoReconnect: activeModule?.autoReconnect ?? true,
+          lastAddress: activeModule?.lastAddress ?? null,
         });
       } else {
         setCanStatus({
@@ -938,7 +959,28 @@ export function useObdTransport({
           adapterName: activeModule?.adapterName ?? null,
           protocol: activeModule?.protocol ?? null,
           error: activeModule?.error ?? null,
+          reconnecting: Boolean(activeModule?.reconnecting),
+          reconnectAttempt: activeModule?.reconnectAttempt ?? 0,
+          autoReconnect: activeModule?.autoReconnect ?? true,
+          lastAddress: activeModule?.lastAddress ?? null,
         });
+      }
+
+      if (tpmsModule) {
+        setTpmsStatus({
+          connected: Boolean(tpmsModule.connected),
+          source: tpmsModule.connected ? (tpmsModule.source ?? 'ble-tpms') : 'none',
+          deviceName: tpmsModule.deviceName ?? null,
+          lastFrameAt: tpmsModule.lastFrameAt ?? (tpmsModule.connected ? Date.now() : null),
+          error: tpmsModule.error ?? null,
+          reconnecting: Boolean(tpmsModule.reconnecting),
+          reconnectAttempt: tpmsModule.reconnectAttempt ?? 0,
+          autoReconnect: tpmsModule.autoReconnect ?? true,
+          lastAddress: tpmsModule.lastAddress ?? null,
+        });
+        if (tpmsModule.tiresBar) {
+          mergeTelemetry({ tiresBar: tpmsModule.tiresBar as CarTelemetry['tiresBar'] });
+        }
       }
 
       if (initialTelemetry && Object.keys(initialTelemetry).length > 0) {
@@ -1039,31 +1081,40 @@ export function useObdTransport({
             : hasPayloadSignal
               ? true
               : prev.connected;
+        const nextReconnecting =
+          typeof detail.reconnecting === 'boolean' ? detail.reconnecting : Boolean(prev.reconnecting && !nextConnected);
         return {
           ...prev,
           connected: nextConnected,
           source: nextConnected
             ? detail.source ?? (prev.source === 'disconnected' ? 'android-bridge' : prev.source)
             : 'disconnected',
-          adapterName: detail.adapterName ?? prev.adapterName ?? (nextConnected ? 'ELM327 Android' : null),
+          adapterName:
+            detail.adapterName ??
+            (nextConnected || nextReconnecting ? prev.adapterName : null) ??
+            (nextConnected ? 'ELM327 Android' : null),
           protocol: detail.protocol ?? prev.protocol ?? (nextConnected ? 'OBD-II Auto' : null),
           baudRate: detail.baudRate ?? prev.baudRate,
           dtcCodes: detail.dtcCodes ?? prev.dtcCodes,
           dtcCount: detail.dtcCodes ? detail.dtcCodes.length : prev.dtcCount,
           lastFrameAt: nextConnected ? Date.now() : prev.lastFrameAt,
           error: detail.error !== undefined ? detail.error : null,
+          reconnecting: nextConnected ? false : nextReconnecting,
+          reconnectAttempt:
+            typeof detail.reconnectAttempt === 'number'
+              ? detail.reconnectAttempt
+              : nextConnected
+                ? 0
+                : prev.reconnectAttempt ?? 0,
+          autoReconnect:
+            typeof detail.autoReconnect === 'boolean' ? detail.autoReconnect : prev.autoReconnect ?? true,
+          lastAddress: detail.lastAddress !== undefined ? detail.lastAddress : prev.lastAddress ?? null,
         };
       });
     };
 
     const handleNativeTpmsEvent = (ev: Event) => {
-      const detail = (ev as CustomEvent<{
-        connected?: boolean;
-        source?: TpmsBridgeStatus['source'];
-        deviceName?: string | null;
-        tiresBar?: Partial<CarTelemetry['tiresBar']>;
-        error?: string | null;
-      }>).detail;
+      const detail = (ev as CustomEvent<NativeTpmsStatus>).detail;
       if (!detail || typeof detail !== 'object') return;
       const isConnected = detail.connected !== false;
       if (detail.tiresBar) {
@@ -1071,10 +1122,24 @@ export function useObdTransport({
       }
       setTpmsStatus((prev) => ({
         connected: isConnected,
-        source: isConnected ? (detail.source ?? 'android-bt-tpms') : 'none',
+        source: isConnected ? (detail.source ?? 'ble-tpms') : 'none',
         deviceName: detail.deviceName !== undefined ? detail.deviceName : prev.deviceName,
-        lastFrameAt: isConnected ? Date.now() : prev.lastFrameAt,
+        lastFrameAt: isConnected ? (detail.lastFrameAt ?? Date.now()) : prev.lastFrameAt,
         error: detail.error !== undefined ? detail.error : null,
+        reconnecting: isConnected
+          ? false
+          : typeof detail.reconnecting === 'boolean'
+            ? detail.reconnecting
+            : Boolean(prev.reconnecting),
+        reconnectAttempt:
+          typeof detail.reconnectAttempt === 'number'
+            ? detail.reconnectAttempt
+            : isConnected
+              ? 0
+              : prev.reconnectAttempt ?? 0,
+        autoReconnect:
+          typeof detail.autoReconnect === 'boolean' ? detail.autoReconnect : prev.autoReconnect ?? true,
+        lastAddress: detail.lastAddress !== undefined ? detail.lastAddress : prev.lastAddress ?? null,
       }));
     };
 
@@ -1116,12 +1181,34 @@ export function useObdTransport({
       });
     };
 
+    const handleNativeTpmsScanEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<NativeTpmsScanState>).detail;
+      if (!detail || typeof detail !== 'object') return;
+      const sortedDevices = Array.isArray(detail.devices)
+        ? [...detail.devices].sort(
+            (a, b) =>
+              Number(Boolean(b.tpmsLikely)) - Number(Boolean(a.tpmsLikely)) ||
+              Number(Boolean(b.bonded)) - Number(Boolean(a.bonded)) ||
+              (b.rssi ?? -120) - (a.rssi ?? -120),
+          )
+        : [];
+      setTpmsScanState({
+        scanning: Boolean(detail.scanning),
+        devices: sortedDevices,
+        permissionGranted: detail.permissionGranted,
+        btEnabled: detail.btEnabled,
+        bleHardware: detail.bleHardware,
+        error: localizeBleScanStateError(detail),
+      });
+    };
+
     const unsubTelemetry = subscribeNativeEvent('telemetry', handleNativeEvent);
     const unsubCan = subscribeNativeEvent('can', handleNativeEvent);
     const unsubObd = subscribeNativeEvent('obd', handleNativeObdEvent);
     const unsubTpms = subscribeNativeEvent('tpms', handleNativeTpmsEvent);
     const unsubMcu = subscribeNativeEvent('mcu', handleNativeMcuEvent);
     const unsubBleScan = subscribeNativeEvent('obdBleScan', handleNativeBleScanEvent);
+    const unsubTpmsScan = subscribeNativeEvent('tpmsScan', handleNativeTpmsScanEvent);
     return () => {
       unsubTelemetry();
       unsubCan();
@@ -1129,6 +1216,7 @@ export function useObdTransport({
       unsubTpms();
       unsubMcu();
       unsubBleScan();
+      unsubTpmsScan();
     };
   }, [appendLog, canStatusRef, mergeTelemetry, recordSamples, setCanStatus, setObdState, setTpmsStatus]);
 
@@ -2067,6 +2155,161 @@ export function useObdTransport({
     stopPollTimer,
   ]);
 
+  const refreshNativeTpmsState = useCallback(() => {
+    const bridge = getNativeBridge();
+    const rawScan = parseBridgePayload<NativeTpmsScanState>(bridge?.getTpmsScanState?.());
+    if (rawScan && typeof rawScan === 'object') {
+      const sortedDevices = Array.isArray(rawScan.devices)
+        ? [...rawScan.devices].sort(
+            (a, b) =>
+              Number(Boolean(b.tpmsLikely)) - Number(Boolean(a.tpmsLikely)) ||
+              Number(Boolean(b.bonded)) - Number(Boolean(a.bonded)) ||
+              (b.rssi ?? -120) - (a.rssi ?? -120),
+          )
+        : [];
+      setTpmsScanState({
+        scanning: Boolean(rawScan.scanning),
+        devices: sortedDevices,
+        permissionGranted: rawScan.permissionGranted,
+        btEnabled: rawScan.btEnabled,
+        bleHardware: rawScan.bleHardware,
+        error: localizeBleScanStateError(rawScan),
+      });
+    }
+    const rawStatus = parseBridgePayload<NativeTpmsStatus>(bridge?.getTpmsStatus?.());
+    if (rawStatus && typeof rawStatus === 'object') {
+      setTpmsStatus((prev) => ({
+        ...prev,
+        connected: Boolean(rawStatus.connected),
+        source: rawStatus.connected ? (rawStatus.source ?? 'ble-tpms') : 'none',
+        deviceName: rawStatus.deviceName ?? prev.deviceName,
+        lastFrameAt: rawStatus.lastFrameAt ?? prev.lastFrameAt,
+        error: rawStatus.error ?? null,
+        reconnecting: Boolean(rawStatus.reconnecting),
+        reconnectAttempt: rawStatus.reconnectAttempt ?? 0,
+        autoReconnect: rawStatus.autoReconnect ?? prev.autoReconnect ?? true,
+        lastAddress: rawStatus.lastAddress ?? prev.lastAddress ?? null,
+      }));
+    }
+  }, [setTpmsStatus]);
+
+  const startTpmsScan = useCallback(() => {
+    const bridge = getNativeBridge();
+    if (!bridge?.startTpmsBleScan) return;
+    bridge.startTpmsBleScan();
+    refreshNativeTpmsState();
+  }, [refreshNativeTpmsState]);
+
+  const stopTpmsScan = useCallback(() => {
+    const bridge = getNativeBridge();
+    bridge?.stopTpmsBleScan?.();
+    refreshNativeTpmsState();
+  }, [refreshNativeTpmsState]);
+
+  const setObdAutoReconnectEnabled = useCallback(
+    (enabled: boolean) => {
+      getNativeBridge()?.setObdAutoReconnect?.(enabled);
+      setCanStatus((prev) => ({
+        ...prev,
+        autoReconnect: enabled,
+        ...(enabled ? {} : { reconnecting: false }),
+      }));
+    },
+    [setCanStatus],
+  );
+
+  const triggerObdReconnect = useCallback(() => {
+    const bridge = getNativeBridge();
+    if (!bridge?.triggerObdReconnect) return;
+    const raw = bridge.triggerObdReconnect();
+    if (raw === undefined || raw === null) return;
+    const res = parseBridgeOperationResult(raw);
+    if (res.status !== 'success') {
+      const errMsg = localizeNativeObdError(res.code, res.reason) ?? res.reason ?? null;
+      if (errMsg) {
+        setCanStatus((prev) => ({ ...prev, error: errMsg }));
+      }
+    }
+  }, [setCanStatus]);
+
+  const setTpmsAutoReconnectEnabled = useCallback(
+    (enabled: boolean) => {
+      getNativeBridge()?.setTpmsAutoReconnect?.(enabled);
+      setTpmsStatus((prev) => ({
+        ...prev,
+        autoReconnect: enabled,
+        ...(enabled ? {} : { reconnecting: false }),
+      }));
+    },
+    [setTpmsStatus],
+  );
+
+  const triggerTpmsReconnect = useCallback(() => {
+    const bridge = getNativeBridge();
+    if (!bridge?.triggerTpmsReconnect) return;
+    const raw = bridge.triggerTpmsReconnect();
+    if (raw === undefined || raw === null) return;
+    const res = parseBridgeOperationResult(raw);
+    if (res.status !== 'success') {
+      const errMsg = localizeNativeObdError(res.code, res.reason) ?? res.reason ?? null;
+      if (errMsg) {
+        setTpmsStatus((prev) => ({ ...prev, error: errMsg }));
+      }
+    }
+  }, [setTpmsStatus]);
+
+  const connectNativeTpmsDevice = useCallback(
+    async (address = 'auto'): Promise<{ ok: boolean; error?: string }> => {
+      const bridge = getNativeBridge();
+      if (!bridge?.connectBleTpmsAsync && !bridge?.connectBleTpms) {
+        return { ok: false, error: t('Нативный модуль BLE TPMS недоступен') };
+      }
+      bridge.stopTpmsBleScan?.();
+      setTpmsStatus((prev) => ({
+        ...prev,
+        connected: false,
+        source: 'none',
+        error: t('Подключение к BLE TPMS...'),
+      }));
+
+      const res = bridge.connectBleTpmsAsync
+        ? await awaitNativeOperation((reqId) => bridge.connectBleTpmsAsync!(address, reqId), 20_000)
+        : await awaitNativeOperation(() => bridge.connectBleTpms!(address), 10_000);
+
+      if (res.status !== 'success') {
+        const errMsg =
+          localizeNativeObdError(res.code, res.reason || res.message) ??
+          t('Не удалось подключить BLE TPMS');
+        setTpmsStatus((prev) => ({
+          ...prev,
+          connected: false,
+          source: 'none',
+          error: errMsg,
+        }));
+        return { ok: false, error: errMsg };
+      }
+
+      const fresh = parseBridgePayload<NativeTpmsStatus>(bridge.getTpmsStatus?.());
+      setTpmsStatus((prev) => ({
+        connected: fresh?.connected ?? true,
+        source: 'ble-tpms',
+        deviceName: res.name || fresh?.deviceName || prev.deviceName || 'BLE TPMS',
+        lastFrameAt: fresh?.lastFrameAt ?? Date.now(),
+        error: null,
+        reconnecting: false,
+        reconnectAttempt: 0,
+        autoReconnect: fresh?.autoReconnect ?? prev.autoReconnect ?? true,
+        lastAddress: res.address || fresh?.lastAddress || (address !== 'auto' ? address : prev.lastAddress ?? null),
+      }));
+      if (fresh?.tiresBar) {
+        mergeTelemetry({ tiresBar: fresh.tiresBar as CarTelemetry['tiresBar'] });
+      }
+      appendLog('mark', res.message || t('Подключён Bluetooth TPMS: {}', res.name || 'BLE TPMS'), 'app');
+      return { ok: true };
+    },
+    [appendLog, mergeTelemetry, setTpmsStatus],
+  );
+
   const disconnectBleTpms = useCallback(() => {
     if (bleTpmsCloseRef.current) {
       try {
@@ -2076,15 +2319,33 @@ export function useObdTransport({
       }
       bleTpmsCloseRef.current = null;
     }
-    setTpmsStatus(INITIAL_TPMS_STATUS);
+    try {
+      getNativeBridge()?.disconnectBleTpms?.();
+    } catch {
+      // Ignore native disconnect errors
+    }
+    setTpmsStatus((prev) => ({
+      ...INITIAL_TPMS_STATUS,
+      autoReconnect: prev.autoReconnect ?? true,
+      lastAddress: prev.lastAddress ?? null,
+    }));
     setTelemetry((prev) => ({
       ...prev,
       tiresBar: EMPTY_TELEMETRY.tiresBar,
     }));
   }, [setTelemetry, setTpmsStatus]);
 
-  // Connect standalone Bluetooth LE TPMS receiver/sensors via Web Bluetooth GATT or advertisements
+  // Connect standalone Bluetooth LE TPMS receiver/sensors via Native Android BLE TPMS or Web Bluetooth Fallback
   const connectBleTpms = useCallback(async () => {
+    const bridge = getNativeBridge();
+    if (bridge?.connectBleTpmsAsync || bridge?.connectBleTpms) {
+      const outcome = await connectNativeTpmsDevice('auto');
+      if (!outcome.ok && bridge.startTpmsBleScan) {
+        startTpmsScan();
+      }
+      return;
+    }
+
     const nav = navigator as Navigator & {
       bluetooth?: {
         requestDevice: (opts: {
@@ -2238,7 +2499,7 @@ export function useObdTransport({
         error: formatBleErrorMessage(err, t('Не удалось подключить Bluetooth TPMS')),
       });
     }
-  }, [appendLog, mergeTelemetry, setTpmsStatus]);
+  }, [appendLog, connectNativeTpmsDevice, mergeTelemetry, setTpmsStatus, startTpmsScan]);
 
   const sendCanCommand = useCallback(
     (command: string, payload?: unknown): boolean => {
@@ -2260,6 +2521,7 @@ export function useObdTransport({
 
   useEffect(() => {
     const handlePause = (reason: 'hidden' | 'pagehide') => {
+      if (getNativeBridge()) return;
       void closeObdOnVisibilityPause({
         reason,
         hasActiveTransport: () => transportRef.current !== null || wsRef.current !== null,
@@ -2275,10 +2537,12 @@ export function useObdTransport({
         handlePause('hidden');
       } else if (document.visibilityState === 'visible') {
         refreshNativeBleScanState();
+        refreshNativeTpmsState();
       }
     };
     const onWindowFocus = () => {
       refreshNativeBleScanState();
+      refreshNativeTpmsState();
     };
     const onPageHide = () => {
       handlePause('pagehide');
@@ -2297,13 +2561,20 @@ export function useObdTransport({
       if (transportRef.current) void transportRef.current.close();
       if (bleTpmsCloseRef.current) bleTpmsCloseRef.current();
     };
-  }, [disconnectBleTpms, disconnectCan, refreshNativeBleScanState, stopPollTimer]);
+  }, [
+    disconnectBleTpms,
+    disconnectCan,
+    refreshNativeBleScanState,
+    refreshNativeTpmsState,
+    stopPollTimer,
+  ]);
 
   return {
     demoScenario,
     setDemoScenario,
     blePickerOpen,
     bleScanState,
+    tpmsScanState,
     bleConnectingAddress,
     blePickerError,
     closeBlePicker,
@@ -2316,6 +2587,15 @@ export function useObdTransport({
     connectSerialObd,
     connectBleObd,
     connectWifiObd,
+    connectNativeObdTransport,
+    setObdAutoReconnectEnabled,
+    triggerObdReconnect,
+    refreshNativeTpmsState,
+    startTpmsScan,
+    stopTpmsScan,
+    connectNativeTpmsDevice,
+    setTpmsAutoReconnectEnabled,
+    triggerTpmsReconnect,
     connectBleTpms,
     disconnectBleTpms,
     startDemoObd,
