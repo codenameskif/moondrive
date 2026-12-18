@@ -22,6 +22,7 @@ import { useNow } from '../hooks/useNow';
 import type { WeatherData } from '../hooks/useWeather';
 import { describeWmoCode } from '../hooks/useWeather';
 import type {
+  BackgroundStyle,
   EcoScoreSummary,
   FatigueStatus,
   LanguageCode,
@@ -31,7 +32,6 @@ import type {
   SpeedUnitMode,
   TempUnit,
   TimeFormatMode,
-  UiStyle,
 } from '../types/launcher';
 import type { ExternalMediaSessionState } from '../types/nativeBridge';
 import { formatDriveDurationShort } from '../utils/longTripAssistant';
@@ -39,6 +39,7 @@ import { convTemp, tempUnitLabel } from '../utils/obdDiagnostics';
 import { playSpeedLimitBeep, primeAlertAudio } from '../utils/soundAlert';
 import { convertSpeedValue, speedUnitLabel } from '../utils/units';
 import { formatNumber, getAppLocale, t, useLang } from '../utils/i18n';
+import { LauncherBackground } from './LauncherBackground';
 
 interface DrivingSpeedScreenProps {
   open: boolean;
@@ -64,7 +65,7 @@ interface DrivingSpeedScreenProps {
   rpm?: number | null;
   rpmWarn?: number;
   rpmCrit?: number;
-  uiStyle?: UiStyle;
+  backgroundStyle?: BackgroundStyle;
   reduceMotion: boolean;
   volume: number;
   isPlaying: boolean;
@@ -121,7 +122,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   rpm = null,
   rpmWarn = 5200,
   rpmCrit = 6000,
-  uiStyle = 'moondrive',
+  backgroundStyle = 'aero',
   reduceMotion,
   volume,
   isPlaying,
@@ -334,74 +335,13 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={t('Экран режима вождения')}
-      className={`dark absolute inset-0 z-[65] flex flex-col justify-between text-white select-none overflow-hidden ${
-        uiStyle === 'apple-tesla' ? 'bg-[#090B0F]' : 'bg-[#21232A]'
-      }`}
+      data-gesture-surface="true"
+      className="dark absolute inset-0 z-[65] flex flex-col justify-between bg-[#21232A] text-white select-none overflow-hidden"
     >
       {/* Subtle Automotive Ambient Backdrop */}
-      {uiStyle === 'apple-tesla' ? (
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 1280 720"
-          preserveAspectRatio="xMidYMid slice"
-          className="pointer-events-none absolute inset-0 w-full h-full"
-        >
-          <defs>
-            <radialGradient id="drivingTeslaGlow" cx="50%" cy="46%" r="55%">
-              <stop offset="0%" stopColor="var(--accent-color)" stopOpacity="0.16" />
-              <stop offset="55%" stopColor="var(--accent-color)" stopOpacity="0.03" />
-              <stop offset="100%" stopColor="var(--accent-color)" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <rect width="1280" height="720" fill="url(#drivingTeslaGlow)" />
-          <ellipse
-            cx="640"
-            cy="685"
-            rx="620"
-            ry="150"
-            fill="none"
-            stroke="white"
-            strokeOpacity="0.07"
-            strokeWidth="1.25"
-          />
-        </svg>
-      ) : (
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 1280 720"
-          preserveAspectRatio="none"
-          className="pointer-events-none absolute inset-0 w-full h-full opacity-35"
-        >
-          <path
-            d="M -80 180 C 260 40, 520 300, 840 170 C 1060 80, 1210 150, 1360 110"
-            fill="none"
-            stroke="var(--accent-color)"
-            strokeWidth="1.5"
-            strokeOpacity="0.45"
-          />
-          <path
-            d="M -60 540 C 240 420, 580 650, 920 480 C 1100 390, 1230 430, 1360 500"
-            fill="none"
-            stroke="var(--accent-color)"
-            strokeWidth="1.5"
-            strokeOpacity="0.38"
-          />
-          <path
-            d="M 110 -40 C 30 220, 30 500, 120 760"
-            fill="none"
-            stroke="var(--accent-color)"
-            strokeWidth="1.5"
-            strokeOpacity="0.32"
-          />
-          <path
-            d="M 1170 -40 C 1250 220, 1250 500, 1160 760"
-            fill="none"
-            stroke="var(--accent-color)"
-            strokeWidth="1.5"
-            strokeOpacity="0.32"
-          />
-        </svg>
-      )}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden text-white">
+        <LauncherBackground style={backgroundStyle} variant="driving" />
+      </div>
 
       {/* Top Row: Time + Weather on left, Exit test + Hold-to-unlock on right */}
       <header className="relative z-10 shrink-0 flex items-start justify-between gap-4 px-5 sm:px-7 pt-3.5 sm:pt-5">
@@ -441,6 +381,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
           {isTestMode && (
             <button
               type="button"
+              data-gesture-ignore="true"
               onClick={onExitTest}
               className="min-h-[48px] px-4 sm:px-5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-sm font-semibold text-white inline-flex items-center gap-2.5 car-transition cursor-pointer whitespace-nowrap shrink-0"
             >
@@ -451,6 +392,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
 
           <button
             type="button"
+            data-gesture-ignore="true"
             onPointerDown={startHold}
             onPointerUp={cancelHold}
             onPointerLeave={cancelHold}

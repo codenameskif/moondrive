@@ -3,16 +3,13 @@ import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   AudioLines,
-  BarChart3,
   Bluetooth,
   BookmarkPlus,
   Disc3,
   FolderOpen,
-  Grip,
   HardDrive,
   Heart,
   ListMusic,
-  Minimize2,
   Minus,
   Music2,
   Pause,
@@ -29,6 +26,7 @@ import {
 } from 'lucide-react';
 import { EQ_FREQ_LABELS, EQ_PRESET_BANDS } from '../../data/defaults';
 import { useAudioProgress, type FmPreset } from '../../hooks/useAudioEngine';
+import type { SpeedVolumeStatus } from '../../utils/speedVolume';
 import type {
   ActiveMediaAppInfo,
   ExternalMediaSessionState,
@@ -66,6 +64,7 @@ interface MediaWidgetProps {
   fmFrequency: string;
   fmPresets: FmPreset[];
   audioSettings: AudioSettings;
+  speedVolumeStatus?: SpeedVolumeStatus;
   isLiked: boolean;
   reduceMotion: boolean;
   onTogglePlay: () => void;
@@ -286,6 +285,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
   fmFrequency,
   fmPresets,
   audioSettings,
+  speedVolumeStatus,
   isLiked,
   reduceMotion,
   onTogglePlay,
@@ -1164,9 +1164,18 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                   </div>
 
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-xs text-zinc-700 dark:text-zinc-300">
-                      {t('Компенсация громкости от скорости')}
-                    </span>
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span className="text-xs text-zinc-700 dark:text-zinc-300 truncate">
+                        {t('Компенсация громкости от скорости')}
+                      </span>
+                      {audioSettings.speedVolumeComp &&
+                        speedVolumeStatus &&
+                        speedVolumeStatus.boost > 0 && (
+                          <span className="font-mono-tabular text-[11px] font-semibold text-[var(--accent-color)] shrink-0">
+                            +{speedVolumeStatus.boost}%
+                          </span>
+                        )}
+                    </div>
                     <ToggleSwitch
                       checked={audioSettings.speedVolumeComp}
                       onChange={(next) => onAudioChange({ speedVolumeComp: next })}
@@ -1320,72 +1329,8 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
             aria-label={t('Полноэкранный визуализатор спектра звука')}
             className={`${
               modalHostEl ? 'pointer-events-auto absolute' : 'fixed'
-            } inset-0 z-[45] flex flex-col justify-between gap-3 sm:gap-4 bg-[#F4F5F7] dark:bg-[#21232A] text-[#1E2024] dark:text-[#F1F2F4] p-4 sm:p-6 select-none`}
+            } inset-0 z-[45] flex flex-col justify-between gap-3 bg-[#F4F5F7] dark:bg-[#21232A] text-[#1E2024] dark:text-[#F1F2F4] p-3 sm:p-5 select-none`}
           >
-            {/* Top Bar: Track Identity + Mode Switcher + Exit Fullscreen */}
-            <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="relative w-11 h-11 rounded-xl shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-700 overflow-hidden bg-zinc-900 text-white">
-                  {externalArtwork ? (
-                    <img
-                      src={externalArtwork}
-                      alt={track?.title || t('Обложка')}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : activeSource === 'fm' ? (
-                    <Radio className="w-5 h-5" />
-                  ) : (
-                    <>
-                      <div className="absolute inset-0 dot-matrix-bg text-white/20" />
-                      <Disc3
-                        className={`relative w-5 h-5 ${
-                          isPlaying && track && !reduceMotion ? 'vinyl-spinning' : ''
-                        }`}
-                      />
-                    </>
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <h2 className="font-display text-base sm:text-lg font-bold truncate">
-                    {activeSource === 'fm'
-                      ? t('FM {} МГц', fmFrequency)
-                      : track
-                        ? track.title
-                        : getSourceLabel(activeSource)}
-                  </h2>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
-                    {activeSource === 'fm'
-                      ? t('FM Радио ГУ')
-                      : track
-                        ? `${track.artist}${track.album ? ` · ${track.album}` : ''}`
-                        : t('Визуализация спектра звука')}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <SegmentedSwitch<VisualizerMode>
-                  value={visualizerMode}
-                  options={[
-                    { value: 'bars', label: t('Столбцы'), icon: <BarChart3 className="w-3.5 h-3.5" /> },
-                    { value: 'matrix', label: t('Матрица'), icon: <Grip className="w-3.5 h-3.5" /> },
-                    { value: 'wave', label: t('Волна'), icon: <AudioLines className="w-3.5 h-3.5" /> },
-                  ]}
-                  onChange={handleVisualizerModeChange}
-                  size="sm"
-                  ariaLabel={t('Режим визуализации спектра')}
-                />
-                <button
-                  type="button"
-                  onClick={() => setIsVisualizerFullscreen(false)}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 inline-flex items-center gap-1.5 car-transition cursor-pointer shrink-0"
-                >
-                  <Minimize2 className="w-4 h-4" />
-                  <span>{t('Свернуть')}</span>
-                </button>
-              </div>
-            </div>
-
             {/* Full-Viewport Interactive Canvas Visualizer (click Canvas to collapse) */}
             <div className="flex-1 min-h-0 flex flex-col">
               <MediaSpectrumCanvas
@@ -1403,6 +1348,25 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                 mode={visualizerMode}
                 onModeChange={handleVisualizerModeChange}
                 onCanvasClick={() => setIsVisualizerFullscreen(false)}
+                overlayHeader={
+                  <div className="inline-flex flex-col min-w-0 max-w-full">
+                    <h2 className="font-display text-base sm:text-xl font-bold tracking-tight text-zinc-900 dark:text-white truncate drop-shadow-sm">
+                      {activeSource === 'fm'
+                        ? t('FM {} МГц', fmFrequency)
+                        : track
+                          ? track.title
+                          : getSourceLabel(activeSource)}
+                    </h2>
+                    <div className="my-1.5 h-px w-full bg-zinc-900/15 dark:bg-white/20" aria-hidden="true" />
+                    <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300/85 truncate">
+                      {activeSource === 'fm'
+                        ? t('FM Радио ГУ')
+                        : track
+                          ? `${track.artist}${track.album ? ` · ${track.album}` : ''}`
+                          : t('Визуализация спектра звука')}
+                    </p>
+                  </div>
+                }
               />
             </div>
 

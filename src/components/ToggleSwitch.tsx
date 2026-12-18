@@ -18,22 +18,22 @@ export const ToggleTrack: React.FC<ToggleTrackProps> = ({
   return (
     <span
       aria-hidden="true"
-      className={`relative inline-flex items-center shrink-0 rounded-full transition-colors duration-200 motion-reduce:transition-none ${
-        isSmall ? 'w-10 h-6' : 'w-12 h-7'
+      className={`relative inline-block shrink-0 rounded-full transition-colors duration-200 motion-reduce:transition-none ${
+        isSmall ? 'w-[40px] h-[24px]' : 'w-[48px] h-[28px]'
       } ${
         checked
-          ? 'border border-transparent'
-          : 'bg-zinc-300 dark:bg-zinc-700 border border-zinc-300/80 dark:border-zinc-600/80'
+          ? ''
+          : 'bg-zinc-300 dark:bg-zinc-700 ring-1 ring-inset ring-zinc-300/80 dark:ring-zinc-600/80'
       } ${disabled ? 'opacity-50' : ''} ${className}`}
       style={checked ? { backgroundColor: 'var(--accent-color)' } : undefined}
     >
       <span
-        className={`pointer-events-none inline-block rounded-full shadow-sm transition-transform duration-200 motion-reduce:transition-none ${
+        className={`pointer-events-none absolute top-[4px] left-0 rounded-full shadow-sm transition-transform duration-200 motion-reduce:transition-none ${
           checked ? '' : 'bg-white'
         } ${
           isSmall
-            ? `w-4 h-4 ${checked ? 'translate-x-5' : 'translate-x-1'}`
-            : `w-5 h-5 ${checked ? 'translate-x-6' : 'translate-x-1'}`
+            ? `w-[16px] h-[16px] ${checked ? 'translate-x-[20px]' : 'translate-x-[4px]'}`
+            : `w-[20px] h-[20px] ${checked ? 'translate-x-[24px]' : 'translate-x-[4px]'}`
         }`}
         style={checked ? { backgroundColor: 'var(--accent-contrast)' } : undefined}
       />

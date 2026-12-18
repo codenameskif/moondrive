@@ -110,7 +110,7 @@ export const ThinProgressBar: React.FC<ThinProgressBarProps> = ({
         {showThumb && !disabled && (
           <span
             aria-hidden="true"
-            className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full shadow-xs ${
+            className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[10px] h-[10px] rounded-full shadow-xs ${
               tone === 'mono' ? 'bg-zinc-900 dark:bg-white' : ''
             }`}
             style={{

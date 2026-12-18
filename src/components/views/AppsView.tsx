@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Activity,
   AppWindow,
+  CloudSun,
   Cpu,
   HeartPulse,
   MapPinned,
@@ -12,7 +13,13 @@ import {
   RefreshCw,
   Settings,
 } from 'lucide-react';
-import { MAX_DOCK_APPS, renderDockIconByKey, toAndroidDockId } from '../../data/dockIcons';
+import {
+  DEFAULT_DOCK_MAX_APPS,
+  MAX_DOCK_APPS,
+  MIN_DOCK_APPS,
+  renderDockIconByKey,
+  toAndroidDockId,
+} from '../../data/dockIcons';
 import type {
   ActiveScreen,
   CanBusStatus,
@@ -50,6 +57,7 @@ interface AppsViewProps {
   activeUtility?: UtilityPanel;
   onUtilityChange?: (next: UtilityPanel) => void;
   dockApps?: DockItemId[];
+  maxDockApps?: number;
   androidApps?: InstalledAndroidApp[];
   onTogglePinApp?: (id: DockItemId) => void;
   onStartDemoObd: () => void;
@@ -68,6 +76,7 @@ interface AppsViewProps {
   onNavigate: (screen: ActiveScreen) => void;
   quickMapApp: QuickMapAppTarget;
   onOpenMaps: () => void;
+  weatherSummary?: string;
   firstAidSettings?: FirstAidSettings;
   onOpenKit?: () => void;
 }
@@ -87,6 +96,7 @@ export const AppsView = React.memo<AppsViewProps>(({
   activeUtility,
   onUtilityChange,
   dockApps = [],
+  maxDockApps = DEFAULT_DOCK_MAX_APPS,
   androidApps: androidAppsProp,
   onTogglePinApp,
   onStartDemoObd,
@@ -105,6 +115,7 @@ export const AppsView = React.memo<AppsViewProps>(({
   onNavigate,
   quickMapApp,
   onOpenMaps,
+  weatherSummary,
   firstAidSettings,
   onOpenKit,
 }) => {
@@ -207,6 +218,14 @@ export const AppsView = React.memo<AppsViewProps>(({
       action: () => setUtility((prev) => (prev === 'obd' ? 'none' : 'obd')),
     },
     {
+      id: 'weather',
+      dockId: 'weather',
+      label: t('Погода'),
+      sub: weatherSummary || t('Ощущения и прогноз'),
+      icon: <CloudSun className="w-5 h-5" />,
+      action: () => onNavigate('weather'),
+    },
+    {
       id: 'checklist',
       dockId: 'checklist',
       label: t('В дорогу'),
@@ -237,6 +256,7 @@ export const AppsView = React.memo<AppsViewProps>(({
   };
 
   const dockCount = dockApps.filter((d) => d !== 'home').length;
+  const effectiveMaxApps = Math.max(MIN_DOCK_APPS, Math.min(MAX_DOCK_APPS, Math.round(maxDockApps)));
 
   if (utility === 'obd') {
     return (
@@ -309,7 +329,7 @@ export const AppsView = React.memo<AppsViewProps>(({
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
         {apps.map((app) => {
           const pinned = dockApps.includes(app.dockId);
-          const dockFull = !pinned && dockCount >= MAX_DOCK_APPS;
+          const dockFull = !pinned && dockCount >= effectiveMaxApps;
           return (
             <div
               key={app.id}
@@ -342,7 +362,7 @@ export const AppsView = React.memo<AppsViewProps>(({
                     pinned
                       ? t('Убрать из дока')
                       : dockFull
-                        ? t('Док заполнен (макс. {})', MAX_DOCK_APPS)
+                        ? t('Док заполнен (макс. {})', effectiveMaxApps)
                         : t('Закрепить в доке')
                   }
                   aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
@@ -370,7 +390,7 @@ export const AppsView = React.memo<AppsViewProps>(({
             {androidApps.map((nativeApp) => {
               const dockId = toAndroidDockId(nativeApp.packageName);
               const pinned = dockApps.includes(dockId);
-              const dockFull = !pinned && dockCount >= MAX_DOCK_APPS;
+              const dockFull = !pinned && dockCount >= effectiveMaxApps;
               return (
                 <div
                   key={nativeApp.packageName}
@@ -411,7 +431,7 @@ export const AppsView = React.memo<AppsViewProps>(({
                         pinned
                           ? t('Убрать из дока')
                           : dockFull
-                            ? t('Док заполнен (макс. {})', MAX_DOCK_APPS)
+                            ? t('Док заполнен (макс. {})', effectiveMaxApps)
                             : t('Закрепить в доке')
                       }
                       aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}

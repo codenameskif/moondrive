@@ -1,7 +1,7 @@
 import { getNativeBridge } from './nativeBridge';
 import { getAppLocale, t } from './i18n';
 
-export const APP_VERSION = '1.2.2';
+export const APP_VERSION = '1.2.3';
 export const GITHUB_OWNER = 'codenameskif';
 export const GITHUB_REPO = 'moondrive';
 export const GITHUB_REPO_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`;
@@ -9,7 +9,8 @@ export const GITHUB_RELEASES_PAGE_URL = `${GITHUB_REPO_URL}/releases`;
 export const GITHUB_RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=10`;
 export const GITHUB_LATEST_API_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 export const UPDATE_CHECK_CACHE_KEY = 'moondrive_github_update_cache_v1';
-export const UPDATE_CHECK_TTL_MS = 15 * 60 * 1000;
+export const UPDATE_CHECK_TTL_MS = 8 * 60 * 60 * 1000;
+export const UPDATE_ERROR_COOLDOWN_MS = 60 * 60 * 1000;
 
 const TRUSTED_GITHUB_ASSET_HOSTS = new Set([
   'objects.githubusercontent.com',
@@ -58,6 +59,7 @@ export interface GitHubReleaseInfo {
 export interface GitHubUpdateCacheEntry {
   checkedAt: number;
   release: GitHubReleaseInfo | null;
+  errorCooldownUntil?: number | null;
 }
 
 export interface ReleaseTrustEvaluation {
@@ -553,7 +555,15 @@ export function readCachedUpdateState(): GitHubUpdateCacheEntry | null {
             : [],
         })
       : null;
-    return { checkedAt: parsed.checkedAt, release };
+    const errorCooldownUntil =
+      typeof parsed.errorCooldownUntil === 'number' && Number.isFinite(parsed.errorCooldownUntil)
+        ? parsed.errorCooldownUntil
+        : null;
+    return {
+      checkedAt: parsed.checkedAt,
+      release,
+      ...(errorCooldownUntil !== null ? { errorCooldownUntil } : {}),
+    };
   } catch {
     return null;
   }
@@ -680,22 +690,39 @@ export async function verifyReleaseTagSignature(
   }
 }
 
-function buildRateLimitMessage(res: Response): string {
+export class GitHubRateLimitError extends Error {
+  readonly resetAtMs: number | null;
+
+  constructor(message: string, resetAtMs: number | null) {
+    super(message);
+    this.name = 'GitHubRateLimitError';
+    this.resetAtMs = resetAtMs;
+  }
+}
+
+function buildRateLimitError(res: Response): GitHubRateLimitError {
   const resetHeader = res.headers.get('x-ratelimit-reset');
   if (resetHeader) {
     const resetSec = Number.parseInt(resetHeader, 10);
     if (Number.isFinite(resetSec) && resetSec > 0) {
-      const resetTime = new Date(resetSec * 1000).toLocaleTimeString(getAppLocale(), {
+      const resetAtMs = resetSec * 1000;
+      const resetTime = new Date(resetAtMs).toLocaleTimeString(getAppLocale(), {
         hour: '2-digit',
         minute: '2-digit',
       });
-      return t(
-        'Превышен лимит запросов GitHub API (сброс в {}). Можно открыть релизы вручную.',
-        resetTime,
+      return new GitHubRateLimitError(
+        t(
+          'Превышен лимит запросов GitHub API (сброс в {}). Можно открыть релизы вручную.',
+          resetTime,
+        ),
+        resetAtMs,
       );
     }
   }
-  return t('Превышен лимит запросов GitHub API. Попробуйте позже или откройте релизы вручную.');
+  return new GitHubRateLimitError(
+    t('Превышен лимит запросов GitHub API. Попробуйте позже или откройте релизы вручную.'),
+    null,
+  );
 }
 
 export async function fetchLatestGitHubRelease(options?: {
@@ -725,7 +752,7 @@ export async function fetchLatestGitHubRelease(options?: {
     });
 
     if (res.status === 403 || res.status === 429) {
-      throw new Error(buildRateLimitMessage(res));
+      throw buildRateLimitError(res);
     }
 
     if (!res.ok) {
@@ -749,7 +776,7 @@ export async function fetchLatestGitHubRelease(options?: {
         cache: 'no-store',
       });
       if (latestRes.status === 403 || latestRes.status === 429) {
-        throw new Error(buildRateLimitMessage(latestRes));
+        throw buildRateLimitError(latestRes);
       }
       if (!latestRes.ok) {
         throw new Error(t('Опубликованные релизы на GitHub пока не найдены'));

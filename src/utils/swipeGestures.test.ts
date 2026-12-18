@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import {
+  classifySwipeLock,
+  computeSwipeDragRatio,
+  computeVolumeDeltaStep,
+  resolveTrackSwipeDirection,
+} from './swipeGestures';
+
+describe('swipeGestures utilities', () => {
+  describe('classifySwipeLock', () => {
+    it('locks horizontal when horizontal delta dominates vertical', () => {
+      expect(classifySwipeLock(-32, 8, true, true)).toBe('horizontal');
+      expect(classifySwipeLock(40, -10, true, true)).toBe('horizontal');
+    });
+
+    it('locks vertical when vertical delta dominates horizontal', () => {
+      expect(classifySwipeLock(6, -28, true, true)).toBe('vertical');
+      expect(classifySwipeLock(-8, 34, true, true)).toBe('vertical');
+    });
+
+    it('returns null below activation thresholds or when diagonal', () => {
+      expect(classifySwipeLock(10, 4, true, true)).toBeNull();
+      expect(classifySwipeLock(25, 24, true, true)).toBeNull();
+    });
+
+    it('respects axis capability flags when inside scrollable containers', () => {
+      expect(classifySwipeLock(-36, 4, false, true)).toBeNull();
+      expect(classifySwipeLock(4, -36, true, false)).toBeNull();
+    });
+  });
+
+  describe('computeVolumeDeltaStep', () => {
+    it('increases volume when dragging up (negative dy) and keeps remainder', () => {
+      expect(computeVolumeDeltaStep(-14, 6)).toEqual({
+        stepDelta: 2,
+        remainderPx: -2,
+      });
+    });
+
+    it('decreases volume when dragging down (positive dy) and keeps remainder', () => {
+      expect(computeVolumeDeltaStep(20, 6)).toEqual({
+        stepDelta: -3,
+        remainderPx: 2,
+      });
+    });
+
+    it('returns 0 stepDelta before reaching one step', () => {
+      expect(computeVolumeDeltaStep(-4, 6)).toEqual({
+        stepDelta: 0,
+        remainderPx: -4,
+      });
+    });
+  });
+
+  describe('resolveTrackSwipeDirection', () => {
+    it('maps swipe left to previous track and swipe right to next track', () => {
+      expect(resolveTrackSwipeDirection(-60, 250)).toBe('prev');
+      expect(resolveTrackSwipeDirection(60, 250)).toBe('next');
+    });
+
+    it('supports quick flicks above velocity threshold', () => {
+      expect(resolveTrackSwipeDirection(-32, 60)).toBe('prev');
+      expect(resolveTrackSwipeDirection(32, 60)).toBe('next');
+    });
+
+    it('ignores short slow nudges', () => {
+      expect(resolveTrackSwipeDirection(-22, 300)).toBeNull();
+      expect(resolveTrackSwipeDirection(36, 400)).toBeNull();
+    });
+  });
+
+  describe('computeSwipeDragRatio', () => {
+    it('returns 0 at rest and smooth signed ratios bounded in (-1, 1)', () => {
+      expect(computeSwipeDragRatio(0)).toBe(0);
+      expect(computeSwipeDragRatio(-48)).toBeLessThan(0);
+      expect(computeSwipeDragRatio(48)).toBeGreaterThan(0);
+      expect(computeSwipeDragRatio(-500)).toBeGreaterThanOrEqual(-1);
+      expect(computeSwipeDragRatio(500)).toBeLessThanOrEqual(1);
+    });
+  });
+});

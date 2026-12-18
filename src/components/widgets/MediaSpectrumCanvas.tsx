@@ -1,10 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AudioLines, BarChart3, Grip, Maximize2 } from 'lucide-react';
+import { Grip, Layers, Maximize2, Orbit } from 'lucide-react';
 import type { MediaSource } from '../../types/launcher';
 import { t, useLang } from '../../utils/i18n';
-import {
-  BACKUP_RESTORED_EVENT,
-} from '../../utils/backup';
+import { BACKUP_RESTORED_EVENT } from '../../utils/backup';
 import {
   type VisualizerMode,
   loadVisualizerMode,
@@ -37,6 +35,49 @@ function drawRoundedRect(
   ctx.lineTo(x, y + rt);
   ctx.quadraticCurveTo(x, y, x + rt, y);
   ctx.closePath();
+}
+
+function colorWithAlpha(color: string, alpha: number): string {
+  const a = Math.max(0, Math.min(1, alpha));
+  const trimmed = color.trim();
+  if (trimmed.startsWith('#')) {
+    const hex = trimmed.slice(1);
+    if (hex.length === 3) {
+      const r = parseInt(hex[0] + hex[0], 16);
+      const g = parseInt(hex[1] + hex[1], 16);
+      const b = parseInt(hex[2] + hex[2], 16);
+      return `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
+    }
+    if (hex.length >= 6) {
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
+      return `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
+    }
+  }
+  const rgbMatch = trimmed.match(/rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    return `rgba(${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}, ${a.toFixed(3)})`;
+  }
+  return `rgba(215, 25, 33, ${a.toFixed(3)})`;
+}
+
+function computeBandSummary(levels: Float32Array, bandCount: number) {
+  const bassEnd = Math.max(1, Math.floor(bandCount * 0.2));
+  const midEnd = Math.max(bassEnd + 1, Math.floor(bandCount * 0.62));
+  let bassSum = 0;
+  let midSum = 0;
+  let highSum = 0;
+  for (let i = 0; i < bandCount; i++) {
+    const val = levels[i] ?? 0;
+    if (i < bassEnd) bassSum += val;
+    else if (i < midEnd) midSum += val;
+    else highSum += val;
+  }
+  const bass = bassSum / bassEnd;
+  const mid = midSum / Math.max(1, midEnd - bassEnd);
+  const high = highSum / Math.max(1, bandCount - midEnd);
+  return { bass, mid, high };
 }
 
 function sampleLogBands(
@@ -85,6 +126,22 @@ function sampleExternalStreamBands(
   }
 }
 
+function traceSmoothCurve(
+  ctx: CanvasRenderingContext2D,
+  xs: Float32Array,
+  ys: Float32Array,
+  count: number,
+) {
+  if (count < 2) return;
+  ctx.moveTo(xs[0], ys[0]);
+  for (let i = 0; i < count - 1; i++) {
+    const midX = (xs[i] + xs[i + 1]) * 0.5;
+    const midY = (ys[i] + ys[i + 1]) * 0.5;
+    ctx.quadraticCurveTo(xs[i], ys[i], midX, midY);
+  }
+  ctx.lineTo(xs[count - 1], ys[count - 1]);
+}
+
 interface ThemeTokens {
   accent: string;
   isDark: boolean;
@@ -111,6 +168,7 @@ export interface MediaSpectrumCanvasProps {
   onModeChange?: (mode: VisualizerMode) => void;
   isFullscreen?: boolean;
   hideToolbar?: boolean;
+  overlayHeader?: React.ReactNode;
   onCanvasClick?: () => void;
   className?: string;
 }
@@ -129,6 +187,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
   onModeChange,
   isFullscreen = false,
   hideToolbar = false,
+  overlayHeader,
   onCanvasClick,
   className = '',
 }) => {
@@ -150,6 +209,10 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
   const levelsRef = useRef<Float32Array>(new Float32Array(48));
   const peaksRef = useRef<Float32Array>(new Float32Array(48));
   const targetsRef = useRef<Float32Array>(new Float32Array(48));
+  const curveXRef = useRef<Float32Array>(new Float32Array(48));
+  const curveYRef = useRef<Float32Array>(new Float32Array(48));
+  const echoYRef = useRef<Float32Array>(new Float32Array(48));
+  const peakYRef = useRef<Float32Array>(new Float32Array(48));
   const themeRef = useRef<ThemeTokens>({ accent: '#D71921', isDark: false });
 
   const renderStateRef = useRef({
@@ -208,29 +271,17 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
     let height = container.clientHeight;
     let dpr = 1;
     let lastDrawAt = 0;
-    let cachedBarsGrad: CanvasGradient | null = null;
+    let prevTickAt = 0;
+    let horizonPhase = 0;
+    let orbitPhaseA = 0;
+    let orbitPhaseB = 0;
     let bgCacheCanvas: HTMLCanvasElement | null = null;
     let bgCacheKey = '';
-
-    const invalidateBarsGradient = () => {
-      cachedBarsGrad = null;
-    };
 
     const invalidateBgCache = () => {
       bgCacheKey = '';
     };
     invalidateBgCacheRef.current = invalidateBgCache;
-
-    const getBarsGradient = (padTop: number, usableH: number): CanvasGradient => {
-      if (!cachedBarsGrad) {
-        const { accent, isDark } = themeRef.current;
-        const grad = ctx.createLinearGradient(0, padTop, 0, padTop + usableH);
-        grad.addColorStop(0, accent);
-        grad.addColorStop(1, isDark ? 'rgba(255,255,255,0.22)' : 'rgba(24,24,27,0.18)');
-        cachedBarsGrad = grad;
-      }
-      return cachedBarsGrad;
-    };
 
     const ensurePanelBackground = (
       padX: number,
@@ -238,10 +289,11 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
       usableW: number,
       usableH: number,
       fullscreenNow: boolean,
+      modeNow: VisualizerMode,
       langNow: string,
     ): HTMLCanvasElement | null => {
       const { isDark } = themeRef.current;
-      const nextKey = `${width}x${height}@${dpr}|${isDark ? 1 : 0}|${fullscreenNow ? 1 : 0}|${langNow}`;
+      const nextKey = `${width}x${height}@${dpr}|${isDark ? 1 : 0}|${fullscreenNow ? 1 : 0}|${modeNow}|${langNow}`;
       if (bgCacheCanvas && bgCacheKey === nextKey) {
         return bgCacheCanvas;
       }
@@ -260,29 +312,70 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
       const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(24,24,27,0.06)';
       const labelColor = isDark ? 'rgba(255,255,255,0.42)' : 'rgba(24,24,27,0.46)';
 
-      bctx.fillStyle = gridColor;
-      const gridSteps = fullscreenNow ? 4 : 3;
-      for (let g = 0; g <= gridSteps; g++) {
-        const gy = padTop + (usableH * g) / gridSteps;
-        bctx.fillRect(padX, Math.round(gy), usableW, 1);
-      }
+      if (modeNow === 'orbit') {
+        const cx = width / 2;
+        const cy = padTop + usableH / 2;
+        const maxR = Math.min(usableW, usableH) * 0.46;
 
-      const freqMarks = [
-        { label: t('60 Гц'), pos: 0.04 },
-        { label: t('250 Гц'), pos: 0.25 },
-        { label: t('1 кГц'), pos: 0.5 },
-        { label: t('4 кГц'), pos: 0.75 },
-        { label: t('14 кГц'), pos: 0.96 },
-      ];
-      bctx.fillStyle = labelColor;
-      bctx.font = fullscreenNow
-        ? '500 11px ui-monospace, SFMono-Regular, Menlo, monospace'
-        : '500 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-      bctx.textAlign = 'center';
-      bctx.textBaseline = 'bottom';
-      for (const mark of freqMarks) {
-        const mx = padX + mark.pos * usableW;
-        bctx.fillText(mark.label, mx, height - 4);
+        bctx.strokeStyle = isDark ? 'rgba(255,255,255,0.055)' : 'rgba(24,24,27,0.065)';
+        bctx.lineWidth = 1;
+        for (const mult of [0.34, 0.52, 0.62, 0.96]) {
+          bctx.beginPath();
+          bctx.arc(cx, cy, maxR * mult, 0, Math.PI * 2);
+          bctx.stroke();
+        }
+
+        // Orthogonal reticle ticks
+        bctx.beginPath();
+        bctx.moveTo(cx - maxR * 1.04, cy);
+        bctx.lineTo(cx - maxR * 0.94, cy);
+        bctx.moveTo(cx + maxR * 0.94, cy);
+        bctx.lineTo(cx + maxR * 1.04, cy);
+        bctx.moveTo(cx, cy - maxR * 1.04);
+        bctx.lineTo(cx, cy - maxR * 0.94);
+        bctx.moveTo(cx, cy + maxR * 0.94);
+        bctx.lineTo(cx, cy + maxR * 1.04);
+        bctx.stroke();
+      } else {
+        if (modeNow === 'matrix') {
+          bctx.fillStyle = gridColor;
+          const gridSteps = fullscreenNow ? 4 : 3;
+          for (let g = 0; g <= gridSteps; g++) {
+            const gy = padTop + (usableH * g) / gridSteps;
+            bctx.fillRect(padX, Math.round(gy), usableW, 1);
+          }
+        } else {
+          // Subtle sky coordinate hairlines for TRON Horizon mode
+          bctx.fillStyle = isDark ? 'rgba(255,255,255,0.045)' : 'rgba(24,24,27,0.045)';
+          const horizonRatio = fullscreenNow ? 0.58 : 0.56;
+          for (const pos of [0.25, 0.5, 0.75]) {
+            bctx.fillRect(
+              Math.round(padX + usableW * pos),
+              padTop,
+              1,
+              Math.round(usableH * horizonRatio),
+            );
+          }
+        }
+
+        const edgePos = fullscreenNow && padX === 0 ? 0.06 : 0.04;
+        const freqMarks = [
+          { label: t('60 Гц'), pos: edgePos },
+          { label: t('250 Гц'), pos: 0.25 },
+          { label: t('1 кГц'), pos: 0.5 },
+          { label: t('4 кГц'), pos: 0.75 },
+          { label: t('14 кГц'), pos: 1 - edgePos },
+        ];
+        bctx.fillStyle = labelColor;
+        bctx.font = fullscreenNow
+          ? '500 11px ui-monospace, SFMono-Regular, Menlo, monospace'
+          : '500 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        bctx.textAlign = 'center';
+        bctx.textBaseline = 'bottom';
+        for (const mark of freqMarks) {
+          const mx = padX + mark.pos * usableW;
+          bctx.fillText(mark.label, mx, height - (fullscreenNow ? 8 : 4));
+        }
       }
 
       bgCacheKey = nextKey;
@@ -302,7 +395,6 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
 
     const syncTheme = () => {
       themeRef.current = readThemeTokens();
-      invalidateBarsGradient();
       invalidateBgCache();
       scheduleDraw(true);
     };
@@ -321,7 +413,6 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      invalidateBarsGradient();
       invalidateBgCache();
       scheduleDraw(true);
     };
@@ -337,6 +428,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
           rafId = 0;
         }
       } else {
+        prevTickAt = 0;
         scheduleDraw(true);
       }
     };
@@ -351,11 +443,18 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
 
       const st = renderStateRef.current;
       if (lastDrawAt !== 0 && nowMs - lastDrawAt < minFrameMs) {
-        if ((st.isPlaying || st.reduceMotion === false) && (st.isPlaying || levelsRef.current.some((v) => v > 0.003) || peaksRef.current.some((v) => v > 0.003))) {
+        if (
+          (st.isPlaying || st.reduceMotion === false) &&
+          (st.isPlaying ||
+            levelsRef.current.some((v) => v > 0.003) ||
+            peaksRef.current.some((v) => v > 0.003))
+        ) {
           rafId = window.requestAnimationFrame(drawFrame);
         }
         return;
       }
+      const dtSec = prevTickAt > 0 ? Math.min(0.1, Math.max(0.001, (nowMs - prevTickAt) / 1000)) : 0.032;
+      prevTickAt = nowMs;
       lastDrawAt = nowMs;
 
       const { accent, isDark } = themeRef.current;
@@ -370,7 +469,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
       if (st.isPlaying && !st.reduceMotion) {
         if (!isExternalFlow && st.readSpectrum && st.readSpectrum(freqBins)) {
           sampleLogBands(freqBins, bandCount, targets);
-          if (variant === 'panel' && st.panelMode === 'wave' && st.readWaveform) {
+          if (variant === 'panel' && st.panelMode === 'orbit' && st.readWaveform) {
             hasWaveData = st.readWaveform(waveBins);
           }
         } else if (isExternalFlow || st.hasTrack) {
@@ -380,9 +479,9 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
         }
       } else if (st.isPlaying && st.reduceMotion) {
         for (let i = 0; i < bandCount; i++) {
-          targets[i] = 0.2 + 0.16 * Math.sin(i * 0.55);
+          targets[i] = 0.24 + 0.16 * Math.sin(i * 0.55);
           levels[i] = targets[i];
-          peaks[i] = targets[i];
+          peaks[i] = targets[i] + 0.05;
         }
       } else {
         targets.fill(0);
@@ -399,13 +498,20 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
 
           const prevPeak = peaks[i] ?? 0;
           const nextPeak =
-            next > prevPeak ? next : Math.max(0, prevPeak - (st.isPlaying ? 0.016 : 0.032));
+            next > prevPeak ? next : Math.max(0, prevPeak - (st.isPlaying ? 0.014 : 0.03));
           peaks[i] = nextPeak < 0.004 ? 0 : nextPeak;
 
           if (levels[i] > 0.004 || peaks[i] > 0.004) {
             stillSettling = true;
           }
         }
+      }
+
+      const { bass, mid, high } = computeBandSummary(levels, bandCount);
+      if (st.isPlaying && !st.reduceMotion) {
+        horizonPhase = (horizonPhase + dtSec * (0.48 + bass * 1.65)) % 1;
+        orbitPhaseA = (orbitPhaseA + dtSec * (0.34 + bass * 1.05)) % (Math.PI * 2);
+        orbitPhaseB = (orbitPhaseB - dtSec * (0.46 + mid * 1.15)) % (Math.PI * 2);
       }
 
       ctx.clearRect(0, 0, width, height);
@@ -427,7 +533,6 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
         ctx.lineCap = 'round';
         const half = bandCount / 2;
 
-        // Bucket 0: idle ticks
         ctx.beginPath();
         for (let i = 0; i < bandCount; i++) {
           const symIdx = i < half ? i : bandCount - 1 - i;
@@ -446,7 +551,6 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
         ctx.lineWidth = 1.6;
         ctx.stroke();
 
-        // Active ticks batched into 3 intensity buckets
         const buckets = [
           { min: 0.04, max: 0.3, alpha: 0.52, lineWidth: 2.0 },
           { min: 0.3, max: 0.6, alpha: 0.76, lineWidth: 2.3 },
@@ -488,7 +592,6 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
         ctx.fillStyle = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(24,24,27,0.07)';
         ctx.fillRect(padX, height - padY, usableW, 1);
 
-        // Batch idle bars
         ctx.fillStyle = idleColor;
         ctx.globalAlpha = 1;
         ctx.beginPath();
@@ -504,7 +607,6 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
         }
         if (hasIdle) ctx.fill();
 
-        // Active bars
         ctx.fillStyle = accent;
         for (let i = 0; i < bandCount; i++) {
           const val = levels[i] ?? 0;
@@ -517,7 +619,6 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
           ctx.fill();
         }
 
-        // Batch peak caps
         ctx.beginPath();
         let hasPeak = false;
         for (let i = 0; i < bandCount; i++) {
@@ -535,9 +636,10 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
         }
         ctx.globalAlpha = 1;
       } else {
-        const padX = st.isFullscreen ? 24 : 12;
-        const padTop = st.isFullscreen ? 24 : 14;
-        const padBottom = st.isFullscreen ? 30 : 24;
+        const isFullBleed = st.isFullscreen && st.panelMode !== 'matrix';
+        const padX = isFullBleed ? 0 : 12;
+        const padTop = isFullBleed ? 0 : st.isFullscreen ? 14 : 12;
+        const padBottom = isFullBleed ? 0 : st.isFullscreen ? 28 : 22;
         const usableW = Math.max(40, width - padX * 2);
         const usableH = Math.max(36, height - padTop - padBottom);
         const idleColor = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(24,24,27,0.12)';
@@ -548,6 +650,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
           usableW,
           usableH,
           st.isFullscreen,
+          st.panelMode,
           st.lang,
         );
         if (bgCanvas) {
@@ -563,13 +666,11 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
           const cellH = usableH / rows;
           const dotR = Math.max(2, Math.min(cellW, cellH) * 0.31);
 
-          // Batch all matrix dots into 5 draw calls (idle, 3 lit tiers, peaks) instead of ~968 calls
           const appendDot = (cx: number, cy: number) => {
             ctx.moveTo(cx + dotR, cy);
             ctx.arc(cx, cy, dotR, 0, Math.PI * 2);
           };
 
-          // 1. Idle dots
           ctx.beginPath();
           let hasIdle = false;
           for (let c = 0; c < cols; c++) {
@@ -592,7 +693,6 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
             ctx.fill();
           }
 
-          // 2. Lit dots in 3 vertical intensity bands
           const tiers = [
             { rStart: 0, rEnd: Math.ceil(rows * 0.34), alpha: 0.38 },
             { rStart: Math.ceil(rows * 0.34), rEnd: Math.ceil(rows * 0.68), alpha: 0.62 },
@@ -623,7 +723,6 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
             }
           }
 
-          // 3. Peak dots
           ctx.beginPath();
           let hasPeak = false;
           for (let c = 0; c < cols; c++) {
@@ -641,117 +740,446 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
             ctx.fill();
           }
           ctx.globalAlpha = 1;
-        } else if (st.panelMode === 'wave') {
-          const midY = padTop + usableH / 2;
-          const halfH = usableH * 0.44;
-          const slotW = usableW / bandCount;
-          const barW = Math.max(2, Math.floor(slotW * 0.52));
+        } else if (st.panelMode === 'orbit') {
+          // TRON Identity Disc / Orbital Reactor
+          const cx = width / 2;
+          const cy = padTop + usableH / 2;
+          const maxR = Math.min(usableW, usableH) * 0.46;
 
-          // Idle background wave bars batched
-          ctx.fillStyle = idleColor;
-          ctx.globalAlpha = 0.7;
+          // 1. Soft Reactor Ambient Glow
+          const coreGlow = ctx.createRadialGradient(cx, cy, maxR * 0.08, cx, cy, maxR * 0.96);
+          coreGlow.addColorStop(0, colorWithAlpha(accent, st.isPlaying ? 0.16 + bass * 0.24 : 0.06));
+          coreGlow.addColorStop(0.55, colorWithAlpha(accent, st.isPlaying ? 0.06 + mid * 0.08 : 0.02));
+          coreGlow.addColorStop(1, colorWithAlpha(accent, 0));
+          ctx.fillStyle = coreGlow;
           ctx.beginPath();
-          let hasIdleWave = false;
-          for (let i = 0; i < bandCount; i++) {
-            const val = levels[i] ?? 0;
-            if (val > 0.03) continue;
-            const amp = Math.max(2, val * halfH);
-            const x = padX + i * slotW + (slotW - barW) / 2;
-            ctx.rect(x, midY - amp, barW, amp * 2);
-            hasIdleWave = true;
-          }
-          if (hasIdleWave) ctx.fill();
+          ctx.arc(cx, cy, maxR * 0.98, 0, Math.PI * 2);
+          ctx.fill();
 
-          ctx.fillStyle = accent;
-          for (let i = 0; i < bandCount; i++) {
-            const val = levels[i] ?? 0;
-            if (val <= 0.03) continue;
-            const amp = Math.max(2, val * halfH);
-            const x = padX + i * slotW + (slotW - barW) / 2;
-            ctx.globalAlpha = 0.18 + val * 0.34;
-            drawRoundedRect(
-              ctx,
-              x,
-              midY - amp,
-              barW,
-              amp * 2,
-              Math.min(3, barW / 2),
-              Math.min(3, barW / 2),
-            );
-            ctx.fill();
+          // 2. Radial Symmetric Spectrum Crown
+          const spokeCount = st.isFullscreen ? 64 : 48;
+          const halfSpokes = spokeCount / 2;
+          const crownInnerR = maxR * 0.62;
+          const crownMaxLen = maxR * 0.34;
+          ctx.lineCap = 'round';
+
+          // Idle radial spokes
+          ctx.beginPath();
+          let hasIdleSpokes = false;
+          for (let i = 0; i < spokeCount; i++) {
+            const symIdx = i < halfSpokes ? i : spokeCount - 1 - i;
+            const bandIdx = Math.min(bandCount - 1, Math.floor((symIdx / halfSpokes) * (bandCount - 1)));
+            const val = levels[bandIdx] ?? 0;
+            if (val > 0.04) continue;
+            const angle = -Math.PI / 2 + (i / spokeCount) * Math.PI * 2;
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            const len = 3 + val * crownMaxLen;
+            ctx.moveTo(cx + cos * crownInnerR, cy + sin * crownInnerR);
+            ctx.lineTo(cx + cos * (crownInnerR + len), cy + sin * (crownInnerR + len));
+            hasIdleSpokes = true;
+          }
+          if (hasIdleSpokes) {
+            ctx.strokeStyle = idleColor;
+            ctx.lineWidth = st.isFullscreen ? 2.0 : 1.6;
+            ctx.globalAlpha = 0.7;
+            ctx.stroke();
           }
 
-          ctx.globalAlpha = st.isPlaying ? 0.95 : 0.35;
+          // Active radial spokes in 3 intensity tiers
+          const tiers = [
+            { min: 0.04, max: 0.32, alpha: 0.48, lw: st.isFullscreen ? 2.2 : 1.8 },
+            { min: 0.32, max: 0.62, alpha: 0.74, lw: st.isFullscreen ? 2.6 : 2.1 },
+            { min: 0.62, max: 2.0, alpha: 0.96, lw: st.isFullscreen ? 3.1 : 2.4 },
+          ];
           ctx.strokeStyle = accent;
-          ctx.lineWidth = st.isFullscreen ? 2.5 : 2;
-          ctx.lineJoin = 'round';
-          ctx.beginPath();
-          const points = hasWaveData ? waveBins.length : bandCount;
-          for (let i = 0; i < points; i++) {
-            const px = padX + (i / Math.max(1, points - 1)) * usableW;
-            let normSample = 0;
-            if (hasWaveData && st.isPlaying) {
-              normSample = (waveBins[i] - 128) / 128;
-            } else if (st.isPlaying) {
-              const bandVal = levels[Math.min(bandCount - 1, i)] ?? 0;
-              normSample = Math.sin(nowMs * 0.008 + i * 0.65) * bandVal * 0.85;
+          for (const tier of tiers) {
+            ctx.beginPath();
+            let hasTier = false;
+            for (let i = 0; i < spokeCount; i++) {
+              const symIdx = i < halfSpokes ? i : spokeCount - 1 - i;
+              const bandIdx = Math.min(bandCount - 1, Math.floor((symIdx / halfSpokes) * (bandCount - 1)));
+              const val = levels[bandIdx] ?? 0;
+              if (val <= tier.min || val > tier.max) continue;
+              const angle = -Math.PI / 2 + (i / spokeCount) * Math.PI * 2;
+              const cos = Math.cos(angle);
+              const sin = Math.sin(angle);
+              const len = 3 + val * crownMaxLen;
+              ctx.moveTo(cx + cos * crownInnerR, cy + sin * crownInnerR);
+              ctx.lineTo(cx + cos * (crownInnerR + len), cy + sin * (crownInnerR + len));
+              hasTier = true;
             }
-            const py = midY + normSample * halfH * 0.95;
+            if (hasTier) {
+              ctx.globalAlpha = tier.alpha;
+              ctx.lineWidth = tier.lw;
+              ctx.stroke();
+            }
+          }
+
+          // Floating outward peak ticks
+          ctx.beginPath();
+          let hasOrbitPeaks = false;
+          for (let i = 0; i < spokeCount; i++) {
+            const symIdx = i < halfSpokes ? i : spokeCount - 1 - i;
+            const bandIdx = Math.min(bandCount - 1, Math.floor((symIdx / halfSpokes) * (bandCount - 1)));
+            const peak = peaks[bandIdx] ?? 0;
+            if (peak <= 0.08) continue;
+            const angle = -Math.PI / 2 + (i / spokeCount) * Math.PI * 2;
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            const pr = crownInnerR + 5 + peak * crownMaxLen;
+            ctx.moveTo(cx + cos * pr, cy + sin * pr);
+            ctx.lineTo(cx + cos * (pr + 2.5), cy + sin * (pr + 2.5));
+            hasOrbitPeaks = true;
+          }
+          if (hasOrbitPeaks) {
+            ctx.strokeStyle = accent;
+            ctx.globalAlpha = 0.88;
+            ctx.lineWidth = st.isFullscreen ? 2.2 : 1.7;
+            ctx.stroke();
+          }
+
+          // 3. Counter-Rotating TRON Identity Disc Arcs
+          const outerArcR = maxR * 0.52;
+          const innerArcR = maxR * 0.42;
+          ctx.lineCap = 'butt';
+
+          // Outer 3 rotating arcs
+          for (let pass = 0; pass < 2; pass++) {
+            ctx.beginPath();
+            for (let a = 0; a < 3; a++) {
+              const startA = orbitPhaseA + a * ((Math.PI * 2) / 3);
+              ctx.moveTo(
+                cx + Math.cos(startA) * outerArcR,
+                cy + Math.sin(startA) * outerArcR,
+              );
+              ctx.arc(cx, cy, outerArcR, startA, startA + Math.PI * 0.42);
+            }
+            ctx.strokeStyle = accent;
+            ctx.globalAlpha = pass === 0 ? 0.22 : st.isPlaying ? 0.85 + bass * 0.15 : 0.45;
+            ctx.lineWidth = pass === 0 ? (st.isFullscreen ? 6 : 4.5) : st.isFullscreen ? 2.6 : 2.0;
+            ctx.stroke();
+          }
+
+          // Inner 4 counter-rotating telemetry arcs
+          ctx.beginPath();
+          for (let a = 0; a < 4; a++) {
+            const startB = orbitPhaseB + a * (Math.PI / 2);
+            ctx.moveTo(
+              cx + Math.cos(startB) * innerArcR,
+              cy + Math.sin(startB) * innerArcR,
+            );
+            ctx.arc(cx, cy, innerArcR, startB, startB + Math.PI * 0.28);
+          }
+          ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.58)' : 'rgba(24,24,27,0.48)';
+          ctx.globalAlpha = st.isPlaying ? 0.72 : 0.35;
+          ctx.lineWidth = st.isFullscreen ? 1.8 : 1.4;
+          ctx.stroke();
+
+          // 4. Inner Polar Oscilloscope Ring & Reactor Core
+          const polarPoints = 64;
+          const polarBaseR = maxR * (0.24 + bass * 0.045);
+          const polarAmp = maxR * 0.11;
+          ctx.beginPath();
+          for (let i = 0; i <= polarPoints; i++) {
+            const idx = i % polarPoints;
+            const angle = (idx / polarPoints) * Math.PI * 2 + orbitPhaseA * 0.35;
+            let disp = 0;
+            if (hasWaveData && st.isPlaying) {
+              const wIdx = Math.floor((idx / polarPoints) * waveBins.length);
+              disp = ((waveBins[wIdx] - 128) / 128) * polarAmp * 1.1;
+            } else if (st.isPlaying) {
+              const bIdx = Math.min(bandCount - 1, Math.floor((idx / polarPoints) * bandCount));
+              const lvl = levels[bIdx] ?? 0;
+              disp =
+                Math.sin(idx * 0.45 + nowMs * 0.008) * polarAmp * (0.25 + lvl * 0.9);
+            }
+            const r = Math.max(4, polarBaseR + disp);
+            const px = cx + Math.cos(angle) * r;
+            const py = cy + Math.sin(angle) * r;
             if (i === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           }
+          ctx.closePath();
+          ctx.fillStyle = colorWithAlpha(accent, st.isPlaying ? 0.12 + bass * 0.1 : 0.04);
+          ctx.globalAlpha = 1;
+          ctx.fill();
+          ctx.strokeStyle = accent;
+          ctx.globalAlpha = st.isPlaying ? 0.92 : 0.4;
+          ctx.lineWidth = st.isFullscreen ? 2.0 : 1.5;
           ctx.stroke();
+
+          // Center Reactor Core Dot
+          const coreR = Math.max(3, maxR * (0.055 + bass * 0.035));
+          ctx.beginPath();
+          ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+          ctx.fillStyle = accent;
+          ctx.globalAlpha = st.isPlaying ? 0.9 : 0.42;
+          ctx.fill();
+
+          // 5. Widescreen Side Telemetry Wings (when horizontal space allows)
+          if (usableW > usableH * 1.48) {
+            const wingGap = maxR * 1.12;
+            const flankInset = isFullBleed ? 20 : 10;
+            const leftSpace = cx - padX - wingGap;
+            const rightSpace = padX + usableW - (cx + wingGap);
+            const barMaxW = Math.min(
+              st.isFullscreen ? 116 : 72,
+              Math.min(leftSpace, rightSpace) - flankInset,
+            );
+            if (barMaxW >= 28) {
+              const meters = [
+                { label: t('60 Гц'), val: Math.min(1, bass * 1.2) },
+                { label: t('1 кГц'), val: Math.min(1, mid * 1.2) },
+                { label: t('14 кГц'), val: Math.min(1, high * 1.35) },
+              ];
+              const rowGap = st.isFullscreen ? 18 : 13;
+              const startY = cy - rowGap;
+              const labelColor = isDark ? 'rgba(255,255,255,0.48)' : 'rgba(24,24,27,0.52)';
+              const trackColor = isDark ? 'rgba(255,255,255,0.09)' : 'rgba(24,24,27,0.09)';
+
+              ctx.font = st.isFullscreen
+                ? '600 10px ui-monospace, SFMono-Regular, Menlo, monospace'
+                : '600 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+              ctx.textBaseline = 'middle';
+
+              for (let m = 0; m < meters.length; m++) {
+                const y = startY + m * rowGap;
+                const val = meters[m].val;
+
+                // Left flank (aligned right toward disc)
+                const lx = cx - wingGap - barMaxW;
+                ctx.fillStyle = trackColor;
+                ctx.globalAlpha = 1;
+                ctx.fillRect(lx, y + 4, barMaxW, 2.5);
+                if (val > 0.02) {
+                  const fillW = barMaxW * val;
+                  ctx.fillStyle = accent;
+                  ctx.globalAlpha = 0.85;
+                  ctx.fillRect(lx + barMaxW - fillW, y + 4, fillW, 2.5);
+                }
+                ctx.fillStyle = labelColor;
+                ctx.globalAlpha = 1;
+                ctx.textAlign = 'right';
+                ctx.fillText(meters[m].label, cx - wingGap, y - 3);
+
+                // Right flank (aligned left away from disc)
+                const rx = cx + wingGap;
+                ctx.fillStyle = trackColor;
+                ctx.fillRect(rx, y + 4, barMaxW, 2.5);
+                if (val > 0.02) {
+                  const fillW = barMaxW * val;
+                  ctx.fillStyle = accent;
+                  ctx.globalAlpha = 0.85;
+                  ctx.fillRect(rx, y + 4, fillW, 2.5);
+                }
+                ctx.fillStyle = labelColor;
+                ctx.globalAlpha = 1;
+                ctx.textAlign = 'left';
+                ctx.fillText(meters[m].label, rx, y - 3);
+              }
+            }
+          }
+
           ctx.globalAlpha = 1;
         } else {
-          const slotW = usableW / bandCount;
-          const barW = Math.max(3, Math.floor(slotW * 0.62));
-          const radius = Math.min(4, barW / 2);
-          const activeGrad = getBarsGradient(padTop, usableH);
+          // TRON Cyber Horizon & 3D Light Grid ('horizon' default)
+          const horizonY = padTop + usableH * (st.isFullscreen ? 0.58 : 0.56);
+          const gridBottom = padTop + usableH;
+          const gridH = Math.max(16, gridBottom - horizonY);
+          const skyH = Math.max(18, horizonY - padTop);
+          const cx = padX + usableW / 2;
 
-          // Batch idle bars
-          ctx.fillStyle = idleColor;
-          ctx.globalAlpha = 1;
-          ctx.beginPath();
-          let hasIdle = false;
-          for (let i = 0; i < bandCount; i++) {
-            const val = levels[i] ?? 0;
-            if (val > 0.02) continue;
-            const barH = Math.max(4, val * usableH);
-            const x = padX + i * slotW + (slotW - barW) / 2;
-            const y = padTop + usableH - barH;
-            ctx.rect(x, y, barW, barH);
-            hasIdle = true;
-          }
-          if (hasIdle) ctx.fill();
+          // 1. Cyber Sun / Reactor Semicircle behind horizon ridge
+          const sunR = Math.min(usableW * 0.17, skyH * 0.72) * (0.94 + bass * 0.14);
+          if (sunR >= 10) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(padX, padTop, usableW, skyH);
+            ctx.clip();
 
-          ctx.fillStyle = activeGrad;
-          for (let i = 0; i < bandCount; i++) {
-            const val = levels[i] ?? 0;
-            if (val <= 0.02) continue;
-            const barH = Math.max(4, val * usableH);
-            const x = padX + i * slotW + (slotW - barW) / 2;
-            const y = padTop + usableH - barH;
-            ctx.globalAlpha = 0.45 + val * 0.55;
-            drawRoundedRect(ctx, x, y, barW, barH, radius, 1);
+            const sunGrad = ctx.createLinearGradient(0, horizonY - sunR, 0, horizonY);
+            sunGrad.addColorStop(0, colorWithAlpha(accent, st.isPlaying ? 0.34 + bass * 0.16 : 0.16));
+            sunGrad.addColorStop(1, colorWithAlpha(accent, 0.04));
+            ctx.fillStyle = sunGrad;
+            ctx.beginPath();
+            ctx.arc(cx, horizonY, sunR, Math.PI, 0);
+            ctx.closePath();
             ctx.fill();
+
+            // Thin cyber sun ring border
+            ctx.strokeStyle = colorWithAlpha(accent, st.isPlaying ? 0.42 : 0.2);
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(cx, horizonY, sunR, Math.PI, 0);
+            ctx.stroke();
+
+            // Horizontal TRON scanline cutouts near bottom of sun
+            ctx.fillStyle = isDark ? 'rgba(34,37,45,0.65)' : 'rgba(248,250,252,0.75)';
+            for (let s = 1; s <= 3; s++) {
+              const sy = horizonY - sunR * (s * 0.18);
+              ctx.fillRect(cx - sunR - 2, sy, sunR * 2 + 4, s * 0.8 + 0.6);
+            }
+            ctx.restore();
           }
 
-          // Batch peak caps
+          // 2. Horizon Atmospheric Bloom
+          const horizonGlow = ctx.createRadialGradient(
+            cx,
+            horizonY,
+            4,
+            cx,
+            horizonY,
+            usableW * 0.55,
+          );
+          horizonGlow.addColorStop(0, colorWithAlpha(accent, st.isPlaying ? 0.2 + bass * 0.18 : 0.08));
+          horizonGlow.addColorStop(1, colorWithAlpha(accent, 0));
+          ctx.fillStyle = horizonGlow;
+          ctx.fillRect(padX, padTop, usableW, usableH);
+
+          // 3. Scrolling 3D Perspective Grid Floor (clipped below horizonY)
+          ctx.save();
           ctx.beginPath();
-          let hasPeak = false;
+          ctx.rect(padX, horizonY, usableW, gridH);
+          ctx.clip();
+
+          const floorGrad = ctx.createLinearGradient(0, horizonY, 0, gridBottom);
+          floorGrad.addColorStop(0, colorWithAlpha(accent, isDark ? 0.14 : 0.1));
+          floorGrad.addColorStop(1, colorWithAlpha(accent, 0.01));
+          ctx.fillStyle = floorGrad;
+          ctx.fillRect(padX, horizonY, usableW, gridH);
+
+          // Perspective radial rays
+          const vanishY = horizonY - skyH * 0.34;
+          const rayCount = st.isFullscreen ? 18 : 14;
+          ctx.strokeStyle = colorWithAlpha(accent, isDark ? 0.28 : 0.24);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let i = -rayCount / 2; i <= rayCount / 2; i++) {
+            const norm = i / (rayCount / 2);
+            const bottomX = cx + norm * usableW * 1.18;
+            const tH = (horizonY - vanishY) / Math.max(1, gridBottom - vanishY);
+            const topX = cx + (bottomX - cx) * tH;
+            ctx.moveTo(topX, horizonY);
+            ctx.lineTo(bottomX, gridBottom);
+          }
+          ctx.stroke();
+
+          // Scrolling quadratic depth lines
+          const depthRows = st.isFullscreen ? 8 : 6;
+          ctx.strokeStyle = colorWithAlpha(accent, isDark ? 0.34 : 0.28);
+          ctx.beginPath();
+          for (let r = 0; r < depthRows; r++) {
+            const z = (r + horizonPhase) / depthRows;
+            const y = horizonY + z * z * gridH;
+            ctx.moveTo(padX, y);
+            ctx.lineTo(padX + usableW, y);
+          }
+          ctx.stroke();
+          ctx.restore();
+
+          // 4. Mirrored Reactive Spectrum Ridge (TRON Cyber Skyline)
+          const xs = curveXRef.current;
+          const ys = curveYRef.current;
+          const eys = echoYRef.current;
+          const pys = peakYRef.current;
+          const maxRidgeH = skyH * (st.isFullscreen ? 0.8 : 0.88);
+
           for (let i = 0; i < bandCount; i++) {
+            const tNorm = i / Math.max(1, bandCount - 1);
+            const val = levels[i] ?? 0;
             const peak = peaks[i] ?? 0;
-            if (peak <= 0.05) continue;
-            const x = padX + i * slotW + (slotW - barW) / 2;
-            const peakY = Math.max(padTop - 2, padTop + usableH - peak * usableH - 4);
-            ctx.rect(x, peakY, barW, 2);
-            hasPeak = true;
+            const neighbor = levels[Math.min(bandCount - 1, i + 2)] ?? val;
+            xs[i] = padX + tNorm * usableW;
+            ys[i] = horizonY - Math.max(2, val * maxRidgeH);
+            eys[i] = horizonY - Math.max(1.5, (val * 0.56 + neighbor * 0.22) * maxRidgeH);
+            pys[i] = horizonY - Math.max(3, peak * maxRidgeH + 3);
           }
-          if (hasPeak) {
-            ctx.globalAlpha = 0.9;
-            ctx.fillStyle = accent;
-            ctx.fill();
+
+          // Back harmonic echo ridge
+          ctx.beginPath();
+          traceSmoothCurve(ctx, xs, eys, bandCount);
+          ctx.strokeStyle = colorWithAlpha(accent, st.isPlaying ? 0.38 : 0.16);
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+
+          // Primary ridge filled silhouette
+          ctx.beginPath();
+          ctx.moveTo(xs[0], horizonY);
+          ctx.lineTo(xs[0], ys[0]);
+          for (let i = 0; i < bandCount - 1; i++) {
+            const midX = (xs[i] + xs[i + 1]) * 0.5;
+            const midY = (ys[i] + ys[i + 1]) * 0.5;
+            ctx.quadraticCurveTo(xs[i], ys[i], midX, midY);
           }
+          ctx.lineTo(xs[bandCount - 1], ys[bandCount - 1]);
+          ctx.lineTo(xs[bandCount - 1], horizonY);
+          ctx.closePath();
+
+          const ridgeGrad = ctx.createLinearGradient(0, horizonY - maxRidgeH, 0, horizonY);
+          ridgeGrad.addColorStop(0, colorWithAlpha(accent, st.isPlaying ? 0.44 : 0.18));
+          ridgeGrad.addColorStop(1, colorWithAlpha(accent, 0.04));
+          ctx.fillStyle = ridgeGrad;
+          ctx.fill();
+
+          // Wet-floor reflection beneath horizonY
+          ctx.beginPath();
+          ctx.moveTo(xs[0], horizonY);
+          for (let i = 0; i < bandCount; i++) {
+            const reflY = horizonY + (horizonY - ys[i]) * 0.24;
+            if (i === 0) ctx.lineTo(xs[0], reflY);
+            else {
+              const prevReflY = horizonY + (horizonY - ys[i - 1]) * 0.24;
+              ctx.quadraticCurveTo(xs[i - 1], prevReflY, (xs[i - 1] + xs[i]) * 0.5, (prevReflY + reflY) * 0.5);
+            }
+          }
+          ctx.lineTo(xs[bandCount - 1], horizonY);
+          ctx.closePath();
+          ctx.fillStyle = colorWithAlpha(accent, st.isPlaying ? 0.16 : 0.06);
+          ctx.fill();
+
+          // Vertical laser telemetry ribs on active peaks
+          ctx.beginPath();
+          let hasRibs = false;
+          for (let i = 0; i < bandCount; i += 3) {
+            if ((levels[i] ?? 0) <= 0.14) continue;
+            ctx.moveTo(xs[i], ys[i]);
+            ctx.lineTo(xs[i], horizonY);
+            hasRibs = true;
+          }
+          if (hasRibs) {
+            ctx.strokeStyle = colorWithAlpha(accent, 0.24);
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+
+          // Primary 2-pass glowing neon crest line
+          for (let pass = 0; pass < 2; pass++) {
+            ctx.beginPath();
+            traceSmoothCurve(ctx, xs, ys, bandCount);
+            ctx.strokeStyle = accent;
+            ctx.globalAlpha = pass === 0 ? 0.22 : st.isPlaying ? 0.96 : 0.45;
+            ctx.lineWidth = pass === 0 ? (st.isFullscreen ? 5 : 4) : st.isFullscreen ? 2.1 : 1.7;
+            ctx.stroke();
+          }
+
+          // Floating peak tracer line
+          ctx.beginPath();
+          traceSmoothCurve(ctx, xs, pys, bandCount);
+          ctx.strokeStyle = accent;
+          ctx.globalAlpha = st.isPlaying ? 0.62 : 0.22;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          // Crisp Glowing Horizon Baseline
+          ctx.beginPath();
+          ctx.moveTo(padX, horizonY);
+          ctx.lineTo(padX + usableW, horizonY);
+          ctx.strokeStyle = accent;
+          ctx.globalAlpha = st.isPlaying ? 0.82 : 0.42;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
           ctx.globalAlpha = 1;
         }
       }
@@ -862,9 +1290,9 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
           <SegmentedSwitch<VisualizerMode>
             value={panelMode}
             options={[
-              { value: 'bars', label: t('Столбцы'), icon: <BarChart3 className="w-3.5 h-3.5" /> },
+              { value: 'horizon', label: t('Горизонт'), icon: <Layers className="w-3.5 h-3.5" /> },
               { value: 'matrix', label: t('Матрица'), icon: <Grip className="w-3.5 h-3.5" /> },
-              { value: 'wave', label: t('Волна'), icon: <AudioLines className="w-3.5 h-3.5" /> },
+              { value: 'orbit', label: t('Орбита'), icon: <Orbit className="w-3.5 h-3.5" /> },
             ]}
             onChange={handleModeChange}
             size="xs"
@@ -894,13 +1322,22 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
               : t('Нажмите для полноэкранного режима')
             : undefined
         }
-        className={`flex-1 min-h-[120px] w-full overflow-hidden relative rounded-xl bg-zinc-50/70 dark:bg-[#333742]/50 border border-zinc-200/70 dark:border-zinc-700/80 ${
+        className={`flex-1 min-h-[120px] w-full overflow-hidden relative ${
+          isFullscreen
+            ? 'rounded-2xl bg-zinc-50/70 dark:bg-[#2A2D36]/55'
+            : 'rounded-xl bg-zinc-50/70 dark:bg-[#333742]/50 border border-zinc-200/70 dark:border-zinc-700/80'
+        } ${
           onCanvasClick
             ? 'cursor-pointer group focus-visible:outline-2 focus-visible:outline-[var(--accent-color)]'
             : ''
         }`}
       >
         <canvas ref={canvasRef} className="w-full h-full block" />
+        {overlayHeader && (
+          <div className="pointer-events-none absolute top-4 left-5 sm:top-5 sm:left-6 right-5 sm:right-6 z-10 flex items-start justify-between gap-3">
+            {overlayHeader}
+          </div>
+        )}
         {onCanvasClick && !isFullscreen && (
           <div className="pointer-events-none absolute top-2.5 right-2.5 flex items-center justify-center p-1.5 rounded-lg bg-white/80 dark:bg-[#22252D]/75 border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-600 dark:text-zinc-300 opacity-75 group-hover:opacity-100 car-transition">
             <Maximize2 className="w-3.5 h-3.5" />

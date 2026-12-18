@@ -10,7 +10,7 @@ import { resolveCurrentAppVersion } from './githubUpdater';
 import { t } from './i18n';
 import { sanitizeLauncherSettings } from './validation';
 
-export type BackupVisualizerMode = 'bars' | 'matrix' | 'wave';
+export type BackupVisualizerMode = 'horizon' | 'matrix' | 'orbit';
 
 export interface BackupFmPreset {
   freq: string;
@@ -258,7 +258,7 @@ export function sanitizeCallLogs(raw: unknown): CallLogItem[] {
 }
 
 export function sanitizeVisualizerMode(raw: unknown): BackupVisualizerMode {
-  return raw === 'bars' || raw === 'matrix' || raw === 'wave' ? raw : 'bars';
+  return raw === 'horizon' || raw === 'matrix' || raw === 'orbit' ? raw : 'horizon';
 }
 
 export function collectBackupExtrasFromStorage(): MoonDriveBackupExtras {

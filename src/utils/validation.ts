@@ -2,6 +2,7 @@ import { t } from './i18n';
 import type {
   AccentColor,
   AndroidTarget,
+  BackgroundStyle,
   BuiltinDockItemId,
   CalendarReminder,
   CurrencyCode,
@@ -10,6 +11,8 @@ import type {
   DistanceUnitMode,
   DockIconKey,
   DockItemId,
+  DockPosition,
+  DockStyle,
   DriveMode,
   EffectsMode,
   EqPreset,
@@ -28,27 +31,49 @@ import type {
   RegenLevel,
   ResolutionPreset,
   SpeedUnitMode,
+  SpeedVolumeSourceMode,
   StatusBarIconId,
   TempUnit,
   ThemeMode,
   TimeFormatMode,
   TireCountryCode,
   TpmsUnit,
-  UiStyle,
   WidgetId,
   WidgetSize,
 } from '../types/launcher';
 
 const VALID_THEME_MODES: ThemeMode[] = ['auto-time', 'light', 'dark'];
-const VALID_UI_STYLES: UiStyle[] = ['moondrive', 'apple-tesla'];
+const VALID_BACKGROUND_STYLES: BackgroundStyle[] = [
+  'matte-black',
+  'aero',
+  'plexus',
+  'wave',
+  'circuit',
+  'topo',
+  'hex',
+  'radar',
+  'horizon',
+];
+const VALID_DOCK_STYLES: DockStyle[] = ['classic', 'm3-expressive'];
+const VALID_DOCK_POSITIONS: DockPosition[] = ['bottom', 'left', 'right'];
 const VALID_ACCENTS: AccentColor[] = [
   'nothing-red',
-  'amber-signal',
-  'ice-blue',
-  'pure-mono',
-  'apple-blue',
-  'apple-green',
+  'periwinkle',
+  'ocean-slate',
+  'deep-teal',
+  'forest-sage',
+  'dusty-lavender',
+  'warm-sand',
+  'dusty-rose',
+  'slate-mist',
 ];
+const LEGACY_ACCENT_MAP: Record<string, AccentColor> = {
+  'ice-blue': 'periwinkle',
+  'apple-blue': 'ocean-slate',
+  'apple-green': 'forest-sage',
+  'amber-signal': 'warm-sand',
+  'pure-mono': 'slate-mist',
+};
 const VALID_FONT_SCALES: FontScaleIdx[] = [0, 1, 2, 3];
 const VALID_FONT_FAMILIES: FontFamilyKey[] = ['oswald', 'dm-sans', 'noto-sans'];
 const VALID_EFFECTS_MODES: EffectsMode[] = ['auto', 'on', 'off'];
@@ -77,17 +102,22 @@ const VALID_REGEN: RegenLevel[] = ['low', 'standard', 'high'];
 const VALID_TPMS: TpmsUnit[] = ['bar', 'psi'];
 const VALID_SPEED_UNITS: SpeedUnitMode[] = ['auto', 'kmh', 'mph'];
 const VALID_DISTANCE_UNITS: DistanceUnitMode[] = ['same', 'km', 'mi'];
+const VALID_SPEED_VOLUME_SOURCES: SpeedVolumeSourceMode[] = ['auto', 'obd', 'gps'];
 const VALID_RESOLUTIONS: ResolutionPreset[] = ['auto', '1024x600', '1280x720', '2000x1200'];
 const VALID_ANDROID_TARGETS: AndroidTarget[] = ['android-6', 'android-7+'];
 const VALID_DOCK_APPS: BuiltinDockItemId[] = [
   'navi',
   'media',
+  'radio',
   'checklist',
   'obd',
   'phone',
   'apps',
   'settings',
   'kit',
+  'vehicle',
+  'connectivity',
+  'weather',
 ];
 const ANDROID_PKG_RE = /^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/;
 const VALID_ANDROID_CATEGORIES = ['navi', 'media', 'comm', 'system', 'other'] as const;
@@ -130,6 +160,7 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'list-checks',
   'road',
   'heart-pulse',
+  'cloud-sun',
 ];
 const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip'];
 const VALID_WIDGET_SIZES: WidgetSize[] = ['compact', 'column', 'full'];
@@ -192,7 +223,16 @@ export function sanitizeLauncherSettings(
     ),
   );
 
-  const dockApps = (dockAppsFiltered.length > 0 ? dockAppsFiltered : defaults.launcherLayout.dockApps).slice(0, 8);
+  const dockMaxApps = clampInt(
+    input.launcherLayout?.dockMaxApps,
+    3,
+    10,
+    defaults.launcherLayout.dockMaxApps ?? 8,
+  );
+
+  const dockApps = (
+    dockAppsFiltered.length > 0 ? dockAppsFiltered : defaults.launcherLayout.dockApps
+  ).slice(0, dockMaxApps);
 
   const dockIconOverrides: Partial<Record<DockItemId, DockIconKey>> = {};
   const rawOverrides = input.launcherLayout?.dockIconOverrides;
@@ -303,10 +343,20 @@ export function sanitizeLauncherSettings(
     canWsUrl: safeBoundedString(input.canWsUrl, 128, defaults.canWsUrl),
     obdWifiAddress: safeString(input.obdWifiAddress, 64, defaults.obdWifiAddress ?? '192.168.0.10:35000'),
     themeSettings: {
-      uiStyle:
-        input.themeSettings?.uiStyle && VALID_UI_STYLES.includes(input.themeSettings.uiStyle)
-          ? input.themeSettings.uiStyle
-          : defaults.themeSettings.uiStyle,
+      backgroundStyle:
+        input.themeSettings?.backgroundStyle &&
+        VALID_BACKGROUND_STYLES.includes(input.themeSettings.backgroundStyle)
+          ? input.themeSettings.backgroundStyle
+          : defaults.themeSettings.backgroundStyle,
+      dockStyle:
+        input.themeSettings?.dockStyle && VALID_DOCK_STYLES.includes(input.themeSettings.dockStyle)
+          ? input.themeSettings.dockStyle
+          : defaults.themeSettings.dockStyle,
+      dockPosition:
+        input.themeSettings?.dockPosition &&
+        VALID_DOCK_POSITIONS.includes(input.themeSettings.dockPosition)
+          ? input.themeSettings.dockPosition
+          : (defaults.themeSettings.dockPosition ?? 'bottom'),
       mode:
         input.themeSettings?.mode && VALID_THEME_MODES.includes(input.themeSettings.mode)
           ? input.themeSettings.mode
@@ -314,10 +364,12 @@ export function sanitizeLauncherSettings(
       dayStartHour: clampInt(input.themeSettings?.dayStartHour, 0, 23, defaults.themeSettings.dayStartHour),
       nightStartHour: clampInt(input.themeSettings?.nightStartHour, 0, 23, defaults.themeSettings.nightStartHour),
       luxThreshold: clampInt(input.themeSettings?.luxThreshold, 10, 500, defaults.themeSettings.luxThreshold),
-      accentColor:
-        input.themeSettings?.accentColor && VALID_ACCENTS.includes(input.themeSettings.accentColor)
-          ? input.themeSettings.accentColor
-          : defaults.themeSettings.accentColor,
+      accentColor: (() => {
+        const raw = input.themeSettings?.accentColor as string | undefined;
+        if (raw && VALID_ACCENTS.includes(raw as AccentColor)) return raw as AccentColor;
+        if (raw && LEGACY_ACCENT_MAP[raw]) return LEGACY_ACCENT_MAP[raw];
+        return defaults.themeSettings.accentColor;
+      })(),
       reduceMotion: Boolean(input.themeSettings?.reduceMotion ?? defaults.themeSettings.reduceMotion),
       autoBrightness: Boolean(input.themeSettings?.autoBrightness ?? defaults.themeSettings.autoBrightness),
       nightOnHeadlights: Boolean(
@@ -367,6 +419,28 @@ export function sanitizeLauncherSettings(
       balanceX: clampInt(input.audioSettings?.balanceX, -10, 10, defaults.audioSettings.balanceX),
       balanceY: clampInt(input.audioSettings?.balanceY, -10, 10, defaults.audioSettings.balanceY),
       speedVolumeComp: Boolean(input.audioSettings?.speedVolumeComp ?? defaults.audioSettings.speedVolumeComp),
+      speedVolumeMinSpeedKmh: clampInt(
+        input.audioSettings?.speedVolumeMinSpeedKmh,
+        10,
+        60,
+        defaults.audioSettings.speedVolumeMinSpeedKmh ?? 25,
+      ),
+      speedVolumeMaxBoost: clampInt(
+        input.audioSettings?.speedVolumeMaxBoost,
+        5,
+        30,
+        defaults.audioSettings.speedVolumeMaxBoost ?? 15,
+      ),
+      speedVolumeSource:
+        input.audioSettings?.speedVolumeSource &&
+        VALID_SPEED_VOLUME_SOURCES.includes(input.audioSettings.speedVolumeSource)
+          ? input.audioSettings.speedVolumeSource
+          : (defaults.audioSettings.speedVolumeSource ?? 'auto'),
+      swipeGesturesEnabled: Boolean(
+        input.audioSettings?.swipeGesturesEnabled ??
+          defaults.audioSettings.swipeGesturesEnabled ??
+          true,
+      ),
     },
     vehicleSettings: {
       driveMode:
@@ -420,6 +494,7 @@ export function sanitizeLauncherSettings(
     },
     launcherLayout: {
       dockApps,
+      dockMaxApps,
       dockIconOverrides,
       pinnedAndroidApps,
       homePreset:
@@ -474,6 +549,7 @@ export function sanitizeLauncherSettings(
           : defaults.launcherLayout.androidTarget,
     },
     statusBarSettings: {
+      enabled: Boolean(input.statusBarSettings?.enabled ?? defaults.statusBarSettings.enabled ?? true),
       showClock: Boolean(input.statusBarSettings?.showClock ?? defaults.statusBarSettings.showClock),
       showSeconds: Boolean(input.statusBarSettings?.showSeconds ?? defaults.statusBarSettings.showSeconds),
       timeFormat:

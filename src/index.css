@@ -15,47 +15,92 @@
     --accent-contrast: #FFFFFF;
   }
 
-  [data-accent="amber-signal"] {
-    --accent-color: #D97706;
+  [data-accent="periwinkle"] {
+    --accent-color: #4E6FA8;
     --accent-contrast: #FFFFFF;
   }
 
-  [data-accent="ice-blue"] {
-    --accent-color: #2563EB;
+  .dark [data-accent="periwinkle"],
+  [data-accent="periwinkle"] .dark {
+    --accent-color: #8FB2EB;
+    --accent-contrast: #0D1626;
+  }
+
+  [data-accent="ocean-slate"] {
+    --accent-color: #2B5C87;
     --accent-contrast: #FFFFFF;
   }
 
-  [data-accent="pure-mono"] {
-    --accent-color: #1E2024;
+  .dark [data-accent="ocean-slate"],
+  [data-accent="ocean-slate"] .dark {
+    --accent-color: #5D92C2;
+    --accent-contrast: #0B1520;
+  }
+
+  [data-accent="deep-teal"] {
+    --accent-color: #186E67;
     --accent-contrast: #FFFFFF;
   }
 
-  .dark [data-accent="pure-mono"],
-  [data-accent="pure-mono"] .dark {
-    --accent-color: #F1F2F4;
-    --accent-contrast: #141518;
+  .dark [data-accent="deep-teal"],
+  [data-accent="deep-teal"] .dark {
+    --accent-color: #4AA89E;
+    --accent-contrast: #091B19;
   }
 
-  [data-accent="apple-blue"] {
-    --accent-color: #006CE0;
+  [data-accent="forest-sage"] {
+    --accent-color: #2D6F4B;
     --accent-contrast: #FFFFFF;
   }
 
-  .dark [data-accent="apple-blue"],
-  [data-accent="apple-blue"] .dark {
-    --accent-color: #0A84FF;
+  .dark [data-accent="forest-sage"],
+  [data-accent="forest-sage"] .dark {
+    --accent-color: #5EAD7E;
+    --accent-contrast: #0A1C11;
+  }
+
+  [data-accent="dusty-lavender"] {
+    --accent-color: #69509B;
     --accent-contrast: #FFFFFF;
   }
 
-  [data-accent="apple-green"] {
-    --accent-color: #1A8F3E;
+  .dark [data-accent="dusty-lavender"],
+  [data-accent="dusty-lavender"] .dark {
+    --accent-color: #9D84CF;
+    --accent-contrast: #140E21;
+  }
+
+  [data-accent="warm-sand"] {
+    --accent-color: #946835;
     --accent-contrast: #FFFFFF;
   }
 
-  .dark [data-accent="apple-green"],
-  [data-accent="apple-green"] .dark {
-    --accent-color: #30D158;
-    --accent-contrast: #07140B;
+  .dark [data-accent="warm-sand"],
+  [data-accent="warm-sand"] .dark {
+    --accent-color: #C79862;
+    --accent-contrast: #1C1409;
+  }
+
+  [data-accent="dusty-rose"] {
+    --accent-color: #8E4F62;
+    --accent-contrast: #FFFFFF;
+  }
+
+  .dark [data-accent="dusty-rose"],
+  [data-accent="dusty-rose"] .dark {
+    --accent-color: #C27E92;
+    --accent-contrast: #1E0F14;
+  }
+
+  [data-accent="slate-mist"] {
+    --accent-color: #4A5260;
+    --accent-contrast: #FFFFFF;
+  }
+
+  .dark [data-accent="slate-mist"],
+  [data-accent="slate-mist"] .dark {
+    --accent-color: #9AA3B2;
+    --accent-contrast: #12151A;
   }
 
   /* Theme tokens: MoonDrive Classic (Default) */
@@ -67,8 +112,9 @@
     --md-chrome-border: #E4E4E7;
     --md-chrome-blur: none;
     --md-card-bg: #FFFFFF;
-    --md-card-border: #E4E4E7;
-    --md-card-shadow: none;
+    --md-card-border: transparent;
+    --md-card-border-width: 0px;
+    --md-card-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04);
     --md-card-blur: none;
     --md-card-radius: 16px;
     --md-card-radius-lg: 24px;
@@ -89,8 +135,9 @@
     --md-chrome-border: #3F3F46;
     --md-chrome-blur: none;
     --md-card-bg: #2A2D36;
-    --md-card-border: #3F3F46;
-    --md-card-shadow: none;
+    --md-card-border: transparent;
+    --md-card-border-width: 0px;
+    --md-card-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.22);
     --md-card-blur: none;
     --md-tile-bg: #333742;
     --md-tile-hover: #3F3F46;
@@ -98,65 +145,6 @@
     --md-dock-active-bg: #FFFFFF;
     --md-dock-active-fg: #18181B;
     --md-dock-active-shadow: none;
-  }
-
-  /* Theme tokens: Apple × Tesla Cockpit Glass (Light & Dark) */
-  [data-ui-style="apple-tesla"] {
-    --md-frame-backdrop: #DDE3EE;
-    --md-shell-bg: linear-gradient(180deg, #F5F7FC 0%, #E7ECF4 100%);
-    --md-shell-ink: #0F141E;
-    --md-chrome-bg: rgba(255, 255, 255, 0.72);
-    --md-chrome-border: rgba(15, 23, 42, 0.085);
-    --md-chrome-blur: blur(22px) saturate(185%);
-    --md-card-bg: rgba(255, 255, 255, 0.78);
-    --md-card-border: rgba(255, 255, 255, 0.92);
-    --md-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 10px 28px -12px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.06);
-    --md-card-blur: blur(20px) saturate(180%);
-    --md-card-radius: 22px;
-    --md-card-radius-lg: 26px;
-    --md-tile-bg: rgba(15, 23, 42, 0.045);
-    --md-tile-hover: rgba(15, 23, 42, 0.08);
-    --md-tile-border: rgba(15, 23, 42, 0.08);
-    --md-dock-item-radius: 15px;
-    --md-dock-active-bg: var(--accent-color);
-    --md-dock-active-fg: var(--accent-contrast);
-    --md-dock-active-shadow: 0 6px 16px -4px color-mix(in srgb, var(--accent-color) 42%, transparent);
-  }
-
-  .dark[data-ui-style="apple-tesla"] {
-    --md-frame-backdrop: #050608;
-    --md-shell-bg: radial-gradient(circle at 50% -12%, #171D29 0%, #090B0F 62%, #07080C 100%);
-    --md-shell-ink: #F5F7FA;
-    --md-chrome-bg: rgba(14, 17, 24, 0.78);
-    --md-chrome-border: rgba(255, 255, 255, 0.09);
-    --md-chrome-blur: blur(24px) saturate(180%);
-    --md-card-bg: rgba(21, 24, 32, 0.78);
-    --md-card-border: rgba(255, 255, 255, 0.105);
-    --md-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.095), 0 18px 42px -16px rgba(0, 0, 0, 0.72);
-    --md-card-blur: blur(22px) saturate(175%);
-    --md-tile-bg: rgba(255, 255, 255, 0.055);
-    --md-tile-hover: rgba(255, 255, 255, 0.095);
-    --md-tile-border: rgba(255, 255, 255, 0.085);
-    --md-dock-active-bg: var(--accent-color);
-    --md-dock-active-fg: var(--accent-contrast);
-    --md-dock-active-shadow: 0 6px 18px -4px color-mix(in srgb, var(--accent-color) 48%, transparent);
-  }
-
-  /* Performance mode disables blur filters on older head units */
-  .reduce-motion[data-ui-style="apple-tesla"] {
-    --md-chrome-bg: rgba(255, 255, 255, 0.96);
-    --md-chrome-blur: none;
-    --md-card-bg: #FFFFFF;
-    --md-card-border: #D9E0EB;
-    --md-card-blur: none;
-  }
-
-  .dark.reduce-motion[data-ui-style="apple-tesla"] {
-    --md-chrome-bg: rgba(16, 19, 26, 0.98);
-    --md-chrome-blur: none;
-    --md-card-bg: #151820;
-    --md-card-border: rgba(255, 255, 255, 0.12);
-    --md-card-blur: none;
   }
 
   html,
@@ -196,9 +184,23 @@
   -webkit-backdrop-filter: var(--md-chrome-blur);
 }
 
+.md-sidedock-left {
+  background-color: var(--md-chrome-bg);
+  border-right: 1px solid var(--md-chrome-border);
+  backdrop-filter: var(--md-chrome-blur);
+  -webkit-backdrop-filter: var(--md-chrome-blur);
+}
+
+.md-sidedock-right {
+  background-color: var(--md-chrome-bg);
+  border-left: 1px solid var(--md-chrome-border);
+  backdrop-filter: var(--md-chrome-blur);
+  -webkit-backdrop-filter: var(--md-chrome-blur);
+}
+
 .md-card {
   background-color: var(--md-card-bg);
-  border: 1px solid var(--md-card-border);
+  border: var(--md-card-border-width, 1px) solid var(--md-card-border);
   border-radius: var(--md-card-radius);
   box-shadow: var(--md-card-shadow);
   backdrop-filter: var(--md-card-blur);
@@ -207,7 +209,7 @@
 
 .md-card-lg {
   background-color: var(--md-card-bg);
-  border: 1px solid var(--md-card-border);
+  border: var(--md-card-border-width, 1px) solid var(--md-card-border);
   border-radius: var(--md-card-radius-lg);
   box-shadow: var(--md-card-shadow);
   backdrop-filter: var(--md-card-blur);
@@ -233,6 +235,35 @@
   box-shadow: var(--md-dock-active-shadow);
 }
 
+/* Material 3 Expressive Bottom Dock skin */
+.m3e-dock-island {
+  background-color: var(--md-chrome-bg);
+  border: none;
+  box-shadow:
+    0 8px 24px -8px rgba(15, 23, 42, 0.14),
+    0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+.dark .m3e-dock-island {
+  background-color: var(--md-chrome-bg);
+  border: none;
+  box-shadow:
+    0 10px 28px -8px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+.m3e-dock-btn-active {
+  background-color: var(--accent-color);
+  color: var(--accent-contrast);
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.3);
+}
+
+.m3e-spring {
+  transition-property: color, background-color, border-color, border-radius, padding, min-width, box-shadow, opacity, transform;
+  transition-duration: 240ms;
+  transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
 .font-display {
   font-family: var(--font-display);
 }
@@ -250,12 +281,6 @@
 .dot-matrix-bg {
   background-image: radial-gradient(currentColor 1px, transparent 1px);
   background-size: 8px 8px;
-}
-
-/* In Apple × Tesla mode, swap dot-matrix pattern for a soft brushed specular sheen */
-[data-ui-style="apple-tesla"] .dot-matrix-bg {
-  background-image: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.22), transparent 62%);
-  background-size: 100% 100%;
 }
 
 /* Zero-lag automotive motion discipline */
@@ -365,3 +390,74 @@ html.theme-transitioning:not(.reduce-motion) *::after {
   will-change: opacity, transform;
 }
 
+@keyframes weather-item-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.weather-item-in {
+  animation: weather-item-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+@keyframes hud-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.hud-card-in {
+  animation: hud-card-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+@keyframes hud-sway-left {
+  0% {
+    transform: translate3d(-10px, 0, 0) rotate(-10deg) scale(1.04);
+  }
+  42% {
+    transform: translate3d(4px, -1px, 0) rotate(4.5deg) scale(1.01);
+  }
+  72% {
+    transform: translate3d(-2px, 0, 0) rotate(-1.8deg) scale(1);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes hud-sway-right {
+  0% {
+    transform: translate3d(10px, 0, 0) rotate(10deg) scale(1.04);
+  }
+  42% {
+    transform: translate3d(-4px, -1px, 0) rotate(-4.5deg) scale(1.01);
+  }
+  72% {
+    transform: translate3d(2px, 0, 0) rotate(1.8deg) scale(1);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+.hud-sway-left {
+  animation: hud-sway-left 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+.hud-sway-right {
+  animation: hud-sway-right 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}

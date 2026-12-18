@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   GITHUB_RELEASES_PAGE_URL,
+  GitHubRateLimitError,
   UPDATE_CHECK_CACHE_KEY,
+  UPDATE_CHECK_TTL_MS,
   compareVersions,
   evaluateReleaseTrust,
   extractSha256FromReleaseBody,
+  fetchLatestGitHubRelease,
   formatBytesRu,
   normalizeGitHubRelease,
   parseReleaseNotesLines,
@@ -355,5 +358,48 @@ describe('githubUpdater release normalization, URL pinning & integrity trust cha
       ),
     ).toEqual(['Что нового', 'Добавлен виджет Аптечка']);
     expect(formatBytesRu(4122384)).toBe('3.9 МБ');
+  });
+
+  it('uses an 8-hour auto-check TTL, preserves errorCooldownUntil, and parses rate-limit resetAtMs', async () => {
+    expect(UPDATE_CHECK_TTL_MS).toBe(8 * 60 * 60 * 1000);
+
+    const store = new Map<string, string>();
+    const cooldownUntil = Date.now() + 30 * 60 * 1000;
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+      },
+      setTimeout,
+      clearTimeout,
+    });
+
+    store.set(
+      UPDATE_CHECK_CACHE_KEY,
+      JSON.stringify({
+        checkedAt: 1770000000000,
+        release: null,
+        errorCooldownUntil: cooldownUntil,
+      }),
+    );
+
+    const cached = readCachedUpdateState();
+    expect(cached?.errorCooldownUntil).toBe(cooldownUntil);
+
+    const resetEpochSec = Math.floor((Date.now() + 10 * 60 * 1000) / 1000);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        headers: new Headers({ 'x-ratelimit-reset': String(resetEpochSec) }),
+      }),
+    );
+
+    await expect(fetchLatestGitHubRelease()).rejects.toMatchObject({
+      name: 'GitHubRateLimitError',
+      resetAtMs: resetEpochSec * 1000,
+    });
+    expect(new GitHubRateLimitError('limit', 12345).resetAtMs).toBe(12345);
   });
 });

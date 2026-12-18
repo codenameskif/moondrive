@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Circle,
   Map as MapIcon,
   Minus,
@@ -17,10 +19,12 @@ import {
 } from 'lucide-react';
 import {
   ALL_DOCK_APP_IDS,
+  DEFAULT_DOCK_MAX_APPS,
   DOCK_ICON_CHOICES,
   getDockItemMeta,
   isAndroidDockId,
   MAX_DOCK_APPS,
+  MIN_DOCK_APPS,
   renderDockIcon,
   renderDockIconByKey,
   resolveDockIconKey,
@@ -30,6 +34,8 @@ import type {
   ActiveScreen,
   DockIconKey,
   DockItemId,
+  DockPosition,
+  DockStyle,
   PinnedAndroidAppMeta,
 } from '../types/launcher';
 import type { InstalledAndroidApp } from '../types/nativeBridge';
@@ -41,11 +47,16 @@ interface BottomDockProps {
   activeScreen: ActiveScreen;
   activeUtility?: 'none' | 'obd';
   settingsCategory?: SettingsCategory;
+  dockStyle?: DockStyle;
+  dockPosition?: DockPosition;
   dockApps: DockItemId[];
+  maxDockApps?: number;
   dockIconOverrides?: Partial<Record<DockItemId, DockIconKey>>;
   pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>;
   androidApps?: InstalledAndroidApp[];
   volume: number;
+  baseVolume?: number;
+  speedVolumeBoost?: number;
   onDockAction: (id: DockItemId) => void;
   onChangeDock: (
     nextApps: DockItemId[],
@@ -60,11 +71,16 @@ export const BottomDock = React.memo<BottomDockProps>(({
   activeScreen,
   activeUtility = 'none',
   settingsCategory,
+  dockStyle = 'classic',
+  dockPosition = 'bottom',
   dockApps,
+  maxDockApps = DEFAULT_DOCK_MAX_APPS,
   dockIconOverrides,
   pinnedAndroidApps,
   androidApps = [],
   volume,
+  baseVolume,
+  speedVolumeBoost = 0,
   onDockAction,
   onChangeDock,
   onConfigureQuickLaunch,
@@ -72,12 +88,16 @@ export const BottomDock = React.memo<BottomDockProps>(({
   onVolumeDelta,
 }) => {
   useLang();
+  const isM3Expressive = dockStyle === 'm3-expressive';
+  const isSide = dockPosition === 'left' || dockPosition === 'right';
+  const effectiveMaxApps = Math.max(MIN_DOCK_APPS, Math.min(MAX_DOCK_APPS, Math.round(maxDockApps)));
   const { frameEl, modalHostEl } = useLauncherOverlay();
   const [quickMenu, setQuickMenu] = useState<{
     slot: number;
     appId: DockItemId;
     left: number;
-    bottom: number;
+    top?: number;
+    bottom?: number;
   } | null>(null);
   const [pickerState, setPickerState] = useState<{
     mode: 'add' | 'replace';
@@ -88,7 +108,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
 
   const visibleDockApps: DockItemId[] = dockApps
     .filter((item): item is DockItemId => item !== 'home')
-    .slice(0, MAX_DOCK_APPS);
+    .slice(0, effectiveMaxApps);
 
   const itemRefs = useRef<Map<DockItemId, HTMLButtonElement>>(new Map());
   const latestAppsRef = useRef<DockItemId[]>(visibleDockApps);
@@ -125,9 +145,29 @@ export const BottomDock = React.memo<BottomDockProps>(({
     const r = btn.getBoundingClientRect();
     const frameRect = frameEl?.getBoundingClientRect() ?? null;
     const boundsWidth = frameRect ? frameRect.width : window.innerWidth;
+    const boundsHeight = frameRect ? frameRect.height : window.innerHeight;
     const originLeft = frameRect ? frameRect.left : 0;
+    const originTop = frameRect ? frameRect.top : 0;
     const originBottom = frameRect ? frameRect.bottom : window.innerHeight;
     const w = Math.min(248, boundsWidth - 16);
+
+    if (isSide) {
+      const left =
+        dockPosition === 'left'
+          ? Math.max(8, Math.min(boundsWidth - w - 8, r.right - originLeft + 10))
+          : Math.max(8, Math.min(boundsWidth - w - 8, r.left - originLeft - w - 10));
+      const relTop = r.top - originTop;
+      const estimatedMenuHeight = 250;
+      if (relTop + estimatedMenuHeight > boundsHeight - 8) {
+        const bottom = Math.max(8, originBottom - r.bottom);
+        setQuickMenu({ slot, appId, left, bottom });
+      } else {
+        const top = Math.max(8, relTop);
+        setQuickMenu({ slot, appId, left, top });
+      }
+      return;
+    }
+
     const relCenter = r.left - originLeft + r.width / 2;
     const left = Math.max(8, Math.min(boundsWidth - w - 8, relCenter - w / 2));
     const bottom = Math.max(8, originBottom - r.top + 10);
@@ -146,23 +186,24 @@ export const BottomDock = React.memo<BottomDockProps>(({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const reorderByPointerX = useCallback(
-    (activeId: DockItemId, clientX: number) => {
+  const reorderByPointer = useCallback(
+    (activeId: DockItemId, clientX: number, clientY: number) => {
       const current = latestAppsRef.current;
       const fromIndex = current.indexOf(activeId);
       if (fromIndex === -1) return;
 
+      const pointerPos = isSide ? clientY : clientX;
       let targetIndex = fromIndex;
       for (let i = 0; i < current.length; i++) {
         const el = itemRefs.current.get(current[i]);
         if (!el) continue;
         const rect = el.getBoundingClientRect();
-        const midX = rect.left + rect.width / 2;
-        if (i < fromIndex && clientX < midX) {
+        const mid = isSide ? rect.top + rect.height / 2 : rect.left + rect.width / 2;
+        if (i < fromIndex && pointerPos < mid) {
           targetIndex = i;
           break;
         }
-        if (i > fromIndex && clientX > midX) {
+        if (i > fromIndex && pointerPos > mid) {
           targetIndex = i;
         }
       }
@@ -175,7 +216,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
         onChangeDock(next, latestOverridesRef.current);
       }
     },
-    [onChangeDock],
+    [isSide, onChangeDock],
   );
 
   useEffect(() => {
@@ -191,7 +232,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
         setQuickMenu(null);
       }
       if (st.didDrag) {
-        reorderByPointerX(st.id, e.clientX);
+        reorderByPointer(st.id, e.clientX, e.clientY);
       }
     };
 
@@ -227,7 +268,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
         suppressClickTimerRef.current = null;
       }
     };
-  }, [reorderByPointerX]);
+  }, [reorderByPointer]);
 
   const handleReplaceSlot = (slot: number, appId: DockItemId) => {
     if (visibleDockApps[slot] === appId) {
@@ -237,12 +278,12 @@ export const BottomDock = React.memo<BottomDockProps>(({
     const next = visibleDockApps.filter((d) => d !== appId);
     const insertIdx = Math.min(slot, next.length);
     next.splice(insertIdx, 0, appId);
-    onChangeDock(next.slice(0, MAX_DOCK_APPS), dockIconOverrides);
+    onChangeDock(next.slice(0, effectiveMaxApps), dockIconOverrides);
     setPickerState(null);
   };
 
   const handleAddApp = (appId: DockItemId) => {
-    if (visibleDockApps.length >= MAX_DOCK_APPS || visibleDockApps.includes(appId)) {
+    if (visibleDockApps.length >= effectiveMaxApps || visibleDockApps.includes(appId)) {
       setPickerState(null);
       return;
     }
@@ -298,6 +339,8 @@ export const BottomDock = React.memo<BottomDockProps>(({
         return activeScreen === 'apps' && activeUtility === 'obd';
       case 'checklist':
         return activeScreen === 'checklist';
+      case 'weather':
+        return activeScreen === 'weather';
       case 'kit':
         return activeScreen === 'settings' && settingsCategory === 'kit';
       case 'settings':
@@ -328,144 +371,415 @@ export const BottomDock = React.memo<BottomDockProps>(({
   const totalAvailableForPicker =
     availableBuiltinForPicker.length + availableAndroidForPicker.length;
 
+  const renderDockItems = (expressive: boolean) => (
+    <>
+      {visibleDockApps.length < effectiveMaxApps && (
+        <button
+          type="button"
+          onClick={() => setPickerState({ mode: 'add', slot: 0 })}
+          aria-label={t('Добавить программу')}
+          title={t('Добавить программу ({}/{})', visibleDockApps.length, effectiveMaxApps)}
+          className={
+            expressive
+              ? 'w-[42px] h-[42px] rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100/90 dark:hover:bg-zinc-700/70 m3e-spring cursor-pointer shrink-0 active:scale-90'
+              : isSide
+                ? 'w-[42px] h-[42px] rounded-xl flex items-center justify-center text-zinc-400 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0'
+                : 'min-w-[40px] sm:min-w-[48px] min-h-[42px] px-2 rounded-xl flex items-center justify-center text-zinc-400 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0'
+          }
+        >
+          <span
+            className={
+              expressive
+                ? 'w-[28px] h-[28px] rounded-full border-2 border-dashed border-zinc-300 dark:border-zinc-500/80 flex items-center justify-center'
+                : 'p-1.5 rounded-full border-2 border-dashed border-zinc-300 dark:border-zinc-600'
+            }
+          >
+            <Plus className={expressive ? 'w-[16px] h-[16px] block' : 'w-4 h-4 block'} />
+          </span>
+        </button>
+      )}
+
+      {visibleDockApps.map((item, slot) => {
+        const active = isDockItemActive(item);
+        const isDragging = draggingId === item;
+        const meta = getDockItemMeta(item, androidApps, pinnedAndroidApps);
+        const itemLabel = isAndroidDockId(item) ? meta.label : t(meta.label);
+        const btnClass = expressive
+          ? `w-[42px] h-[42px] rounded-full flex items-center justify-center m3e-spring cursor-pointer whitespace-nowrap shrink-0 active:scale-90 ${
+              isDragging
+                ? 'scale-110 m3e-dock-btn-active ring-2 ring-[var(--accent-color)]'
+                : active
+                  ? 'm3e-dock-btn-active'
+                  : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100/90 dark:hover:bg-zinc-700/70'
+            }`
+          : `${
+              isSide ? 'w-[42px] h-[42px]' : 'min-w-[40px] sm:min-w-[48px] min-h-[42px] px-2'
+            } md-dock-btn flex items-center justify-center car-transition cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${
+              isDragging
+                ? 'scale-110 md-dock-btn-active ring-2 ring-[var(--accent-color)] shadow-md'
+                : active
+                  ? 'md-dock-btn-active'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70'
+            }`;
+
+        return (
+          <button
+            key={item}
+            ref={(el) => {
+              if (el) itemRefs.current.set(item, el);
+              else itemRefs.current.delete(item);
+            }}
+            type="button"
+            aria-label={itemLabel}
+            title={t('{} (удерживайте или перетащите для настройки)', itemLabel)}
+            onPointerDown={(e) => {
+              if (e.button > 0) return;
+              if (suppressClickTimerRef.current) {
+                clearTimeout(suppressClickTimerRef.current);
+                suppressClickTimerRef.current = null;
+              }
+              suppressClick.current = false;
+              lpFired.current = false;
+              dragState.current = {
+                id: item,
+                pointerId: e.pointerId,
+                startX: e.clientX,
+                startY: e.clientY,
+                didDrag: false,
+              };
+              const target = e.currentTarget;
+              clearLongPressTimer();
+              lpTimer.current = setTimeout(() => {
+                lpFired.current = true;
+                if (navigator.vibrate) navigator.vibrate(15);
+                openMenuForButton(target, slot, item);
+              }, 520);
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              clearLongPressTimer();
+              lpFired.current = true;
+              dragState.current.id = null;
+              openMenuForButton(e.currentTarget, slot, item);
+            }}
+            onClick={() => {
+              if (lpFired.current || suppressClick.current) {
+                lpFired.current = false;
+                suppressClick.current = false;
+                if (suppressClickTimerRef.current) {
+                  clearTimeout(suppressClickTimerRef.current);
+                  suppressClickTimerRef.current = null;
+                }
+                return;
+              }
+              onDockAction(item);
+            }}
+            style={{ touchAction: 'none' }}
+            className={btnClass}
+          >
+            {renderDockIcon(
+              item,
+              dockIconOverrides,
+              expressive ? 'w-[20px] h-[20px] block shrink-0' : 'w-5 h-5 block shrink-0',
+              androidApps,
+              pinnedAndroidApps,
+            )}
+          </button>
+        );
+      })}
+    </>
+  );
+
+  const volumeTitle =
+    speedVolumeBoost > 0 && typeof baseVolume === 'number'
+      ? t('Громкость {}% (база {}% + {}% от скорости)', volume, baseVolume, speedVolumeBoost)
+      : t('Громкость {}%', volume);
+
+  const dockAriaLabel = isSide ? t('Панель навигации лаунчера') : t('Нижняя панель лаунчера');
+
   return (
     <>
-      <footer className="h-13 shrink-0 px-2 sm:px-3 flex items-center justify-between gap-2 md-bottomdock select-none z-20">
-        {/* Left: Home (Circle) + Volume Touch Controls */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={onBackHome}
-            title={t('Домой')}
-            aria-label={t('Домой')}
-            className={`min-w-[40px] sm:min-w-[44px] min-h-[42px] md-dock-btn flex items-center justify-center car-transition cursor-pointer hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70 ${
-              activeScreen === 'home'
-                ? 'text-zinc-900 dark:text-white'
-                : 'text-zinc-500 dark:text-zinc-400'
+      {isSide ? (
+        isM3Expressive ? (
+          <aside
+            aria-label={dockAriaLabel}
+            data-dock-style="m3-expressive"
+            data-dock-position={dockPosition}
+            className={`relative z-20 shrink-0 py-[8px] select-none ${
+              dockPosition === 'left' ? 'pl-[8px] pr-0' : 'pr-[8px] pl-0'
             }`}
           >
-            <Circle className="w-7 h-7" />
-          </button>
+            {/* Full-height Borderless Floating Pill Sidebar matching bottom dock 50px height */}
+            <div className="h-full w-[50px] box-border m3e-dock-island rounded-full p-[4px] flex flex-col items-center justify-between gap-[8px]">
+              {/* Top: Circular Expressive App Buttons */}
+              <nav
+                aria-label={dockAriaLabel}
+                className="flex flex-col items-center gap-[4px] sm:gap-[6px] w-[42px] min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {renderDockItems(true)}
+              </nav>
 
-          <span
-            aria-hidden="true"
-            className="hidden sm:block h-6 w-px bg-zinc-200 dark:bg-zinc-700 shrink-0"
-          />
+              {/* Bottom: Vertical Volume Touch Controls + Circular Home Button */}
+              <div className="flex flex-col items-center gap-[6px] w-[42px] shrink-0">
+                <div className="hidden sm:flex flex-col items-center">
+                  <button
+                    type="button"
+                    onClick={() => onVolumeDelta(5)}
+                    aria-label={t('Увеличить громкость')}
+                    className="w-[42px] h-[42px] rounded-full flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/60 m3e-spring cursor-pointer active:scale-90 shrink-0"
+                  >
+                    <Plus className="w-[20px] h-[20px] block" strokeWidth={2.2} />
+                  </button>
+                  <span
+                    title={volumeTitle}
+                    className={`w-[42px] h-[36px] inline-flex items-center justify-center font-mono-tabular text-sm font-bold leading-none text-center ${
+                      speedVolumeBoost > 0
+                        ? 'text-[var(--accent-color)]'
+                        : 'text-zinc-800 dark:text-zinc-100'
+                    }`}
+                  >
+                    {volume}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onVolumeDelta(-5)}
+                    aria-label={t('Уменьшить громкость')}
+                    className="w-[42px] h-[42px] rounded-full flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/60 m3e-spring cursor-pointer active:scale-90 shrink-0"
+                  >
+                    <Minus className="w-[20px] h-[20px] block" strokeWidth={2.2} />
+                  </button>
+                </div>
 
-          <div className="hidden sm:flex items-center">
-            <button
-              type="button"
-              onClick={() => onVolumeDelta(-5)}
-              aria-label={t('Уменьшить громкость')}
-              className="min-w-[36px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+                <span
+                  aria-hidden="true"
+                  className="hidden sm:block w-5 h-px bg-zinc-200 dark:bg-zinc-700 shrink-0"
+                />
+
+                <button
+                  type="button"
+                  onClick={onBackHome}
+                  title={t('Домой')}
+                  aria-label={t('Домой')}
+                  className={`w-[42px] h-[42px] rounded-full flex items-center justify-center m3e-spring cursor-pointer active:scale-90 shrink-0 ${
+                    activeScreen === 'home'
+                      ? 'm3e-dock-btn-active'
+                      : 'bg-zinc-100/90 dark:bg-zinc-700/60 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-zinc-700'
+                  }`}
+                >
+                  <Circle
+                    className="w-[24px] h-[24px] block"
+                    strokeWidth={activeScreen === 'home' ? 2.4 : 2.1}
+                  />
+                </button>
+              </div>
+            </div>
+          </aside>
+        ) : (
+          <aside
+            aria-label={dockAriaLabel}
+            data-dock-style="classic"
+            data-dock-position={dockPosition}
+            className={`w-13 shrink-0 py-2 px-1 flex flex-col items-center justify-between gap-2 select-none z-20 ${
+              dockPosition === 'left' ? 'md-sidedock-left' : 'md-sidedock-right'
+            }`}
+          >
+            {/* Top: Clean TRON-style Side Dock */}
+            <nav
+              aria-label={dockAriaLabel}
+              className="flex flex-col items-center gap-1 sm:gap-1.5 min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden w-full"
             >
-              <Minus className="w-4 h-4" />
-            </button>
-            <span className="font-mono-tabular text-xs font-semibold w-7 text-center text-zinc-800 dark:text-zinc-200">
-              {volume}
-            </span>
-            <button
-              type="button"
-              onClick={() => onVolumeDelta(5)}
-              aria-label={t('Увеличить громкость')}
-              className="min-w-[36px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+              {renderDockItems(false)}
+            </nav>
 
-        {/* Right: Clean TRON-style Dock (dashed "+" button on left when < 8 + up to 8 apps) */}
-        <nav
-          aria-label={t('Нижняя панель лаунчера')}
-          className="flex items-center gap-1 sm:gap-1.5 min-w-0 overflow-x-auto car-scroll"
-        >
-          {visibleDockApps.length < MAX_DOCK_APPS && (
-            <button
-              type="button"
-              onClick={() => setPickerState({ mode: 'add', slot: 0 })}
-              aria-label={t('Добавить программу')}
-              title={t('Добавить программу ({}/{})', visibleDockApps.length, MAX_DOCK_APPS)}
-              className="min-w-[40px] sm:min-w-[48px] min-h-[42px] px-2 rounded-xl flex items-center justify-center text-zinc-400 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0"
-            >
-              <span className="p-1.5 rounded-full border-2 border-dashed border-zinc-300 dark:border-zinc-600">
-                <Plus className="w-4 h-4" />
-              </span>
-            </button>
-          )}
+            {/* Bottom: Vertical Volume Touch Controls + Home (Circle) */}
+            <div className="flex flex-col items-center gap-1.5 shrink-0">
+              <div className="hidden sm:flex flex-col items-center">
+                <button
+                  type="button"
+                  onClick={() => onVolumeDelta(5)}
+                  aria-label={t('Увеличить громкость')}
+                  className="w-[42px] h-[42px] rounded-xl flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+                >
+                  <Plus className="w-5 h-5 block" />
+                </button>
+                <span
+                  title={volumeTitle}
+                  className={`w-[42px] font-mono-tabular text-sm font-semibold h-[36px] inline-flex items-center justify-center text-center ${
+                    speedVolumeBoost > 0
+                      ? 'text-[var(--accent-color)]'
+                      : 'text-zinc-800 dark:text-zinc-200'
+                  }`}
+                >
+                  {volume}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onVolumeDelta(-5)}
+                  aria-label={t('Уменьшить громкость')}
+                  className="w-[42px] h-[42px] rounded-xl flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+                >
+                  <Minus className="w-5 h-5 block" />
+                </button>
+              </div>
 
-          {visibleDockApps.map((item, slot) => {
-            const active = isDockItemActive(item);
-            const isDragging = draggingId === item;
-            const meta = getDockItemMeta(item, androidApps, pinnedAndroidApps);
-            const itemLabel = isAndroidDockId(item) ? meta.label : t(meta.label);
-            return (
+              <span
+                aria-hidden="true"
+                className="hidden sm:block w-6 h-px bg-zinc-200 dark:bg-zinc-700 shrink-0"
+              />
+
               <button
-                key={item}
-                ref={(el) => {
-                  if (el) itemRefs.current.set(item, el);
-                  else itemRefs.current.delete(item);
-                }}
                 type="button"
-                aria-label={itemLabel}
-                title={t('{} (удерживайте или перетащите для настройки)', itemLabel)}
-                onPointerDown={(e) => {
-                  if (e.button > 0) return;
-                  if (suppressClickTimerRef.current) {
-                    clearTimeout(suppressClickTimerRef.current);
-                    suppressClickTimerRef.current = null;
-                  }
-                  suppressClick.current = false;
-                  lpFired.current = false;
-                  dragState.current = {
-                    id: item,
-                    pointerId: e.pointerId,
-                    startX: e.clientX,
-                    startY: e.clientY,
-                    didDrag: false,
-                  };
-                  const target = e.currentTarget;
-                  clearLongPressTimer();
-                  lpTimer.current = setTimeout(() => {
-                    lpFired.current = true;
-                    if (navigator.vibrate) navigator.vibrate(15);
-                    openMenuForButton(target, slot, item);
-                  }, 520);
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  clearLongPressTimer();
-                  lpFired.current = true;
-                  dragState.current.id = null;
-                  openMenuForButton(e.currentTarget, slot, item);
-                }}
-                onClick={() => {
-                  if (lpFired.current || suppressClick.current) {
-                    lpFired.current = false;
-                    suppressClick.current = false;
-                    if (suppressClickTimerRef.current) {
-                      clearTimeout(suppressClickTimerRef.current);
-                      suppressClickTimerRef.current = null;
-                    }
-                    return;
-                  }
-                  onDockAction(item);
-                }}
-                style={{ touchAction: 'none' }}
-                className={`min-w-[40px] sm:min-w-[48px] min-h-[42px] px-2 md-dock-btn flex items-center justify-center car-transition cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${
-                  isDragging
-                    ? 'scale-110 md-dock-btn-active ring-2 ring-[var(--accent-color)] shadow-md'
-                    : active
-                      ? 'md-dock-btn-active'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70'
+                onClick={onBackHome}
+                title={t('Домой')}
+                aria-label={t('Домой')}
+                className={`w-[42px] h-[42px] md-dock-btn flex items-center justify-center car-transition cursor-pointer hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70 ${
+                  activeScreen === 'home'
+                    ? 'text-zinc-900 dark:text-white'
+                    : 'text-zinc-500 dark:text-zinc-400'
                 }`}
               >
-                {renderDockIcon(item, dockIconOverrides, 'w-5 h-5', androidApps, pinnedAndroidApps)}
+                <Circle className="w-7 h-7" />
               </button>
-            );
-          })}
-        </nav>
-      </footer>
+            </div>
+          </aside>
+        )
+      ) : isM3Expressive ? (
+        <footer
+          data-dock-style="m3-expressive"
+          data-dock-position="bottom"
+          className="relative z-20 shrink-0 px-[8px] pt-0 pb-[8px] select-none"
+        >
+          {/* Full-width Borderless Floating Pill Bar aligned flush with 8px widget grid */}
+          <div className="w-full h-[50px] box-border m3e-dock-island rounded-full p-[4px] flex items-center justify-between gap-[8px]">
+            {/* Left: Circular Home Button + Volume Touch Controls */}
+            <div className="flex items-center gap-[6px] h-[42px] shrink-0">
+              <button
+                type="button"
+                onClick={onBackHome}
+                title={t('Домой')}
+                aria-label={t('Домой')}
+                className={`w-[42px] h-[42px] rounded-full flex items-center justify-center m3e-spring cursor-pointer active:scale-90 shrink-0 ${
+                  activeScreen === 'home'
+                    ? 'm3e-dock-btn-active'
+                    : 'bg-zinc-100/90 dark:bg-zinc-700/60 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-zinc-700'
+                }`}
+              >
+                <Circle
+                  className="w-[24px] h-[24px] block"
+                  strokeWidth={activeScreen === 'home' ? 2.4 : 2.1}
+                />
+              </button>
+
+              <span
+                aria-hidden="true"
+                className="hidden sm:block h-5 w-px bg-zinc-200 dark:bg-zinc-700 shrink-0"
+              />
+
+              <div className="hidden sm:flex items-center h-[42px]">
+                <button
+                  type="button"
+                  onClick={() => onVolumeDelta(-5)}
+                  aria-label={t('Уменьшить громкость')}
+                  className="w-[42px] h-[42px] rounded-full flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/60 m3e-spring cursor-pointer active:scale-90 shrink-0"
+                >
+                  <Minus className="w-[20px] h-[20px] block" strokeWidth={2.2} />
+                </button>
+                <span
+                  title={volumeTitle}
+                  className={`h-[42px] min-w-[36px] px-1 inline-flex items-center justify-center font-mono-tabular text-sm font-bold leading-none text-center ${
+                    speedVolumeBoost > 0
+                      ? 'text-[var(--accent-color)]'
+                      : 'text-zinc-800 dark:text-zinc-100'
+                  }`}
+                >
+                  {volume}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onVolumeDelta(5)}
+                  aria-label={t('Увеличить громкость')}
+                  className="w-[42px] h-[42px] rounded-full flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/60 m3e-spring cursor-pointer active:scale-90 shrink-0"
+                >
+                  <Plus className="w-[20px] h-[20px] block" strokeWidth={2.2} />
+                </button>
+              </div>
+            </div>
+
+            {/* Right: Circular Expressive App Buttons */}
+            <nav
+              aria-label={dockAriaLabel}
+              className="flex items-center gap-[4px] sm:gap-[6px] h-[42px] min-w-0 overflow-x-auto car-scroll"
+            >
+              {renderDockItems(true)}
+            </nav>
+          </div>
+        </footer>
+      ) : (
+        <footer
+          data-dock-style="classic"
+          data-dock-position="bottom"
+          className="h-13 shrink-0 px-2 sm:px-3 flex items-center justify-between gap-2 md-bottomdock select-none z-20"
+        >
+          {/* Left: Home (Circle) + Volume Touch Controls */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onBackHome}
+              title={t('Домой')}
+              aria-label={t('Домой')}
+              className={`min-w-[40px] sm:min-w-[44px] min-h-[42px] md-dock-btn flex items-center justify-center car-transition cursor-pointer hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70 ${
+                activeScreen === 'home'
+                  ? 'text-zinc-900 dark:text-white'
+                  : 'text-zinc-500 dark:text-zinc-400'
+              }`}
+            >
+              <Circle className="w-7 h-7" />
+            </button>
+
+            <span
+              aria-hidden="true"
+              className="hidden sm:block h-6 w-px bg-zinc-200 dark:bg-zinc-700 shrink-0"
+            />
+
+            <div className="hidden sm:flex items-center">
+              <button
+                type="button"
+                onClick={() => onVolumeDelta(-5)}
+                aria-label={t('Уменьшить громкость')}
+                className="min-w-[42px] min-h-[42px] rounded-xl flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+              >
+                <Minus className="w-5 h-5 block" />
+              </button>
+              <span
+                title={volumeTitle}
+                className={`font-mono-tabular text-sm font-semibold min-w-[36px] px-1 text-center ${
+                  speedVolumeBoost > 0
+                    ? 'text-[var(--accent-color)]'
+                    : 'text-zinc-800 dark:text-zinc-200'
+                }`}
+              >
+                {volume}
+              </span>
+              <button
+                type="button"
+                onClick={() => onVolumeDelta(5)}
+                aria-label={t('Увеличить громкость')}
+                className="min-w-[42px] min-h-[42px] rounded-xl flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+              >
+                <Plus className="w-5 h-5 block" />
+              </button>
+            </div>
+          </div>
+
+          {/* Right: Clean TRON-style Dock (dashed "+" button on left when < 8 + up to 8 apps) */}
+          <nav
+            aria-label={dockAriaLabel}
+            className="flex items-center gap-1 sm:gap-1.5 min-w-0 overflow-x-auto car-scroll"
+          >
+            {renderDockItems(false)}
+          </nav>
+        </footer>
+      )}
 
       {/* TRON-style Long-Press / Context Menu */}
       {quickMenu &&
@@ -478,10 +792,17 @@ export const BottomDock = React.memo<BottomDockProps>(({
             />
             <div
               role="menu"
-              style={{ left: quickMenu.left, bottom: quickMenu.bottom }}
+              style={{
+                left: quickMenu.left,
+                ...(quickMenu.top !== undefined
+                  ? { top: quickMenu.top }
+                  : { bottom: quickMenu.bottom }),
+              }}
               className={`${
                 modalHostEl ? 'pointer-events-auto absolute' : 'fixed'
-              } z-50 w-62 max-h-[calc(100%-72px)] overflow-y-auto car-scroll p-1.5 md-card shadow-lg flex flex-col`}
+              } z-50 w-62 max-h-[calc(100%-72px)] overflow-y-auto car-scroll p-1.5 md-card shadow-lg flex flex-col ${
+                isM3Expressive ? 'rounded-3xl' : ''
+              }`}
             >
               <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-700/80 mb-1">
                 <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 truncate">
@@ -496,21 +817,29 @@ export const BottomDock = React.memo<BottomDockProps>(({
                       type="button"
                       disabled={quickMenu.slot <= 0}
                       onClick={() => handleShiftSlot(quickMenu.slot, -1)}
-                      aria-label={t('Сдвинуть влево')}
-                      title={t('Сдвинуть влево')}
+                      aria-label={isSide ? t('Сдвинуть вверх') : t('Сдвинуть влево')}
+                      title={isSide ? t('Сдвинуть вверх') : t('Сдвинуть влево')}
                       className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
                     >
-                      <ChevronLeft className="w-4 h-4" />
+                      {isSide ? (
+                        <ChevronUp className="w-4 h-4" />
+                      ) : (
+                        <ChevronLeft className="w-4 h-4" />
+                      )}
                     </button>
                     <button
                       type="button"
                       disabled={quickMenu.slot >= visibleDockApps.length - 1}
                       onClick={() => handleShiftSlot(quickMenu.slot, 1)}
-                      aria-label={t('Сдвинуть вправо')}
-                      title={t('Сдвинуть вправо')}
+                      aria-label={isSide ? t('Сдвинуть вниз') : t('Сдвинуть вправо')}
+                      title={isSide ? t('Сдвинуть вниз') : t('Сдвинуть вправо')}
                       className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
                     >
-                      <ChevronRight className="w-4 h-4" />
+                      {isSide ? (
+                        <ChevronDown className="w-4 h-4" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4" />
+                      )}
                     </button>
                   </div>
                 )}
@@ -611,7 +940,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
                     {pickerState.mode === 'replace' ? t('Сменить приложение') : t('Добавить программу')}
                   </h4>
                   <span className="font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400 shrink-0">
-                    {visibleDockApps.length}/{MAX_DOCK_APPS}
+                    {visibleDockApps.length}/{effectiveMaxApps}
                   </span>
                 </div>
                 <button

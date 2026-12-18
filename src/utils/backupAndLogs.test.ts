@@ -12,6 +12,7 @@ import {
   getAutoBackupMeta,
   parseBackupPayload,
   restoreFromAutoBackup,
+  sanitizeVisualizerMode,
   saveAutoBackupSnapshot,
 } from './backup';
 import {
@@ -380,5 +381,128 @@ describe('validation, backup & diagnostic error logs', () => {
     expect(diagnostic).toContain('anrPersistedReports (1):');
     expect(diagnostic).not.toContain('secret_123');
     expect(diagnostic).toContain('token=[REDACTED]');
+  });
+
+  it('sanitizes themeSettings.dockStyle and falls back to classic for invalid values', () => {
+    const expressive = sanitizeLauncherSettings(
+      {
+        themeSettings: {
+          ...DEFAULT_SETTINGS.themeSettings,
+          dockStyle: 'm3-expressive',
+        },
+      },
+      DEFAULT_SETTINGS,
+    );
+    expect(expressive.themeSettings.dockStyle).toBe('m3-expressive');
+
+    const fallback = sanitizeLauncherSettings(
+      {
+        themeSettings: {
+          ...DEFAULT_SETTINGS.themeSettings,
+          dockStyle: 'unknown-skin' as unknown as LauncherSettings['themeSettings']['dockStyle'],
+        },
+      },
+      DEFAULT_SETTINGS,
+    );
+    expect(fallback.themeSettings.dockStyle).toBe('classic');
+  });
+
+  it('defaults statusBarSettings.enabled to true and preserves false', () => {
+    const def = sanitizeLauncherSettings({}, DEFAULT_SETTINGS);
+    expect(def.statusBarSettings.enabled).toBe(true);
+
+    const disabled = sanitizeLauncherSettings(
+      {
+        statusBarSettings: {
+          ...DEFAULT_SETTINGS.statusBarSettings,
+          enabled: false,
+        },
+      },
+      DEFAULT_SETTINGS,
+    );
+    expect(disabled.statusBarSettings.enabled).toBe(false);
+  });
+
+  it('sanitizes themeSettings.dockPosition and falls back to bottom for invalid values', () => {
+    const left = sanitizeLauncherSettings(
+      {
+        themeSettings: {
+          ...DEFAULT_SETTINGS.themeSettings,
+          dockPosition: 'left',
+        },
+      },
+      DEFAULT_SETTINGS,
+    );
+    expect(left.themeSettings.dockPosition).toBe('left');
+
+    const right = sanitizeLauncherSettings(
+      {
+        themeSettings: {
+          ...DEFAULT_SETTINGS.themeSettings,
+          dockPosition: 'right',
+        },
+      },
+      DEFAULT_SETTINGS,
+    );
+    expect(right.themeSettings.dockPosition).toBe('right');
+
+    const fallback = sanitizeLauncherSettings(
+      {
+        themeSettings: {
+          ...DEFAULT_SETTINGS.themeSettings,
+          dockPosition: 'top' as unknown as LauncherSettings['themeSettings']['dockPosition'],
+        },
+      },
+      DEFAULT_SETTINGS,
+    );
+    expect(fallback.themeSettings.dockPosition).toBe('bottom');
+  });
+
+  it('clamps launcherLayout.dockMaxApps between 3 and 10 and trims dockApps accordingly', () => {
+    const small = sanitizeLauncherSettings(
+      {
+        launcherLayout: {
+          ...DEFAULT_SETTINGS.launcherLayout,
+          dockMaxApps: 1,
+        },
+      },
+      DEFAULT_SETTINGS,
+    );
+    expect(small.launcherLayout.dockMaxApps).toBe(3);
+    expect(small.launcherLayout.dockApps).toHaveLength(3);
+
+    const large = sanitizeLauncherSettings(
+      {
+        launcherLayout: {
+          ...DEFAULT_SETTINGS.launcherLayout,
+          dockMaxApps: 15,
+          dockApps: [
+            'navi',
+            'media',
+            'radio',
+            'checklist',
+            'kit',
+            'vehicle',
+            'obd',
+            'phone',
+            'connectivity',
+            'apps',
+            'settings',
+          ],
+        },
+      },
+      DEFAULT_SETTINGS,
+    );
+    expect(large.launcherLayout.dockMaxApps).toBe(10);
+    expect(large.launcherLayout.dockApps).toHaveLength(10);
+  });
+
+  it('sanitizes visualizerMode and migrates legacy bars/wave modes to horizon', () => {
+    expect(sanitizeVisualizerMode('horizon')).toBe('horizon');
+    expect(sanitizeVisualizerMode('matrix')).toBe('matrix');
+    expect(sanitizeVisualizerMode('orbit')).toBe('orbit');
+    expect(sanitizeVisualizerMode('bars')).toBe('horizon');
+    expect(sanitizeVisualizerMode('wave')).toBe('horizon');
+    expect(sanitizeVisualizerMode(null)).toBe('horizon');
   });
 });

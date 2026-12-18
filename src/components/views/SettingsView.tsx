@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
 import { useGitHubUpdate } from '../../hooks/useGitHubUpdate';
+import type { SpeedVolumeStatus } from '../../utils/speedVolume';
 import type { CitySearchResult, WeatherData } from '../../hooks/useWeather';
 import type {
   BluetoothDevice,
@@ -111,6 +112,7 @@ interface SettingsViewProps {
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
   onResetDefaults: () => void;
   onTestDrivingMode: () => void;
+  speedVolumeStatus?: SpeedVolumeStatus;
 }
 
 function getSettingsCats(): { id: SettingsCategory; label: string; icon: React.ReactNode }[] {
@@ -185,6 +187,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   onUpdateSettings,
   onResetDefaults,
   onTestDrivingMode,
+  speedVolumeStatus,
 }) => {
   const lang = useLang();
   const [internalTab, setInternalTab] = useState<SettingsCategory>('view');
@@ -238,9 +241,9 @@ export const SettingsView = React.memo<SettingsViewProps>(({
 
   return (
     <div className="h-full p-2 overflow-hidden">
-      <div className="h-full grid grid-cols-1 md:grid-cols-[230px_1fr] gap-2">
+      <div className="h-full grid grid-cols-1 md:grid-cols-[minmax(170px,max-content)_1fr] gap-2">
         {/* Left Navigation Sidebar */}
-        <aside className="md-card p-2.5 flex md:flex-col gap-1.5 overflow-x-auto md:overflow-y-auto car-scroll shrink-0">
+        <aside className="md-card p-2 flex md:flex-col gap-1 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto car-scroll shrink-0">
           {settingsCats.map((item) => {
             const active = activeTab === item.id;
             const kitDotColor = kitDotColorFor(item.id);
@@ -249,7 +252,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-left text-xs sm:text-sm font-medium car-transition cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`min-h-[40px] px-3 rounded-xl flex items-center gap-2.5 text-left text-xs sm:text-sm font-medium car-transition cursor-pointer whitespace-nowrap shrink-0 ${
                   active
                     ? 'md-dock-btn-active'
                     : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-[#333742]/80'
@@ -286,6 +289,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                 onRefreshWeather={onRefreshWeather}
                 onUpdateSettings={onUpdateSettings}
                 onScrollTop={scrollDetailToTop}
+                speedVolumeStatus={speedVolumeStatus}
               />
             ) : (
               <SettingsSecondaryTabs

@@ -20,6 +20,7 @@ const SIZE_SPECS: Record<
     hitClass: string;
     trackClass: string;
     thumbClass: string;
+    thumbTopClass: string;
     trackPx: number;
     thumbPx: number;
     insetPx: number;
@@ -27,24 +28,27 @@ const SIZE_SPECS: Record<
 > = {
   sm: {
     hitClass: 'min-h-[36px]',
-    trackClass: 'h-6',
-    thumbClass: 'w-4 h-4',
+    trackClass: 'h-[24px]',
+    thumbClass: 'w-[16px] h-[16px]',
+    thumbTopClass: 'top-[4px]',
     trackPx: 24,
     thumbPx: 16,
     insetPx: 4,
   },
   md: {
     hitClass: 'min-h-[40px]',
-    trackClass: 'h-7',
-    thumbClass: 'w-5 h-5',
+    trackClass: 'h-[28px]',
+    thumbClass: 'w-[20px] h-[20px]',
+    thumbTopClass: 'top-[4px]',
     trackPx: 28,
     thumbPx: 20,
     insetPx: 4,
   },
   lg: {
     hitClass: 'min-h-[48px]',
-    trackClass: 'h-12',
-    thumbClass: 'w-9 h-9',
+    trackClass: 'h-[48px]',
+    thumbClass: 'w-[36px] h-[36px]',
+    thumbTopClass: 'top-[6px]',
     trackPx: 48,
     thumbPx: 36,
     insetPx: 6,
@@ -185,10 +189,9 @@ export const ToggleSlider: React.FC<ToggleSliderProps> = ({
     >
       <div
         ref={trackRef}
-        className={`relative w-full ${spec.trackClass} rounded-full overflow-hidden bg-zinc-300 dark:bg-zinc-700 border transition-colors duration-150 group-focus-visible:ring-2 group-focus-visible:ring-[var(--accent-color)] ${
-          isFull ? 'border-transparent' : 'border-zinc-300/80 dark:border-zinc-600/80'
+        className={`relative w-full ${spec.trackClass} rounded-full overflow-hidden bg-zinc-300 dark:bg-zinc-700 transition-colors duration-150 group-focus-visible:ring-2 group-focus-visible:ring-[var(--accent-color)] ${
+          isFull ? '' : 'ring-1 ring-inset ring-zinc-300/80 dark:ring-zinc-600/80'
         }`}
-        style={isFull ? { borderColor: 'var(--accent-color)' } : undefined}
       >
         {/* Active accent pill fill */}
         <span
@@ -205,7 +208,7 @@ export const ToggleSlider: React.FC<ToggleSliderProps> = ({
         {/* Circular toggle-style thumb */}
         <span
           aria-hidden="true"
-          className={`absolute top-1/2 -translate-y-1/2 ${spec.thumbClass} rounded-full shadow-sm pointer-events-none ${
+          className={`absolute ${spec.thumbTopClass} ${spec.thumbClass} rounded-full shadow-sm pointer-events-none ${
             hasFill ? '' : 'bg-white'
           } ${draggingRef.current ? '' : 'transition-[left,background-color] duration-100'}`}
           style={{

@@ -14,6 +14,8 @@ import {
   Gauge,
   GripVertical,
   MapPin,
+  Minus,
+  Plus,
   Radio,
   RefreshCw,
   RotateCcw,
@@ -29,6 +31,11 @@ import {
   DEFAULT_STATUS_BAR_HIDDEN_ICONS,
   DEFAULT_STATUS_BAR_ICON_ORDER,
 } from '../../../data/defaults';
+import {
+  DEFAULT_DOCK_MAX_APPS,
+  MAX_DOCK_APPS,
+  MIN_DOCK_APPS,
+} from '../../../data/dockIcons';
 import { computeEffectiveBrightness } from '../../../hooks/useAutoNightMode';
 import type { CitySearchResult, WeatherData } from '../../../hooks/useWeather';
 import {
@@ -39,20 +46,26 @@ import {
 } from '../../../data/settingsCatalog';
 import type {
   AccentColor,
+  BackgroundStyle,
   DateDisplayMode,
+  DockPosition,
+  DockStyle,
   EffectsMode,
   FontScaleIdx,
   HomeLayoutPreset,
   LauncherSettings,
+  SpeedVolumeSourceMode,
   StatusBarIconId,
   TempUnit,
   ThemeMode,
   TimeFormatMode,
-  UiStyle,
 } from '../../../types/launcher';
 import type { NativePermissionsSnapshot } from '../../../types/nativeBridge';
 import { applyHomeLayoutPreset } from '../../../utils/gridLayout';
 import { t, useLang } from '../../../utils/i18n';
+import type { SpeedVolumeStatus } from '../../../utils/speedVolume';
+import { convertSpeedValue, speedUnitLabel } from '../../../utils/units';
+import { LauncherBackground } from '../../LauncherBackground';
 import { useTimedConfirm } from '../../../hooks/useTimedConfirm';
 import { SegmentedSwitch } from '../../SegmentedSwitch';
 import { ToggleSlider } from '../../ToggleSlider';
@@ -75,6 +88,7 @@ export interface PrimaryTabsProps {
   onRefreshWeather: () => void;
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
   onScrollTop?: () => void;
+  speedVolumeStatus?: SpeedVolumeStatus;
 }
 
 const STATUS_ICONS: Record<StatusBarIconId, React.ReactNode> = {
@@ -144,6 +158,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
   onRefreshWeather,
   onUpdateSettings,
   onScrollTop,
+  speedVolumeStatus,
 }) => {
   useLang();
   const [barSubTab, setBarSubTab] = useState<'general' | 'icons'>('general');
@@ -428,6 +443,478 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
           />
         </div>
 
+        {/* Фон главного экрана */}
+        <div className="space-y-3">
+          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            {t('Фон главного экрана')}
+          </div>
+
+          {(() => {
+            const bgOptions = [
+              {
+                id: 'matte-black' as BackgroundStyle,
+                title: t('Без фона'),
+                desc: t('Чёрный матовый'),
+              },
+              {
+                id: 'aero' as BackgroundStyle,
+                title: t('Аэродинамика'),
+                desc: t('Потоки, дуги и сетка'),
+              },
+              {
+                id: 'plexus' as BackgroundStyle,
+                title: t('Полигоны'),
+                desc: t('Геометрическая сеть и грани'),
+              },
+              {
+                id: 'wave' as BackgroundStyle,
+                title: t('Волокно'),
+                desc: t('Волновые нити и частицы'),
+              },
+              {
+                id: 'circuit' as BackgroundStyle,
+                title: t('Микросхема'),
+                desc: t('Трассы платы и контакты'),
+              },
+              {
+                id: 'topo' as BackgroundStyle,
+                title: t('Топография'),
+                desc: t('Контуры рельефа карты'),
+              },
+              {
+                id: 'hex' as BackgroundStyle,
+                title: t('Соты'),
+                desc: t('Гексагональная решётка'),
+              },
+              {
+                id: 'radar' as BackgroundStyle,
+                title: t('Радар'),
+                desc: t('Сканирующие кольца и пеленг'),
+              },
+              {
+                id: 'horizon' as BackgroundStyle,
+                title: t('Горизонт'),
+                desc: t('Перспектива трассы и маячки'),
+              },
+            ] as const;
+
+            const currentBg = settings.themeSettings.backgroundStyle ?? 'aero';
+
+            return (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {bgOptions.map((bgItem) => {
+                  const selected = currentBg === bgItem.id;
+                  return (
+                    <button
+                      key={bgItem.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          themeSettings: {
+                            ...p.themeSettings,
+                            backgroundStyle: bgItem.id,
+                          },
+                        }))
+                      }
+                      className={`p-2 rounded-xl border text-left flex flex-col gap-2 cursor-pointer car-transition ${
+                        selected
+                          ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
+                          : 'bg-zinc-50/60 dark:bg-[#333742]/50 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500'
+                      }`}
+                    >
+                      <div
+                        className={`h-22 sm:h-24 rounded-xl overflow-hidden relative ${
+                          isDark ? 'bg-[#21232A] text-zinc-100' : 'bg-[#F4F5F7] text-zinc-900'
+                        }`}
+                      >
+                        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                          <LauncherBackground
+                            style={bgItem.id}
+                            variant="home"
+                            idPrefix={`card-${bgItem.id}`}
+                            preview
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-start justify-between gap-1.5 px-0.5">
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                            {bgItem.title}
+                          </div>
+                          <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                            {bgItem.desc}
+                          </p>
+                        </div>
+                        {selected && (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </div>
+
+        {/* Стиль панели навигации */}
+        <div className="space-y-2.5">
+          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            {t('Стиль панели навигации')}
+          </div>
+          {(() => {
+            const currentDockStyle: DockStyle = settings.themeSettings.dockStyle ?? 'classic';
+            const dockSkins: Array<{
+              id: DockStyle;
+              title: string;
+              desc: string;
+            }> = [
+              {
+                id: 'classic',
+                title: t('Классическая'),
+                desc: t('Строгая полоса вдоль края экрана'),
+              },
+              {
+                id: 'm3-expressive',
+                title: t('Material 3 Expressive'),
+                desc: t('Парящая капсула и круглые кнопки'),
+              },
+            ];
+
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {dockSkins.map((skin) => {
+                  const selected = currentDockStyle === skin.id;
+                  return (
+                    <button
+                      key={skin.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          themeSettings: {
+                            ...p.themeSettings,
+                            dockStyle: skin.id,
+                          },
+                        }))
+                      }
+                      className={`p-3.5 rounded-xl border text-left cursor-pointer car-transition space-y-2.5 ${
+                        selected
+                          ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
+                          : 'bg-zinc-50/60 dark:bg-[#333742]/50 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            {skin.title}
+                          </div>
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug mt-0.5">
+                            {skin.desc}
+                          </p>
+                        </div>
+                        {selected && (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                        )}
+                      </div>
+
+                      {/* Mini visual preview of the dock skin */}
+                      <div
+                        className={`h-14 rounded-xl overflow-hidden relative flex flex-col justify-end border border-zinc-200/80 dark:border-zinc-700/70 ${
+                          isDark ? 'bg-[#21232A]' : 'bg-[#F4F5F7]'
+                        }`}
+                      >
+                        {skin.id === 'classic' ? (
+                          <div className="h-7 w-full bg-white/95 dark:bg-[#2A2D36]/95 border-t border-zinc-200 dark:border-zinc-700 px-2 flex items-center justify-between">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-3.5 h-3.5 rounded-full border-2 border-zinc-800 dark:border-zinc-100" />
+                              <span className="w-px h-3 bg-zinc-200 dark:bg-zinc-700" />
+                              <span className="text-[9px] font-mono-tabular font-semibold text-zinc-500 dark:text-zinc-400">
+                                40
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <span className="w-4 h-4 rounded bg-zinc-200 dark:bg-zinc-700" />
+                              <span className="w-4 h-4 rounded bg-zinc-900 dark:bg-white" />
+                              <span className="w-4 h-4 rounded bg-zinc-200 dark:bg-zinc-700" />
+                              <span className="w-4 h-4 rounded bg-zinc-200 dark:bg-zinc-700" />
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="px-2 py-1.5">
+                            <div className="w-full rounded-full bg-white/95 dark:bg-[#2A2D36]/95 shadow-sm p-[2px] flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-[4px] h-[16px]">
+                                <span
+                                  className="w-[16px] h-[16px] rounded-full flex items-center justify-center shrink-0"
+                                  style={{
+                                    backgroundColor: 'var(--accent-color)',
+                                    color: 'var(--accent-contrast)',
+                                  }}
+                                >
+                                  <span className="w-[10px] h-[10px] rounded-full border-[2px] border-current" />
+                                </span>
+                                <span className="w-px h-2.5 bg-zinc-200 dark:bg-zinc-700" />
+                                <span className="px-1 inline-flex items-center justify-center text-[8px] font-mono-tabular font-bold leading-none text-zinc-700 dark:text-zinc-200">
+                                  40
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-[4px] h-[16px]">
+                                <span className="w-[16px] h-[16px] rounded-full bg-zinc-200/90 dark:bg-zinc-700" />
+                                <span
+                                  className="w-[16px] h-[16px] rounded-full"
+                                  style={{ backgroundColor: 'var(--accent-color)' }}
+                                />
+                                <span className="w-[16px] h-[16px] rounded-full bg-zinc-200/90 dark:bg-zinc-700" />
+                                <span className="w-[16px] h-[16px] rounded-full bg-zinc-200/90 dark:bg-zinc-700" />
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </div>
+
+        {/* Расположение панели */}
+        <div className="space-y-2.5">
+          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            {t('Расположение панели')}
+          </div>
+          {(() => {
+            const currentDockPosition: DockPosition =
+              settings.themeSettings.dockPosition ?? 'bottom';
+            const isExpressivePreview =
+              (settings.themeSettings.dockStyle ?? 'classic') === 'm3-expressive';
+            const dockPositions: Array<{
+              id: DockPosition;
+              title: string;
+              desc: string;
+            }> = [
+              {
+                id: 'bottom',
+                title: t('Снизу'),
+                desc: t('Горизонтально у нижнего края'),
+              },
+              {
+                id: 'left',
+                title: t('Слева'),
+                desc: t('Боковая панель слева'),
+              },
+              {
+                id: 'right',
+                title: t('Справа'),
+                desc: t('Боковая панель справа'),
+              },
+            ];
+
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {dockPositions.map((pos) => {
+                  const selected = currentDockPosition === pos.id;
+                  const isSidePos = pos.id === 'left' || pos.id === 'right';
+                  return (
+                    <button
+                      key={pos.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          themeSettings: {
+                            ...p.themeSettings,
+                            dockPosition: pos.id,
+                          },
+                        }))
+                      }
+                      className={`p-3.5 rounded-xl border text-left cursor-pointer car-transition space-y-2.5 ${
+                        selected
+                          ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
+                          : 'bg-zinc-50/60 dark:bg-[#333742]/50 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            {pos.title}
+                          </div>
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug mt-0.5">
+                            {pos.desc}
+                          </p>
+                        </div>
+                        {selected && (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                        )}
+                      </div>
+
+                      {/* Mini schematic showing panel orientation */}
+                      <div
+                        className={`h-14 rounded-xl overflow-hidden relative flex border border-zinc-200/80 dark:border-zinc-700/70 ${
+                          isSidePos ? 'flex-row' : 'flex-col'
+                        } ${isDark ? 'bg-[#21232A]' : 'bg-[#F4F5F7]'}`}
+                      >
+                        {pos.id === 'left' && (
+                          <div
+                            className={`shrink-0 ${
+                              isExpressivePreview
+                                ? 'p-1'
+                                : 'w-4.5 h-full bg-white/95 dark:bg-[#2A2D36]/95 border-r border-zinc-200 dark:border-zinc-700 py-1 flex flex-col items-center justify-between'
+                            }`}
+                          >
+                            <div
+                              className={
+                                isExpressivePreview
+                                  ? 'h-full w-4 rounded-full bg-white/95 dark:bg-[#2A2D36]/95 shadow-sm py-1 flex flex-col items-center justify-between'
+                                  : 'contents'
+                              }
+                            >
+                              <div className="flex flex-col gap-0.5">
+                                <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600" />
+                                <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600" />
+                              </div>
+                              <span
+                                className="w-2 h-2 rounded-full"
+                                style={{ backgroundColor: 'var(--accent-color)' }}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="flex-1 p-1.5 grid grid-cols-2 gap-1">
+                          <div className="rounded bg-white/80 dark:bg-[#2A2D36]/80" />
+                          <div className="rounded bg-white/80 dark:bg-[#2A2D36]/80" />
+                        </div>
+
+                        {pos.id === 'right' && (
+                          <div
+                            className={`shrink-0 ${
+                              isExpressivePreview
+                                ? 'p-1'
+                                : 'w-4.5 h-full bg-white/95 dark:bg-[#2A2D36]/95 border-l border-zinc-200 dark:border-zinc-700 py-1 flex flex-col items-center justify-between'
+                            }`}
+                          >
+                            <div
+                              className={
+                                isExpressivePreview
+                                  ? 'h-full w-4 rounded-full bg-white/95 dark:bg-[#2A2D36]/95 shadow-sm py-1 flex flex-col items-center justify-between'
+                                  : 'contents'
+                              }
+                            >
+                              <div className="flex flex-col gap-0.5">
+                                <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600" />
+                                <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600" />
+                              </div>
+                              <span
+                                className="w-2 h-2 rounded-full"
+                                style={{ backgroundColor: 'var(--accent-color)' }}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {pos.id === 'bottom' && (
+                          <div
+                            className={`shrink-0 ${
+                              isExpressivePreview
+                                ? 'px-1.5 pb-1'
+                                : 'h-4 w-full bg-white/95 dark:bg-[#2A2D36]/95 border-t border-zinc-200 dark:border-zinc-700 px-1.5 flex items-center justify-between'
+                            }`}
+                          >
+                            <div
+                              className={
+                                isExpressivePreview
+                                  ? 'w-full h-3.5 rounded-full bg-white/95 dark:bg-[#2A2D36]/95 shadow-sm px-1.5 flex items-center justify-between'
+                                  : 'contents'
+                              }
+                            >
+                              <span
+                                className="w-2 h-2 rounded-full"
+                                style={{ backgroundColor: 'var(--accent-color)' }}
+                              />
+                              <div className="flex gap-0.5">
+                                <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600" />
+                                <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600" />
+                                <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600" />
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </div>
+
+        {/* Количество значков в панели */}
+        {(() => {
+          const currentDockMax = Math.max(
+            MIN_DOCK_APPS,
+            Math.min(
+              MAX_DOCK_APPS,
+              Math.round(settings.launcherLayout.dockMaxApps ?? DEFAULT_DOCK_MAX_APPS),
+            ),
+          );
+          const pinnedCount = settings.launcherLayout.dockApps.filter((d) => d !== 'home').length;
+          const updateDockMax = (nextMax: number) => {
+            const clamped = Math.max(MIN_DOCK_APPS, Math.min(MAX_DOCK_APPS, Math.round(nextMax)));
+            onUpdateSettings((p) => ({
+              ...p,
+              launcherLayout: {
+                ...p.launcherLayout,
+                dockMaxApps: clamped,
+                dockApps: p.launcherLayout.dockApps.slice(0, clamped),
+              },
+            }));
+          };
+          return (
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    {t('Количество значков в панели')}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {t('Закреплено: {} из {}', pinnedCount, currentDockMax)}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    disabled={currentDockMax <= MIN_DOCK_APPS}
+                    onClick={() => updateDockMax(currentDockMax - 1)}
+                    aria-label={t('Уменьшить количество значков')}
+                    className="w-10 h-10 rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white active:scale-90 car-transition disabled:opacity-35 cursor-pointer"
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <span className="font-mono-tabular text-sm font-semibold w-7 text-center text-zinc-900 dark:text-zinc-100">
+                    {currentDockMax}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentDockMax >= MAX_DOCK_APPS}
+                    onClick={() => updateDockMax(currentDockMax + 1)}
+                    aria-label={t('Увеличить количество значков')}
+                    className="w-10 h-10 rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white active:scale-90 car-transition disabled:opacity-35 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Яркость экрана */}
         {(() => {
           const autoInfo = computeEffectiveBrightness(
@@ -518,121 +1005,6 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
           />
         </div>
 
-        {/* Стиль интерфейса */}
-        <div className="space-y-2.5">
-          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            {t('Стиль интерфейса')}
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {(
-              [
-                {
-                  id: 'moondrive' as UiStyle,
-                  title: 'MoonDrive',
-                  badge: t('Классика'),
-                  desc: t('Матричный минимализм Nothing OS с чёткими рамками'),
-                },
-                {
-                  id: 'apple-tesla' as UiStyle,
-                  title: 'Apple × Tesla',
-                  badge: t('Новое'),
-                  desc: t('Полупрозрачное стекло CarPlay и чистый кокпит Tesla'),
-                },
-              ] as const
-            ).map((styleItem) => {
-              const currentStyle = settings.themeSettings.uiStyle ?? 'moondrive';
-              const selected = currentStyle === styleItem.id;
-              return (
-                <button
-                  key={styleItem.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() =>
-                    onUpdateSettings((p) => {
-                      let nextAccent = p.themeSettings.accentColor;
-                      if (styleItem.id === 'apple-tesla' && nextAccent === 'nothing-red') {
-                        nextAccent = 'apple-blue';
-                      } else if (styleItem.id === 'moondrive' && nextAccent === 'apple-blue') {
-                        nextAccent = 'nothing-red';
-                      }
-                      return {
-                        ...p,
-                        themeSettings: {
-                          ...p.themeSettings,
-                          uiStyle: styleItem.id,
-                          accentColor: nextAccent,
-                        },
-                      };
-                    })
-                  }
-                  className={`p-3 rounded-2xl border text-left flex flex-col gap-2.5 cursor-pointer car-transition ${
-                    selected
-                      ? 'border-[var(--accent-color)] bg-zinc-50 dark:bg-[#333742]/90 shadow-sm'
-                      : 'border-zinc-200 dark:border-zinc-700 bg-zinc-50/50 dark:bg-[#333742]/45 hover:border-zinc-400 dark:hover:border-zinc-500'
-                  }`}
-                >
-                  {/* Mini Visual Preview */}
-                  {styleItem.id === 'moondrive' ? (
-                    <div className="h-14 rounded-lg border border-zinc-200 dark:border-zinc-600 bg-[#F4F5F7] dark:bg-[#21232A] p-1.5 flex flex-col justify-between">
-                      <div className="grid grid-cols-3 gap-1 flex-1">
-                        <span className="rounded bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700" />
-                        <span className="rounded bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 flex items-center justify-center">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#D71921]" />
-                        </span>
-                        <span className="rounded bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700" />
-                      </div>
-                      <div className="mt-1 h-2 rounded bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 flex items-center justify-end px-1 gap-0.5">
-                        <span className="w-2 h-1 rounded-sm bg-zinc-900 dark:bg-white" />
-                        <span className="w-2 h-1 rounded-sm bg-zinc-300 dark:bg-zinc-600" />
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      className="h-14 rounded-xl border border-white/60 dark:border-white/15 p-1.5 flex flex-col justify-between overflow-hidden relative"
-                      style={{
-                        background: isDark
-                          ? 'radial-gradient(circle at 50% 0%, #1C263B 0%, #090B0F 85%)'
-                          : 'linear-gradient(180deg, #F3F6FC 0%, #E1E8F5 100%)',
-                      }}
-                    >
-                      <div className="grid grid-cols-3 gap-1.5 flex-1">
-                        <span className="rounded-lg bg-white/80 dark:bg-white/10 border border-white/80 dark:border-white/15 shadow-xs" />
-                        <span className="rounded-lg bg-white/80 dark:bg-white/10 border border-white/80 dark:border-white/15 shadow-xs flex items-center justify-center">
-                          <span className="w-2 h-2 rounded-full bg-[#0A84FF]" />
-                        </span>
-                        <span className="rounded-lg bg-white/80 dark:bg-white/10 border border-white/80 dark:border-white/15 shadow-xs" />
-                      </div>
-                      <div className="mt-1 h-2.5 rounded-lg bg-white/70 dark:bg-white/10 border border-white/70 dark:border-white/10 flex items-center justify-end px-1 gap-1">
-                        <span className="w-2.5 h-1.5 rounded bg-[#0A84FF]" />
-                        <span className="w-2 h-1.5 rounded bg-zinc-400/50" />
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                          {styleItem.title}
-                        </span>
-                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-zinc-200/75 dark:bg-zinc-700/75 text-zinc-700 dark:text-zinc-300">
-                          {styleItem.badge}
-                        </span>
-                      </div>
-                      <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-400 mt-0.5">
-                        {styleItem.desc}
-                      </p>
-                    </div>
-                    {selected && (
-                      <CheckCircle2 className="w-4 h-4 text-[var(--accent-color)] shrink-0 mt-0.5" />
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         {/* Тема оформления */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
@@ -676,13 +1048,16 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {(
               [
-                { id: 'nothing-red', label: 'Nothing Red', color: '#D71921' },
-                { id: 'apple-blue', label: 'Apple Blue', color: '#0A84FF' },
-                { id: 'apple-green', label: t('EV Зелёный'), color: '#30D158' },
-                { id: 'amber-signal', label: t('Янтарь'), color: '#D97706' },
-                { id: 'ice-blue', label: t('Холодный синий'), color: '#2563EB' },
-                { id: 'pure-mono', label: t('Монохром'), color: '#27272A' },
-              ] as { id: AccentColor; label: string; color: string }[]
+                { id: 'nothing-red', label: 'Nothing Red', light: '#D71921', dark: '#D71921' },
+                { id: 'periwinkle', label: t('Синий туман'), light: '#4E6FA8', dark: '#8FB2EB' },
+                { id: 'ocean-slate', label: t('Спокойный синий'), light: '#2B5C87', dark: '#5D92C2' },
+                { id: 'deep-teal', label: t('Морская волна'), light: '#186E67', dark: '#4AA89E' },
+                { id: 'forest-sage', label: t('Шалфей'), light: '#2D6F4B', dark: '#5EAD7E' },
+                { id: 'dusty-lavender', label: t('Лаванда'), light: '#69509B', dark: '#9D84CF' },
+                { id: 'warm-sand', label: t('Тёплый песок'), light: '#946835', dark: '#C79862' },
+                { id: 'dusty-rose', label: t('Пыльная роза'), light: '#8E4F62', dark: '#C27E92' },
+                { id: 'slate-mist', label: t('Графитовый'), light: '#4A5260', dark: '#9AA3B2' },
+              ] as { id: AccentColor; label: string; light: string; dark: string }[]
             ).map((acc) => {
               const selected = settings.themeSettings.accentColor === acc.id;
               return (
@@ -705,7 +1080,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                   <span className="flex items-center gap-2 min-w-0">
                     <span
                       className="w-3.5 h-3.5 rounded-full shrink-0"
-                      style={{ backgroundColor: acc.color }}
+                      style={{ backgroundColor: isDark ? acc.dark : acc.light }}
                     />
                     <span className="truncate">{acc.label}</span>
                   </span>
@@ -900,6 +1275,22 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
             ariaLabel={t('Подкатегории строки состояния')}
           />
         </div>
+
+        <ToggleCard
+          label={t('Показывать строку состояния')}
+          hint={
+            settings.statusBarSettings.enabled === false
+              ? t('Верхняя панель скрыта — на экране остаётся больше места для виджетов')
+              : t('Отображать верхнюю панель с часами, погодой и системными значками')
+          }
+          checked={settings.statusBarSettings.enabled !== false}
+          onChange={(enabled) =>
+            onUpdateSettings((p) => ({
+              ...p,
+              statusBarSettings: { ...p.statusBarSettings, enabled },
+            }))
+          }
+        />
 
         {barSubTab === 'general' ? (
           <div className="space-y-4">
@@ -1473,8 +1864,19 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
           </div>
         </div>
         <ToggleCard
+          label={t('Жестовое управление свайпами')}
+          hint={t('Свайп влево/вправо переключает трек, свайп вверх/вниз регулирует громкость')}
+          checked={settings.audioSettings.swipeGesturesEnabled ?? true}
+          onChange={(v) =>
+            onUpdateSettings((p) => ({
+              ...p,
+              audioSettings: { ...p.audioSettings, swipeGesturesEnabled: v },
+            }))
+          }
+        />
+        <ToggleCard
           label={t('Компенсация громкости от скорости')}
-          hint={t('Автоматически прибавляет громкость при росте скорости (+0,12% за км/ч)')}
+          hint={t('Плавная автоподстройка громкости на скорости по данным CAN, OBD или GPS')}
           checked={settings.audioSettings.speedVolumeComp}
           onChange={(v) =>
             onUpdateSettings((p) => ({
@@ -1483,6 +1885,180 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
             }))
           }
         />
+
+        {settings.audioSettings.speedVolumeComp && (() => {
+          const svSource: SpeedVolumeSourceMode =
+            settings.audioSettings.speedVolumeSource ?? 'auto';
+          const svMaxBoost = settings.audioSettings.speedVolumeMaxBoost ?? 15;
+          const svMinSpeedKmh = settings.audioSettings.speedVolumeMinSpeedKmh ?? 25;
+          const speedUnitText = speedUnitLabel(
+            settings.vehicleSettings.speedUnit,
+            settings.systemSettings.language,
+          );
+          const displayMinSpeed =
+            convertSpeedValue(
+              svMinSpeedKmh,
+              settings.vehicleSettings.speedUnit,
+              settings.systemSettings.language,
+            ) ?? svMinSpeedKmh;
+          const liveSpeedDisplay =
+            speedVolumeStatus?.speedKmh !== null && speedVolumeStatus?.speedKmh !== undefined
+              ? convertSpeedValue(
+                  speedVolumeStatus.speedKmh,
+                  settings.vehicleSettings.speedUnit,
+                  settings.systemSettings.language,
+                ) ?? Math.round(speedVolumeStatus.speedKmh)
+              : null;
+          const activeBoost = speedVolumeStatus?.boost ?? 0;
+          const effectiveVol =
+            speedVolumeStatus?.effectiveVolume ?? settings.audioSettings.volume;
+          const boostPresets: Array<{ val: number; label: string }> = [
+            { val: 8, label: t('Мягко (+8%)') },
+            { val: 15, label: t('Стандарт (+15%)') },
+            { val: 25, label: t('Трасса (+25%)') },
+          ];
+
+          return (
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3.5">
+              {/* Live status readout */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-zinc-200/80 dark:border-zinc-700">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                    {t('Текущая компенсация')}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono-tabular mt-0.5">
+                    {liveSpeedDisplay !== null && speedVolumeStatus?.activeSource
+                      ? `${liveSpeedDisplay} ${speedUnitText} · ${speedVolumeStatus.activeSource}`
+                      : t('Ожидание сигнала скорости')}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 font-mono-tabular text-xs font-semibold">
+                  <span className="text-zinc-500 dark:text-zinc-400">
+                    {settings.audioSettings.volume}%
+                  </span>
+                  <span aria-hidden="true" className="text-zinc-400">→</span>
+                  <span className="text-zinc-900 dark:text-zinc-100">{effectiveVol}%</span>
+                  <span
+                    className={
+                      activeBoost > 0
+                        ? 'text-[var(--accent-color)]'
+                        : 'text-zinc-400 dark:text-zinc-500'
+                    }
+                  >
+                    (+{activeBoost}%)
+                  </span>
+                </div>
+              </div>
+
+              {/* Speed source selector */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  {t('Источник скорости')}
+                </span>
+                <SegmentedSwitch<SpeedVolumeSourceMode>
+                  value={svSource}
+                  options={[
+                    { value: 'auto', label: t('Авто (CAN/OBD → GPS)') },
+                    { value: 'obd', label: t('OBD / CAN') },
+                    { value: 'gps', label: 'GPS' },
+                  ]}
+                  onChange={(speedVolumeSource) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      audioSettings: { ...p.audioSettings, speedVolumeSource },
+                    }))
+                  }
+                  size="sm"
+                  ariaLabel={t('Источник скорости')}
+                />
+              </div>
+
+              {/* Max boost slider & presets */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    {t('Макс. прибавка на трассе')}
+                  </span>
+                  <span className="font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    +{svMaxBoost}%
+                  </span>
+                </div>
+                <ToggleSlider
+                  min={5}
+                  max={30}
+                  step={1}
+                  value={svMaxBoost}
+                  onChange={(speedVolumeMaxBoost) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      audioSettings: { ...p.audioSettings, speedVolumeMaxBoost },
+                    }))
+                  }
+                  ariaLabel={t('Макс. прибавка на трассе')}
+                  size="sm"
+                />
+                <div className="grid grid-cols-3 gap-2 pt-0.5">
+                  {boostPresets.map((preset) => {
+                    const active = svMaxBoost === preset.val;
+                    return (
+                      <button
+                        key={preset.val}
+                        type="button"
+                        onClick={() =>
+                          onUpdateSettings((p) => ({
+                            ...p,
+                            audioSettings: {
+                              ...p.audioSettings,
+                              speedVolumeMaxBoost: preset.val,
+                            },
+                          }))
+                        }
+                        className={`min-h-[34px] px-2.5 rounded-lg border text-[11px] font-semibold cursor-pointer car-transition ${
+                          active
+                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
+                            : 'bg-white dark:bg-[#22252D] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Start speed threshold */}
+              <div className="space-y-1.5 pt-1 border-t border-zinc-200/80 dark:border-zinc-700">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      {t('Порог начала работы')}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {t('Ниже порога громкость не меняется — без скачков в пробках')}
+                    </div>
+                  </div>
+                  <span className="font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100 shrink-0">
+                    {displayMinSpeed} {speedUnitText}
+                  </span>
+                </div>
+                <ToggleSlider
+                  min={10}
+                  max={60}
+                  step={5}
+                  value={svMinSpeedKmh}
+                  onChange={(speedVolumeMinSpeedKmh) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      audioSettings: { ...p.audioSettings, speedVolumeMinSpeedKmh },
+                    }))
+                  }
+                  ariaLabel={t('Порог начала работы')}
+                  size="sm"
+                />
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Приложение для кнопки «Музыка» */}

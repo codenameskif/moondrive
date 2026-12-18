@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { FmPreset } from '../../hooks/useAudioEngine';
+import type { SpeedVolumeStatus } from '../../utils/speedVolume';
 import type { WeatherData } from '../../hooks/useWeather';
-import type {
+import {
   AudioSettings,
+  BackgroundStyle,
   CanBusStatus,
   CarTelemetry,
   EcoScoreSummary,
@@ -20,7 +22,6 @@ import type {
   SafetySettings,
   TempUnit,
   TpmsBridgeStatus,
-  UiStyle,
   VehicleSettings,
   WidgetId,
   WidgetSize,
@@ -28,6 +29,7 @@ import type {
 import type { ExternalMediaSessionState } from '../../types/nativeBridge';
 import { computeHomeGridPlan } from '../../utils/gridLayout';
 import { hasTpmsReadings } from '../../utils/tpms';
+import { LauncherBackground } from '../LauncherBackground';
 import { ClockWeatherWidget } from '../widgets/ClockWeatherWidget';
 import { DriverBriefingBanner } from '../widgets/DriverBriefingBanner';
 import { HomeCompassWidget } from '../widgets/HomeCompassWidget';
@@ -54,6 +56,7 @@ interface HomeViewProps {
   osmRoadInfo?: OsmRoadMatch;
   vehicleSettings: VehicleSettings;
   audioSettings: AudioSettings;
+  speedVolumeStatus?: SpeedVolumeStatus;
   maintenanceSettings?: MaintenanceSettings;
   firstAidSettings?: FirstAidSettings;
   safetySettings?: SafetySettings;
@@ -63,7 +66,8 @@ interface HomeViewProps {
   onOpenRoadChecklist?: () => void;
   language?: LanguageCode;
   tempUnit?: TempUnit;
-  uiStyle?: UiStyle;
+  backgroundStyle?: BackgroundStyle;
+  hideBackground?: boolean;
   reduceMotion: boolean;
   playLaunchAnimation?: boolean;
   onLaunchAnimationDone?: () => void;
@@ -98,6 +102,8 @@ interface HomeViewProps {
   readSpectrum: (target: Uint8Array<ArrayBuffer>) => boolean;
   readWaveform: (target: Uint8Array<ArrayBuffer>) => boolean;
   onOpenFullMedia: () => void;
+  onOpenFullWeather?: () => void;
+  onOpenWeatherSettings?: () => void;
   onOpenVehicleView: () => void;
   onOpenTpmsView?: () => void;
   onOpenMaintenance?: () => void;
@@ -143,6 +149,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   osmRoadInfo,
   vehicleSettings,
   audioSettings,
+  speedVolumeStatus,
   maintenanceSettings,
   firstAidSettings,
   safetySettings,
@@ -152,7 +159,8 @@ export const HomeView = React.memo<HomeViewProps>(({
   onOpenRoadChecklist,
   language = 'auto',
   tempUnit = 'c',
-  uiStyle = 'moondrive',
+  backgroundStyle = 'aero',
+  hideBackground = false,
   reduceMotion,
   playLaunchAnimation = false,
   onLaunchAnimationDone,
@@ -187,6 +195,8 @@ export const HomeView = React.memo<HomeViewProps>(({
   readSpectrum,
   readWaveform,
   onOpenFullMedia,
+  onOpenFullWeather,
+  onOpenWeatherSettings,
   onOpenVehicleView,
   onOpenTpmsView,
   onOpenMaintenance,
@@ -266,6 +276,7 @@ export const HomeView = React.memo<HomeViewProps>(({
             fmFrequency={fmFrequency}
             fmPresets={fmPresets}
             audioSettings={audioSettings}
+            speedVolumeStatus={speedVolumeStatus}
             isLiked={isLiked}
             reduceMotion={reduceMotion}
             onTogglePlay={onTogglePlay}
@@ -308,6 +319,8 @@ export const HomeView = React.memo<HomeViewProps>(({
             weatherError={weatherError}
             tempUnit={tempUnit}
             onRefreshWeather={onRefreshWeather}
+            onOpenFullWeather={onOpenFullWeather}
+            onOpenWeatherSettings={onOpenWeatherSettings}
             onCycleSize={onCycleSize}
           />
         );
@@ -342,167 +355,17 @@ export const HomeView = React.memo<HomeViewProps>(({
 
   return (
     <div className="relative h-full p-2 overflow-y-auto md:overflow-hidden car-scroll">
-      {/* Subtle Automotive Abstract Background (parallel speed ribbons, telemetry arcs & dot grid) */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 overflow-hidden select-none text-zinc-900 dark:text-zinc-100 ${
-          launchActive ? 'home-bg-launch-in' : ''
-        }`}
-      >
-        {uiStyle === 'apple-tesla' ? (
-          <svg
-            viewBox="0 0 1280 720"
-            preserveAspectRatio="xMidYMid slice"
-            className="w-full h-full"
-          >
-            <defs>
-              <radialGradient id="atStudioHalo" cx="50%" cy="-6%" r="68%">
-                <stop offset="0%" stopColor="var(--accent-color)" stopOpacity="0.16" />
-                <stop offset="48%" stopColor="var(--accent-color)" stopOpacity="0.045" />
-                <stop offset="100%" stopColor="var(--accent-color)" stopOpacity="0" />
-              </radialGradient>
-              <radialGradient id="atStudioSoftCorner" cx="84%" cy="84%" r="48%">
-                <stop offset="0%" stopColor="currentColor" stopOpacity="0.055" />
-                <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-              </radialGradient>
-              <linearGradient id="atHorizonStroke" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="currentColor" stopOpacity="0" />
-                <stop offset="30%" stopColor="currentColor" stopOpacity="0.12" />
-                <stop offset="50%" stopColor="var(--accent-color)" stopOpacity="0.28" />
-                <stop offset="70%" stopColor="currentColor" stopOpacity="0.12" />
-                <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-
-            {/* Calm Apple Studio overhead light + Tesla cockpit horizon */}
-            <rect width="1280" height="720" fill="url(#atStudioHalo)" />
-            <rect width="1280" height="720" fill="url(#atStudioSoftCorner)" />
-
-            <ellipse
-              cx="640"
-              cy="640"
-              rx="660"
-              ry="180"
-              fill="none"
-              stroke="url(#atHorizonStroke)"
-              strokeWidth="1.25"
-            />
-            <ellipse
-              cx="640"
-              cy="668"
-              rx="520"
-              ry="135"
-              fill="none"
-              stroke="currentColor"
-              strokeOpacity="0.06"
-              strokeWidth="1"
-            />
-          </svg>
-        ) : (
-          <svg
-            viewBox="0 0 1280 720"
-            preserveAspectRatio="xMidYMid slice"
-            className="w-full h-full"
-          >
-            <defs>
-              <radialGradient id="homeBgAccentGlow" cx="76%" cy="24%" r="48%">
-                <stop offset="0%" stopColor="var(--accent-color)" stopOpacity="0.11" />
-                <stop offset="55%" stopColor="var(--accent-color)" stopOpacity="0.03" />
-                <stop offset="100%" stopColor="var(--accent-color)" stopOpacity="0" />
-              </radialGradient>
-              <radialGradient id="homeBgNeutralGlow" cx="18%" cy="32%" r="45%">
-                <stop offset="0%" stopColor="currentColor" stopOpacity="0.045" />
-                <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-              </radialGradient>
-              <pattern id="homeBgDots" width="22" height="22" patternUnits="userSpaceOnUse">
-                <circle cx="2" cy="2" r="1" fill="currentColor" fillOpacity="0.09" />
-              </pattern>
-              <linearGradient id="homeBgDotFade" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.85" />
-                <stop offset="55%" stopColor="#ffffff" stopOpacity="0.25" />
-                <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-              </linearGradient>
-              <mask id="homeBgDotMask">
-                <rect width="1280" height="720" fill="url(#homeBgDotFade)" />
-              </mask>
-            </defs>
-
-            {/* Soft ambient glow & subtle Nothing-inspired dot matrix */}
-            <rect width="1280" height="720" fill="url(#homeBgAccentGlow)" />
-            <rect width="1280" height="720" fill="url(#homeBgNeutralGlow)" />
-            <rect width="1280" height="720" fill="url(#homeBgDots)" mask="url(#homeBgDotMask)" />
-
-            {/* Precision geometric instrument arcs */}
-            <g fill="none" stroke="currentColor">
-              <circle cx="980" cy="150" r="210" strokeOpacity="0.06" strokeWidth="1" />
-              <circle
-                cx="980"
-                cy="150"
-                r="285"
-                strokeOpacity="0.055"
-                strokeWidth="1"
-                strokeDasharray="4 8"
-              />
-              <circle cx="980" cy="150" r="365" strokeOpacity="0.04" strokeWidth="1" />
-              <line x1="980" y1="138" x2="980" y2="162" strokeOpacity="0.1" strokeWidth="1" />
-              <line x1="968" y1="150" x2="992" y2="150" strokeOpacity="0.1" strokeWidth="1" />
-            </g>
-
-            {/* Flowing parallel aerodynamic contour stripes */}
-            <g fill="none">
-              <path
-                d="M -120 390 C 160 220, 470 430, 810 235 C 1030 108, 1210 155, 1400 70"
-                stroke="currentColor"
-                strokeOpacity="0.05"
-                strokeWidth="1.2"
-              />
-              <path
-                d="M -120 412 C 168 242, 478 452, 818 257 C 1038 130, 1218 177, 1400 92"
-                stroke="currentColor"
-                strokeOpacity="0.06"
-                strokeWidth="1.2"
-              />
-              <path
-                d="M -120 434 C 176 264, 486 474, 826 279 C 1046 152, 1226 199, 1400 114"
-                stroke="var(--accent-color)"
-                strokeOpacity="0.22"
-                strokeWidth="1.5"
-              />
-              <path
-                d="M -120 456 C 184 286, 494 496, 834 301 C 1054 174, 1234 221, 1400 136"
-                stroke="currentColor"
-                strokeOpacity="0.07"
-                strokeWidth="1.2"
-              />
-              <path
-                d="M -120 478 C 192 308, 502 518, 842 323 C 1062 196, 1242 243, 1400 158"
-                stroke="currentColor"
-                strokeOpacity="0.055"
-                strokeWidth="1.2"
-              />
-              <path
-                d="M -120 500 C 200 330, 510 540, 850 345 C 1070 218, 1250 265, 1400 180"
-                stroke="currentColor"
-                strokeOpacity="0.045"
-                strokeWidth="1.1"
-              />
-              <path
-                d="M -120 522 C 208 352, 518 562, 858 367 C 1078 240, 1258 287, 1400 202"
-                stroke="var(--accent-color)"
-                strokeOpacity="0.11"
-                strokeWidth="1.1"
-              />
-            </g>
-
-            {/* Crisp diagonal speed lines in upper-left open canvas */}
-            <g fill="none" stroke="currentColor" strokeOpacity="0.055" strokeWidth="1">
-              <line x1="64" y1="78" x2="210" y2="78" />
-              <line x1="64" y1="88" x2="152" y2="88" />
-              <line x1="64" y1="98" x2="112" y2="98" />
-            </g>
-          </svg>
-        )}
-      </div>
+      {/* Subtle Automotive Abstract Background */}
+      {!hideBackground && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 overflow-hidden select-none text-zinc-900 dark:text-zinc-100 ${
+            launchActive ? 'home-bg-launch-in' : ''
+          }`}
+        >
+          <LauncherBackground style={backgroundStyle} variant="home" />
+        </div>
+      )}
 
       {/* 6-Region (3-Column × 2-Row) Viewport-Locked Bento Grid */}
       <div
@@ -513,7 +376,11 @@ export const HomeView = React.memo<HomeViewProps>(({
         }`}
       >
         {isBottomCompactBarOnly && (
-          <div className="md:col-start-1 md:col-span-3 md:row-start-1 flex flex-col justify-between gap-2 px-1.5 sm:px-2 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2.5 min-w-0">
+          <div
+            className={`md:col-start-1 md:col-span-3 md:row-start-1 flex flex-col justify-between gap-2 px-1.5 sm:px-2 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2.5 min-w-0 ${
+              backgroundStyle === 'matte-black' ? 'dark text-zinc-100' : ''
+            }`}
+          >
             <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2.5 sm:gap-3 min-w-0">
               <div
                 className={`min-w-0 md:justify-self-start flex flex-col items-start gap-1 ${
@@ -630,4 +497,3 @@ export const HomeView = React.memo<HomeViewProps>(({
     </div>
   );
 });
-
