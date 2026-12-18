@@ -201,7 +201,10 @@ class SystemAudioController(
             val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             val span = (maxVol - minVol).coerceAtLeast(1)
             val targetIndex = (minVol + ((clamped / 100f) * span).roundToInt()).coerceIn(minVol, maxVol)
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetIndex, 0)
+            val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if (targetIndex != curVol) {
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetIndex, 0)
+            }
             val actual = getVolumePercent()
             val muted = isMuted() || (clamped == 0 && actual == 0)
             lastObservedVolume = actual
