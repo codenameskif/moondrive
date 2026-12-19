@@ -57,6 +57,87 @@ function formatClockParts(
   };
 }
 
+interface MinuteDrumProps {
+  minute: number;
+  reduceMotion?: boolean;
+  className?: string;
+}
+
+const DRUM_OFFSETS = [-3, -2, -1, 0, 1, 2, 3] as const;
+
+function getDrumVisuals(offset: number): { yEm: number; scale: number; opacity: number } {
+  const abs = Math.abs(offset);
+  const sign = offset < 0 ? -1 : offset > 0 ? 1 : 0;
+  if (abs === 0) return { yEm: 0, scale: 1, opacity: 1 };
+  if (abs === 1) return { yEm: sign * 0.88, scale: 0.84, opacity: 0.56 };
+  if (abs === 2) return { yEm: sign * 1.56, scale: 0.7, opacity: 0.28 };
+  return { yEm: sign * 2.12, scale: 0.58, opacity: 0 };
+}
+
+const MinuteDrum: React.FC<MinuteDrumProps> = ({
+  minute,
+  reduceMotion = false,
+  className = '',
+}) => {
+  const [rollState, setRollState] = useState<{
+    minute: number;
+    tick: number;
+    animate: boolean;
+  }>({ minute, tick: 0, animate: false });
+
+  if (minute !== rollState.minute) {
+    const delta = (minute - rollState.minute + 60) % 60;
+    setRollState({
+      minute,
+      tick: delta === 1 ? rollState.tick + 1 : rollState.tick,
+      animate: delta === 1,
+    });
+  }
+
+  const mmLabel = String(rollState.minute).padStart(2, '0');
+  const transition =
+    reduceMotion || !rollState.animate
+      ? 'none'
+      : 'transform 560ms cubic-bezier(0.22, 1, 0.36, 1), opacity 560ms cubic-bezier(0.22, 1, 0.36, 1)';
+
+  return (
+    <span
+      className={`relative inline-flex items-center justify-center h-full overflow-hidden clock-minute-mask select-none ${className}`}
+    >
+      <span className="sr-only">{mmLabel}</span>
+      {/* Invisible width reservation so the drum never causes horizontal jitter */}
+      <span
+        aria-hidden="true"
+        className="invisible font-display tabular-nums font-medium leading-none tracking-[-0.03em]"
+      >
+        00
+      </span>
+      <span aria-hidden="true" className="absolute inset-0">
+        {DRUM_OFFSETS.map((rel) => {
+          const itemKey = rollState.tick + rel;
+          const offset = itemKey - rollState.tick;
+          const value = ((rollState.minute + offset) % 60 + 60) % 60;
+          const { yEm, scale, opacity } = getDrumVisuals(offset);
+
+          return (
+            <span
+              key={itemKey}
+              className="absolute inset-x-0 top-1/2 flex items-center justify-center font-display tabular-nums font-medium leading-none tracking-[-0.03em] text-zinc-900 dark:text-white will-change-transform"
+              style={{
+                transform: `translate3d(0, calc(-50% + ${yEm}em), 0) scale(${scale})`,
+                opacity,
+                transition,
+              }}
+            >
+              {String(value).padStart(2, '0')}
+            </span>
+          );
+        })}
+      </span>
+    </span>
+  );
+};
+
 interface AnalogDialProps {
   date: Date;
   className?: string;
@@ -170,8 +251,8 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
 
   const locale = getAppLocale();
   const { hh, mm, ss, period } = formatClockParts(clock, timeFormat);
+  const minuteNum = clock.getMinutes();
   const timeMain = `${hh}:${mm}`;
-  const secondsPct = (clock.getSeconds() / 60) * 100;
 
   const weekdayLong = clock.toLocaleDateString(locale, { weekday: 'long' });
   const dateLong = clock.toLocaleDateString(locale, {
@@ -210,6 +291,8 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
     );
   };
 
+  const isCompactDigital = !isFull && !isColumn && mode === 'digital';
+
   return (
     <section
       aria-label={t('Часы')}
@@ -220,25 +303,37 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
             ? isExpandedStyle
               ? 'p-4 gap-3'
               : 'p-3 gap-2'
-            : isExpandedStyle
-              ? 'p-3.5 gap-2'
-              : 'px-3 pt-2.5 pb-2.5 gap-1'
+            : isCompactDigital
+              ? isExpandedStyle
+                ? 'p-0 min-h-[180px] md:min-h-0'
+                : 'p-0 min-h-[144px] md:min-h-0'
+              : isExpandedStyle
+                ? 'p-3.5 gap-2'
+                : 'px-3 pt-2.5 pb-2.5 gap-1'
       }`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 shrink-0 min-h-[26px]">
+      <div
+        className={`flex items-center justify-between gap-2 shrink-0 min-h-[26px] ${
+          isCompactDigital ? 'absolute inset-x-0 top-0 z-20 px-3 pt-2.5 pointer-events-none' : ''
+        }`}
+      >
         <div className="flex items-center gap-1.5 min-w-0">
-          <Clock className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
+          <Clock
+            className={`w-3.5 h-3.5 text-[var(--accent-color)] shrink-0 ${
+              isCompactDigital ? 'opacity-85' : ''
+            }`}
+          />
           <span
             className={`font-semibold text-zinc-900 dark:text-zinc-100 truncate ${
-              isFull ? 'text-base sm:text-lg' : 'text-xs'
+              isFull ? 'text-base sm:text-lg' : isCompactDigital ? 'text-[11px] opacity-75' : 'text-xs'
             }`}
           >
             {t('Часы')}
           </span>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className={`flex items-center gap-1 shrink-0 ${isCompactDigital ? 'pointer-events-auto' : ''}`}>
           {isFull && onOpenCalendar && (
             <button
               type="button"
@@ -275,27 +370,32 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
 
       {/* Body */}
       {isFull ? (
-        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-5">
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3">
           {mode === 'analog' ? (
             <AnalogDial date={clock} className="w-56 h-56 sm:w-64 sm:h-64" />
           ) : (
-            <div className="flex items-baseline gap-2.5">
-              <span className="font-mono-tabular font-bold text-7xl sm:text-8xl xl:text-9xl leading-none tracking-tight text-zinc-900 dark:text-zinc-100">
-                {timeMain}
+            <div className="flex items-center justify-center h-[260px] sm:h-[360px] xl:h-[420px] max-h-full text-[84px] sm:text-[116px] xl:text-[138px]">
+              <span className="font-display tabular-nums font-medium leading-none tracking-[-0.03em] text-zinc-900 dark:text-white inline-flex items-center">
+                {hh}
+                <span className="inline-block pb-[0.08em] px-[0.03em] opacity-90">:</span>
               </span>
-              <div className="flex flex-col items-start">
+              <MinuteDrum minute={minuteNum} reduceMotion={reduceMotion} />
+              <span
+                className="flex flex-col items-start justify-end ml-2 shrink-0"
+                style={{ height: '0.72em' }}
+              >
                 {period && (
-                  <span className="text-sm sm:text-base font-bold text-zinc-500 dark:text-zinc-400 leading-none mb-1">
+                  <span className="text-sm sm:text-base font-bold text-zinc-500 dark:text-zinc-400 leading-none mb-auto">
                     {period}
                   </span>
                 )}
                 <span
-                  className="font-mono-tabular font-semibold text-3xl sm:text-4xl xl:text-5xl leading-none"
+                  className="font-mono-tabular font-semibold text-2xl sm:text-3xl xl:text-4xl leading-none"
                   style={{ color: 'var(--accent-color)' }}
                 >
                   :{ss}
                 </span>
-              </div>
+              </span>
             </div>
           )}
 
@@ -325,33 +425,64 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
           </div>
         </div>
       ) : isColumn ? (
-        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-4 text-center">
-          <AnalogDial
-            date={clock}
-            className={mode === 'analog' ? 'w-36 h-36 sm:w-40 sm:h-40' : 'w-28 h-28 opacity-95'}
-          />
-          <div>
-            <div className="flex items-baseline justify-center gap-1">
-              <span className="font-mono-tabular font-bold text-4xl xl:text-5xl leading-none tracking-tight text-zinc-900 dark:text-zinc-100">
-                {timeMain}
-              </span>
-              <span
-                className="font-mono-tabular font-semibold text-xl leading-none"
-                style={{ color: 'var(--accent-color)' }}
-              >
-                :{ss}
-              </span>
-              {period && (
-                <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 ml-0.5">
-                  {period}
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 text-center">
+          {mode === 'analog' ? (
+            <>
+              <AnalogDial date={clock} className="w-36 h-36 sm:w-40 sm:h-40" />
+              <div>
+                <div className="flex items-baseline justify-center gap-1">
+                  <span className="font-mono-tabular font-bold text-4xl xl:text-5xl leading-none tracking-tight text-zinc-900 dark:text-zinc-100">
+                    {timeMain}
+                  </span>
+                  <span
+                    className="font-mono-tabular font-semibold text-xl leading-none"
+                    style={{ color: 'var(--accent-color)' }}
+                  >
+                    :{ss}
+                  </span>
+                  {period && (
+                    <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 ml-0.5">
+                      {period}
+                    </span>
+                  )}
+                </div>
+                {renderDateButton(
+                  `${weekdayLong}, ${dateLong}`,
+                  'text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 capitalize mt-1.5',
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex-1 min-h-0 w-full flex items-center justify-center text-[64px] sm:text-[74px] xl:text-[82px]">
+                <span className="font-display tabular-nums font-medium leading-none tracking-[-0.03em] text-zinc-900 dark:text-white inline-flex items-center">
+                  {hh}
+                  <span className="inline-block pb-[0.08em] px-[0.02em] opacity-90">:</span>
                 </span>
+                <MinuteDrum minute={minuteNum} reduceMotion={reduceMotion} />
+                <span
+                  className="flex flex-col items-start justify-end ml-1.5 shrink-0"
+                  style={{ height: '0.72em' }}
+                >
+                  {period && (
+                    <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 leading-none mb-auto">
+                      {period}
+                    </span>
+                  )}
+                  <span
+                    className="font-mono-tabular font-semibold text-lg sm:text-xl xl:text-2xl leading-none"
+                    style={{ color: 'var(--accent-color)' }}
+                  >
+                    :{ss}
+                  </span>
+                </span>
+              </div>
+              {renderDateButton(
+                `${weekdayLong}, ${dateLong}`,
+                'text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 capitalize shrink-0 pb-1',
               )}
-            </div>
-            {renderDateButton(
-              `${weekdayLong}, ${dateLong}`,
-              'text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 capitalize mt-1.5',
-            )}
-          </div>
+            </>
+          )}
         </div>
       ) : mode === 'analog' ? (
         <div className="flex-1 min-h-0 flex items-center justify-center gap-3.5 px-1">
@@ -387,57 +518,48 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 flex flex-col justify-center">
-          <div className="flex items-baseline gap-1.5">
-            <span
-              className={`font-mono-tabular font-bold leading-none tracking-tight text-zinc-900 dark:text-zinc-100 ${
-                isExpandedStyle ? 'text-6xl' : 'text-5xl xl:text-[52px]'
-              }`}
-            >
-              {timeMain}
+        <div className="absolute inset-0 flex items-center justify-center px-3">
+          <div
+            className={`h-full flex items-center leading-none ${
+              isExpandedStyle
+                ? 'text-[68px] xl:text-[76px]'
+                : 'text-[56px] xl:text-[62px]'
+            }`}
+          >
+            <span className="relative inline-flex items-center">
+              <span className="font-display tabular-nums font-medium leading-none tracking-[-0.03em] text-zinc-900 dark:text-white inline-flex items-center">
+                {hh}
+                <span className="inline-block pb-[0.08em] px-[0.02em] opacity-90">:</span>
+              </span>
+              <span className="absolute left-0.5 top-full mt-1.5 z-20 max-w-full">
+                {renderDateButton(
+                  dateCompact,
+                  `block truncate text-zinc-500 dark:text-zinc-400 capitalize leading-tight font-sans font-normal tracking-normal ${
+                    isExpandedStyle ? 'text-xs' : 'text-[10px]'
+                  }`,
+                )}
+              </span>
             </span>
-            <div className="flex flex-col items-start">
+            <MinuteDrum minute={minuteNum} reduceMotion={reduceMotion} />
+            <span
+              className="flex flex-col items-start justify-end ml-1 shrink-0"
+              style={{ height: '0.72em' }}
+            >
               {period && (
-                <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 leading-none mb-0.5">
+                <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 leading-none mb-auto">
                   {period}
                 </span>
               )}
               <span
                 className={`font-mono-tabular font-semibold leading-none ${
-                  isExpandedStyle ? 'text-2xl' : 'text-xl'
+                  isExpandedStyle ? 'text-xl xl:text-2xl' : 'text-[17px] xl:text-xl'
                 }`}
                 style={{ color: 'var(--accent-color)' }}
               >
                 :{ss}
               </span>
-            </div>
+            </span>
           </div>
-          {renderDateButton(
-            dateCompact,
-            `text-zinc-600 dark:text-zinc-400 capitalize truncate mt-1 ${
-              isExpandedStyle ? 'text-sm' : 'text-xs'
-            }`,
-          )}
-        </div>
-      )}
-
-      {/* Subtle 60-second progress indicator in digital mode */}
-      {mode === 'digital' && !isColumn && (
-        <div
-          aria-hidden="true"
-          className="h-1 w-full rounded-full bg-zinc-200/80 dark:bg-zinc-700/70 overflow-hidden shrink-0"
-        >
-          <div
-            className="h-full rounded-full"
-            style={{
-              width: `${secondsPct}%`,
-              backgroundColor: 'var(--accent-color)',
-              transition:
-                reduceMotion || clock.getSeconds() === 0
-                  ? 'none'
-                  : 'width 400ms cubic-bezier(0.22, 1, 0.36, 1)',
-            }}
-          />
         </div>
       )}
     </section>

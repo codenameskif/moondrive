@@ -2435,8 +2435,6 @@
   "Фон главного экрана": "Home screen background",
   "Аэродинамика": "Aerodynamics",
   "Потоки, дуги и сетка": "Flow lines, arcs & dots",
-  "Полигоны": "Poly Mesh",
-  "Геометрическая сеть и грани": "Geometric mesh & facets",
   "Волокно": "Fiber Wave",
   "Волновые нити и частицы": "Flowing strands & particles",
   "Микросхема": "Circuit",
@@ -2802,5 +2800,12 @@
   "Цифровые": "Digital",
   "Аналоговые": "Analog",
   "Переключить вид часов": "Switch clock face",
-  "Температура, ветер, влажность и прогноз на 3 шага": "Temperature, wind, humidity, and 3-step forecast"
+  "Температура, ветер, влажность и прогноз на 3 шага": "Temperature, wind, humidity, and 3-step forecast",
+  "Сферические орбиты и спутники": "Spherical orbits & satellites",
+  "Обновлено в {}": "Updated at {}",
+  "Ощущается как {}": "Feels like {}",
+  "Влажность {}%": "Humidity {}%",
+  "Мин: {}": "Min: {}",
+  "Макс: {}": "Max: {}",
+  "Ближайшие 6 часов": "Next 6 hours"
 }

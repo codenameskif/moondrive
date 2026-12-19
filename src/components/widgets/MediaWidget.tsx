@@ -5,6 +5,7 @@ import {
   AudioLines,
   Bluetooth,
   BookmarkPlus,
+  CirclePlus,
   Disc3,
   FolderOpen,
   HardDrive,
@@ -166,7 +167,7 @@ function readNativeMediaApp(): ActiveMediaAppInfo | null {
 
 type RgbTuple = [number, number, number];
 
-const DEFAULT_MEDIA_TINT: RgbTuple = [74, 62, 62];
+const DEFAULT_MEDIA_TINT: RgbTuple = [40, 44, 54];
 const DEFAULT_FM_TINT: RgbTuple = [46, 55, 70];
 const coverColorCache = new Map<string, RgbTuple>();
 
@@ -714,15 +715,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               <h3 className="font-display text-base font-bold text-white leading-tight truncate drop-shadow-xs">
                 {activeSource === 'bluetooth' ? t('Нет BT Audio потока') : t('Треки не выбраны')}
               </h3>
-              {activeSource !== 'bluetooth' ? (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="text-xs sm:text-sm font-medium text-white/90 hover:text-white underline underline-offset-2 cursor-pointer truncate block max-w-full text-left"
-                >
-                  {t('Выбрать аудиофайлы')}
-                </button>
-              ) : (
+              {activeSource === 'bluetooth' && (
                 <p className="text-xs sm:text-sm text-white/80 truncate">
                   {t('Подключите устройство')}
                 </p>
@@ -733,40 +726,54 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
 
         {/* Lower-Left Controls + Bottom Full-Width White Progress Bar */}
         <div className="flex flex-col gap-1 shrink-0">
-          <div className="flex items-center gap-2 sm:gap-3 -ml-1.5">
-            <button
-              type="button"
-              disabled={!canSkipTracks || isFm}
-              onClick={onPrev}
-              aria-label={t('Предыдущий трек')}
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
-            >
-              <SkipBack className="w-5 h-5 fill-current drop-shadow-xs" />
-            </button>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 sm:gap-3 -ml-1.5">
+              <button
+                type="button"
+                disabled={!canSkipTracks || isFm}
+                onClick={onPrev}
+                aria-label={t('Предыдущий трек')}
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
+              >
+                <SkipBack className="w-5 h-5 fill-current drop-shadow-xs" />
+              </button>
 
-            <button
-              type="button"
-              disabled={!canTogglePlayback}
-              onClick={onTogglePlay}
-              aria-label={isPlaying ? t('Пауза') : t('Воспроизвести')}
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer shrink-0"
-            >
-              {isPlaying ? (
-                <Pause className="w-7 h-7 fill-current drop-shadow-xs" />
-              ) : (
-                <Play className="w-7 h-7 fill-current ml-0.5 drop-shadow-xs" />
-              )}
-            </button>
+              <button
+                type="button"
+                disabled={!canTogglePlayback}
+                onClick={onTogglePlay}
+                aria-label={isPlaying ? t('Пауза') : t('Воспроизвести')}
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer shrink-0"
+              >
+                {isPlaying ? (
+                  <Pause className="w-7 h-7 fill-current drop-shadow-xs" />
+                ) : (
+                  <Play className="w-7 h-7 fill-current ml-0.5 drop-shadow-xs" />
+                )}
+              </button>
 
-            <button
-              type="button"
-              disabled={!canSkipTracks || isFm}
-              onClick={onNext}
-              aria-label={t('Следующий трек')}
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
-            >
-              <SkipForward className="w-5 h-5 fill-current drop-shadow-xs" />
-            </button>
+              <button
+                type="button"
+                disabled={!canSkipTracks || isFm}
+                onClick={onNext}
+                aria-label={t('Следующий трек')}
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
+              >
+                <SkipForward className="w-5 h-5 fill-current drop-shadow-xs" />
+              </button>
+            </div>
+
+            {!isFm && activeSource !== 'bluetooth' && (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title={t('Выбрать аудиофайлы')}
+                aria-label={t('Выбрать аудиофайлы')}
+                className="w-9 h-9 -mr-1 rounded-xl flex items-center justify-center text-white/85 hover:text-white hover:bg-white/15 active:scale-[0.95] car-transition cursor-pointer shrink-0"
+              >
+                <CirclePlus className="w-5.5 h-5.5 drop-shadow-xs" />
+              </button>
+            )}
           </div>
 
           <CompactMediaProgress

@@ -216,10 +216,10 @@ describe('MCU sleep/wake media & OBD/TPMS auto-reconnect defaults and validation
 describe('Automatic mileage maintenance reminders & settings sanitization', () => {
   it('sanitizes autoSyncOdometer defaults and overrides', () => {
     const defaults = sanitizeLauncherSettings({}, DEFAULT_SETTINGS);
-    expect(defaults.maintenanceSettings.autoSyncOdometer).toBe(true);
+    expect(defaults.maintenanceSettings.autoSyncOdometer).toBe(false);
     expect(defaults.launcherLayout.homeWidgetStyle).toBe('compact');
 
-    const disabled = sanitizeLauncherSettings(
+    const enabled = sanitizeLauncherSettings(
       {
         ...DEFAULT_SETTINGS,
         launcherLayout: {
@@ -228,13 +228,13 @@ describe('Automatic mileage maintenance reminders & settings sanitization', () =
         },
         maintenanceSettings: {
           ...DEFAULT_SETTINGS.maintenanceSettings,
-          autoSyncOdometer: false,
+          autoSyncOdometer: true,
         },
       },
       DEFAULT_SETTINGS,
     );
-    expect(disabled.maintenanceSettings.autoSyncOdometer).toBe(false);
-    expect(disabled.launcherLayout.homeWidgetStyle).toBe('expanded');
+    expect(enabled.maintenanceSettings.autoSyncOdometer).toBe(true);
+    expect(enabled.launcherLayout.homeWidgetStyle).toBe('expanded');
 
     const invalidStyle = sanitizeLauncherSettings(
       {

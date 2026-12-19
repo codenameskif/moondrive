@@ -2,13 +2,13 @@ export type ThemeMode = 'auto-time' | 'light' | 'dark';
 export type BackgroundStyle =
   | 'matte-black'
   | 'aero'
-  | 'plexus'
   | 'wave'
   | 'circuit'
   | 'topo'
   | 'hex'
   | 'radar'
-  | 'horizon';
+  | 'horizon'
+  | 'orbit';
 export type DockStyle = 'classic' | 'm3-expressive';
 export type DockPosition = 'bottom' | 'left' | 'right';
 export type AccentColor =

@@ -8,69 +8,6 @@ interface LauncherBackgroundProps {
   preview?: boolean;
 }
 
-const PLEXUS_NODES: Array<[number, number, number, boolean?]> = [
-  [65, 110, 2.5],
-  [185, 68, 3],
-  [310, 145, 4.2, true],
-  [145, 240, 3.2],
-  [275, 285, 2.5],
-  [430, 82, 3],
-  [540, 175, 4.5, true],
-  [410, 245, 2.8],
-  [680, 62, 2.6],
-  [790, 158, 3.6],
-  [645, 268, 2.8],
-  [930, 95, 4.2, true],
-  [1065, 172, 3.2],
-  [1195, 78, 2.8],
-  [1230, 255, 3.8],
-  [85, 465, 3],
-  [215, 395, 4, true],
-  [360, 485, 2.6],
-  [175, 615, 3.2],
-  [335, 650, 2.8],
-  [520, 560, 3.5],
-  [735, 595, 4, true],
-  [915, 445, 3.2],
-  [1055, 370, 4.4, true],
-  [1185, 485, 3],
-  [995, 610, 3.4],
-  [1140, 665, 2.8],
-  [835, 675, 2.6],
-];
-
-const PLEXUS_EDGES: Array<[number, number, boolean?]> = [
-  [0, 1], [1, 2], [2, 3], [3, 0], [0, 4], [3, 4], [2, 4],
-  [1, 5], [5, 2], [5, 6, true], [2, 7], [7, 6], [4, 7],
-  [5, 8], [8, 6], [6, 9, true], [8, 9], [6, 10], [7, 10], [9, 10],
-  [8, 11], [9, 11, true], [11, 12], [9, 12], [11, 13], [13, 12], [12, 14], [13, 14],
-  [3, 15], [3, 16, true], [15, 16], [4, 16], [16, 17], [4, 17], [15, 18], [16, 18],
-  [18, 19], [16, 19], [17, 19], [17, 20], [19, 20], [7, 17],
-  [10, 21], [20, 21, true], [21, 22], [10, 22], [22, 23, true], [9, 23], [12, 23],
-  [14, 23], [23, 24], [14, 24], [22, 25], [23, 25], [24, 25], [25, 26], [24, 26],
-  [21, 27], [22, 27], [25, 27],
-];
-
-const PLEXUS_FACES: Array<[number, number, number, boolean?]> = [
-  [0, 1, 2],
-  [2, 3, 4, true],
-  [1, 5, 2],
-  [5, 6, 7, true],
-  [6, 9, 10],
-  [8, 9, 11],
-  [9, 11, 12, true],
-  [11, 12, 13],
-  [12, 13, 14],
-  [3, 15, 16],
-  [16, 17, 19, true],
-  [17, 19, 20],
-  [20, 21, 22],
-  [9, 12, 23],
-  [22, 23, 25, true],
-  [23, 24, 25],
-  [21, 22, 27],
-];
-
 const WAVE_STRANDS = Array.from({ length: 13 }, (_, idx) => {
   const t = idx / 12;
   const yStart = 315 - t * 145;
@@ -106,6 +43,132 @@ const WAVE_PARTICLES: Array<[number, number, number, boolean?]> = [
   [910, 215, 2.5],
 ];
 
+interface SphereDot {
+  x: number;
+  y: number;
+  z: number;
+  alpha: number;
+  size: number;
+}
+
+function buildWireframeSphereDots(
+  radius: number,
+  latSteps: number,
+  lonDensity: number,
+  tiltRad: number,
+  rollRad: number,
+): SphereDot[] {
+  const dots: SphereDot[] = [];
+  const cosT = Math.cos(tiltRad);
+  const sinT = Math.sin(tiltRad);
+  const cosR = Math.cos(rollRad);
+  const sinR = Math.sin(rollRad);
+
+  for (let i = 1; i < latSteps; i++) {
+    const lat = -Math.PI / 2 + (Math.PI * i) / latSteps;
+    const cosLat = Math.cos(lat);
+    const sinLat = Math.sin(lat);
+    const count = Math.max(8, Math.round(lonDensity * cosLat));
+
+    for (let j = 0; j < count; j++) {
+      const lon = (Math.PI * 2 * j) / count;
+      const x0 = radius * cosLat * Math.sin(lon);
+      const y0 = radius * sinLat;
+      const z0 = radius * cosLat * Math.cos(lon);
+
+      const y1 = y0 * cosT - z0 * sinT;
+      const z1 = y0 * sinT + z0 * cosT;
+      const x2 = x0 * cosR - y1 * sinR;
+      const y2 = x0 * sinR + y1 * cosR;
+
+      const zn = z1 / radius;
+      const rim = Math.pow(Math.max(0, 1 - Math.abs(zn)), 0.72);
+      const frontBoost = zn >= 0 ? 1 : 0.36;
+      const alpha = Math.min(1, (0.24 + rim * 0.76) * frontBoost);
+
+      dots.push({
+        x: Number(x2.toFixed(1)),
+        y: Number(y2.toFixed(1)),
+        z: Number(zn.toFixed(3)),
+        alpha: Number(alpha.toFixed(3)),
+        size: Number((0.75 + (zn >= 0 ? 0.45 : 0) + rim * 0.35).toFixed(2)),
+      });
+    }
+  }
+  return dots;
+}
+
+function buildTiltedRingDots(
+  radii: number[],
+  countBase: number,
+  tiltRad: number,
+  rollRad: number,
+): SphereDot[] {
+  const dots: SphereDot[] = [];
+  const cosT = Math.cos(tiltRad);
+  const sinT = Math.sin(tiltRad);
+  const cosR = Math.cos(rollRad);
+  const sinR = Math.sin(rollRad);
+
+  radii.forEach((r, idx) => {
+    const count = countBase + idx * 10;
+    for (let j = 0; j < count; j++) {
+      const a = (Math.PI * 2 * j) / count;
+      const x0 = r * Math.cos(a);
+      const y0 = 0;
+      const z0 = r * Math.sin(a);
+
+      const y1 = y0 * cosT - z0 * sinT;
+      const z1 = y0 * sinT + z0 * cosT;
+      const x2 = x0 * cosR - y1 * sinR;
+      const y2 = x0 * sinR + y1 * cosR;
+      const zn = z1 / r;
+
+      dots.push({
+        x: Number(x2.toFixed(1)),
+        y: Number(y2.toFixed(1)),
+        z: Number(zn.toFixed(3)),
+        alpha: Number((zn >= 0 ? 0.62 - idx * 0.1 : 0.28 - idx * 0.05).toFixed(3)),
+        size: Number((0.95 - idx * 0.12).toFixed(2)),
+      });
+    }
+  });
+  return dots;
+}
+
+const ORBIT_CX = 640;
+const ORBIT_CY = 278;
+const ORBIT_RINGS = [
+  { rx: 102, ry: 34, accent: false, dashed: false },
+  { rx: 148, ry: 49, accent: false, dashed: false },
+  { rx: 202, ry: 67, accent: false, dashed: false },
+  { rx: 266, ry: 88, accent: true, dashed: false },
+  { rx: 336, ry: 112, accent: false, dashed: false },
+  { rx: 416, ry: 138, accent: false, dashed: true },
+  { rx: 500, ry: 166, accent: false, dashed: false },
+  { rx: 586, ry: 195, accent: false, dashed: false },
+];
+
+const HERO_SPHERE_DOTS = buildWireframeSphereDots(62, 12, 34, 0.34, -0.09);
+const SATURN_SPHERE_DOTS = buildWireframeSphereDots(28, 9, 22, 0.32, -0.18);
+const SATURN_RING_DOTS = buildTiltedRingDots([42, 49, 56], 46, 1.24, -0.18);
+const GHOST_SPHERE_DOTS = buildWireframeSphereDots(32, 8, 20, 0.3, 0.08);
+
+const ORBIT_STARS: Array<[number, number, number, number]> = Array.from({ length: 88 }, (_, i) => {
+  // Deterministic pseudo-random scatter across upper rim and deep space
+  const s1 = Math.sin(i * 12.9898 + 4.1414) * 43758.5453;
+  const s2 = Math.sin(i * 78.233 + 1.2345) * 24634.6345;
+  const s3 = Math.sin(i * 45.164 + 7.891) * 19283.4712;
+  const fx = s1 - Math.floor(s1);
+  const fy = s2 - Math.floor(s2);
+  const fr = s3 - Math.floor(s3);
+  const x = Math.round(fx * 1280);
+  const y = Math.round(fy * 720);
+  const r = Number((0.65 + fr * 1.1).toFixed(2));
+  const a = Number((0.12 + fr * 0.28).toFixed(2));
+  return [x, y, r, a];
+});
+
 export const LauncherBackground: React.FC<LauncherBackgroundProps> = ({
   style,
   variant = 'home',
@@ -129,93 +192,6 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = ({
 
   if (style === 'matte-black') {
     return <div aria-hidden="true" className="w-full h-full bg-[#121316]" />;
-  }
-
-  if (style === 'plexus') {
-    return (
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 1280 720"
-        preserveAspectRatio="xMidYMid slice"
-        className="w-full h-full"
-      >
-        <defs>
-          <radialGradient id={`bgPlexusGlowA-${uid}`} cx="74%" cy="24%" r="54%">
-            <stop offset="0%" stopColor="var(--accent-color)" stopOpacity={op(0.14)} />
-            <stop offset="60%" stopColor="var(--accent-color)" stopOpacity={op(0.03)} />
-            <stop offset="100%" stopColor="var(--accent-color)" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id={`bgPlexusGlowB-${uid}`} cx="22%" cy="68%" r="48%">
-            <stop offset="0%" stopColor="currentColor" stopOpacity={op(0.06)} />
-            <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
-        <rect width="1280" height="720" fill={`url(#bgPlexusGlowA-${uid})`} />
-        <rect width="1280" height="720" fill={`url(#bgPlexusGlowB-${uid})`} />
-
-        {/* Faceted low-poly triangles */}
-        <g>
-          {PLEXUS_FACES.map(([a, b, c, isAccent], i) => {
-            const p1 = PLEXUS_NODES[a];
-            const p2 = PLEXUS_NODES[b];
-            const p3 = PLEXUS_NODES[c];
-            return (
-              <polygon
-                key={i}
-                points={`${p1[0]},${p1[1]} ${p2[0]},${p2[1]} ${p3[0]},${p3[1]}`}
-                fill={isAccent ? 'var(--accent-color)' : 'currentColor'}
-                fillOpacity={isAccent ? op(0.11) : op(0.045)}
-              />
-            );
-          })}
-        </g>
-
-        {/* Wireframe edges */}
-        <g fill="none">
-          {PLEXUS_EDGES.map(([a, b, isAccent], i) => {
-            const p1 = PLEXUS_NODES[a];
-            const p2 = PLEXUS_NODES[b];
-            return (
-              <line
-                key={i}
-                x1={p1[0]}
-                y1={p1[1]}
-                x2={p2[0]}
-                y2={p2[1]}
-                stroke={isAccent ? 'var(--accent-color)' : 'currentColor'}
-                strokeOpacity={isAccent ? op(0.38) : op(0.15)}
-                strokeWidth={isAccent ? (preview ? 2 : 1.35) : preview ? 1.4 : 1}
-              />
-            );
-          })}
-        </g>
-
-        {/* Mesh vertices */}
-        <g>
-          {PLEXUS_NODES.map(([x, y, r, isAccent], i) => (
-            <g key={i}>
-              {isAccent && (
-                <circle
-                  cx={x}
-                  cy={y}
-                  r={r * (preview ? 2.8 : 2.3)}
-                  fill="var(--accent-color)"
-                  fillOpacity={op(0.16)}
-                />
-              )}
-              <circle
-                cx={x}
-                cy={y}
-                r={preview ? r * 1.45 : r}
-                fill={isAccent ? 'var(--accent-color)' : 'currentColor'}
-                fillOpacity={isAccent ? op(0.75) : op(0.32)}
-              />
-            </g>
-          ))}
-        </g>
-      </svg>
-    );
   }
 
   if (style === 'wave') {
@@ -755,6 +731,239 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = ({
             strokeWidth={preview ? 2 : 1.35}
             strokeDasharray="10 14"
           />
+        </g>
+      </svg>
+    );
+  }
+
+  if (style === 'orbit') {
+    const sw = preview ? 1.55 : 1.05;
+    const dotScale = preview ? 1.45 : 1;
+
+    const orbitPos = (ringIdx: number, angleRad: number) => ({
+      x: Number((ORBIT_CX + ORBIT_RINGS[ringIdx].rx * Math.cos(angleRad)).toFixed(1)),
+      y: Number((ORBIT_CY + ORBIT_RINGS[ringIdx].ry * Math.sin(angleRad)).toFixed(1)),
+    });
+
+    const saturn = orbitPos(5, 2.16);
+    const ghost = orbitPos(4, -0.2);
+    const beaconInner = orbitPos(0, -0.46);
+    const beaconOuter = orbitPos(6, -1.86);
+    const innerRight = orbitPos(1, 0.56);
+    const midLeft = orbitPos(2, 2.42);
+    const midRight = orbitPos(3, -0.34);
+    const outerBottomRight = orbitPos(6, 0.84);
+    const outerRight = orbitPos(7, 0.2);
+
+    const glassPlanets = [
+      { ...innerRight, r: 12, accent: true },
+      { ...midLeft, r: 11.5, accent: false },
+      { ...midRight, r: 14, accent: false },
+      { ...outerBottomRight, r: 16, accent: true },
+      { ...outerRight, r: 15, accent: false },
+    ];
+
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1280 720"
+        preserveAspectRatio="xMidYMid slice"
+        className="w-full h-full"
+      >
+        <defs>
+          <radialGradient id={`bgOrbitCoreGlow-${uid}`} cx="50%" cy="38.6%" r="36%">
+            <stop offset="0%" stopColor="var(--accent-color)" stopOpacity={op(0.2)} />
+            <stop offset="42%" stopColor="var(--accent-color)" stopOpacity={op(0.06)} />
+            <stop offset="100%" stopColor="var(--accent-color)" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={`bgOrbitSphereFill-${uid}`} cx="42%" cy="34%" r="65%">
+            <stop offset="0%" stopColor="var(--accent-color)" stopOpacity={op(0.18)} />
+            <stop offset="58%" stopColor="var(--accent-color)" stopOpacity={op(0.05)} />
+            <stop offset="100%" stopColor="var(--accent-color)" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={`bgOrbitPlanetFill-${uid}`} cx="36%" cy="32%" r="72%">
+            <stop offset="0%" stopColor="var(--accent-color)" stopOpacity={op(0.22)} />
+            <stop offset="65%" stopColor="var(--accent-color)" stopOpacity={op(0.45)} />
+            <stop offset="100%" stopColor="var(--accent-color)" stopOpacity={op(0.65)} />
+          </radialGradient>
+          <radialGradient id={`bgOrbitPlanetNeutral-${uid}`} cx="36%" cy="32%" r="72%">
+            <stop offset="0%" stopColor="currentColor" stopOpacity={op(0.06)} />
+            <stop offset="68%" stopColor="currentColor" stopOpacity={op(0.18)} />
+            <stop offset="100%" stopColor="currentColor" stopOpacity={op(0.32)} />
+          </radialGradient>
+        </defs>
+
+        {/* Deep ambient halo around the central orbital system */}
+        <rect width="1280" height="720" fill={`url(#bgOrbitCoreGlow-${uid})`} />
+
+        {/* Subtle cosmic dust / star field */}
+        <g fill="currentColor">
+          {ORBIT_STARS.map(([sx, sy, sr, sa], i) => (
+            <circle key={i} cx={sx} cy={sy} r={preview ? sr * 1.2 : sr} fillOpacity={op(sa)} />
+          ))}
+        </g>
+
+        {/* Tilted orbital plane (-14 deg bottom-left to top-right) */}
+        <g transform={`rotate(-14 ${ORBIT_CX} ${ORBIT_CY})`}>
+          {/* Concentric tilted orbital rings */}
+          <g fill="none">
+          {ORBIT_RINGS.map((ring, idx) => (
+            <ellipse
+              key={idx}
+              cx={ORBIT_CX}
+              cy={ORBIT_CY}
+              rx={ring.rx}
+              ry={ring.ry}
+              stroke={ring.accent ? 'var(--accent-color)' : 'currentColor'}
+              strokeOpacity={
+                ring.accent
+                  ? op(0.32)
+                  : op(Math.max(0.08, 0.22 - idx * 0.017))
+              }
+              strokeWidth={ring.accent ? sw * 1.2 : sw}
+              strokeDasharray={ring.dashed ? '6 8' : undefined}
+            />
+          ))}
+        </g>
+
+        {/* Subtle faint ghost wireframe planet (back-right) */}
+        <g transform={`translate(${ghost.x}, ${ghost.y})`} fill="currentColor">
+          {GHOST_SPHERE_DOTS.map((d, i) => (
+            <circle
+              key={i}
+              cx={d.x}
+              cy={d.y}
+              r={d.size * 0.85 * dotScale}
+              fillOpacity={op(d.alpha * 0.22)}
+            />
+          ))}
+        </g>
+
+        {/* Saturn-like dotted wireframe planet with rings (lower-left) */}
+        <g transform={`translate(${saturn.x}, ${saturn.y})`}>
+          {/* Back half of rings */}
+          <g fill="var(--accent-color)">
+            {SATURN_RING_DOTS.filter((d) => d.z < 0).map((d, i) => (
+              <circle
+                key={i}
+                cx={d.x}
+                cy={d.y}
+                r={d.size * dotScale}
+                fillOpacity={op(d.alpha * 0.45)}
+              />
+            ))}
+          </g>
+          {/* Dotted body */}
+          <circle cx="0" cy="0" r="28" fill="var(--accent-color)" fillOpacity={op(0.04)} />
+          <g fill="currentColor">
+            {SATURN_SPHERE_DOTS.map((d, i) => (
+              <circle
+                key={i}
+                cx={d.x}
+                cy={d.y}
+                r={d.size * 0.92 * dotScale}
+                fillOpacity={op(d.alpha * 0.42)}
+              />
+            ))}
+          </g>
+          {/* Front half of rings */}
+          <g fill="var(--accent-color)">
+            {SATURN_RING_DOTS.filter((d) => d.z >= 0).map((d, i) => (
+              <circle
+                key={i}
+                cx={d.x}
+                cy={d.y}
+                r={d.size * dotScale}
+                fillOpacity={op(d.alpha * 0.52)}
+              />
+            ))}
+          </g>
+        </g>
+
+        {/* Central 3D dotted wireframe sphere */}
+        <g transform={`translate(${ORBIT_CX}, ${ORBIT_CY})`}>
+          <circle cx="0" cy="0" r="62" fill={`url(#bgOrbitSphereFill-${uid})`} />
+          <circle
+            cx="0"
+            cy="0"
+            r="63.5"
+            fill="none"
+            stroke="var(--accent-color)"
+            strokeOpacity={op(0.28)}
+            strokeWidth={preview ? 1.8 : 1.1}
+          />
+          <g>
+            {HERO_SPHERE_DOTS.map((d, i) => (
+              <circle
+                key={i}
+                cx={d.x}
+                cy={d.y}
+                r={d.size * dotScale}
+                fill={d.z > 0.15 ? 'var(--accent-color)' : 'currentColor'}
+                fillOpacity={op(d.alpha * (d.z > 0.15 ? 0.85 : 0.55))}
+              />
+            ))}
+          </g>
+        </g>
+
+        {/* Luminous small beacon moons */}
+        {[
+          { ...beaconInner, r: 5 },
+          { ...beaconOuter, r: 4.5 },
+        ].map((moon, i) => (
+          <g key={i}>
+            <circle
+              cx={moon.x}
+              cy={moon.y}
+              r={moon.r * (preview ? 2.8 : 2.4)}
+              fill="var(--accent-color)"
+              fillOpacity={op(0.22)}
+            />
+            <circle
+              cx={moon.x}
+              cy={moon.y}
+              r={preview ? moon.r * 1.45 : moon.r}
+              fill="var(--accent-color)"
+              fillOpacity={op(0.9)}
+            />
+          </g>
+        ))}
+
+        {/* Orbiting translucent rim-lit planets */}
+        {glassPlanets.map((p, i) => {
+          const r = preview ? p.r * 1.2 : p.r;
+          return (
+            <g key={i}>
+              {p.accent && (
+                <circle
+                  cx={p.x}
+                  cy={p.y}
+                  r={r * 1.7}
+                  fill="var(--accent-color)"
+                  fillOpacity={op(0.12)}
+                />
+              )}
+              <circle
+                cx={p.x}
+                cy={p.y}
+                r={r}
+                fill={p.accent ? `url(#bgOrbitPlanetFill-${uid})` : `url(#bgOrbitPlanetNeutral-${uid})`}
+                stroke={p.accent ? 'var(--accent-color)' : 'currentColor'}
+                strokeOpacity={p.accent ? op(0.75) : op(0.45)}
+                strokeWidth={preview ? 1.8 : 1.15}
+              />
+              {/* Subtle specular crescent highlight */}
+              <path
+                d={`M ${(p.x - r * 0.52).toFixed(1)} ${(p.y - r * 0.25).toFixed(1)} A ${r} ${r} 0 0 1 ${(p.x + r * 0.2).toFixed(1)} ${(p.y - r * 0.62).toFixed(1)}`}
+                fill="none"
+                stroke="#ffffff"
+                strokeOpacity={op(0.28)}
+                strokeWidth={preview ? 1.2 : 0.85}
+                strokeLinecap="round"
+              />
+              </g>
+            );
+          })}
         </g>
       </svg>
     );

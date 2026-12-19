@@ -441,7 +441,7 @@ function MoonDriveAppShell() {
   // Automatic odometer sync for mileage maintenance reminders (OBD odometer or accumulated tripKm)
   const lastSyncedTripKmRef = useRef<number>(0);
   useEffect(() => {
-    if (profile.maintenanceSettings.autoSyncOdometer === false) {
+    if (!profile.maintenanceSettings.autoSyncOdometer) {
       lastSyncedTripKmRef.current = telemetry.tripKm ?? 0;
       return;
     }

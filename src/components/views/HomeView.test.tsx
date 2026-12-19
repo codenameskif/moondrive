@@ -293,15 +293,19 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     expect(dialog.parentElement).toBe(host);
     expect(within(dialog).getByText('Замена: Поездка и скорость')).toBeInTheDocument();
 
+    const speedOption = within(dialog).getByRole('button', { name: /Поездка и скорость/ });
     const appsOption = within(dialog).getByRole('button', { name: /Приложения/ });
     const clockOption = within(dialog).getByRole('button', { name: /Часы/ });
     const weatherOption = within(dialog).getByRole('button', { name: /Погода/ });
+    const tpmsOption = within(dialog).getByRole('button', { name: /Авто и TPMS/ });
+    expect(speedOption).toBeInTheDocument();
     expect(appsOption).toBeInTheDocument();
     expect(clockOption).toBeInTheDocument();
     expect(weatherOption).toBeInTheDocument();
+    expect(tpmsOption).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: /Мультимедиа/ })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: /Время и погода/ })).toBeNull();
-    expect(within(dialog).queryByRole('button', { name: /Авто и TPMS/ })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Отмена' })).toBeNull();
 
     fireEvent.click(appsOption);
     expect(onReplaceWidget).toHaveBeenCalledWith('speed_trip', 'apps');
@@ -329,7 +333,10 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     );
 
     const appsSection = screen.getByRole('region', { name: 'Приложения' });
-    expect(within(appsSection).getByText('1/2')).toBeInTheDocument();
+    expect(within(appsSection).queryByText('Приложения')).toBeNull();
+    expect(within(appsSection).queryByText('1/2')).toBeNull();
+    expect(within(appsSection).queryByRole('button', { name: 'Предыдущая страница' })).toBeNull();
+    expect(within(appsSection).queryByRole('button', { name: 'Следующая страница' })).toBeNull();
 
     const tabs = within(appsSection).getAllByRole('tab');
     expect(tabs).toHaveLength(2);
@@ -341,11 +348,11 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
 
     // Swipe left to page 2
     const viewport = within(appsSection).getByTestId('apps-widget-viewport');
+    expect(viewport).toHaveAttribute('data-gesture-ignore', 'true');
     fireEvent.pointerDown(viewport, { button: 0, pointerId: 1, clientX: 200, clientY: 50 });
     fireEvent.pointerMove(viewport, { pointerId: 1, clientX: 120, clientY: 50 });
     fireEvent.pointerUp(viewport, { pointerId: 1, clientX: 120, clientY: 50 });
 
-    expect(within(appsSection).getByText('2/2')).toBeInTheDocument();
     expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
 
     const secondPage = appsSection.querySelector('[aria-hidden="false"]') as HTMLElement;
@@ -359,9 +366,9 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     fireEvent.click(within(secondPage).getByRole('button', { name: /Настройки/ }));
     expect(onNavigateScreen).toHaveBeenCalledWith('settings');
 
-    // Prev button navigates back to page 1
-    fireEvent.click(within(appsSection).getByRole('button', { name: 'Предыдущая страница' }));
-    expect(within(appsSection).getByText('1/2')).toBeInTheDocument();
+    // Pagination dot navigates back to page 1
+    fireEvent.click(tabs[0]);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
   });
 
   it('renders ClockWidget, toggles digital/analog mode, and opens calendar', () => {
@@ -472,13 +479,12 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     );
 
     const weatherSection = screen.getByRole('region', { name: 'Погода' });
-    expect(within(weatherSection).getByText('Алматы')).toBeInTheDocument();
+    expect(within(weatherSection).getByText('Переменная облачность')).toBeInTheDocument();
     expect(within(weatherSection).getByText('+12°')).toBeInTheDocument();
-    expect(within(weatherSection).getByText(/Ощущ\. \+9°/)).toBeInTheDocument();
-    expect(within(weatherSection).getByText(/14 км\/ч/)).toBeInTheDocument();
-    expect(within(weatherSection).getByText('12:00')).toBeInTheDocument();
-    expect(within(weatherSection).getByText('15:00')).toBeInTheDocument();
-    expect(within(weatherSection).getByText('18:00')).toBeInTheDocument();
+    expect(within(weatherSection).getByText(/Ощущается как \+9°/)).toBeInTheDocument();
+    expect(within(weatherSection).getByText(/Влажность 65%/)).toBeInTheDocument();
+    expect(within(weatherSection).getByText(/Мин: \+11°/)).toBeInTheDocument();
+    expect(within(weatherSection).getByText(/Макс: \+16°/)).toBeInTheDocument();
 
     fireEvent.click(within(weatherSection).getByRole('button', { name: 'Обновить погоду' }));
     expect(onRefreshWeather).toHaveBeenCalledTimes(1);

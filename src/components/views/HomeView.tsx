@@ -501,7 +501,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   return (
     <div
       data-home-widget-style={widgetStyle}
-      className={`relative h-full overflow-y-auto md:overflow-hidden car-scroll ${
+      className={`relative h-full overflow-y-auto overflow-x-hidden md:overflow-hidden car-scroll ${
         isExpandedStyle ? 'p-2.5' : 'p-2'
       }`}
     >
@@ -519,7 +519,7 @@ export const HomeView = React.memo<HomeViewProps>(({
 
       {/* 6-Region (3-Column × 2-Row) Viewport-Locked Bento Grid */}
       <div
-        className={`relative z-10 grid grid-cols-1 md:grid-cols-3 h-full ${
+        className={`relative z-10 grid grid-cols-1 md:grid-cols-3 min-h-full md:h-full ${
           isExpandedStyle ? 'gap-2.5' : 'gap-2'
         } ${
           isBottomCompactBarOnly

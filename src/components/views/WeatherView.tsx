@@ -29,6 +29,7 @@ import {
   formatTempDelta,
   type WeatherCompareDay,
 } from '../../utils/weatherInsights';
+import { HourlyForecast24hCard } from '../weather/HourlyForecast24hCard';
 import { ThermalShiftBar } from '../weather/ThermalShiftBar';
 import { renderWeatherGlyph } from '../weather/WeatherIcon';
 import { WidgetSizeButton } from '../widgets/WidgetSizeButton';
@@ -73,6 +74,19 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
   const emptyTemp = `—${tempUnitLabel(tempUnit)}`;
 
   const todayHours = weather?.todayHours ?? [];
+  const next6Hours = useMemo(() => {
+    const combined = [...(weather?.todayHours ?? []), ...(weather?.tomorrowHours ?? [])];
+    if (combined.length === 0) return [];
+    const startIdx = Math.max(
+      0,
+      Math.min(
+        combined.length - 1,
+        weather?.currentHourIndex ?? now.getHours(),
+      ),
+    );
+    const slice = combined.slice(startIdx, startIdx + 6);
+    return slice.length > 0 ? slice : combined.slice(0, 6);
+  }, [weather, now]);
 
   const comparison = useMemo(() => {
     if (!weather) return null;
@@ -161,8 +175,8 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
     <div
       className={
         isEmbeddedWidget
-          ? 'flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto car-scroll pr-0.5'
-          : 'md-card h-full p-2.5 sm:p-3.5 flex flex-col gap-2 overflow-y-auto car-scroll'
+          ? 'flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto overflow-x-hidden car-scroll pr-0.5'
+          : 'md-card h-full p-2.5 sm:p-3.5 flex flex-col gap-2 overflow-y-auto overflow-x-hidden car-scroll'
       }
     >
       {/* Top Bar: Location / Clock / Compare Controls / Actions */}
@@ -248,13 +262,13 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
       {/* Main 2-Column Content */}
       <div
         key={weatherAnimKey}
-        className={`grid grid-cols-1 md:grid-cols-[1fr_1.18fr] lg:grid-cols-[1.05fr_1.35fr] md:flex-1 gap-2 sm:gap-2.5 items-stretch transition-opacity duration-200 ${loadingFadeClass}`}
+        className={`grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.18fr)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1.35fr)] md:flex-1 gap-2 sm:gap-2.5 items-stretch min-w-0 transition-opacity duration-200 ${loadingFadeClass}`}
       >
-        {/* LEFT COLUMN: Hero Temp + Narrative + Daily Range/Walk Window */}
-        <div className="flex flex-col gap-2 sm:gap-2.5">
+        {/* LEFT COLUMN: Hero Temp + 24h Curve + Daily Range/Walk Window */}
+        <div className="flex flex-col gap-2 sm:gap-2.5 min-h-0 min-w-0">
           {/* Hero Thermal Shift Card */}
           <div
-            className="flex-1 bg-zinc-50 dark:bg-[#333742]/80 rounded-2xl p-3 sm:p-3.5 flex flex-col justify-between gap-2 weather-item-in"
+            className="shrink-0 bg-zinc-50 dark:bg-[#333742]/80 rounded-2xl p-3 flex flex-col justify-between gap-2 weather-item-in"
             style={{ animationDelay: '25ms' }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -346,8 +360,11 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
             </p>
           </div>
 
+          {/* Rolling Next 6 Hours Temperature Curve */}
+          <HourlyForecast24hCard points={next6Hours} tempUnit={tempUnit} />
+
           {/* 2 Insight Cards: Daily Range / Warm Clothing + Best Time for Walk */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 shrink-0">
             <div
               className="bg-zinc-50 dark:bg-[#333742]/80 rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between gap-0.5 weather-item-in"
               style={{ animationDelay: '75ms' }}
@@ -411,7 +428,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
         </div>
 
         {/* RIGHT COLUMN: 5-Day Forecast + Conditions */}
-        <div className="flex flex-col gap-2 sm:gap-2.5">
+        <div className="flex flex-col gap-2 sm:gap-2.5 min-h-0 min-w-0">
           <div
             className="flex-1 bg-zinc-50 dark:bg-[#333742]/80 rounded-2xl p-3 flex flex-col gap-2.5 weather-item-in"
             style={{ animationDelay: '55ms' }}

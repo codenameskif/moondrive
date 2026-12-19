@@ -181,6 +181,8 @@ describe('calendar utilities', () => {
         language: 'en',
         maintenanceSettings: {
           ...DEFAULT_SETTINGS.maintenanceSettings,
+          showOnHome: true,
+          autoSyncOdometer: true,
           oilLastOdoKm: 50000,
           oilIntervalKm: 10000,
           serviceLastOdoKm: 50000,

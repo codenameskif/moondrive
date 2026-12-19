@@ -48,13 +48,13 @@ const VALID_THEME_MODES: ThemeMode[] = ['auto-time', 'light', 'dark'];
 const VALID_BACKGROUND_STYLES: BackgroundStyle[] = [
   'matte-black',
   'aero',
-  'plexus',
   'wave',
   'circuit',
   'topo',
   'hex',
   'radar',
   'horizon',
+  'orbit',
 ];
 const VALID_DOCK_STYLES: DockStyle[] = ['classic', 'm3-expressive'];
 const VALID_DOCK_POSITIONS: DockPosition[] = ['bottom', 'left', 'right'];
@@ -749,7 +749,7 @@ export function sanitizeLauncherSettings(
       autoSyncOdometer: Boolean(
         input.maintenanceSettings?.autoSyncOdometer ??
           defaults.maintenanceSettings.autoSyncOdometer ??
-          true,
+          false,
       ),
       customItems: Array.isArray(input.maintenanceSettings?.customItems)
         ? input.maintenanceSettings.customItems

@@ -708,7 +708,7 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
             grouped
             label={t('Автопробег и напоминания по ТО')}
             hint={t('Автоматически обновляет одометр по данным OBD-II или пройденной дистанции и отслеживает сроки по пробегу')}
-            checked={maint.autoSyncOdometer ?? true}
+            checked={maint.autoSyncOdometer ?? false}
             onChange={(v) =>
               onUpdateSettings((p) => ({
                 ...p,

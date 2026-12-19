@@ -72,7 +72,7 @@ export const AppsWidget: React.FC<AppsWidgetProps> = ({
   const isFull = size === 'full';
   const isColumn = size === 'column';
 
-  const iconClass = isFull ? 'w-6 h-6' : isColumn || isExpandedStyle ? 'w-5 h-5' : 'w-4 h-4';
+  const iconClass = isFull ? 'w-8 h-8' : isColumn || isExpandedStyle ? 'w-7 h-7' : 'w-6 h-6';
 
   const items = useMemo<AppsWidgetItem[]>(() => {
     const builtins: AppsWidgetItem[] = [
@@ -154,7 +154,11 @@ export const AppsWidget: React.FC<AppsWidgetProps> = ({
           src={nativeApp.iconDataUrl}
           alt={nativeApp.label}
           className={
-            isFull ? 'w-7 h-7 object-contain' : isColumn || isExpandedStyle ? 'w-5 h-5 object-contain' : 'w-4 h-4 object-contain'
+            isFull
+              ? 'w-8 h-8 object-contain'
+              : isColumn || isExpandedStyle
+                ? 'w-7 h-7 object-contain'
+                : 'w-6 h-6 object-contain'
           }
           draggable={false}
         />
@@ -360,56 +364,65 @@ export const AppsWidget: React.FC<AppsWidgetProps> = ({
     <section
       aria-label={t('Приложения')}
       className={`h-full md-card overflow-hidden flex flex-col select-none ${
-        isFull ? 'p-4 sm:p-5 gap-3' : isExpandedStyle ? 'p-3 gap-2' : 'px-2.5 pt-2 pb-2.5 gap-1'
+        isFull
+          ? 'p-4 sm:p-5 gap-3'
+          : isColumn
+            ? 'p-3 gap-2'
+            : isExpandedStyle
+              ? 'min-h-[172px] md:min-h-0 px-3 pt-2.5 pb-2 gap-1.5'
+              : 'min-h-[144px] md:min-h-0 px-2.5 pt-2 pb-1.5 gap-1'
       }`}
     >
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2 shrink-0 min-h-[26px]">
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className={`font-semibold text-zinc-900 dark:text-zinc-100 truncate ${
-              isFull ? 'text-base sm:text-lg' : 'text-xs'
-            }`}
-          >
-            {t('Приложения')}
-          </span>
-          {pageCount > 1 && (
-            <span className="text-[10px] font-mono-tabular text-zinc-500 dark:text-zinc-400 shrink-0">
-              {page + 1}/{pageCount}
+      {/* Header (only shown in expanded column/full modes so users can navigate and collapse back) */}
+      {(isFull || isColumn) && (
+        <div className="flex items-center justify-between gap-2 shrink-0 min-h-[26px]">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`font-semibold text-zinc-900 dark:text-zinc-100 truncate ${
+                isFull ? 'text-base sm:text-lg' : 'text-xs'
+              }`}
+            >
+              {t('Приложения')}
             </span>
-          )}
-        </div>
+            {pageCount > 1 && (
+              <span className="text-[10px] font-mono-tabular text-zinc-500 dark:text-zinc-400 shrink-0">
+                {page + 1}/{pageCount}
+              </span>
+            )}
+          </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
-          {pageCount > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={() => goToPage(page - 1)}
-                disabled={page === 0}
-                aria-label={t('Предыдущая страница')}
-                className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-[#333742] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer car-transition"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => goToPage(page + 1)}
-                disabled={page === pageCount - 1}
-                aria-label={t('Следующая страница')}
-                className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-[#333742] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer car-transition"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </>
-          )}
-          <WidgetSizeButton size={size} onCycle={onCycleSize} />
+          <div className="flex items-center gap-0.5 shrink-0">
+            {pageCount > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => goToPage(page - 1)}
+                  disabled={page === 0}
+                  aria-label={t('Предыдущая страница')}
+                  className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-[#333742] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer car-transition"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goToPage(page + 1)}
+                  disabled={page === pageCount - 1}
+                  aria-label={t('Следующая страница')}
+                  className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-[#333742] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer car-transition"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+            <WidgetSizeButton size={size} onCycle={onCycleSize} />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Swipeable 6-app viewport */}
       <div
         data-testid="apps-widget-viewport"
+        data-gesture-ignore={pageCount > 1 ? 'true' : undefined}
         className="flex-1 min-h-0 overflow-hidden touch-pan-y cursor-grab active:cursor-grabbing"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -423,7 +436,7 @@ export const AppsWidget: React.FC<AppsWidgetProps> = ({
               key={pageIdx}
               aria-hidden={pageIdx !== page}
               className={`w-full h-full shrink-0 grid ${gridClass} ${
-                isFull ? 'gap-3 sm:gap-4' : isExpandedStyle ? 'gap-2' : 'gap-1.5'
+                isFull ? 'gap-3 sm:gap-4' : isColumn || isExpandedStyle ? 'gap-2' : 'gap-1.5'
               }`}
             >
               {pageItems.map((app) => (
@@ -441,28 +454,20 @@ export const AppsWidget: React.FC<AppsWidgetProps> = ({
                     }
                     app.action();
                   }}
-                  className={`min-w-0 min-h-0 rounded-xl bg-zinc-100/85 dark:bg-[#333742]/90 hover:bg-zinc-200/85 dark:hover:bg-[#3c414e] active:scale-[0.97] border border-zinc-200/70 dark:border-zinc-700/60 flex flex-col items-center justify-center text-center cursor-pointer car-transition ${
+                  className={`min-w-0 min-h-0 bg-zinc-100/80 dark:bg-white/[0.06] hover:bg-zinc-200/80 dark:hover:bg-white/[0.11] active:scale-[0.96] flex flex-col items-center justify-center text-center cursor-pointer car-transition ${
                     isFull
-                      ? 'p-4 gap-2.5 rounded-2xl'
+                      ? 'rounded-2xl p-4 gap-2.5'
                       : isColumn || isExpandedStyle
-                        ? 'p-2 gap-1.5'
-                        : 'px-1 py-1 gap-0.5'
+                        ? 'rounded-xl p-2 gap-1.5'
+                        : 'rounded-xl px-1.5 py-1 gap-1'
                   }`}
                 >
-                  <span
-                    className={`flex items-center justify-center text-zinc-800 dark:text-zinc-100 shrink-0 ${
-                      isFull
-                        ? 'w-12 h-12 rounded-2xl bg-white dark:bg-[#22252D] border border-zinc-200/70 dark:border-zinc-700/60'
-                        : isColumn || isExpandedStyle
-                          ? 'w-8 h-8 rounded-lg bg-white/80 dark:bg-[#22252D]/80'
-                          : ''
-                    }`}
-                  >
+                  <span className="flex items-center justify-center text-zinc-800 dark:text-zinc-100 shrink-0">
                     {app.icon}
                   </span>
                   <span
-                    className={`block max-w-full truncate font-semibold text-zinc-900 dark:text-zinc-100 leading-tight ${
-                      isFull ? 'text-sm sm:text-base' : isColumn || isExpandedStyle ? 'text-xs' : 'text-[10px]'
+                    className={`block max-w-full truncate font-medium text-zinc-900 dark:text-zinc-100 leading-tight ${
+                      isFull ? 'text-sm sm:text-base' : isColumn || isExpandedStyle ? 'text-xs' : 'text-[11px]'
                     }`}
                   >
                     {app.label}

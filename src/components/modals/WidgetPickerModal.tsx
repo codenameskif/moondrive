@@ -17,7 +17,13 @@ import type { WidgetId } from '../../types/launcher';
 import { t, useLang } from '../../utils/i18n';
 import { useLauncherOverlay } from '../LauncherOverlayContext';
 
-const PICKABLE_WIDGETS: readonly WidgetId[] = ['apps', 'clock', 'weather'];
+const PICKABLE_WIDGETS: readonly WidgetId[] = [
+  'speed_trip',
+  'apps',
+  'clock',
+  'weather',
+  'vehicle_tpms',
+];
 
 interface WidgetPickerModalProps {
   open: boolean;
@@ -51,32 +57,89 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
   const targetMeta = WIDGET_CATALOG[targetWidgetId];
 
   const renderPreview = (widgetId: WidgetId) => {
+    if (widgetId === 'speed_trip') {
+      return (
+        <div
+          aria-hidden="true"
+          className="rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200/80 dark:border-zinc-700/70 p-2.5 h-[96px] flex flex-col justify-between"
+        >
+          <div className="flex-1 min-h-0 flex items-center justify-between gap-2">
+            <div className="flex items-end gap-1">
+              <span className="font-mono-tabular font-bold text-4xl leading-[0.86] tracking-tighter text-zinc-900 dark:text-zinc-100">
+                64
+              </span>
+              <span className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 pb-0.5">
+                {t('км/ч')}
+              </span>
+            </div>
+            <div className="text-right leading-tight">
+              <div className="text-[9px] text-zinc-500 dark:text-zinc-400">{t('Обороты')}</div>
+              <div className="font-mono-tabular text-xs font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                1850 <span className="text-[9px] font-normal text-zinc-500 dark:text-zinc-400">rpm</span>
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 border-t border-zinc-100 dark:border-zinc-700/80 pt-1.5 shrink-0">
+            <div className="min-w-0">
+              <div className="text-[8px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
+                {t('Топливо')}
+              </div>
+              <div className="font-mono-tabular text-[10px] font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5">
+                68%
+              </div>
+            </div>
+            <div className="min-w-0 text-center">
+              <div className="text-[8px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
+                {t('Проехал')}
+              </div>
+              <div className="font-mono-tabular text-[10px] font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5">
+                12.3
+              </div>
+            </div>
+            <div className="min-w-0 text-right">
+              <div className="text-[8px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
+                {t('Потрачено')}
+              </div>
+              <div className="font-mono-tabular text-[10px] font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5">
+                240
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     if (widgetId === 'clock') {
       return (
         <div
           aria-hidden="true"
-          className="rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200/80 dark:border-zinc-700/70 p-2.5 h-[98px] flex flex-col justify-center gap-1.5"
+          className="relative rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200/80 dark:border-zinc-700/70 px-2.5 h-[96px] overflow-hidden flex items-center justify-center"
         >
-          <div className="flex items-center gap-1 text-[10px] font-semibold text-zinc-500 dark:text-zinc-400">
-            <Clock className="w-3 h-3 text-[var(--accent-color)]" />
+          <div className="absolute top-2 left-2.5 flex items-center gap-1 text-[9px] font-semibold text-zinc-500 dark:text-zinc-400">
+            <Clock className="w-2.5 h-2.5 text-[var(--accent-color)]" />
             <span>{t('Часы')}</span>
           </div>
-          <div className="flex items-baseline gap-1">
-            <span className="font-mono-tabular font-bold text-3xl leading-none text-zinc-900 dark:text-zinc-100">
-              12:45
+          <div className="flex items-center justify-center gap-1 font-mono-tabular leading-none">
+            <span className="font-bold text-3xl text-zinc-900 dark:text-zinc-100 tracking-tight">
+              12:
             </span>
+            <div className="clock-minute-mask h-[86px] flex flex-col items-center justify-center overflow-hidden">
+              <span className="text-xl font-bold text-zinc-400/55 dark:text-zinc-500/55 leading-none">
+                44
+              </span>
+              <span className="text-3xl font-bold text-zinc-900 dark:text-zinc-100 leading-none my-0.5">
+                45
+              </span>
+              <span className="text-xl font-bold text-zinc-400/55 dark:text-zinc-500/55 leading-none">
+                46
+              </span>
+            </div>
             <span
-              className="font-mono-tabular font-semibold text-xs leading-none"
+              className="font-semibold text-xs leading-none self-center translate-y-2"
               style={{ color: 'var(--accent-color)' }}
             >
               :08
             </span>
-          </div>
-          <div className="h-1 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden mt-0.5">
-            <div
-              className="h-full w-1/3 rounded-full"
-              style={{ backgroundColor: 'var(--accent-color)' }}
-            />
           </div>
         </div>
       );
@@ -86,31 +149,122 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
       return (
         <div
           aria-hidden="true"
-          className="rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200/80 dark:border-zinc-700/70 p-2.5 h-[98px] flex flex-col justify-between"
+          className="relative rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200/80 dark:border-zinc-700/70 p-2.5 h-[96px] overflow-hidden flex flex-col justify-between"
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-zinc-700 dark:text-zinc-200">
-              <CloudSun className="w-5 h-5 text-[var(--accent-color)]" />
-              <span className="text-[11px] font-semibold">{t('Облачно')}</span>
-            </div>
-            <span className="font-mono-tabular font-bold text-2xl leading-none text-zinc-900 dark:text-zinc-100">
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(90% 105% at 18% 48%, rgba(56,189,248,0.22) 0%, transparent 66%), radial-gradient(65% 75% at 92% 8%, rgba(14,165,233,0.14) 0%, transparent 68%)',
+            }}
+          />
+          <div className="relative z-10 text-[10px] font-semibold text-zinc-900 dark:text-slate-100 leading-none">
+            {t('Облачно')}
+          </div>
+          <div className="relative z-10 flex items-center gap-2.5 min-w-0">
+            <span className="font-mono-tabular font-bold text-3xl leading-none tracking-tight text-zinc-900 dark:text-white shrink-0">
               +18°
             </span>
+            <div className="min-w-0 flex flex-col gap-0.5 text-[9px] text-zinc-600 dark:text-slate-300/90 leading-tight">
+              <span className="truncate">{t('Ощущается как {}', '+16°')}</span>
+              <span className="truncate">{t('Влажность {}%', 65)}</span>
+            </div>
           </div>
-          <div className="grid grid-cols-3 gap-1">
-            {['12:00', '15:00', '18:00'].map((slot, idx) => (
-              <div
-                key={slot}
-                className="rounded-lg bg-zinc-100 dark:bg-[#333742] px-1 py-1 text-center"
-              >
-                <div className="text-[9px] font-mono-tabular text-zinc-500 dark:text-zinc-400 leading-none">
-                  {slot}
-                </div>
-                <div className="text-[10px] font-mono-tabular font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5 leading-none">
-                  {idx === 0 ? '+18°' : idx === 1 ? '+20°' : '+16°'}
-                </div>
-              </div>
-            ))}
+          <div className="relative z-10 flex items-center gap-1.5 min-w-0">
+            <span className="text-[9px] font-mono-tabular text-zinc-600 dark:text-slate-300/90 whitespace-nowrap shrink-0">
+              {t('Мин: {}', '+14°')}
+            </span>
+            <div className="relative flex-1 h-1 rounded-full weather-spectrum-bar min-w-[28px]">
+              <span
+                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-white ring-1 ring-zinc-900/80 dark:ring-[#11151d]"
+                style={{ left: '62%' }}
+              />
+            </div>
+            <span className="text-[9px] font-mono-tabular text-zinc-600 dark:text-slate-300/90 whitespace-nowrap shrink-0">
+              {t('Макс: {}', '+20°')}
+            </span>
+          </div>
+        </div>
+      );
+    }
+
+    if (widgetId === 'vehicle_tpms') {
+      return (
+        <div
+          aria-hidden="true"
+          className="relative rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200/80 dark:border-zinc-700/70 p-2 h-[98px] overflow-hidden flex items-center justify-center"
+        >
+          <svg
+            viewBox="0 0 220 96"
+            className="w-full h-full pointer-events-none"
+            preserveAspectRatio="xMidYMid meet"
+          >
+            <defs>
+              <linearGradient id="wp-tpms-beam" x1="1" y1="0.5" x2="0" y2="0.5">
+                <stop offset="0%" stopColor="#f8fafc" stopOpacity="0.34" />
+                <stop offset="100%" stopColor="#94a3b8" stopOpacity="0" />
+              </linearGradient>
+              <radialGradient id="wp-tpms-tail" cx="12%" cy="50%" r="88%">
+                <stop offset="0%" stopColor="#ff222c" stopOpacity="0.55" />
+                <stop offset="100%" stopColor="#dc2626" stopOpacity="0" />
+              </radialGradient>
+              <linearGradient id="wp-tpms-body" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#2e3139" />
+                <stop offset="50%" stopColor="#07080a" />
+                <stop offset="100%" stopColor="#2a2d35" />
+              </linearGradient>
+            </defs>
+            <polygon points="58,31 8,16 8,40 54,40" fill="url(#wp-tpms-beam)" />
+            <polygon points="58,65 8,80 8,56 54,56" fill="url(#wp-tpms-beam)" />
+            <ellipse cx="170" cy="48" rx="40" ry="26" fill="url(#wp-tpms-tail)" />
+            <path
+              d="M52 48 C52 36, 58 29, 68 27 C86 24, 128 26, 146 25 C158 24, 168 27, 174 32 C178 36, 180 42, 180 48 C180 54, 178 60, 174 64 C168 69, 158 72, 146 71 C128 70, 86 72, 68 69 C58 67, 52 60, 52 48 Z"
+              fill="url(#wp-tpms-body)"
+              stroke="#ffffff"
+              strokeOpacity="0.2"
+              strokeWidth="0.8"
+            />
+            <path
+              d="M90 31 C83 40, 83 56, 90 65 L108 61 C103 54, 103 42, 108 35 Z"
+              fill="#64748b"
+              fillOpacity="0.32"
+            />
+            <path
+              d="M169 29 C174 31.5, 178.5 36.5, 179.5 42"
+              fill="none"
+              stroke="#ff2a33"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+            <path
+              d="M169 67 C174 64.5, 178.5 59.5, 179.5 54"
+              fill="none"
+              stroke="#ff2a33"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
+          <div className="absolute inset-0 p-2 grid grid-cols-2 grid-rows-2 text-[9px] font-mono-tabular leading-none">
+            <div className="flex flex-col items-start justify-start gap-0.5">
+              <span className="font-semibold text-zinc-900 dark:text-white">2.40</span>
+              <span className="w-6 h-px bg-zinc-900/20 dark:bg-white/25" />
+              <span className="text-zinc-500 dark:text-zinc-300">34°</span>
+            </div>
+            <div className="flex flex-col items-end justify-start gap-0.5">
+              <span className="font-semibold text-zinc-900 dark:text-white">2.40</span>
+              <span className="w-6 h-px bg-zinc-900/20 dark:bg-white/25" />
+              <span className="text-zinc-500 dark:text-zinc-300">36°</span>
+            </div>
+            <div className="flex flex-col items-start justify-end gap-0.5">
+              <span className="font-semibold text-zinc-900 dark:text-white">2.30</span>
+              <span className="w-6 h-px bg-zinc-900/20 dark:bg-white/25" />
+              <span className="text-zinc-500 dark:text-zinc-300">40°</span>
+            </div>
+            <div className="flex flex-col items-end justify-end gap-0.5">
+              <span className="font-semibold text-zinc-900 dark:text-white">2.30</span>
+              <span className="w-6 h-px bg-zinc-900/20 dark:bg-white/25" />
+              <span className="text-zinc-500 dark:text-zinc-300">41°</span>
+            </div>
           </div>
         </div>
       );
@@ -119,16 +273,22 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
     return (
       <div
         aria-hidden="true"
-        className="rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200/80 dark:border-zinc-700/70 p-2.5 h-[98px] grid grid-cols-3 grid-rows-2 gap-1.5"
+        className="rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200/80 dark:border-zinc-700/70 p-2 h-[96px] flex flex-col gap-1.5"
       >
-        {[MapPinned, Music2, Phone, Activity, CloudSun, Settings].map((Icon, idx) => (
-          <div
-            key={idx}
-            className="rounded-lg bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-700 dark:text-zinc-200"
-          >
-            <Icon className="w-4 h-4" />
-          </div>
-        ))}
+        <div className="flex-1 min-h-0 grid grid-cols-3 grid-rows-2 gap-1">
+          {[MapPinned, Music2, Phone, Activity, CloudSun, Settings].map((Icon, idx) => (
+            <div
+              key={idx}
+              className="rounded-lg bg-zinc-100/80 dark:bg-white/[0.06] flex items-center justify-center text-zinc-700 dark:text-zinc-100"
+            >
+              <Icon className="w-4 h-4" />
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center justify-center gap-1 shrink-0">
+          <span className="h-1 w-3 rounded-full bg-[var(--accent-color)]" />
+          <span className="h-1 w-1 rounded-full bg-zinc-300 dark:bg-zinc-600" />
+        </div>
       </div>
     );
   };
@@ -144,7 +304,7 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
       aria-label={t('Выбор виджета')}
     >
       <div
-        className="w-full max-w-3xl rounded-3xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700/80 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 flex flex-col gap-4 max-h-full overflow-y-auto car-scroll"
+        className="w-full max-w-4xl rounded-3xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700/80 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 flex flex-col gap-4 max-h-full overflow-y-auto car-scroll"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -168,7 +328,7 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
           {PICKABLE_WIDGETS.map((widgetId) => {
             const meta = WIDGET_CATALOG[widgetId];
             const isCurrent = targetWidgetId === widgetId;
@@ -178,7 +338,7 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
                 key={widgetId}
                 type="button"
                 onClick={() => onSelectWidget(widgetId)}
-                className={`w-full p-3.5 rounded-2xl border text-left flex flex-col justify-between gap-3 cursor-pointer car-transition ${
+                className={`w-full p-3 rounded-2xl border text-left flex flex-col justify-between gap-2.5 cursor-pointer car-transition ${
                   isCurrent
                     ? 'border-[var(--accent-color)] bg-zinc-50 dark:bg-[#2b2f3a]'
                     : 'border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742]/70 hover:border-zinc-400 dark:hover:border-zinc-500'
@@ -206,14 +366,6 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
             );
           })}
         </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-full h-11 rounded-full text-sm font-semibold bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-100 cursor-pointer car-transition"
-        >
-          {t('Отмена')}
-        </button>
       </div>
     </div>
   );

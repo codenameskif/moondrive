@@ -609,11 +609,6 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                 desc: t('Потоки, дуги и сетка'),
               },
               {
-                id: 'plexus' as BackgroundStyle,
-                title: t('Полигоны'),
-                desc: t('Геометрическая сеть и грани'),
-              },
-              {
                 id: 'wave' as BackgroundStyle,
                 title: t('Волокно'),
                 desc: t('Волновые нити и частицы'),
@@ -642,6 +637,11 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                 id: 'horizon' as BackgroundStyle,
                 title: t('Горизонт'),
                 desc: t('Перспектива трассы и маячки'),
+              },
+              {
+                id: 'orbit' as BackgroundStyle,
+                title: t('Орбита'),
+                desc: t('Сферические орбиты и спутники'),
               },
             ] as const;
 
