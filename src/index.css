@@ -216,6 +216,22 @@
   -webkit-backdrop-filter: var(--md-card-blur);
 }
 
+[data-home-widget-style="compact"] {
+  --md-card-radius: 14px;
+}
+
+[data-home-widget-style="expanded"] {
+  --md-card-radius: 22px;
+  --md-card-border-width: 1px;
+  --md-card-border: rgba(24, 24, 27, 0.08);
+  --md-card-shadow: 0 10px 28px -10px rgba(15, 23, 42, 0.14), 0 3px 8px rgba(15, 23, 42, 0.05);
+}
+
+.dark [data-home-widget-style="expanded"] {
+  --md-card-border: rgba(255, 255, 255, 0.08);
+  --md-card-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.56), 0 4px 10px rgba(0, 0, 0, 0.28);
+}
+
 .md-tile {
   background-color: var(--md-tile-bg);
   border: 1px solid var(--md-tile-border);

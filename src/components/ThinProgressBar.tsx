@@ -7,7 +7,8 @@ interface ThinProgressBarProps {
   ariaLabel: string;
   showThumb?: boolean;
   disabled?: boolean;
-  tone?: 'accent' | 'mono';
+  tone?: 'accent' | 'mono' | 'light';
+  className?: string;
 }
 
 export const ThinProgressBar: React.FC<ThinProgressBarProps> = ({
@@ -18,6 +19,7 @@ export const ThinProgressBar: React.FC<ThinProgressBarProps> = ({
   showThumb = false,
   disabled = false,
   tone = 'accent',
+  className = 'py-2.5',
 }) => {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef<boolean>(false);
@@ -47,6 +49,17 @@ export const ThinProgressBar: React.FC<ThinProgressBarProps> = ({
       }
     }
   };
+
+  const trackBgClass =
+    tone === 'light'
+      ? 'bg-white/25'
+      : 'bg-zinc-200 dark:bg-zinc-700';
+  const fillClass =
+    tone === 'light'
+      ? 'bg-white'
+      : tone === 'mono'
+        ? 'bg-zinc-900 dark:bg-white'
+        : '';
 
   return (
     <div
@@ -93,15 +106,13 @@ export const ThinProgressBar: React.FC<ThinProgressBarProps> = ({
           onChange(Math.max(0, Math.round(clamped - 5)));
         }
       }}
-      className={`w-full py-2.5 touch-none select-none group focus:outline-none ${
-        disabled ? 'opacity-45 cursor-default' : 'cursor-pointer'
+      className={`w-full touch-none select-none group focus:outline-none ${className} ${
+        disabled ? 'opacity-55 cursor-default' : 'cursor-pointer'
       }`}
     >
-      <div className="relative w-full h-[3px] group-hover:h-[4px] bg-zinc-200 dark:bg-zinc-700 rounded-full transition-[height] duration-150">
+      <div className={`relative w-full ${tone === 'light' ? 'h-[4px] group-hover:h-[5px]' : 'h-[3px] group-hover:h-[4px]'} ${trackBgClass} rounded-full transition-[height] duration-150`}>
         <div
-          className={`h-full rounded-full ${
-            tone === 'mono' ? 'bg-zinc-900 dark:bg-white' : ''
-          }`}
+          className={`h-full rounded-full ${fillClass}`}
           style={{
             width: `${pct}%`,
             backgroundColor: tone === 'accent' ? 'var(--accent-color)' : undefined,
@@ -110,9 +121,7 @@ export const ThinProgressBar: React.FC<ThinProgressBarProps> = ({
         {showThumb && !disabled && (
           <span
             aria-hidden="true"
-            className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[10px] h-[10px] rounded-full shadow-xs ${
-              tone === 'mono' ? 'bg-zinc-900 dark:bg-white' : ''
-            }`}
+            className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[10px] h-[10px] rounded-full shadow-xs ${fillClass}`}
             style={{
               left: `${pct}%`,
               backgroundColor: tone === 'accent' ? 'var(--accent-color)' : undefined,

@@ -22,6 +22,7 @@ import {
 import { getAppLocale, t } from './i18n';
 import { formatDriveDurationShort } from './longTripAssistant';
 import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from './obdDiagnostics';
+import { evaluateMaintenanceMileageReminders } from './maintenance';
 import { analyzeDtcSet, analyzeTelemetryDrift } from './obdSmartDiagnostics';
 
 export type BriefingCategory = 'greeting' | 'systems' | 'params' | 'warmup' | 'road';
@@ -1254,33 +1255,36 @@ export function collectDetectedProblems(input: {
     }
   }
 
-  // 6. Maintenance due/overdue
+  // 6. Maintenance due/overdue (automatic mileage reminders)
   if (maintenanceSettings) {
     const odo = telemetry.odometerKm ?? maintenanceSettings.currentOdoKm;
-    const oilLeft =
-      maintenanceSettings.oilLastOdoKm + maintenanceSettings.oilIntervalKm - odo;
-    const serviceLeft =
-      maintenanceSettings.serviceLastOdoKm + maintenanceSettings.serviceIntervalKm - odo;
+    const mileageItems = evaluateMaintenanceMileageReminders({
+      odoKm: odo,
+      maintenanceSettings,
+    });
 
-    if (oilLeft <= 300) {
+    for (const item of mileageItems) {
+      const dueSoonThreshold = item.kind === 'oil' || item.kind === 'service' ? 500 : Math.min(500, Math.max(250, Math.round(item.intervalKm * 0.08)));
+      if (item.remainingKm > dueSoonThreshold) continue;
+      const isOverdue = item.remainingKm <= 0;
+      const title =
+        item.kind === 'oil'
+          ? isOverdue
+            ? t('Просрочена замена масла')
+            : t('Замена масла через {} км', Math.round(item.remainingKm))
+          : item.kind === 'service'
+            ? isOverdue
+              ? t('Просрочено плановое ТО')
+              : t('Плановое ТО через {} км', Math.round(item.remainingKm))
+            : isOverdue
+              ? t('Просрочено: {}', item.title)
+              : t('{} через {} км', item.title, Math.round(item.remainingKm));
       problems.push({
-        id: 'maint-oil',
+        id: `maint-${item.id}`,
         category: t('Обслуживание'),
-        level: 'warn',
+        level: isOverdue ? 'crit' : 'warn',
         icon: 'wrench',
-        title: oilLeft <= 0 ? t('Просрочена замена масла') : t('Замена масла через {} км', Math.round(oilLeft)),
-        detail: t('Пробег: {} км', Math.round(odo).toLocaleString(getAppLocale())),
-        actionTarget: 'maintenance',
-        actionLabel: t('Сервис и ТО'),
-      });
-    }
-    if (serviceLeft <= 300) {
-      problems.push({
-        id: 'maint-service',
-        category: t('Обслуживание'),
-        level: 'warn',
-        icon: 'wrench',
-        title: serviceLeft <= 0 ? t('Просрочено плановое ТО') : t('Плановое ТО через {} км', Math.round(serviceLeft)),
+        title,
         detail: t('Пробег: {} км', Math.round(odo).toLocaleString(getAppLocale())),
         actionTarget: 'maintenance',
         actionLabel: t('Сервис и ТО'),

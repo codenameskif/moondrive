@@ -57,6 +57,7 @@ import type {
   ResolutionPreset,
   SpeedUnitMode,
   TireCountryCode,
+  TouchSoundStyle,
   TpmsBridgeStatus,
 } from '../../../types/launcher';
 import type {
@@ -105,6 +106,10 @@ import {
   formatDistanceValue,
   toCanonicalKm,
 } from '../../../utils/units';
+import {
+  evaluateMaintenanceMileageReminders,
+  markMaintenanceMileageDone,
+} from '../../../utils/maintenance';
 import { MaintenancePickerModal } from '../../modals/MaintenancePickerModal';
 import { CustomSelect } from '../../CustomSelect';
 import { NumericInput } from '../../NumericInput';
@@ -131,11 +136,12 @@ import {
   playFatigueReminderBeep,
   playHazardAlertBeep,
   playSpeedLimitBeep,
+  playUiClickSound,
 } from '../../../utils/soundAlert';
 import { FirstAidKitPanel } from './FirstAidKitPanel';
 
 export interface SecondaryTabsProps {
-  activeTab: 'maint' | 'kit' | 'safe' | 'system' | 'apk';
+  activeTab: 'maint' | 'kit' | 'safe' | 'system' | 'connections' | 'backup' | 'apk';
   settings: LauncherSettings;
   network: NetworkLiveStatus;
   canStatus: CanBusStatus;
@@ -302,7 +308,6 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
   const [anrNotice, setAnrNotice] = useState<string | null>(null);
   const [anrUploading, setAnrUploading] = useState<boolean>(false);
   const [sysLogFilter, setSysLogFilter] = useState<'all' | 'issues' | 'app' | 'android'>('all');
-  const [systemSubTab, setSystemSubTab] = useState<'general' | 'hardware' | 'backup'>('general');
   const [apkSubTab, setApkSubTab] = useState<'overview' | 'permissions' | 'diagnostics'>('overview');
   const [maintPickerOpen, setMaintPickerOpen] = useState<boolean>(false);
   const [editingSpeedOffset, setEditingSpeedOffset] = useState<boolean>(false);
@@ -699,7 +704,104 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
               }))
             }
           />
+          <ToggleCard
+            grouped
+            label={t('Автопробег и напоминания по ТО')}
+            hint={t('Автоматически обновляет одометр по данным OBD-II или пройденной дистанции и отслеживает сроки по пробегу')}
+            checked={maint.autoSyncOdometer ?? true}
+            onChange={(v) =>
+              onUpdateSettings((p) => ({
+                ...p,
+                maintenanceSettings: { ...p.maintenanceSettings, autoSyncOdometer: v },
+              }))
+            }
+          />
         </div>
+
+        {/* Автоматические напоминания по пробегу */}
+        {(() => {
+          const reminders = evaluateMaintenanceMileageReminders({
+            odoKm: maint.currentOdoKm,
+            maintenanceSettings: maint,
+            distanceUnit: vSet.distanceUnit,
+            speedUnit: vSet.speedUnit,
+            language: lang,
+          });
+          return (
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-300">
+                  {t('Напоминания по пробегу')}
+                </div>
+                <div className="text-[11px] font-mono-tabular text-zinc-500 dark:text-zinc-400">
+                  {t('Одометр: {}', formatDistanceValue(maint.currentOdoKm, vSet.distanceUnit, vSet.speedUnit, lang))}
+                </div>
+              </div>
+              <div className="space-y-2">
+                {reminders.map((item) => {
+                  const pctBar = Math.min(100, Math.max(0, item.progressPct));
+                  const barColor =
+                    item.level === 'crit'
+                      ? 'bg-red-500'
+                      : item.level === 'warn'
+                        ? 'bg-amber-500'
+                        : item.level === 'info'
+                          ? 'bg-sky-500'
+                          : 'bg-emerald-500';
+                  const textTone =
+                    item.level === 'crit'
+                      ? 'text-red-500'
+                      : item.level === 'warn'
+                        ? 'text-amber-500'
+                        : 'text-zinc-500 dark:text-zinc-400';
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-2.5 rounded-lg bg-white/80 dark:bg-[#2A2D36]/80 border border-zinc-200/80 dark:border-zinc-700/70 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                            {item.title}
+                          </div>
+                          <div className={`text-[11px] font-mono-tabular ${textTone}`}>
+                            {item.detail} · {t('на {}', formatDistanceValue(item.dueOdoKm, vSet.distanceUnit, vSet.speedUnit, lang))}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateSettings((p) => ({
+                              ...p,
+                              maintenanceSettings: markMaintenanceMileageDone(
+                                p.maintenanceSettings,
+                                {
+                                  kind: item.kind,
+                                  customItemId: item.customItemId,
+                                  title: item.title,
+                                },
+                                p.maintenanceSettings.currentOdoKm,
+                              ),
+                            }))
+                          }
+                          className="min-h-[32px] px-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-700/80 hover:bg-zinc-200 dark:hover:bg-zinc-600 text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 shrink-0 cursor-pointer car-transition"
+                        >
+                          {t('Выполнено')}
+                        </button>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                          style={{ width: `${pctBar}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Модель авто и пробег / интервалы */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2407,32 +2509,16 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
   if (activeTab === 'system') {
     return (
       <div className="space-y-5">
-        <div className="space-y-3">
-          <div>
-            <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-              {t('Система')}
-            </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              {t('Регион, экран, беспроводные модули и резервная копия')}
-            </p>
-          </div>
-
-          <SegmentedSwitch<'general' | 'hardware' | 'backup'>
-            value={systemSubTab}
-            options={[
-              { value: 'general', label: t('Основное') },
-              { value: 'hardware', label: t('Связь и авто') },
-              { value: 'backup', label: t('Копия и сброс') },
-            ]}
-            onChange={setSystemSubTab}
-            fullWidth
-            size="md"
-            ariaLabel={t('Разделы системы')}
-          />
+        <div>
+          <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            {t('Основное')}
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {t('Регион, язык, масштаб интерфейса и главный экран')}
+          </p>
         </div>
 
-        {systemSubTab === 'general' && (
-          <div className="space-y-5">
+        <div className="space-y-5">
             {/* Страна, валюта и язык */}
             <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
               <div className="py-3.5 px-1 flex flex-wrap items-center justify-between gap-3">
@@ -2532,6 +2618,49 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
                   />
                 </div>
               </div>
+
+              <div data-no-global-click-sound="true">
+                <ToggleCard
+                  grouped
+                  label={t('Звук нажатия кнопок')}
+                  hint={t('Короткий отклик при нажатии на кнопки и переключатели')}
+                  checked={sys.touchSoundsEnabled !== false}
+                  onChange={(v) => {
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      systemSettings: { ...p.systemSettings, touchSoundsEnabled: v },
+                    }));
+                    if (v) playUiClickSound(sys.touchSoundStyle ?? 'ios', true);
+                  }}
+                />
+
+                {sys.touchSoundsEnabled !== false && (
+                  <div className="py-3.5 px-1 border-t border-zinc-200/80 dark:border-zinc-700/80 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                      {t('Вариант звука')}
+                    </div>
+                    <SegmentedSwitch<TouchSoundStyle>
+                      value={sys.touchSoundStyle ?? 'ios'}
+                      options={[
+                        { value: 'ios', label: 'iOS' },
+                        { value: 'soft', label: t('Мягкий') },
+                        { value: 'click', label: t('Механика') },
+                        { value: 'glass', label: t('Стекло') },
+                        { value: 'wood', label: t('Дерево') },
+                      ]}
+                      onChange={(touchSoundStyle) => {
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          systemSettings: { ...p.systemSettings, touchSoundStyle },
+                        }));
+                        playUiClickSound(touchSoundStyle, true);
+                      }}
+                      size="sm"
+                      ariaLabel={t('Вариант звука')}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Масштаб сетки ГУ */}
@@ -2597,11 +2726,24 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
                 </span>
               </button>
             </div>
-          </div>
-        )}
+        </div>
+      </div>
+    );
+  }
 
-        {systemSubTab === 'hardware' && (
-          <div className="space-y-5">
+  if (activeTab === 'connections') {
+    return (
+      <div className="space-y-5">
+        <div>
+          <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            {t('Связь и авто')}
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {t('Wi-Fi, Bluetooth, OBD-II, TPMS и параметры ГУ')}
+          </p>
+        </div>
+
+        <div className="space-y-5">
             {/* Wi-Fi */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3177,11 +3319,24 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
                 </div>
               </div>
             </div>
-          </div>
-        )}
+        </div>
+      </div>
+    );
+  }
 
-        {systemSubTab === 'backup' && (
-          <div className="space-y-5">
+  if (activeTab === 'backup') {
+    return (
+      <div className="space-y-5">
+        <div>
+          <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            {t('Копия и сброс')}
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {t('Резервная копия, диагностика ошибок и сброс настроек')}
+          </p>
+        </div>
+
+        <div className="space-y-5">
             {/* Резервная копия */}
             <div className="space-y-3">
               <div className="text-sm font-semibold">{t('Резервная копия')}</div>
@@ -3414,8 +3569,7 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
                 </button>
               )}
             </div>
-          </div>
-        )}
+        </div>
       </div>
     );
   }

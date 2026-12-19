@@ -1,7 +1,14 @@
 import React from 'react';
 import { Activity, BatteryCharging, ChevronRight, Gauge } from 'lucide-react';
 import { DEFAULT_SETTINGS } from '../../data/defaults';
-import type { CanBusStatus, CarTelemetry, TempUnit, TpmsUnit, WidgetSize } from '../../types/launcher';
+import type {
+  CanBusStatus,
+  CarTelemetry,
+  HomeWidgetStyle,
+  TempUnit,
+  TpmsUnit,
+  WidgetSize,
+} from '../../types/launcher';
 import { formatNumber, t, useLang } from '../../utils/i18n';
 import { convTemp, tempUnitLabel } from '../../utils/obdDiagnostics';
 import { CarSchematicSvg } from '../CarSchematicSvg';
@@ -9,6 +16,7 @@ import { WidgetSizeButton } from './WidgetSizeButton';
 
 interface VehicleTpmsWidgetProps {
   size: WidgetSize;
+  widgetStyle?: HomeWidgetStyle;
   telemetry: CarTelemetry;
   canStatus: CanBusStatus;
   tpmsUnit: TpmsUnit;
@@ -20,6 +28,7 @@ interface VehicleTpmsWidgetProps {
 
 export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
   size,
+  widgetStyle = 'compact',
   telemetry,
   canStatus,
   tpmsUnit,
@@ -29,6 +38,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
   onCycleSize,
 }) => {
   useLang();
+  const isExpandedStyle = widgetStyle === 'expanded';
   const protocolLabel = canStatus.protocol || t('Подключено');
   const chargeLabel = t(
     'Заряд {}',
@@ -40,8 +50,18 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
 
   return (
     <section
-      className={`md-card flex flex-col justify-between gap-1.5 h-full min-h-0 overflow-hidden ${
-        size === 'full' ? 'p-4 sm:p-6' : size === 'compact' ? 'p-2.5' : 'p-3'
+      className={`md-card flex flex-col justify-between h-full min-h-0 overflow-hidden ${
+        isExpandedStyle ? 'gap-2' : 'gap-1.5'
+      } ${
+        size === 'full'
+          ? 'p-4 sm:p-6'
+          : size === 'compact'
+            ? isExpandedStyle
+              ? 'p-3.5'
+              : 'p-2.5'
+            : isExpandedStyle
+              ? 'p-4'
+              : 'p-3'
       }`}
     >
       {/* Top Header */}
@@ -56,7 +76,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
               ? t(DEFAULT_SETTINGS.vehicleName)
               : vehicleName.trim()}
           </h3>
-          {size !== 'compact' && (
+          {(size !== 'compact' || isExpandedStyle) && (
             <p className="text-[11px] text-zinc-600 dark:text-zinc-400 font-mono-tabular truncate">
               {statusSubtitle}
             </p>
@@ -65,7 +85,7 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
 
         <div className="flex items-center gap-1.5 shrink-0">
           <WidgetSizeButton size={size} onCycle={onCycleSize} />
-          {size !== 'compact' && (
+          {(size !== 'compact' || isExpandedStyle) && (
             <button
               type="button"
               onClick={onOpenVehicleView}

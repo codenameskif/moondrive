@@ -35,10 +35,14 @@ export type WidgetId =
   | 'media'
   | 'vehicle_tpms'
   | 'clock_weather'
-  | 'speed_trip';
+  | 'speed_trip'
+  | 'apps'
+  | 'clock'
+  | 'weather';
 
 export type WidgetSize = 'compact' | 'column' | 'full';
 export type HomeLayoutPreset = 'bottom-row' | 'three-columns';
+export type HomeWidgetStyle = 'compact' | 'expanded';
 
 export type BuiltinDockItemId =
   | 'home'
@@ -54,7 +58,8 @@ export type BuiltinDockItemId =
   | 'widgets'
   | 'checklist'
   | 'kit'
-  | 'weather';
+  | 'weather'
+  | 'theme';
 
 export type DockItemId = BuiltinDockItemId | `android:${string}`;
 
@@ -94,7 +99,9 @@ export type DockIconKey =
   | 'list-checks'
   | 'road'
   | 'heart-pulse'
-  | 'cloud-sun';
+  | 'cloud-sun'
+  | 'moon'
+  | 'sun';
 
 export type ActiveScreen = 'home' | 'media' | 'phone' | 'apps' | 'settings' | 'checklist' | 'weather';
 
@@ -158,6 +165,7 @@ export type QuickMusicAppTarget =
 export type CurrencyCode = 'RUB' | 'KZT' | 'BYN' | 'UAH' | 'UZS' | 'KGS' | 'USD' | 'EUR';
 export type TireCountryCode = 'ru' | 'kz' | 'by' | 'ua' | 'eu' | 'fi' | 'ca';
 export type LanguageCode = 'auto' | 'ru' | 'en' | 'kk';
+export type TouchSoundStyle = 'ios' | 'soft' | 'click' | 'glass' | 'wood';
 export type StatusBarIconId =
   | 'fuel'
   | 'coolant'
@@ -266,6 +274,7 @@ export interface MaintenanceSettings {
   summerStartMonth: number;
   tireWeatherAware: boolean;
   showOnHome: boolean;
+  autoSyncOdometer?: boolean;
   customItems: CustomMaintenanceItem[];
   log: MaintenanceLogEntry[];
 }
@@ -380,6 +389,8 @@ export interface SystemSettings {
   tpmsAutoReconnect?: boolean;
   anrTelemetryEndpoint?: string;
   anrAutoUpload?: boolean;
+  touchSoundsEnabled?: boolean;
+  touchSoundStyle?: TouchSoundStyle;
 }
 
 export interface ThemeSettings {
@@ -448,6 +459,7 @@ export interface LauncherLayout {
   dockIconOverrides?: Partial<Record<DockItemId, DockIconKey>>;
   pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>;
   homePreset: HomeLayoutPreset;
+  homeWidgetStyle?: HomeWidgetStyle;
   homeWidgets: WidgetId[];
   widgetSizes: Record<WidgetId, WidgetSize>;
   showMapTile: boolean;

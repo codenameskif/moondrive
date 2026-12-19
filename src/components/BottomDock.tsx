@@ -57,6 +57,7 @@ interface BottomDockProps {
   volume: number;
   baseVolume?: number;
   speedVolumeBoost?: number;
+  isDark?: boolean;
   onDockAction: (id: DockItemId) => void;
   onChangeDock: (
     nextApps: DockItemId[],
@@ -81,6 +82,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
   volume,
   baseVolume,
   speedVolumeBoost = 0,
+  isDark = false,
   onDockAction,
   onChangeDock,
   onConfigureQuickLaunch,
@@ -477,13 +479,18 @@ export const BottomDock = React.memo<BottomDockProps>(({
             style={{ touchAction: 'none' }}
             className={btnClass}
           >
-            {renderDockIcon(
-              item,
-              dockIconOverrides,
-              expressive ? 'w-[20px] h-[20px] block shrink-0' : 'w-5 h-5 block shrink-0',
-              androidApps,
-              pinnedAndroidApps,
-            )}
+            {item === 'theme' && !dockIconOverrides?.theme
+              ? renderDockIconByKey(
+                  isDark ? 'moon' : 'sun',
+                  expressive ? 'w-[20px] h-[20px] block shrink-0' : 'w-5 h-5 block shrink-0',
+                )
+              : renderDockIcon(
+                  item,
+                  dockIconOverrides,
+                  expressive ? 'w-[20px] h-[20px] block shrink-0' : 'w-5 h-5 block shrink-0',
+                  androidApps,
+                  pinnedAndroidApps,
+                )}
           </button>
         );
       })}

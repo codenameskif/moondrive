@@ -9,6 +9,7 @@ import type {
   EcoScoreSummary,
   FatigueStatus,
   GpsReading,
+  HomeWidgetStyle,
   LanguageCode,
   MaintenanceSettings,
   ObdDiagnosticsState,
@@ -48,6 +49,7 @@ function formatHazardLabel(hz: OsmHazardAlert): string {
 
 interface SpeedTripWidgetProps {
   size: WidgetSize;
+  widgetStyle?: HomeWidgetStyle;
   telemetry: CarTelemetry;
   canStatus: CanBusStatus;
   obdState?: ObdDiagnosticsState;
@@ -66,6 +68,7 @@ interface SpeedTripWidgetProps {
 
 export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
   size,
+  widgetStyle = 'compact',
   telemetry,
   canStatus,
   obdState,
@@ -82,6 +85,7 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
   onCycleSize,
 }) => {
   useLang();
+  const isExpandedStyle = widgetStyle === 'expanded';
   const rawSpeedKmh = telemetry.speedKmh ?? gps.speedKmh;
   const speedValue = convertSpeedValue(rawSpeedKmh, speedUnit, language);
   const speedLabel = speedUnitLabel(speedUnit, language);
@@ -227,8 +231,18 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
 
   return (
     <section
-      className={`md-card flex flex-col justify-between gap-1 h-full min-h-0 overflow-hidden ${
-        size === 'full' ? 'p-4 sm:p-6' : size === 'compact' ? 'p-2.5' : 'p-3'
+      className={`md-card flex flex-col justify-between h-full min-h-0 overflow-hidden ${
+        isExpandedStyle ? 'gap-2' : 'gap-1'
+      } ${
+        size === 'full'
+          ? 'p-4 sm:p-6'
+          : size === 'compact'
+            ? isExpandedStyle
+              ? 'p-3.5'
+              : 'p-2.5'
+            : isExpandedStyle
+              ? 'p-4'
+              : 'p-3'
       }`}
     >
       {/* COMPACT (1/6): Big Speedometer (no header) + Expand & RPM on right + 3 bottom metrics */}
@@ -336,7 +350,11 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-3 gap-2 pt-1 border-t border-zinc-100 dark:border-zinc-700/80 shrink-0">
+          <div
+            className={`grid gap-2 border-t border-zinc-100 dark:border-zinc-700/80 shrink-0 ${
+              isExpandedStyle ? 'grid-cols-4 pt-2' : 'grid-cols-3 pt-1'
+            }`}
+          >
             <div className="min-w-0">
               <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
                 {t('Топливо')}
@@ -353,6 +371,16 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
                 {tripKmText}
               </div>
             </div>
+            {isExpandedStyle && (
+              <div className="min-w-0 text-center">
+                <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
+                  {t('Средняя')}
+                </div>
+                <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
+                  {avgSpeedConverted !== null ? `${avgSpeedConverted} ${speedLabel}` : '—'}
+                </div>
+              </div>
+            )}
             <div className="min-w-0 text-right">
               <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
                 {t('Потрачено')}

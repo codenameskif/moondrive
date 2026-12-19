@@ -32,7 +32,14 @@ import type {
   ExternalMediaSessionState,
   NativeModuleStates,
 } from '../../types/nativeBridge';
-import type { AudioSettings, EqPreset, MediaSource, MediaTrack, WidgetSize } from '../../types/launcher';
+import type {
+  AudioSettings,
+  EqPreset,
+  HomeWidgetStyle,
+  MediaSource,
+  MediaTrack,
+  WidgetSize,
+} from '../../types/launcher';
 import { t, tp, useLang } from '../../utils/i18n';
 import { getNativeBridge, parseBridgePayload } from '../../utils/nativeBridge';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
@@ -52,6 +59,7 @@ import { MediaSpectrumCanvas } from './MediaSpectrumCanvas';
 
 interface MediaWidgetProps {
   size: WidgetSize;
+  widgetStyle?: HomeWidgetStyle;
   tracks: MediaTrack[];
   track: MediaTrack | null;
   isPlaying: boolean;
@@ -156,6 +164,121 @@ function readNativeMediaApp(): ActiveMediaAppInfo | null {
   }
 }
 
+type RgbTuple = [number, number, number];
+
+const DEFAULT_MEDIA_TINT: RgbTuple = [74, 62, 62];
+const DEFAULT_FM_TINT: RgbTuple = [46, 55, 70];
+const coverColorCache = new Map<string, RgbTuple>();
+
+function clampChannel(n: number): number {
+  return Math.max(0, Math.min(255, Math.round(n)));
+}
+
+function muteForCardBackdrop(r: number, g: number, b: number): RgbTuple {
+  // Blend slightly with warm dark charcoal so white text always keeps strong contrast
+  const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const maxLuma = 108;
+  const scale = luma > maxLuma ? maxLuma / luma : luma < 42 && luma > 1 ? 48 / luma : 1;
+  const sr = r * scale;
+  const sg = g * scale;
+  const sb = b * scale;
+  const avg = (sr + sg + sb) / 3;
+  // Slightly mute over-saturated neon covers
+  const sat = 0.72;
+  return [
+    clampChannel((avg + (sr - avg) * sat) * 0.88 + 18),
+    clampChannel((avg + (sg - avg) * sat) * 0.88 + 18),
+    clampChannel((avg + (sb - avg) * sat) * 0.88 + 20),
+  ];
+}
+
+function parseHexColor(hex?: string | null): RgbTuple | null {
+  if (!hex) return null;
+  const clean = hex.trim().replace(/^#/, '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return null;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return muteForCardBackdrop(r, g, b);
+}
+
+function useCoverBackdropColor(
+  artworkUrl: string | undefined,
+  fallbackHex: string | undefined,
+  isFm: boolean,
+): RgbTuple {
+  const fallback = useMemo<RgbTuple>(
+    () => parseHexColor(fallbackHex) ?? (isFm ? DEFAULT_FM_TINT : DEFAULT_MEDIA_TINT),
+    [fallbackHex, isFm],
+  );
+  const [rgb, setRgb] = useState<RgbTuple>(fallback);
+
+  useEffect(() => {
+    setRgb(fallback);
+    if (!artworkUrl || typeof document === 'undefined' || typeof Image === 'undefined') return;
+    const cached = coverColorCache.get(artworkUrl);
+    if (cached) {
+      setRgb(cached);
+      return;
+    }
+
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (cancelled) return;
+      try {
+        const size = 16;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, size, size);
+        const { data } = ctx.getImageData(0, 0, size, size);
+        let rSum = 0;
+        let gSum = 0;
+        let bSum = 0;
+        let wSum = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const a = data[i + 3];
+          if (a < 180) continue;
+          const pr = data[i];
+          const pg = data[i + 1];
+          const pb = data[i + 2];
+          const max = Math.max(pr, pg, pb);
+          const min = Math.min(pr, pg, pb);
+          const weight = 0.35 + (max - min) / 255;
+          rSum += pr * weight;
+          gSum += pg * weight;
+          bSum += pb * weight;
+          wSum += weight;
+        }
+        if (wSum > 0) {
+          const muted = muteForCardBackdrop(rSum / wSum, gSum / wSum, bSum / wSum);
+          coverColorCache.set(artworkUrl, muted);
+          setRgb(muted);
+        }
+      } catch {
+        // Ignore CORS-tainted canvas reads and keep fallback tint
+      }
+    };
+    img.src = artworkUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [artworkUrl, fallback]);
+
+  return rgb;
+}
+
 const CompactMediaProgress: React.FC<{
   getElapsedSec?: () => number;
   subscribeElapsed?: (listener: () => void) => () => void;
@@ -164,6 +287,8 @@ const CompactMediaProgress: React.FC<{
   hasTrack: boolean;
   durationSec: number;
   fmPresetCount: number;
+  showTimes?: boolean;
+  light?: boolean;
   onSeek: (sec: number) => void;
 }> = React.memo(({
   getElapsedSec,
@@ -173,6 +298,8 @@ const CompactMediaProgress: React.FC<{
   hasTrack,
   durationSec,
   fmPresetCount,
+  showTimes = false,
+  light = false,
   onSeek,
 }) => {
   useLang();
@@ -181,23 +308,30 @@ const CompactMediaProgress: React.FC<{
 
   return (
     <div className="shrink-0">
-      <div className="flex items-center justify-between font-mono-tabular text-[11px] leading-none text-zinc-600 dark:text-zinc-400">
-        <span>{isFm ? 'FM RDS' : hasTrack ? formatCompactTime(elapsedSec) : '0:00'}</span>
-        <span>
-          {isFm
-            ? tp(fmPresetCount, ['{} станция', '{} станции', '{} станций'])
-            : hasTrack && durationSec > 0
-              ? `-${formatCompactTime(remainingSec)}`
-              : '—:—'}
-        </span>
-      </div>
+      {showTimes && (
+        <div
+          className={`flex items-center justify-between font-mono-tabular text-[11px] leading-none mb-0.5 ${
+            light ? 'text-white/75' : 'text-zinc-600 dark:text-zinc-400'
+          }`}
+        >
+          <span>{isFm ? 'FM RDS' : hasTrack ? formatCompactTime(elapsedSec) : '0:00'}</span>
+          <span>
+            {isFm
+              ? tp(fmPresetCount, ['{} станция', '{} станции', '{} станций'])
+              : hasTrack && durationSec > 0
+                ? `-${formatCompactTime(remainingSec)}`
+                : '—:—'}
+          </span>
+        </div>
+      )}
       <ThinProgressBar
         value={elapsedSec}
         max={durationSec}
         onChange={onSeek}
         disabled={isFm || !hasTrack || durationSec <= 0}
-        showThumb
-        tone="mono"
+        showThumb={showTimes && !light}
+        tone={light ? 'light' : 'mono'}
+        className={light ? 'py-1.5' : 'py-2.5'}
         ariaLabel={t('Позиция трека')}
       />
     </div>
@@ -213,6 +347,7 @@ const MediaTrackProgress: React.FC<{
   hasTrack: boolean;
   durationSec: number;
   fmPresetCount?: number;
+  light?: boolean;
   onSeek: (sec: number) => void;
 }> = React.memo(({
   variant,
@@ -223,6 +358,7 @@ const MediaTrackProgress: React.FC<{
   hasTrack,
   durationSec,
   fmPresetCount = 0,
+  light = false,
   onSeek,
 }) => {
   useLang();
@@ -260,10 +396,15 @@ const MediaTrackProgress: React.FC<{
         max={durationSec}
         onChange={onSeek}
         disabled={durationSec <= 0}
-        showThumb
+        showThumb={!light}
+        tone={light ? 'light' : 'accent'}
         ariaLabel={t('Позиция трека')}
       />
-      <div className="flex items-center justify-between font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400">
+      <div
+        className={`flex items-center justify-between font-mono-tabular text-xs ${
+          light ? 'text-white/80' : 'text-zinc-600 dark:text-zinc-400'
+        }`}
+      >
         <span>{formatTime(elapsedSec)}</span>
         <span>{durationSec > 0 ? formatTime(durationSec) : '—:—'}</span>
       </div>
@@ -273,6 +414,7 @@ const MediaTrackProgress: React.FC<{
 
 export const MediaWidget = React.memo<MediaWidgetProps>(({
   size,
+  widgetStyle = 'compact',
   tracks,
   track,
   isPlaying,
@@ -427,118 +569,179 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
     }
   };
 
+  const isExpandedStyle = widgetStyle === 'expanded';
+  const [tintR, tintG, tintB] = useCoverBackdropColor(
+    showArtwork ? externalArtwork : undefined,
+    track?.coverTint,
+    activeSource === 'fm',
+  );
+  const solidTint = `rgb(${tintR}, ${tintG}, ${tintB})`;
+  const compactFadeGradient = `linear-gradient(90deg, rgb(${tintR}, ${tintG}, ${tintB}) 0%, rgb(${tintR}, ${tintG}, ${tintB}) 32%, rgba(${tintR}, ${tintG}, ${tintB}, 0.88) 48%, rgba(${tintR}, ${tintG}, ${tintB}, 0.42) 70%, rgba(${tintR}, ${tintG}, ${tintB}, 0.14) 100%)`;
+  const columnFadeGradient = `linear-gradient(180deg, rgba(${tintR}, ${tintG}, ${tintB}, 0.72) 0%, rgba(${tintR}, ${tintG}, ${tintB}, 0.36) 36%, rgba(${tintR}, ${tintG}, ${tintB}, 0.68) 68%, rgb(${tintR}, ${tintG}, ${tintB}) 100%)`;
+  const fullLeftFadeGradient = `linear-gradient(180deg, rgba(${tintR}, ${tintG}, ${tintB}, 0.7) 0%, rgba(${tintR}, ${tintG}, ${tintB}, 0.38) 38%, rgba(${tintR}, ${tintG}, ${tintB}, 0.72) 72%, rgb(${tintR}, ${tintG}, ${tintB}) 100%)`;
+
+  const renderCoverBackdrop = (orientation: 'horizontal' | 'vertical' | 'full-left') => (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="absolute inset-0" style={{ backgroundColor: solidTint }} />
+      {showArtwork ? (
+        <img
+          src={externalArtwork}
+          alt=""
+          onError={() => setArtworkError(true)}
+          className={
+            orientation === 'horizontal'
+              ? 'absolute inset-y-0 right-0 h-full w-[72%] object-cover object-center'
+              : 'absolute inset-0 w-full h-full object-cover object-center'
+          }
+        />
+      ) : (
+        <div className="absolute inset-0">
+          <div
+            className="absolute inset-0 opacity-45"
+            style={{
+              background:
+                orientation === 'horizontal'
+                  ? `radial-gradient(circle at 82% 50%, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.06) 32%, transparent 64%)`
+                  : `radial-gradient(circle at 50% 34%, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.05) 40%, transparent 72%)`,
+            }}
+          />
+          <div
+            className={
+              orientation === 'horizontal'
+                ? 'absolute right-5 top-1/2 -translate-y-1/2 opacity-[0.12] text-white'
+                : 'absolute left-1/2 top-[34%] -translate-x-1/2 -translate-y-1/2 opacity-[0.10] text-white'
+            }
+          >
+            {activeSource === 'fm' ? (
+              <Radio className={orientation === 'horizontal' ? 'w-24 h-24' : 'w-32 h-32'} />
+            ) : (
+              <Disc3 className={orientation === 'horizontal' ? 'w-24 h-24' : 'w-32 h-32'} />
+            )}
+          </div>
+        </div>
+      )}
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            orientation === 'horizontal'
+              ? compactFadeGradient
+              : orientation === 'full-left'
+                ? fullLeftFadeGradient
+                : columnFadeGradient,
+        }}
+      />
+    </div>
+  );
+
   const renderCompactPlayer = () => {
     const isFm = activeSource === 'fm';
+    const sourceDisplayName = nativeMediaApp?.name || getSourceLabel(activeSource);
 
     return (
-      <div className="flex-1 min-h-0 flex flex-col justify-between gap-1">
-        {/* Top Row: Circular Artwork + Track Title / Artist + Resize */}
-        <div className="flex items-start justify-between gap-2.5 min-w-0">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <button
-              type="button"
-              onClick={onOpenFullMedia}
-              aria-label={t('Открыть полноэкранный плеер')}
-              className="relative w-10 h-10 rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-600 overflow-hidden cursor-pointer bg-zinc-900"
-            >
-              {showArtwork ? (
-                <img
-                  src={externalArtwork}
-                  alt={track?.title || t('Обложка')}
-                  onError={() => setArtworkError(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <>
-                  <div className="absolute inset-0 dot-matrix-bg text-white/20" />
-                  {isFm ? (
-                    <Radio className="relative w-5 h-5 text-white" />
-                  ) : (
-                    <div
-                      className={`relative w-7 h-7 rounded-full bg-zinc-950/85 border border-white/20 flex items-center justify-center text-white ${
-                        isPlaying && track && !reduceMotion ? 'vinyl-spinning' : ''
-                      }`}
-                    >
-                      <Disc3 className="w-3.5 h-3.5" />
-                    </div>
-                  )}
-                </>
-              )}
-            </button>
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between gap-2">
+        {/* Top Row: Source app icon + label | optional Favorite (expanded style) + Size toggle */}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={handleOpenSourceApp}
+            title={audioAppTitle}
+            aria-label={audioAppTitle}
+            className="flex items-center gap-2 min-w-0 text-left text-white/95 hover:text-white cursor-pointer car-transition"
+          >
+            {nativeMediaApp?.iconDataUrl ? (
+              <img
+                src={nativeMediaApp.iconDataUrl}
+                alt={nativeMediaApp.name || t('Аудиоприложение')}
+                className="w-5 h-5 rounded-full object-contain shrink-0 bg-white/90 p-0.5"
+              />
+            ) : (
+              <span className="w-5.5 h-5.5 rounded-full bg-white text-zinc-900 flex items-center justify-center shrink-0">
+                <SourceAppIcon className="w-3.5 h-3.5" />
+              </span>
+            )}
+            <span className="text-xs sm:text-[13px] font-medium truncate drop-shadow-xs">
+              {sourceDisplayName}
+            </span>
+          </button>
 
-            <div className="min-w-0 flex-1">
-              {isFm ? (
-                <>
-                  <h3 className="font-display text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                    {t('FM {} МГц', fmFrequency)}
-                  </h3>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
-                    {t('FM Радио ГУ')}
-                  </p>
-                </>
-              ) : track ? (
-                <>
-                  <h3
-                    onClick={onOpenFullMedia}
-                    className="font-display text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 truncate cursor-pointer hover:underline"
-                  >
-                    {track.title}
-                  </h3>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
-                    {track.artist}
-                  </p>
-                </>
-              ) : (
-                <>
-                  <h3 className="font-display text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                    {activeSource === 'bluetooth' ? t('Нет BT Audio потока') : t('Треки не выбраны')}
-                  </h3>
-                  {activeSource !== 'bluetooth' ? (
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="text-xs font-bold text-[var(--accent-color)] hover:underline cursor-pointer truncate block max-w-full"
-                    >
-                      {t('Выбрать аудиофайлы')}
-                    </button>
-                  ) : (
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
-                      {t('Подключите устройство')}
-                    </p>
-                  )}
-                </>
-              )}
-            </div>
+          <div className="flex items-center gap-0.5 shrink-0">
+            {isExpandedStyle && (
+              <button
+                type="button"
+                disabled={!track || isFm}
+                onClick={onToggleLike}
+                aria-label={t('В избранное')}
+                title={t('В избранное')}
+                className={`w-8 h-8 rounded-xl flex items-center justify-center car-transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 ${
+                  isLiked && track && !isFm
+                    ? 'text-white hover:bg-white/15'
+                    : 'text-white/80 hover:text-white hover:bg-white/15'
+                }`}
+              >
+                <Heart className={`w-4 h-4 ${isLiked && track && !isFm ? 'fill-current' : ''}`} />
+              </button>
+            )}
+            <WidgetSizeButton size={size} onCycle={onCycleSize} light />
           </div>
-
-          <WidgetSizeButton size={size} onCycle={onCycleSize} />
         </div>
 
-        {/* Middle Row: Elapsed / Remaining Time + Slim Thumb Progress Bar */}
-        <CompactMediaProgress
-          getElapsedSec={getElapsedSec}
-          subscribeElapsed={subscribeElapsed}
-          fallbackSec={elapsedSec}
-          isFm={isFm}
-          hasTrack={Boolean(track)}
-          durationSec={durationSec}
-          fmPresetCount={fmPresets.length}
-          onSeek={onSeek}
-        />
+        {/* Middle-Left: Title + Artist */}
+        <div className="min-w-0 max-w-[68%] flex flex-col justify-center gap-0.5">
+          {isFm ? (
+            <>
+              <h3 className="font-display text-base sm:text-lg font-bold text-white leading-tight truncate drop-shadow-xs">
+                {t('FM {} МГц', fmFrequency)}
+              </h3>
+              <p className="text-xs sm:text-sm text-white/85 truncate drop-shadow-xs">
+                {t('FM Радио ГУ')}
+              </p>
+            </>
+          ) : track ? (
+            <>
+              <h3
+                onClick={onOpenFullMedia}
+                className="font-display text-base sm:text-lg font-bold text-white leading-tight truncate cursor-pointer hover:underline drop-shadow-xs"
+              >
+                {track.title}
+              </h3>
+              <p className="text-xs sm:text-sm text-white/85 truncate drop-shadow-xs">
+                {track.artist}
+              </p>
+            </>
+          ) : (
+            <>
+              <h3 className="font-display text-base font-bold text-white leading-tight truncate drop-shadow-xs">
+                {activeSource === 'bluetooth' ? t('Нет BT Audio потока') : t('Треки не выбраны')}
+              </h3>
+              {activeSource !== 'bluetooth' ? (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="text-xs sm:text-sm font-medium text-white/90 hover:text-white underline underline-offset-2 cursor-pointer truncate block max-w-full text-left"
+                >
+                  {t('Выбрать аудиофайлы')}
+                </button>
+              ) : (
+                <p className="text-xs sm:text-sm text-white/80 truncate">
+                  {t('Подключите устройство')}
+                </p>
+              )}
+            </>
+          )}
+        </div>
 
-        {/* Bottom Row: [empty left] | Prev · Play/Pause · Next | [Source App Icon] */}
-        <div className="flex items-center justify-between gap-2 shrink-0">
-          <div className="w-9 h-9 shrink-0" aria-hidden="true" />
-
-          <div className="flex items-center gap-3 sm:gap-4">
+        {/* Lower-Left Controls + Bottom Full-Width White Progress Bar */}
+        <div className="flex flex-col gap-1 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 -ml-1.5">
             <button
               type="button"
               disabled={!canSkipTracks || isFm}
               onClick={onPrev}
               aria-label={t('Предыдущий трек')}
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
             >
-              <SkipBack className="w-5 h-5 fill-current" />
+              <SkipBack className="w-5 h-5 fill-current drop-shadow-xs" />
             </button>
 
             <button
@@ -546,13 +749,12 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               disabled={!canTogglePlayback}
               onClick={onTogglePlay}
               aria-label={isPlaying ? t('Пауза') : t('Воспроизвести')}
-              className="w-11 h-11 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shrink-0"
-              style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer shrink-0"
             >
               {isPlaying ? (
-                <Pause className="w-5 h-5 fill-current" />
+                <Pause className="w-7 h-7 fill-current drop-shadow-xs" />
               ) : (
-                <Play className="w-5 h-5 fill-current ml-0.5" />
+                <Play className="w-7 h-7 fill-current ml-0.5 drop-shadow-xs" />
               )}
             </button>
 
@@ -561,29 +763,24 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               disabled={!canSkipTracks || isFm}
               onClick={onNext}
               aria-label={t('Следующий трек')}
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
             >
-              <SkipForward className="w-5 h-5 fill-current" />
+              <SkipForward className="w-5 h-5 fill-current drop-shadow-xs" />
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={handleOpenSourceApp}
-            title={audioAppTitle}
-            aria-label={audioAppTitle}
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0 overflow-hidden"
-          >
-            {nativeMediaApp?.iconDataUrl ? (
-              <img
-                src={nativeMediaApp.iconDataUrl}
-                alt={nativeMediaApp.name || t('Аудиоприложение')}
-                className="w-5.5 h-5.5 rounded-md object-contain"
-              />
-            ) : (
-              <SourceAppIcon className="w-5 h-5" />
-            )}
-          </button>
+          <CompactMediaProgress
+            getElapsedSec={getElapsedSec}
+            subscribeElapsed={subscribeElapsed}
+            fallbackSec={elapsedSec}
+            isFm={isFm}
+            hasTrack={Boolean(track)}
+            durationSec={durationSec}
+            fmPresetCount={fmPresets.length}
+            showTimes={isExpandedStyle}
+            light
+            onSeek={onSeek}
+          />
         </div>
       </div>
     );
@@ -596,16 +793,16 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
         onClick={handleOpenSourceApp}
         title={audioAppTitle}
         aria-label={audioAppTitle}
-        className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0 overflow-hidden"
+        className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs border border-white/20 flex items-center justify-center text-white car-transition cursor-pointer shrink-0 overflow-hidden"
       >
         {nativeMediaApp?.iconDataUrl ? (
           <img
             src={nativeMediaApp.iconDataUrl}
             alt={nativeMediaApp.name || t('Аудиоприложение')}
-            className="w-6 h-6 rounded-md object-contain"
+            className="w-5.5 h-5.5 rounded-md object-contain"
           />
         ) : (
-          <SourceAppIcon className="w-5.5 h-5.5" />
+          <SourceAppIcon className="w-5 h-5" />
         )}
       </button>
 
@@ -614,9 +811,9 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
         onClick={() => fileInputRef.current?.click()}
         title={t('Выбрать аудиофайлы')}
         aria-label={t('Выбрать аудиофайлы')}
-        className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 car-transition cursor-pointer shrink-0"
+        className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs border border-white/20 flex items-center justify-center text-white car-transition cursor-pointer shrink-0"
       >
-        <FolderOpen className="w-5.5 h-5.5" />
+        <FolderOpen className="w-5 h-5" />
       </button>
     </div>
   );
@@ -628,13 +825,13 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
       onClick={onToggleLike}
       aria-label={t('В избранное')}
       title={t('В избранное')}
-      className={`w-11 h-11 rounded-xl border flex items-center justify-center car-transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shrink-0 ${
+      className={`w-10 h-10 rounded-xl border flex items-center justify-center car-transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 backdrop-blur-xs ${
         isLiked && track && activeSource !== 'fm'
-          ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742] border-zinc-200/80 dark:border-zinc-700'
-          : 'text-zinc-600 dark:text-zinc-300 bg-zinc-100/80 dark:bg-[#333742]/80 border-zinc-200/70 dark:border-zinc-700/80 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
+          ? 'text-white bg-white/25 border-white/35'
+          : 'text-white/85 hover:text-white bg-white/15 hover:bg-white/25 border-white/20'
       }`}
     >
-      <Heart className={`w-6 h-6 ${isLiked && track && activeSource !== 'fm' ? 'fill-current' : ''}`} />
+      <Heart className={`w-5 h-5 ${isLiked && track && activeSource !== 'fm' ? 'fill-current' : ''}`} />
     </button>
   );
 
@@ -652,8 +849,8 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
           title={t('Перемешать')}
           className={`w-11 h-11 rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 ${
             shuffle
-              ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742]'
-              : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700'
+              ? 'text-white bg-white/20'
+              : 'text-white/65 hover:text-white hover:bg-white/15'
           }`}
         >
           <Shuffle className="w-5 h-5" />
@@ -665,9 +862,9 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
         disabled={!canSkipTracks || activeSource === 'fm'}
         onClick={onPrev}
         aria-label={t('Предыдущий трек')}
-        className="w-12 h-12 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer shrink-0"
+        className="w-12 h-12 rounded-xl flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer shrink-0"
       >
-        <SkipBack className="w-6 h-6 fill-current" />
+        <SkipBack className="w-6 h-6 fill-current drop-shadow-xs" />
       </button>
 
       <button
@@ -675,8 +872,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
         disabled={!canTogglePlayback}
         onClick={onTogglePlay}
         aria-label={isPlaying ? t('Пауза') : t('Воспроизвести')}
-        className="w-14 h-14 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shrink-0"
-        style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
+        className="w-14 h-14 rounded-full bg-white text-zinc-900 hover:bg-white/90 flex items-center justify-center disabled:opacity-40 car-transition cursor-pointer shrink-0 shadow-sm"
       >
         {isPlaying ? (
           <Pause className="w-6 h-6 fill-current" />
@@ -690,9 +886,9 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
         disabled={!canSkipTracks || activeSource === 'fm'}
         onClick={onNext}
         aria-label={t('Следующий трек')}
-        className="w-12 h-12 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer shrink-0"
+        className="w-12 h-12 rounded-xl flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer shrink-0"
       >
-        <SkipForward className="w-6 h-6 fill-current" />
+        <SkipForward className="w-6 h-6 fill-current drop-shadow-xs" />
       </button>
 
       {size === 'full' && onToggleRepeat && (
@@ -703,8 +899,8 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
           title={t('Повтор')}
           className={`w-11 h-11 rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 ${
             repeat
-              ? 'text-[var(--accent-color)] bg-zinc-100 dark:bg-[#333742]'
-              : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700'
+              ? 'text-white bg-white/20'
+              : 'text-white/65 hover:text-white hover:bg-white/15'
           }`}
         >
           <Repeat className="w-5 h-5" />
@@ -714,25 +910,35 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
   );
 
   const renderSourceSwitcher = (maxWidthClass = 'w-full') => (
-    <SegmentedSwitch<MediaSource>
-      value={activeSource}
-      options={(['local', 'bluetooth', 'fm', 'usb'] as MediaSource[]).map((src) => {
+    <div
+      role="radiogroup"
+      aria-label={t('Источник аудио')}
+      className={`grid grid-cols-4 gap-1 p-1 rounded-full bg-black/25 backdrop-blur-xs border border-white/15 shrink-0 ${maxWidthClass}`}
+    >
+      {(['local', 'bluetooth', 'fm', 'usb'] as MediaSource[]).map((src) => {
         const Icon = SOURCE_ICONS[src];
         const srcLabel = getSourceLabel(src);
-        return {
-          value: src,
-          label: '',
-          icon: <Icon className="w-4 h-4" />,
-          title: srcLabel,
-          ariaLabel: srcLabel,
-        };
+        const active = activeSource === src;
+        return (
+          <button
+            key={src}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={srcLabel}
+            title={srcLabel}
+            onClick={() => onSourceChange(src)}
+            className={`min-h-[34px] rounded-full flex items-center justify-center car-transition cursor-pointer ${
+              active
+                ? 'bg-white text-zinc-900 shadow-xs'
+                : 'text-white/75 hover:text-white hover:bg-white/10'
+            }`}
+          >
+            <Icon className="w-4 h-4" />
+          </button>
+        );
       })}
-      onChange={onSourceChange}
-      size="sm"
-      fullWidth
-      className={`shrink-0 ${maxWidthClass}`}
-      ariaLabel={t('Источник аудио')}
-    />
+    </div>
   );
 
   const renderPlayerStage = (isFullLeft: boolean) => {
@@ -740,15 +946,15 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
       return (
         <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 text-center">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-zinc-900 dark:bg-zinc-700 text-white flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 rounded-full bg-white/20 backdrop-blur-xs border border-white/25 text-white flex items-center justify-center shrink-0">
               <Radio className="w-5 h-5" />
             </div>
             <div className="text-left">
-              <div className="font-mono-tabular text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100">
+              <div className="font-mono-tabular text-xl sm:text-2xl font-bold text-white drop-shadow-xs">
                 {t('FM {} МГц', fmFrequency)}
               </div>
               {fmStatusText && (
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                <div className="text-[11px] text-white/75">
                   {fmStatusText}
                 </div>
               )}
@@ -764,7 +970,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                   onFmChange(n.toFixed(1));
                 }}
                 aria-label={t('Частота ниже')}
-                className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="min-h-[38px] px-3 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Minus className="w-3.5 h-3.5" />
                 0.1
@@ -773,7 +979,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                 <button
                   type="button"
                   onClick={() => onSaveFmPreset(`FM ${fmFrequency}`)}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[38px] px-3.5 rounded-xl bg-white text-zinc-900 hover:bg-white/90 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <BookmarkPlus className="w-3.5 h-3.5" />
                   {t('Сохранить станцию')}
@@ -786,7 +992,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                   onFmChange(n.toFixed(1));
                 }}
                 aria-label={t('Частота выше')}
-                className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="min-h-[38px] px-3 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 0.1
@@ -812,10 +1018,10 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               {fmPresets.map((p) => (
                 <div
                   key={p.freq}
-                  className="p-2 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-center"
+                  className="p-2 rounded-xl bg-white/12 backdrop-blur-xs border border-white/15 text-white text-center"
                 >
                   <div className="font-mono-tabular text-xs font-semibold">{p.freq}</div>
-                  <div className="text-[10px] text-zinc-500 truncate">{p.name}</div>
+                  <div className="text-[10px] text-white/75 truncate">{p.name}</div>
                 </div>
               ))}
             </div>
@@ -828,20 +1034,20 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
       return (
         <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2.5 text-center px-2">
           {size !== 'compact' && (
-              <div
-                className={`${
-                  isFullLeft ? 'w-16 h-16' : 'w-12 h-12'
-                } rounded-full bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-500 dark:text-zinc-400`}
-              >
-                <Disc3 className={isFullLeft ? 'w-8 h-8' : 'w-6 h-6'} />
-              </div>
-            )}
+            <div
+              className={`${
+                isFullLeft ? 'w-16 h-16' : 'w-12 h-12'
+              } rounded-full bg-white/15 backdrop-blur-xs border border-white/20 flex items-center justify-center text-white`}
+            >
+              <Disc3 className={isFullLeft ? 'w-8 h-8' : 'w-6 h-6'} />
+            </div>
+          )}
           <div className="space-y-0.5">
-            <div className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100">
+            <div className="text-sm font-bold text-white drop-shadow-xs">
               {activeSource === 'bluetooth' ? t('Нет BT Audio потока') : t('Треки не выбраны')}
             </div>
             {size !== 'compact' && (
-              <div className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              <div className="text-[11px] text-white/80 leading-relaxed">
                 {activeSource === 'bluetooth'
                   ? t('Подключите устройство в разделе Связь')
                   : t('Выберите аудиофайлы с памяти ГУ или USB')}
@@ -852,7 +1058,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[36px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[36px] px-3.5 rounded-xl bg-white text-zinc-900 hover:bg-white/90 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               {t('Выбрать файлы')}
@@ -960,11 +1166,11 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               isFullLeft
                 ? 'text-lg sm:text-xl'
                 : 'text-base sm:text-lg cursor-pointer hover:underline'
-            } text-zinc-900 dark:text-zinc-100 truncate`}
+            } text-white drop-shadow-xs truncate`}
           >
             {track.title}
           </h3>
-          <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 truncate">
+          <p className="text-xs sm:text-sm text-white/85 truncate drop-shadow-xs">
             {track.artist} · {track.album}
           </p>
         </div>
@@ -976,6 +1182,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
           fallbackSec={elapsedSec}
           hasTrack={Boolean(track)}
           durationSec={durationSec}
+          light
           onSeek={onSeek}
         />
       </div>
@@ -984,10 +1191,24 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
 
   return (
     <section
-      className={`md-card flex flex-col justify-between gap-1 h-full min-h-0 overflow-hidden ${
-        size === 'full' ? 'p-3 sm:p-4' : size === 'compact' ? 'p-2.5' : 'p-3'
+      className={`md-card relative flex flex-col justify-between h-full min-h-0 overflow-hidden ${
+        size !== 'full' ? 'border-transparent!' : ''
+      } ${
+        isExpandedStyle ? 'gap-2' : 'gap-1'
+      } ${
+        size === 'full'
+          ? 'p-3 sm:p-4'
+          : size === 'compact'
+            ? isExpandedStyle
+              ? 'p-3.5'
+              : 'p-3'
+            : isExpandedStyle
+              ? 'p-4'
+              : 'p-3.5'
       }`}
     >
+      {size !== 'full' && renderCoverBackdrop(size === 'compact' ? 'horizontal' : 'vertical')}
+
       <input
         ref={fileInputRef}
         type="file"
@@ -1004,36 +1225,40 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
 
       {/* Header row (column: top-left source/files, top-right favorite + resize; full renders inside left player column) */}
       {size === 'column' ? (
-        <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="relative z-10 flex items-center justify-between gap-2 shrink-0">
           {renderTopLeftCornerActions()}
 
           <div className="flex items-center gap-1.5 shrink-0">
             {renderFavoriteButton()}
-            <WidgetSizeButton size={size} onCycle={onCycleSize} />
+            <WidgetSizeButton size={size} onCycle={onCycleSize} light />
           </div>
         </div>
       ) : null}
 
       {size === 'full' ? (
-        /* FULL (6/6): Left column = Top Corner Actions + Player + Transport + Source Bar | Divider | Right column = Playlist / Visualizer / DSP */
-        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-0">
-          {/* Left: Top Corners + Player + Controls + Source Switcher */}
-          <div className="flex flex-col justify-between gap-2 min-h-0 h-full md:pr-6">
-            <div className="flex items-center justify-between gap-2 shrink-0">
+        /* FULL (6/6): Left column = Cover-art backdrop Player + Transport + Source Bar | Right column = Playlist / Visualizer / DSP */
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5">
+          {/* Left: Top Corners + Player + Controls + Source Switcher over cover art backdrop */}
+          <div className="relative overflow-hidden rounded-2xl p-4 flex flex-col justify-between gap-2 min-h-0 h-full">
+            {renderCoverBackdrop('full-left')}
+
+            <div className="relative z-10 flex items-center justify-between gap-2 shrink-0">
               {renderTopLeftCornerActions()}
               {renderFavoriteButton()}
             </div>
 
-            {renderPlayerStage(true)}
+            <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-center">
+              {renderPlayerStage(true)}
+            </div>
 
-            <div className="flex flex-col gap-1.5 shrink-0">
+            <div className="relative z-10 flex flex-col gap-1.5 shrink-0">
               {renderTransportControls(true)}
               {renderSourceSwitcher('w-full max-w-sm mx-auto')}
             </div>
           </div>
 
           {/* Right: Size control + Список / Визуал / DSP */}
-          <div className="min-h-0 h-full flex flex-col gap-3 border-t md:border-t-0 md:border-l border-zinc-200 dark:border-zinc-700 pt-3 md:pt-0 md:pl-6">
+          <div className="min-h-0 h-full flex flex-col gap-3 pt-1 md:pt-0">
             <div className="flex items-center justify-end gap-1 shrink-0">
               {isStandaloneFullScreen ? (
                 <button
@@ -1313,11 +1538,11 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
         renderCompactPlayer()
       ) : (
         /* COLUMN (1/3) */
-        <>
+        <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between gap-2">
           {renderPlayerStage(false)}
           {renderTransportControls(false)}
           {renderSourceSwitcher('w-full')}
-        </>
+        </div>
       )}
 
       {isVisualizerFullscreen &&

@@ -1,12 +1,20 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  Archive,
   Car,
   CloudSun,
-  Cpu,
   Info,
+  Music,
   Palette,
+  PanelTop,
+  Search,
+  SlidersHorizontal,
+  Wifi,
+  X,
 } from 'lucide-react';
+import { filterSettingsSearch, type SettingsSearchItem } from '../../utils/settingsSearchIndex';
 import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
+import { evaluateMaintenanceMileageReminders } from '../../utils/maintenance';
 import { useGitHubUpdate, type UseGitHubUpdateResult } from '../../hooks/useGitHubUpdate';
 import type { SpeedVolumeStatus } from '../../utils/speedVolume';
 import type { CitySearchResult, WeatherData } from '../../hooks/useWeather';
@@ -49,24 +57,41 @@ export type SettingsCategory =
   | 'kit'
   | 'safe'
   | 'system'
+  | 'connections'
+  | 'backup'
   | 'apk';
 
-export type SettingsTopTab = 'view' | 'wx' | 'maint' | 'system' | 'apk';
+export type SettingsTopTab =
+  | 'view'
+  | 'bar'
+  | 'wx'
+  | 'media'
+  | 'maint'
+  | 'system'
+  | 'connections'
+  | 'backup'
+  | 'apk';
 
 export function resolveSettingsTopTab(cat: SettingsCategory): SettingsTopTab {
   switch (cat) {
     case 'view':
-    case 'bar':
       return 'view';
+    case 'bar':
+      return 'bar';
     case 'wx':
-    case 'media':
       return 'wx';
+    case 'media':
+      return 'media';
     case 'maint':
     case 'kit':
     case 'safe':
       return 'maint';
     case 'system':
       return 'system';
+    case 'connections':
+      return 'connections';
+    case 'backup':
+      return 'backup';
     case 'apk':
       return 'apk';
   }
@@ -74,10 +99,14 @@ export function resolveSettingsTopTab(cat: SettingsCategory): SettingsTopTab {
 
 export function getSettingsTopCats(): { id: SettingsTopTab; label: string; icon: React.ReactNode }[] {
   return [
-    { id: 'view', label: t('Экран и панель'), icon: <Palette className="w-4 h-4 shrink-0" /> },
-    { id: 'wx', label: t('Навигация и медиа'), icon: <CloudSun className="w-4 h-4 shrink-0" /> },
+    { id: 'view', label: t('Экран'), icon: <Palette className="w-4 h-4 shrink-0" /> },
+    { id: 'bar', label: t('Строка состояния'), icon: <PanelTop className="w-4 h-4 shrink-0" /> },
+    { id: 'wx', label: t('Карта и погода'), icon: <CloudSun className="w-4 h-4 shrink-0" /> },
+    { id: 'media', label: t('Музыка'), icon: <Music className="w-4 h-4 shrink-0" /> },
     { id: 'maint', label: t('Авто и безопасность'), icon: <Car className="w-4 h-4 shrink-0" /> },
-    { id: 'system', label: t('Подключения и ГУ'), icon: <Cpu className="w-4 h-4 shrink-0" /> },
+    { id: 'system', label: t('Основное'), icon: <SlidersHorizontal className="w-4 h-4 shrink-0" /> },
+    { id: 'connections', label: t('Связь и авто'), icon: <Wifi className="w-4 h-4 shrink-0" /> },
+    { id: 'backup', label: t('Копия и сброс'), icon: <Archive className="w-4 h-4 shrink-0" /> },
     { id: 'apk', label: t('Система и обновления'), icon: <Info className="w-4 h-4 shrink-0" /> },
   ];
 }
@@ -223,6 +252,8 @@ export const SettingsView = React.memo<SettingsViewProps>(({
 }) => {
   const lang = useLang();
   const [internalTab, setInternalTab] = useState<SettingsCategory>('view');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [pendingScrollText, setPendingScrollText] = useState<string | null>(null);
   const activeTab = activeCategory ?? internalTab;
   const activeTopTab = resolveSettingsTopTab(activeTab);
 
@@ -243,13 +274,49 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   }, []);
 
   React.useEffect(() => {
-    scrollDetailToTop();
-  }, [activeTab, scrollDetailToTop]);
+    if (!pendingScrollText) {
+      scrollDetailToTop();
+      return;
+    }
+    const raf = window.requestAnimationFrame(() => {
+      const container = detailScrollRef.current;
+      if (!container) return;
+      const needle = pendingScrollText.toLowerCase();
+      const candidates = container.querySelectorAll('h2, h3, label, div, span');
+      for (const el of Array.from(candidates)) {
+        const text = el.textContent?.trim().toLowerCase() ?? '';
+        if (text && (text === needle || text.startsWith(needle))) {
+          if (typeof (el as HTMLElement).scrollIntoView === 'function') {
+            (el as HTMLElement).scrollIntoView({ block: 'center', behavior: 'smooth' });
+          }
+          break;
+        }
+      }
+      setPendingScrollText(null);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeTab, pendingScrollText, scrollDetailToTop]);
 
   const kitSummary = useMemo(
     () => summarizeFirstAid(settings.firstAidSettings),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [settings.firstAidSettings, lang],
+  );
+  const mileageReminders = useMemo(
+    () =>
+      evaluateMaintenanceMileageReminders({
+        odoKm: settings.maintenanceSettings.currentOdoKm,
+        maintenanceSettings: settings.maintenanceSettings,
+        distanceUnit: settings.vehicleSettings.distanceUnit,
+        speedUnit: settings.vehicleSettings.speedUnit,
+        language: lang,
+      }),
+    [
+      settings.maintenanceSettings,
+      settings.vehicleSettings.distanceUnit,
+      settings.vehicleSettings.speedUnit,
+      lang,
+    ],
   );
   const localGithubUpdate = useGitHubUpdate(!providedGithubUpdate);
   const githubUpdate = providedGithubUpdate ?? localGithubUpdate;
@@ -268,8 +335,10 @@ export const SettingsView = React.memo<SettingsViewProps>(({
     }
     if (id !== 'maint') return null;
     const tEval = evaluateTourniquetTimer(settings.firstAidSettings?.tourniquetTimer);
-    if (kitSummary.critCount > 0 || tEval.overLimit) return 'bg-red-500';
-    if (kitSummary.warnCount > 0 || tEval.running) return 'bg-amber-500';
+    const hasMileageCrit = mileageReminders.some((m) => m.level === 'crit');
+    const hasMileageWarn = mileageReminders.some((m) => m.level === 'warn');
+    if (kitSummary.critCount > 0 || tEval.overLimit || hasMileageCrit) return 'bg-red-500';
+    if (kitSummary.warnCount > 0 || tEval.running || hasMileageWarn) return 'bg-amber-500';
     return null;
   };
 
@@ -283,19 +352,35 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   );
 
   const handleSelectTopTab = (topId: SettingsTopTab) => {
+    if (searchQuery) setSearchQuery('');
     if (topId === activeTopTab) return;
     setActiveTab(topId);
+  };
+
+  const trimmedQuery = searchQuery.trim();
+  const searchResults = useMemo(
+    () => {
+      void lang;
+      return trimmedQuery ? filterSettingsSearch(trimmedQuery) : [];
+    },
+    [trimmedQuery, lang],
+  );
+
+  const handleSelectSearchResult = (item: SettingsSearchItem) => {
+    setSearchQuery('');
+    setPendingScrollText(t(item.titleKey));
+    setActiveTab(item.category);
   };
 
   return (
     <div className="h-full p-2 overflow-hidden">
       <div className="h-full grid grid-cols-1 md:grid-cols-[minmax(200px,max-content)_1fr] gap-2">
-        {/* Left Navigation Sidebar — 5 driving-safe top-level groups */}
+        {/* Left Navigation Sidebar — 9 driving-safe top-level categories */}
         <aside className="md-card p-2 flex md:flex-col gap-1.5 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto car-scroll shrink-0">
-          {topCats.map((item, idx) => {
+          {topCats.map((item) => {
             const active = activeTopTab === item.id;
             const dotColor = dotColorFor(item.id);
-            const showDivider = idx === 3;
+            const showDivider = item.id === 'system';
             return (
               <React.Fragment key={item.id}>
                 {showDivider && (
@@ -324,48 +409,69 @@ export const SettingsView = React.memo<SettingsViewProps>(({
           ref={detailScrollRef}
           className="md-card p-5 sm:p-6 overflow-y-auto car-scroll space-y-5"
         >
-          {activeTopTab === 'view' && (
-            <SegmentedSwitch<'view' | 'bar'>
-              value={activeTab === 'bar' ? 'bar' : 'view'}
-              options={[
-                { value: 'view', label: t('Внешний вид') },
-                { value: 'bar', label: t('Строка состояния') },
-              ]}
-              onChange={(sub) => setActiveTab(sub)}
-              fullWidth
-              size="md"
-              ariaLabel={t('Разделы экрана и панели')}
+          {/* Global Settings Search Bar */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-zinc-400 pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('Поиск по настройкам…')}
+              aria-label={t('Поиск по настройкам')}
+              className="w-full h-11 pl-10 pr-10 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[var(--accent-color)] [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:appearance-none [&::-ms-clear]:hidden"
             />
-          )}
+            {searchQuery.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label={t('Очистить поиск')}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
 
-          {activeTopTab === 'wx' && (
-            <SegmentedSwitch<'wx' | 'media'>
-              value={activeTab === 'media' ? 'media' : 'wx'}
-              options={[
-                { value: 'wx', label: t('Карта и погода') },
-                { value: 'media', label: t('Музыка') },
-              ]}
-              onChange={(sub) => setActiveTab(sub)}
-              fullWidth
-              size="md"
-              ariaLabel={t('Разделы навигации и медиа')}
-            />
-          )}
-
-          {activeTopTab === 'maint' && (
-            <SegmentedSwitch<'maint' | 'safe' | 'kit'>
-              value={activeTab === 'safe' || activeTab === 'kit' ? activeTab : 'maint'}
-              options={[
-                { value: 'maint', label: t('Обслуживание') },
-                { value: 'safe', label: t('Безопасность') },
-                { value: 'kit', label: t('Аптечка и ЧС') },
-              ]}
-              onChange={(sub) => setActiveTab(sub)}
-              fullWidth
-              size="md"
-              ariaLabel={t('Разделы авто и безопасности')}
-            />
-          )}
+          {trimmedQuery ? (
+            <div className="space-y-2.5" role="region" aria-label={t('Результаты поиска')}>
+              {searchResults.length > 0 ? (
+                searchResults.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectSearchResult(item)}
+                    className="w-full min-h-[52px] px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-[var(--accent-color)] text-left flex items-center justify-between gap-3 cursor-pointer car-transition"
+                  >
+                    <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                      {t(item.titleKey)}
+                    </span>
+                    <span className="text-xs font-medium px-2.5 py-1 rounded-lg bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 shrink-0">
+                      {t(item.categoryLabelKey)}
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <div className="p-6 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                  {t('Ничего не найдено по запросу «{}»', trimmedQuery)}
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              {activeTopTab === 'maint' && (
+                <SegmentedSwitch<'maint' | 'safe' | 'kit'>
+                  value={activeTab === 'safe' || activeTab === 'kit' ? activeTab : 'maint'}
+                  options={[
+                    { value: 'maint', label: t('Обслуживание') },
+                    { value: 'safe', label: t('Безопасность') },
+                    { value: 'kit', label: t('Аптечка и ЧС') },
+                  ]}
+                  onChange={(sub) => setActiveTab(sub)}
+                  fullWidth
+                  size="md"
+                  ariaLabel={t('Разделы авто и безопасности')}
+                />
+              )}
 
           {isPrimaryTab ? (
             <SettingsPrimaryTabs
@@ -445,6 +551,8 @@ export const SettingsView = React.memo<SettingsViewProps>(({
               onTestDrivingMode={onTestDrivingMode}
               githubUpdate={githubUpdate}
             />
+          )}
+            </>
           )}
         </section>
       </div>

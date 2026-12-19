@@ -1,0 +1,58 @@
+import '@testing-library/jest-dom/vitest';
+import { afterEach } from 'vitest';
+
+if (typeof window !== 'undefined') {
+  afterEach(async () => {
+    const { cleanup } = await import('@testing-library/react');
+    cleanup();
+  });
+
+  if (!window.matchMedia) {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      value: (query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+  }
+
+  if (!window.ResizeObserver) {
+    window.ResizeObserver = class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+
+  if (typeof HTMLCanvasElement !== 'undefined') {
+    const noop = () => {};
+    const gradientStub = () => ({ addColorStop: noop });
+    HTMLCanvasElement.prototype.getContext = (() =>
+      new Proxy(
+        {
+          createLinearGradient: gradientStub,
+          createRadialGradient: gradientStub,
+          measureText: () => ({ width: 10 }),
+          getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+        },
+        {
+          get(target, prop, receiver) {
+            if (prop in target) {
+              return Reflect.get(target, prop, receiver);
+            }
+            return noop;
+          },
+          set() {
+            return true;
+          },
+        },
+      )) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+  }
+}

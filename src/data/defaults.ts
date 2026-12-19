@@ -132,12 +132,16 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     dockIconOverrides: {},
     pinnedAndroidApps: {},
     homePreset: 'bottom-row',
+    homeWidgetStyle: 'compact',
     homeWidgets: ['media', 'clock_weather', 'speed_trip'],
     widgetSizes: {
       media: 'compact',
       vehicle_tpms: 'compact',
       clock_weather: 'compact',
       speed_trip: 'compact',
+      apps: 'compact',
+      clock: 'compact',
+      weather: 'compact',
     },
     showMapTile: false,
     showHomeCompass: false,
@@ -199,6 +203,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     summerStartMonth: 3,
     tireWeatherAware: true,
     showOnHome: true,
+    autoSyncOdometer: true,
     customItems: [],
     log: [],
   },
@@ -238,6 +243,8 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     tpmsAutoReconnect: true,
     anrTelemetryEndpoint: '',
     anrAutoUpload: false,
+    touchSoundsEnabled: true,
+    touchSoundStyle: 'ios',
   },
   customPids: [],
   calendarReminders: [],
@@ -315,6 +322,9 @@ export const WIDGET_CATALOG: Record<WidgetId, { title: string; subtitle: string 
   vehicle_tpms: { title: 'Авто и TPMS', subtitle: 'Данные CAN-шины: шины, замки и статус авто' },
   clock_weather: { title: 'Время и погода', subtitle: 'Часы с секундами, дата и актуальная погода' },
   speed_trip: { title: 'Поездка и скорость', subtitle: 'Спидометр, обороты, топливо, пробег и затраты' },
+  apps: { title: 'Приложения', subtitle: 'Быстрый запуск по 6 приложений с пролистыванием' },
+  clock: { title: 'Часы', subtitle: 'Цифровые и аналоговые часы с датой' },
+  weather: { title: 'Погода', subtitle: 'Температура, ветер, влажность и прогноз на 3 шага' },
 };
 
 export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: string }> = {
@@ -332,4 +342,5 @@ export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: strin
   checklist: { label: 'В дорогу', sub: 'Чек-лист дальней поездки' },
   kit: { label: 'Аптечка и ЧС', sub: 'Сроки годности, комплект и таймер жгута' },
   weather: { label: 'Погода', sub: 'Ощущения, перепады, кривая и прогноз на 7 дней' },
+  theme: { label: 'Тема', sub: 'Переключение светлой и тёмной темы' },
 };

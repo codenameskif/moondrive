@@ -53,6 +53,7 @@ import type {
   EffectsMode,
   FontScaleIdx,
   HomeLayoutPreset,
+  HomeWidgetStyle,
   LauncherSettings,
   SpeedVolumeSourceMode,
   StatusBarIconId,
@@ -339,10 +340,78 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
       <div className="space-y-6">
         <div>
           <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-            {t('Внешний вид')}
+            {t('Экран')}
           </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">{nightReason}</p>
         </div>
+
+        {/* Яркость экрана */}
+        {(() => {
+          const autoInfo = computeEffectiveBrightness(
+            settings.audioSettings.brightness,
+            settings.themeSettings,
+            new Date(),
+            null,
+          );
+          const autoReduced =
+            settings.themeSettings.autoBrightness &&
+            autoInfo.brightness < settings.audioSettings.brightness;
+          const nightStartStr = String(settings.themeSettings.nightStartHour).padStart(2, '0');
+          const dayStartStr = String(settings.themeSettings.dayStartHour).padStart(2, '0');
+          const autoHint = !settings.themeSettings.autoBrightness
+            ? t('Снижает яркость в вечерние и ночные часы ({}:00–{}:00)', nightStartStr, dayStartStr)
+            : autoReduced
+              ? autoInfo.stage === 'evening'
+                ? t('Активно сейчас (вечер): яркость снижена до {}%', autoInfo.brightness)
+                : t('Активно сейчас (ночь): яркость снижена до {}%', autoInfo.brightness)
+              : t(
+                  'Активно · днём сохраняется базовая яркость (снижение с {}:00)',
+                  nightStartStr,
+                );
+          return (
+            <div className="space-y-3">
+              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
+                <div className="flex items-center justify-between text-sm font-medium">
+                  <span>{t('Яркость экрана')}</span>
+                  <span className="font-mono-tabular text-xs font-semibold">
+                    {autoReduced
+                      ? t(
+                          '{}% → {}% (авто)',
+                          settings.audioSettings.brightness,
+                          autoInfo.brightness,
+                        )
+                      : `${settings.audioSettings.brightness}%`}
+                  </span>
+                </div>
+                <ToggleSlider
+                  min={5}
+                  max={100}
+                  value={settings.audioSettings.brightness}
+                  onChange={(next) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      audioSettings: { ...p.audioSettings, brightness: next },
+                    }))
+                  }
+                  ariaLabel={t('Яркость экрана')}
+                  size="md"
+                  className="w-full"
+                />
+              </div>
+
+              <ToggleCard
+                label={t('Автояркость по времени суток')}
+                hint={autoHint}
+                checked={settings.themeSettings.autoBrightness}
+                onChange={(v) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    themeSettings: { ...p.themeSettings, autoBrightness: v },
+                  }))
+                }
+              />
+            </div>
+          );
+        })()}
 
         {/* Макет главного экрана */}
         <div className="space-y-2.5">
@@ -428,6 +497,84 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                 </button>
               );
             })}
+          </div>
+
+          <div className="pt-1 space-y-2">
+            <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              {t('Стилизация виджетов на главном экране')}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {(
+                [
+                  {
+                    id: 'compact' as HomeWidgetStyle,
+                    title: t('Компактный формат'),
+                    desc: t('Плотная сетка и лаконичные карточки с главным значением'),
+                    hint: t('По умолчанию · минимум отступов'),
+                  },
+                  {
+                    id: 'expanded' as HomeWidgetStyle,
+                    title: t('Расширенный формат'),
+                    desc: t('Крупные скруглённые карточки, больше деталей и лёгкая глубина'),
+                    hint: t('Увеличенный блок · доп. метрики'),
+                  },
+                ] as Array<{
+                  id: HomeWidgetStyle;
+                  title: string;
+                  desc: string;
+                  hint: string;
+                }>
+              ).map((styleOption) => {
+                const currentStyle = settings.launcherLayout.homeWidgetStyle ?? 'compact';
+                const selected = currentStyle === styleOption.id;
+                return (
+                  <button
+                    key={styleOption.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() =>
+                      onUpdateSettings((p) => ({
+                        ...p,
+                        launcherLayout: { ...p.launcherLayout, homeWidgetStyle: styleOption.id },
+                      }))
+                    }
+                    className={`p-3.5 rounded-xl border text-left cursor-pointer car-transition space-y-2.5 ${
+                      selected
+                        ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-900/40 dark:border-zinc-400/50'
+                        : 'bg-zinc-50/60 dark:bg-[#333742]/50 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                        {styleOption.title}
+                      </span>
+                      {selected && <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />}
+                    </div>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                      {styleOption.desc}
+                    </p>
+                    <div className="h-12 rounded-lg border border-zinc-200 dark:border-zinc-600 bg-white dark:bg-[#2A2D36] p-1.5 flex items-end gap-1.5">
+                      {styleOption.id === 'compact' ? (
+                        <>
+                          <div className="flex-1 h-5 rounded-md bg-zinc-200 dark:bg-zinc-600" />
+                          <div className="flex-1 h-5 rounded-md bg-zinc-200 dark:bg-zinc-600" />
+                          <div className="flex-1 h-5 rounded-md bg-zinc-200 dark:bg-zinc-600" />
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex-1 h-8 rounded-xl bg-zinc-200 dark:bg-zinc-600 border border-zinc-300/70 dark:border-zinc-500/60 shadow-xs" />
+                          <div className="flex-1 h-8 rounded-xl bg-zinc-200 dark:bg-zinc-600 border border-zinc-300/70 dark:border-zinc-500/60 shadow-xs" />
+                          <div className="flex-1 h-8 rounded-xl bg-zinc-200 dark:bg-zinc-600 border border-zinc-300/70 dark:border-zinc-500/60 shadow-xs" />
+                        </>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate">
+                      {styleOption.hint}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <ToggleCard
@@ -911,75 +1058,6 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                   </button>
                 </div>
               </div>
-            </div>
-          );
-        })()}
-
-        {/* Яркость экрана */}
-        {(() => {
-          const autoInfo = computeEffectiveBrightness(
-            settings.audioSettings.brightness,
-            settings.themeSettings,
-            new Date(),
-            null,
-          );
-          const autoReduced =
-            settings.themeSettings.autoBrightness &&
-            autoInfo.brightness < settings.audioSettings.brightness;
-          const nightStartStr = String(settings.themeSettings.nightStartHour).padStart(2, '0');
-          const dayStartStr = String(settings.themeSettings.dayStartHour).padStart(2, '0');
-          const autoHint = !settings.themeSettings.autoBrightness
-            ? t('Снижает яркость в вечерние и ночные часы ({}:00–{}:00)', nightStartStr, dayStartStr)
-            : autoReduced
-              ? autoInfo.stage === 'evening'
-                ? t('Активно сейчас (вечер): яркость снижена до {}%', autoInfo.brightness)
-                : t('Активно сейчас (ночь): яркость снижена до {}%', autoInfo.brightness)
-              : t(
-                  'Активно · днём сохраняется базовая яркость (снижение с {}:00)',
-                  nightStartStr,
-                );
-          return (
-            <div className="space-y-3">
-              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
-                <div className="flex items-center justify-between text-sm font-medium">
-                  <span>{t('Яркость экрана')}</span>
-                  <span className="font-mono-tabular text-xs font-semibold">
-                    {autoReduced
-                      ? t(
-                          '{}% → {}% (авто)',
-                          settings.audioSettings.brightness,
-                          autoInfo.brightness,
-                        )
-                      : `${settings.audioSettings.brightness}%`}
-                  </span>
-                </div>
-                <ToggleSlider
-                  min={5}
-                  max={100}
-                  value={settings.audioSettings.brightness}
-                  onChange={(next) =>
-                    onUpdateSettings((p) => ({
-                      ...p,
-                      audioSettings: { ...p.audioSettings, brightness: next },
-                    }))
-                  }
-                  ariaLabel={t('Яркость экрана')}
-                  size="md"
-                  className="w-full"
-                />
-              </div>
-
-              <ToggleCard
-                label={t('Автояркость по времени суток')}
-                hint={autoHint}
-                checked={settings.themeSettings.autoBrightness}
-                onChange={(v) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    themeSettings: { ...p.themeSettings, autoBrightness: v },
-                  }))
-                }
-              />
             </div>
           );
         })()}

@@ -10,19 +10,25 @@ import {
   INITIAL_TPMS_STATUS,
 } from '../data/defaults';
 import { parseBridgeOperationResult, parseBridgePayload } from './nativeBridge';
+import {
+  evaluateMaintenanceMileageReminders,
+  markMaintenanceMileageDone,
+} from './maintenance';
 import { sanitizeLauncherSettings } from './validation';
 
-describe('Settings 5-tab grouping & backwards-compatible routing', () => {
-  it('maps every SettingsCategory into its simplified 5-tab group', () => {
+describe('Settings 9-tab top-level routing', () => {
+  it('maps every SettingsCategory into its separate top-level tab or grouped car/safety tab', () => {
     const expected: Record<SettingsCategory, string> = {
       view: 'view',
-      bar: 'view',
+      bar: 'bar',
       wx: 'wx',
-      media: 'wx',
+      media: 'media',
       maint: 'maint',
       kit: 'maint',
       safe: 'maint',
       system: 'system',
+      connections: 'connections',
+      backup: 'backup',
       apk: 'apk',
     };
 
@@ -117,6 +123,8 @@ describe('MCU sleep/wake media & OBD/TPMS auto-reconnect defaults and validation
     expect(fallback.mediaSettings.autoResumeOnWake).toBe(false);
     expect(fallback.systemSettings.obdAutoReconnect).toBe(true);
     expect(fallback.systemSettings.tpmsAutoReconnect).toBe(true);
+    expect(fallback.systemSettings.touchSoundsEnabled).toBe(true);
+    expect(fallback.systemSettings.touchSoundStyle).toBe('ios');
 
     const custom = sanitizeLauncherSettings(
       {
@@ -130,6 +138,8 @@ describe('MCU sleep/wake media & OBD/TPMS auto-reconnect defaults and validation
           ...DEFAULT_SETTINGS.systemSettings,
           obdAutoReconnect: false,
           tpmsAutoReconnect: false,
+          touchSoundsEnabled: false,
+          touchSoundStyle: 'wood',
         },
       },
       DEFAULT_SETTINGS,
@@ -138,6 +148,20 @@ describe('MCU sleep/wake media & OBD/TPMS auto-reconnect defaults and validation
     expect(custom.mediaSettings.autoResumeOnWake).toBe(true);
     expect(custom.systemSettings.obdAutoReconnect).toBe(false);
     expect(custom.systemSettings.tpmsAutoReconnect).toBe(false);
+    expect(custom.systemSettings.touchSoundsEnabled).toBe(false);
+    expect(custom.systemSettings.touchSoundStyle).toBe('wood');
+
+    const invalidStyle = sanitizeLauncherSettings(
+      {
+        ...DEFAULT_SETTINGS,
+        systemSettings: {
+          ...DEFAULT_SETTINGS.systemSettings,
+          touchSoundStyle: 'laser' as never,
+        },
+      },
+      DEFAULT_SETTINGS,
+    );
+    expect(invalidStyle.systemSettings.touchSoundStyle).toBe('ios');
   });
 
   it('initializes CAN/OBD and TPMS statuses with auto-reconnect ready', () => {
@@ -185,6 +209,90 @@ describe('MCU sleep/wake media & OBD/TPMS auto-reconnect defaults and validation
       status: 'success',
       operation: 'setObdAutoReconnect',
       enabled: true,
+    });
+  });
+});
+
+describe('Automatic mileage maintenance reminders & settings sanitization', () => {
+  it('sanitizes autoSyncOdometer defaults and overrides', () => {
+    const defaults = sanitizeLauncherSettings({}, DEFAULT_SETTINGS);
+    expect(defaults.maintenanceSettings.autoSyncOdometer).toBe(true);
+    expect(defaults.launcherLayout.homeWidgetStyle).toBe('compact');
+
+    const disabled = sanitizeLauncherSettings(
+      {
+        ...DEFAULT_SETTINGS,
+        launcherLayout: {
+          ...DEFAULT_SETTINGS.launcherLayout,
+          homeWidgetStyle: 'expanded',
+        },
+        maintenanceSettings: {
+          ...DEFAULT_SETTINGS.maintenanceSettings,
+          autoSyncOdometer: false,
+        },
+      },
+      DEFAULT_SETTINGS,
+    );
+    expect(disabled.maintenanceSettings.autoSyncOdometer).toBe(false);
+    expect(disabled.launcherLayout.homeWidgetStyle).toBe('expanded');
+
+    const invalidStyle = sanitizeLauncherSettings(
+      {
+        ...DEFAULT_SETTINGS,
+        launcherLayout: {
+          ...DEFAULT_SETTINGS.launcherLayout,
+          homeWidgetStyle: 'invalid' as never,
+        },
+      },
+      DEFAULT_SETTINGS,
+    );
+    expect(invalidStyle.launcherLayout.homeWidgetStyle).toBe('compact');
+  });
+
+  it('evaluates mileage reminders sorted by urgency and marks them done cleanly', () => {
+    const maint = {
+      ...DEFAULT_SETTINGS.maintenanceSettings,
+      currentOdoKm: 132500,
+      oilLastOdoKm: 124000,
+      oilIntervalKm: 8000, // due 132000 -> -500 (crit)
+      serviceLastOdoKm: 120000,
+      serviceIntervalKm: 13000, // due 133000 -> +500 (warn)
+      customItems: [
+        {
+          id: 'c-filters',
+          title: 'Фильтры салона',
+          mode: 'mileage' as const,
+          intervalKm: 10000,
+          intervalDays: 365,
+          lastOdoKm: 130000, // due 140000 -> +7500 (ok)
+          lastDateIso: '2026-01-01',
+        },
+      ],
+    };
+
+    const items = evaluateMaintenanceMileageReminders({
+      odoKm: maint.currentOdoKm,
+      maintenanceSettings: maint,
+      language: 'ru',
+    });
+
+    expect(items.map((x) => x.id)).toEqual(['oil', 'service', 'custom-c-filters']);
+    expect(items[0].level).toBe('crit');
+    expect(items[0].remainingKm).toBe(-500);
+    expect(items[1].level).toBe('warn');
+    expect(items[1].remainingKm).toBe(500);
+    expect(items[2].level).toBe('ok');
+
+    const updated = markMaintenanceMileageDone(
+      maint,
+      { kind: 'oil' },
+      132500,
+      new Date('2026-05-10T10:00:00Z'),
+    );
+    expect(updated.oilLastOdoKm).toBe(132500);
+    expect(updated.log[0]).toMatchObject({
+      odoKm: 132500,
+      dateIso: '2026-05-10',
     });
   });
 });

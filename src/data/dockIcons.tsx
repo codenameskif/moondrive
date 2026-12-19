@@ -17,6 +17,7 @@ import {
   ListChecks,
   MapPin,
   MapPinned,
+  Moon,
   Music2,
   Navigation,
   Phone,
@@ -25,6 +26,7 @@ import {
   Shield,
   SlidersHorizontal,
   Smartphone,
+  Sun,
   Volume2,
   Wifi,
   Zap,
@@ -51,6 +53,7 @@ export const ALL_DOCK_APP_IDS: Exclude<BuiltinDockItemId, 'home'>[] = [
   'connectivity',
   'apps',
   'settings',
+  'theme',
 ];
 
 export const MIN_DOCK_APPS = 3;
@@ -72,6 +75,7 @@ export const DEFAULT_DOCK_ICONS: Record<BuiltinDockItemId, DockIconKey> = {
   checklist: 'road',
   kit: 'heart-pulse',
   weather: 'cloud-sun',
+  theme: 'moon',
 };
 
 export const DOCK_ICON_CHOICES: Array<{ key: DockIconKey; label: string }> = [
@@ -103,6 +107,8 @@ export const DOCK_ICON_CHOICES: Array<{ key: DockIconKey; label: string }> = [
   { key: 'road', label: 'Дорога' },
   { key: 'list-checks', label: 'Чек-лист' },
   { key: 'heart-pulse', label: 'Аптечка' },
+  { key: 'moon', label: 'Луна' },
+  { key: 'sun', label: 'Солнце' },
   { key: 'home', label: 'Дом' },
 ];
 
@@ -222,6 +228,10 @@ export function renderDockIconByKey(
       return <HeartPulse className={className} />;
     case 'cloud-sun':
       return <CloudSun className={className} />;
+    case 'moon':
+      return <Moon className={className} />;
+    case 'sun':
+      return <Sun className={className} />;
     case 'road':
       return (
         <svg

@@ -1,3 +1,5 @@
+import type { TouchSoundStyle } from '../types/launcher';
+
 let sharedAlertAudioCtx: AudioContext | null = null;
 
 export function getSharedAlertAudioContext(): AudioContext | null {
@@ -140,5 +142,132 @@ export function playFatigueReminderBeep(): void {
       osc.start(now + n.offset);
       osc.stop(now + n.offset + n.dur + 0.02);
     }
+  });
+}
+
+let lastUiClickAt = 0;
+const cachedTapBuffers = new Map<string, AudioBuffer>();
+
+function normalizeBuffer(data: Float32Array, targetPeak = 0.85): void {
+  let peak = 0;
+  for (let i = 0; i < data.length; i++) {
+    const abs = Math.abs(data[i]);
+    if (abs > peak) peak = abs;
+  }
+  if (peak > 0) {
+    const norm = targetPeak / peak;
+    for (let i = 0; i < data.length; i++) {
+      data[i] *= norm;
+    }
+  }
+}
+
+function getUiSoundBuffer(ctx: AudioContext, style: TouchSoundStyle): AudioBuffer {
+  const key = `${style}:${ctx.sampleRate}`;
+  const cached = cachedTapBuffers.get(key);
+  if (cached) return cached;
+
+  const durationSec =
+    style === 'click' ? 0.014 : style === 'ios' ? 0.016 : style === 'soft' ? 0.024 : style === 'wood' ? 0.028 : 0.032;
+  const length = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+
+  for (let i = 0; i < length; i++) {
+    const t = i / ctx.sampleRate;
+    const attack = t < 0.00035 ? Math.sin((t / 0.00035) * (Math.PI / 2)) : 1;
+    let sample = 0;
+
+    switch (style) {
+      case 'soft': {
+        // Gentle muted tap ideal for night driving
+        const low = 0.72 * Math.sin(2 * Math.PI * 290 * t) * Math.exp(-t / 0.0055);
+        const mid = 0.34 * Math.sin(2 * Math.PI * 660 * t) * Math.exp(-t / 0.003);
+        const softAttack = t < 0.0018 ? Math.sin((t / 0.0018) * (Math.PI / 2)) : 1;
+        sample = (low + mid) * softAttack;
+        break;
+      }
+      case 'click': {
+        // Crisp mechanical micro-switch snap
+        const snap = 0.56 * Math.sin(2 * Math.PI * 4200 * t) * Math.exp(-t / 0.0009);
+        const mid = 0.52 * Math.sin(2 * Math.PI * 2150 * t) * Math.exp(-t / 0.0015);
+        const body = 0.32 * Math.sin(2 * Math.PI * 680 * t) * Math.exp(-t / 0.0024);
+        sample = (snap + mid + body) * attack;
+        break;
+      }
+      case 'glass': {
+        // Light airy glassy tick / subtle droplet
+        const chime = 0.55 * Math.sin(2 * Math.PI * 2080 * t) * Math.exp(-t / 0.0068);
+        const overtone = 0.32 * Math.sin(2 * Math.PI * 3120 * t) * Math.exp(-t / 0.004);
+        const warm = 0.2 * Math.sin(2 * Math.PI * 1040 * t) * Math.exp(-t / 0.0045);
+        const glassAttack = t < 0.0008 ? Math.sin((t / 0.0008) * (Math.PI / 2)) : 1;
+        sample = (chime + overtone + warm) * glassAttack;
+        break;
+      }
+      case 'wood': {
+        // Warm hollow woodblock / marimba tap
+        const fundamental = 0.72 * Math.sin(2 * Math.PI * 620 * t) * Math.exp(-t / 0.0062);
+        const harmonic = 0.36 * Math.sin(2 * Math.PI * 1240 * t) * Math.exp(-t / 0.0032);
+        const thump = 0.22 * Math.sin(2 * Math.PI * 310 * t) * Math.exp(-t / 0.0045);
+        const woodAttack = t < 0.0006 ? Math.sin((t / 0.0006) * (Math.PI / 2)) : 1;
+        sample = (fundamental + harmonic + thump) * woodAttack;
+        break;
+      }
+      case 'ios':
+      default: {
+        // Crisp dry Apple-style "Tock"
+        const snap = 0.42 * Math.sin(2 * Math.PI * 3100 * t) * Math.exp(-t / 0.0011);
+        const tock = 0.62 * Math.sin(2 * Math.PI * 1140 * t) * Math.exp(-t / 0.0025);
+        const thump = 0.34 * Math.sin(2 * Math.PI * 410 * t) * Math.exp(-t / 0.0036);
+        sample = (snap + tock + thump) * attack;
+        break;
+      }
+    }
+
+    data[i] = sample;
+  }
+
+  normalizeBuffer(data, 0.85);
+  cachedTapBuffers.set(key, buffer);
+  return buffer;
+}
+
+const UI_SOUND_CONFIG: Record<TouchSoundStyle, { gain: number; cutoffHz: number }> = {
+  ios: { gain: 0.48, cutoffHz: 4800 },
+  soft: { gain: 0.38, cutoffHz: 2200 },
+  click: { gain: 0.44, cutoffHz: 6200 },
+  glass: { gain: 0.3, cutoffHz: 5600 },
+  wood: { gain: 0.44, cutoffHz: 3400 },
+};
+
+export function playUiClickSound(style: TouchSoundStyle = 'ios', forcePreview = false): void {
+  const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (!forcePreview && nowMs - lastUiClickAt < 35) return;
+  lastUiClickAt = nowMs;
+
+  const cfg = UI_SOUND_CONFIG[style] ?? UI_SOUND_CONFIG.ios;
+
+  withResumedAlertAudioContext((ctx) => {
+    const now = ctx.currentTime + 0.002;
+    const src = ctx.createBufferSource();
+    src.buffer = getUiSoundBuffer(ctx, style);
+
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.setValueAtTime(cfg.cutoffHz, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(cfg.gain, now);
+
+    src.connect(lowpass);
+    lowpass.connect(gain);
+    gain.connect(ctx.destination);
+
+    src.onended = () => {
+      src.disconnect();
+      lowpass.disconnect();
+      gain.disconnect();
+    };
+    src.start(now);
   });
 }

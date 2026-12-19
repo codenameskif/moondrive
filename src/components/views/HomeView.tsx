@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { FmPreset } from '../../hooks/useAudioEngine';
 import type { SpeedVolumeStatus } from '../../utils/speedVolume';
 import type { WeatherData } from '../../hooks/useWeather';
 import {
+  ActiveScreen,
   AudioSettings,
   BackgroundStyle,
   CanBusStatus,
@@ -11,6 +12,7 @@ import {
   FatigueStatus,
   FirstAidSettings,
   GpsReading,
+  HomeWidgetStyle,
   LanguageCode,
   LauncherLayout,
   MaintenanceSettings,
@@ -19,17 +21,25 @@ import {
   ObdAlertEvent,
   ObdDiagnosticsState,
   OsmRoadMatch,
+  QuickMapAppTarget,
   SafetySettings,
   TempUnit,
+  TimeFormatMode,
   TpmsBridgeStatus,
   VehicleSettings,
   WidgetId,
   WidgetSize,
 } from '../../types/launcher';
-import type { ExternalMediaSessionState } from '../../types/nativeBridge';
+import type {
+  ExternalMediaSessionState,
+  InstalledAndroidApp,
+} from '../../types/nativeBridge';
 import { computeHomeGridPlan } from '../../utils/gridLayout';
 import { hasTpmsReadings } from '../../utils/tpms';
 import { LauncherBackground } from '../LauncherBackground';
+import { WidgetPickerModal } from '../modals/WidgetPickerModal';
+import { AppsWidget } from '../widgets/AppsWidget';
+import { ClockWidget } from '../widgets/ClockWidget';
 import { ClockWeatherWidget } from '../widgets/ClockWeatherWidget';
 import { DriverBriefingBanner } from '../widgets/DriverBriefingBanner';
 import { HomeCompassWidget } from '../widgets/HomeCompassWidget';
@@ -40,6 +50,7 @@ import { MediaWidget } from '../widgets/MediaWidget';
 import { NearestMaintenanceWidget } from '../widgets/NearestMaintenanceWidget';
 import { SpeedTripWidget } from '../widgets/SpeedTripWidget';
 import { VehicleTpmsWidget } from '../widgets/VehicleTpmsWidget';
+import { WeatherWidget } from '../widgets/WeatherWidget';
 import type { MaintenanceModalTarget } from '../modals/NearestMaintenanceModal';
 
 interface HomeViewProps {
@@ -110,8 +121,18 @@ interface HomeViewProps {
   onOpenKit?: () => void;
   onOpenMaintenanceTarget?: (target: MaintenanceModalTarget) => void;
   onOpenWarnings?: () => void;
+  quickMapApp?: QuickMapAppTarget;
+  androidApps?: InstalledAndroidApp[];
+  isDark?: boolean;
+  onNavigateScreen?: (screen: ActiveScreen) => void;
+  onOpenMaps?: () => void;
+  onOpenObd?: () => void;
+  onToggleTheme?: () => void;
+  timeFormat?: TimeFormatMode;
+  onOpenCalendar?: () => void;
   expandedWidget: WidgetId | null;
   onToggleExpandWidget: (id: WidgetId) => void;
+  onReplaceWidget?: (targetId: WidgetId, nextId: WidgetId) => void;
 }
 
 const COL_START_CLASS: Record<1 | 2 | 3, string> = {
@@ -203,8 +224,18 @@ export const HomeView = React.memo<HomeViewProps>(({
   onOpenKit,
   onOpenMaintenanceTarget,
   onOpenWarnings,
+  quickMapApp,
+  androidApps,
+  isDark = false,
+  onNavigateScreen,
+  onOpenMaps,
+  onOpenObd,
+  onToggleTheme,
+  timeFormat = 'auto',
+  onOpenCalendar,
   expandedWidget,
   onToggleExpandWidget,
+  onReplaceWidget,
 }) => {
   const [animateLaunchOnMount] = useState<boolean>(() => {
     if (!playLaunchAnimation || reduceMotion) return false;
@@ -245,6 +276,68 @@ export const HomeView = React.memo<HomeViewProps>(({
     : baseSizes;
 
   const plan = computeHomeGridPlan(layout.homeWidgets, effectiveSizes, layout.homePreset);
+  const widgetStyle: HomeWidgetStyle = layout.homeWidgetStyle ?? 'compact';
+  const isExpandedStyle = widgetStyle === 'expanded';
+
+  const [pickerTargetId, setPickerTargetId] = useState<WidgetId | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressNextClickRef = useRef(false);
+
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressStartRef.current = null;
+  };
+
+  useEffect(() => () => clearLongPressTimer(), []);
+
+  const handleWidgetPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    id: WidgetId,
+    size: WidgetSize,
+  ) => {
+    if (!onReplaceWidget || size === 'full' || e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input[type="range"], [role="slider"]')) return;
+
+    clearLongPressTimer();
+    suppressNextClickRef.current = false;
+    longPressStartRef.current = { x: e.clientX, y: e.clientY };
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressStartRef.current = null;
+      suppressNextClickRef.current = true;
+      try {
+        navigator.vibrate?.(16);
+      } catch {
+        // Ignore unsupported vibration
+      }
+      setPickerTargetId(id);
+    }, 550);
+  };
+
+  const handleWidgetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = longPressStartRef.current;
+    if (!start) return;
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
+      clearLongPressTimer();
+    }
+  };
+
+  const handleWidgetClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!suppressNextClickRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    suppressNextClickRef.current = false;
+  };
+
+  const handleWidgetContextMenu = (e: React.MouseEvent<HTMLDivElement>, size: WidgetSize) => {
+    if (!onReplaceWidget || size === 'full') return;
+    e.preventDefault();
+  };
 
   const cycleHandlers = useMemo<Record<WidgetId, () => void>>(
     () => ({
@@ -252,6 +345,9 @@ export const HomeView = React.memo<HomeViewProps>(({
       vehicle_tpms: () => onToggleExpandWidget('vehicle_tpms'),
       clock_weather: () => onToggleExpandWidget('clock_weather'),
       speed_trip: () => onToggleExpandWidget('speed_trip'),
+      apps: () => onToggleExpandWidget('apps'),
+      clock: () => onToggleExpandWidget('clock'),
+      weather: () => onToggleExpandWidget('weather'),
     }),
     [onToggleExpandWidget],
   );
@@ -264,6 +360,7 @@ export const HomeView = React.memo<HomeViewProps>(({
         return (
           <MediaWidget
             size={size}
+            widgetStyle={widgetStyle}
             tracks={tracks}
             track={currentTrack}
             isPlaying={isPlaying}
@@ -298,6 +395,7 @@ export const HomeView = React.memo<HomeViewProps>(({
         return (
           <VehicleTpmsWidget
             size={size}
+            widgetStyle={widgetStyle}
             telemetry={telemetry}
             canStatus={canStatus}
             tpmsUnit={vehicleSettings.tpmsUnit}
@@ -311,6 +409,7 @@ export const HomeView = React.memo<HomeViewProps>(({
         return (
           <ClockWeatherWidget
             size={size}
+            widgetStyle={widgetStyle}
             now={now}
             gps={gps}
             showMapTile={layout.showMapTile}
@@ -328,6 +427,7 @@ export const HomeView = React.memo<HomeViewProps>(({
         return (
           <SpeedTripWidget
             size={size}
+            widgetStyle={widgetStyle}
             telemetry={telemetry}
             canStatus={canStatus}
             obdState={obdState}
@@ -344,6 +444,51 @@ export const HomeView = React.memo<HomeViewProps>(({
             onCycleSize={onCycleSize}
           />
         );
+      case 'apps':
+        return (
+          <AppsWidget
+            size={size}
+            widgetStyle={widgetStyle}
+            reduceMotion={reduceMotion}
+            quickMapApp={quickMapApp}
+            androidApps={androidApps}
+            isDark={isDark}
+            onNavigate={onNavigateScreen}
+            onOpenMaps={onOpenMaps}
+            onOpenObd={onOpenObd}
+            onOpenKit={onOpenKit}
+            onToggleTheme={onToggleTheme}
+            onCycleSize={onCycleSize}
+          />
+        );
+      case 'clock':
+        return (
+          <ClockWidget
+            size={size}
+            widgetStyle={widgetStyle}
+            timeFormat={timeFormat}
+            reduceMotion={reduceMotion}
+            onOpenCalendar={onOpenCalendar}
+            onCycleSize={onCycleSize}
+          />
+        );
+      case 'weather':
+        return (
+          <WeatherWidget
+            size={size}
+            widgetStyle={widgetStyle}
+            now={now}
+            gps={gps}
+            weather={weather}
+            weatherLoading={weatherLoading}
+            weatherError={weatherError}
+            tempUnit={tempUnit}
+            onRefreshWeather={onRefreshWeather}
+            onOpenFullWeather={onOpenFullWeather}
+            onOpenWeatherSettings={onOpenWeatherSettings}
+            onCycleSize={onCycleSize}
+          />
+        );
     }
   };
 
@@ -354,7 +499,12 @@ export const HomeView = React.memo<HomeViewProps>(({
     plan.placed.every((item) => item.rowStart === 2);
 
   return (
-    <div className="relative h-full p-2 overflow-y-auto md:overflow-hidden car-scroll">
+    <div
+      data-home-widget-style={widgetStyle}
+      className={`relative h-full overflow-y-auto md:overflow-hidden car-scroll ${
+        isExpandedStyle ? 'p-2.5' : 'p-2'
+      }`}
+    >
       {/* Subtle Automotive Abstract Background */}
       {!hideBackground && (
         <div
@@ -369,9 +519,13 @@ export const HomeView = React.memo<HomeViewProps>(({
 
       {/* 6-Region (3-Column × 2-Row) Viewport-Locked Bento Grid */}
       <div
-        className={`relative z-10 grid grid-cols-1 md:grid-cols-3 gap-2 h-full ${
+        className={`relative z-10 grid grid-cols-1 md:grid-cols-3 h-full ${
+          isExpandedStyle ? 'gap-2.5' : 'gap-2'
+        } ${
           isBottomCompactBarOnly
-            ? 'md:grid-rows-[minmax(0,1fr)_144px] xl:grid-rows-[minmax(0,1fr)_152px]'
+            ? isExpandedStyle
+              ? 'md:grid-rows-[minmax(0,1fr)_184px] xl:grid-rows-[minmax(0,1fr)_200px]'
+              : 'md:grid-rows-[minmax(0,1fr)_144px] xl:grid-rows-[minmax(0,1fr)_152px]'
             : 'md:grid-rows-2'
         }`}
       >
@@ -450,7 +604,7 @@ export const HomeView = React.memo<HomeViewProps>(({
               </div>
             </div>
             <div
-              className={`flex items-end min-w-0 ${launchActive ? 'widget-launch-in' : ''}`}
+              className={`min-w-0 ${launchActive ? 'widget-launch-in' : ''}`}
               style={launchActive ? { animationDelay: '130ms' } : undefined}
             >
               <DriverBriefingBanner
@@ -481,6 +635,14 @@ export const HomeView = React.memo<HomeViewProps>(({
         {plan.placed.map((item, idx) => (
           <div
             key={item.id}
+            data-widget-slot={item.id}
+            onPointerDown={(e) => handleWidgetPointerDown(e, item.id, item.size)}
+            onPointerMove={handleWidgetPointerMove}
+            onPointerUp={clearLongPressTimer}
+            onPointerCancel={clearLongPressTimer}
+            onPointerLeave={clearLongPressTimer}
+            onClickCapture={handleWidgetClickCapture}
+            onContextMenu={(e) => handleWidgetContextMenu(e, item.size)}
             className={`min-h-0 min-w-0 h-full ${COL_START_CLASS[item.colStart]} ${COL_SPAN_CLASS[item.colSpan]} ${ROW_START_CLASS[item.rowStart]} ${ROW_SPAN_CLASS[item.rowSpan]} ${
               launchActive ? 'widget-launch-in' : ''
             }`}
@@ -494,6 +656,22 @@ export const HomeView = React.memo<HomeViewProps>(({
           </div>
         ))}
       </div>
+
+      <WidgetPickerModal
+        open={pickerTargetId !== null}
+        targetWidgetId={pickerTargetId}
+        onClose={() => {
+          suppressNextClickRef.current = false;
+          setPickerTargetId(null);
+        }}
+        onSelectWidget={(nextId) => {
+          suppressNextClickRef.current = false;
+          if (pickerTargetId && onReplaceWidget) {
+            onReplaceWidget(pickerTargetId, nextId);
+          }
+          setPickerTargetId(null);
+        }}
+      />
     </div>
   );
 });

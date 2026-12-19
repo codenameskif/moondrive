@@ -6,12 +6,14 @@ import {
   Cpu,
   HeartPulse,
   MapPinned,
+  Moon,
   Music2,
   Phone,
   Pin,
   PinOff,
   RefreshCw,
   Settings,
+  Sun,
 } from 'lucide-react';
 import {
   DEFAULT_DOCK_MAX_APPS,
@@ -79,6 +81,8 @@ interface AppsViewProps {
   weatherSummary?: string;
   firstAidSettings?: FirstAidSettings;
   onOpenKit?: () => void;
+  isDark?: boolean;
+  onToggleTheme?: () => void;
 }
 
 export const AppsView = React.memo<AppsViewProps>(({
@@ -118,6 +122,8 @@ export const AppsView = React.memo<AppsViewProps>(({
   weatherSummary,
   firstAidSettings,
   onOpenKit,
+  isDark = false,
+  onToggleTheme,
 }) => {
   useLang();
   const [internalUtility, setInternalUtility] = useState<UtilityPanel>('none');
@@ -174,10 +180,13 @@ export const AppsView = React.memo<AppsViewProps>(({
 
   const apps: Array<{
     id: string;
-    dockId: DockItemId;
+    dockId?: DockItemId;
     label: string;
     sub: string;
     icon: React.ReactNode;
+    title?: string;
+    ariaLabel?: string;
+    ariaPressed?: boolean;
     action: () => void;
   }> = [
     {
@@ -249,6 +258,23 @@ export const AppsView = React.memo<AppsViewProps>(({
       icon: <Settings className="w-5 h-5" />,
       action: () => onNavigate('settings'),
     },
+    ...(onToggleTheme
+      ? [
+          {
+            id: 'theme',
+            dockId: 'theme' as DockItemId,
+            label: t('Тема'),
+            sub: isDark ? t('Тёмная') : t('Светлая'),
+            icon: isDark ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />,
+            title: isDark
+              ? t('Переключить на дневной режим')
+              : t('Переключить на ночной режим'),
+            ariaLabel: t('Переключить тему День / Ночь'),
+            ariaPressed: isDark,
+            action: onToggleTheme,
+          },
+        ]
+      : []),
   ];
 
   const refreshMemoryStats = () => {
@@ -328,7 +354,8 @@ export const AppsView = React.memo<AppsViewProps>(({
       {/* Compact App Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
         {apps.map((app) => {
-          const pinned = dockApps.includes(app.dockId);
+          const dockId = app.dockId;
+          const pinned = dockId ? dockApps.includes(dockId) : false;
           const dockFull = !pinned && dockCount >= effectiveMaxApps;
           return (
             <div
@@ -338,6 +365,9 @@ export const AppsView = React.memo<AppsViewProps>(({
               <button
                 type="button"
                 onClick={app.action}
+                title={app.title}
+                aria-label={app.ariaLabel}
+                aria-pressed={app.ariaPressed}
                 className="flex-1 min-w-0 min-h-[44px] flex items-center gap-2.5 text-left cursor-pointer"
               >
                 <span className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-900 dark:text-zinc-100 shrink-0">
@@ -353,11 +383,11 @@ export const AppsView = React.memo<AppsViewProps>(({
                 </span>
               </button>
 
-              {onTogglePinApp && (
+              {dockId && onTogglePinApp && (
                 <button
                   type="button"
                   disabled={dockFull || (pinned && dockCount <= 1)}
-                  onClick={() => onTogglePinApp(app.dockId)}
+                  onClick={() => onTogglePinApp(dockId)}
                   title={
                     pinned
                       ? t('Убрать из дока')

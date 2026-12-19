@@ -19,6 +19,7 @@ import type {
   FontFamilyKey,
   FontScaleIdx,
   HomeLayoutPreset,
+  HomeWidgetStyle,
   LanguageCode,
   LauncherSettings,
   MapColorMode,
@@ -37,6 +38,7 @@ import type {
   ThemeMode,
   TimeFormatMode,
   TireCountryCode,
+  TouchSoundStyle,
   TpmsUnit,
   WidgetId,
   WidgetSize,
@@ -105,6 +107,7 @@ const VALID_DISTANCE_UNITS: DistanceUnitMode[] = ['same', 'km', 'mi'];
 const VALID_SPEED_VOLUME_SOURCES: SpeedVolumeSourceMode[] = ['auto', 'obd', 'gps'];
 const VALID_RESOLUTIONS: ResolutionPreset[] = ['auto', '1024x600', '1280x720', '2000x1200'];
 const VALID_ANDROID_TARGETS: AndroidTarget[] = ['android-6', 'android-7+'];
+const VALID_TOUCH_SOUND_STYLES: TouchSoundStyle[] = ['ios', 'soft', 'click', 'glass', 'wood'];
 const VALID_DOCK_APPS: BuiltinDockItemId[] = [
   'navi',
   'media',
@@ -118,6 +121,7 @@ const VALID_DOCK_APPS: BuiltinDockItemId[] = [
   'vehicle',
   'connectivity',
   'weather',
+  'theme',
 ];
 const ANDROID_PKG_RE = /^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/;
 const VALID_ANDROID_CATEGORIES = ['navi', 'media', 'comm', 'system', 'other'] as const;
@@ -161,10 +165,13 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'road',
   'heart-pulse',
   'cloud-sun',
+  'moon',
+  'sun',
 ];
-const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip'];
+const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather'];
 const VALID_WIDGET_SIZES: WidgetSize[] = ['compact', 'column', 'full'];
 const VALID_HOME_PRESETS: HomeLayoutPreset[] = ['bottom-row', 'three-columns'];
+const VALID_HOME_WIDGET_STYLES: HomeWidgetStyle[] = ['compact', 'expanded'];
 
 function clampInt(val: unknown, min: number, max: number, fallback: number): number {
   const n = typeof val === 'number' && Number.isFinite(val) ? Math.round(val) : fallback;
@@ -502,6 +509,11 @@ export function sanitizeLauncherSettings(
         VALID_HOME_PRESETS.includes(input.launcherLayout.homePreset)
           ? input.launcherLayout.homePreset
           : defaults.launcherLayout.homePreset,
+      homeWidgetStyle:
+        input.launcherLayout?.homeWidgetStyle &&
+        VALID_HOME_WIDGET_STYLES.includes(input.launcherLayout.homeWidgetStyle)
+          ? input.launcherLayout.homeWidgetStyle
+          : (defaults.launcherLayout.homeWidgetStyle ?? 'compact'),
       homeWidgets,
       widgetSizes: (() => {
         const nextSizes = VALID_WIDGETS.reduce(
@@ -734,6 +746,11 @@ export function sanitizeLauncherSettings(
         input.maintenanceSettings?.tireWeatherAware ?? defaults.maintenanceSettings.tireWeatherAware,
       ),
       showOnHome: Boolean(input.maintenanceSettings?.showOnHome ?? defaults.maintenanceSettings.showOnHome),
+      autoSyncOdometer: Boolean(
+        input.maintenanceSettings?.autoSyncOdometer ??
+          defaults.maintenanceSettings.autoSyncOdometer ??
+          true,
+      ),
       customItems: Array.isArray(input.maintenanceSettings?.customItems)
         ? input.maintenanceSettings.customItems
             .slice(0, 20)
@@ -942,6 +959,14 @@ export function sanitizeLauncherSettings(
       anrAutoUpload: Boolean(
         input.systemSettings?.anrAutoUpload ?? defaults.systemSettings.anrAutoUpload ?? false,
       ),
+      touchSoundsEnabled: Boolean(
+        input.systemSettings?.touchSoundsEnabled ?? defaults.systemSettings.touchSoundsEnabled ?? true,
+      ),
+      touchSoundStyle:
+        input.systemSettings?.touchSoundStyle &&
+        VALID_TOUCH_SOUND_STYLES.includes(input.systemSettings.touchSoundStyle)
+          ? input.systemSettings.touchSoundStyle
+          : defaults.systemSettings.touchSoundStyle ?? 'ios',
     },
     customPids: Array.isArray(input.customPids)
       ? input.customPids

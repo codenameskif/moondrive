@@ -23,6 +23,7 @@ import type { WeatherData } from '../hooks/useWeather';
 import { describeWmoCode } from '../hooks/useWeather';
 import type {
   BackgroundStyle,
+  DistanceUnitMode,
   EcoScoreSummary,
   FatigueStatus,
   LanguageCode,
@@ -37,7 +38,7 @@ import type { ExternalMediaSessionState } from '../types/nativeBridge';
 import { formatDriveDurationShort } from '../utils/longTripAssistant';
 import { convTemp, tempUnitLabel } from '../utils/obdDiagnostics';
 import { playSpeedLimitBeep, primeAlertAudio } from '../utils/soundAlert';
-import { convertSpeedValue, speedUnitLabel } from '../utils/units';
+import { convertSpeedValue, formatDistanceValue, speedUnitLabel } from '../utils/units';
 import { formatNumber, getAppLocale, t, useLang } from '../utils/i18n';
 import { LauncherBackground } from './LauncherBackground';
 
@@ -51,6 +52,10 @@ interface DrivingSpeedScreenProps {
   speedKmh: number | null;
   speedSource?: 'OBD' | 'GPS' | null;
   speedUnit?: SpeedUnitMode;
+  distanceUnit?: DistanceUnitMode;
+  tripKm?: number | null;
+  avgSpeedKmh?: number | null;
+  driveMinutes?: number | null;
   language?: LanguageCode;
   speedLimitAlert: boolean;
   speedLimitKmh: number;
@@ -108,6 +113,10 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   speedKmh,
   speedSource = null,
   speedUnit = 'auto',
+  distanceUnit = 'same',
+  tripKm = null,
+  avgSpeedKmh = null,
+  driveMinutes = null,
   language = 'auto',
   speedLimitAlert,
   speedLimitKmh,
@@ -154,12 +163,13 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   const rawSpeedKmh = speedKmh !== null && Number.isFinite(speedKmh) ? Math.max(0, Math.round(speedKmh)) : null;
   const displaySpeed =
     rawSpeedKmh !== null ? (convertSpeedValue(rawSpeedKmh, speedUnit, language) ?? 0) : 0;
-  const manualFallbackLimit =
-    roadAssistEnabled && speedLimitAlert ? (manualSpeedLimitKmh ?? speedLimitKmh) : null;
+  const manualFallbackLimit = speedLimitAlert
+    ? (manualSpeedLimitKmh ?? speedLimitKmh)
+    : null;
   const limitSource: 'osm' | 'last' | 'manual' | null =
-    roadSpeedLimitKmh !== null
+    roadAssistEnabled && roadSpeedLimitKmh !== null
       ? 'osm'
-      : lastKnownRoadLimitKmh !== null
+      : roadAssistEnabled && lastKnownRoadLimitKmh !== null
         ? 'last'
         : manualFallbackLimit !== null
           ? 'manual'
@@ -190,6 +200,19 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
         : 'border-red-500/60 border-dashed bg-white/90 text-zinc-700';
   const speedUnitText = speedUnitLabel(speedUnit, language);
   const isOverspeed = open && speedLimitAlert && rawSpeedKmh !== null && rawSpeedKmh > speedLimitKmh;
+  const overspeedDeltaDisplay =
+    isOverspeed && rawSpeedKmh !== null
+      ? Math.max(
+          1,
+          convertSpeedValue(rawSpeedKmh - speedLimitKmh, speedUnit, language) ??
+            Math.round(rawSpeedKmh - speedLimitKmh),
+        )
+      : null;
+  const effectiveLimitDisplay = convertSpeedValue(speedLimitKmh, speedUnit, language) ?? speedLimitKmh;
+  const hasTripDist = tripKm !== null && Number.isFinite(tripKm);
+  const hasAvgSpeed = avgSpeedKmh !== null && Number.isFinite(avgSpeedKmh);
+  const hasDriveTime = driveMinutes !== null && Number.isFinite(driveMinutes);
+  const hasTripStats = hasTripDist || hasAvgSpeed || hasDriveTime;
   const isMuted = volume <= 0;
 
   const hasLiveRpm = obdConnected && rpm !== null && Number.isFinite(rpm);
@@ -441,246 +464,310 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
         </div>
       </header>
 
-      {/* Center: Speedometer Readout + Optional OBD-II RPM Arc + Road Limit/Street/Hazard */}
-      <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center px-4 text-center overflow-hidden">
-        {fatigueStatus?.due && (
-          <div className="mb-2 shrink-0 max-w-full rounded-xl bg-amber-500/18 border border-amber-400/40 px-3.5 py-2 flex flex-wrap items-center justify-center gap-2.5 text-amber-200">
-            <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-300" />
-              <span>
-                {t('Пора отдохнуть · за рулём {}', formatDriveDurationShort(fatigueStatus.drivingMinutes))}
-              </span>
-            </span>
-            <div className="flex items-center gap-1.5">
-              {onFindRestStop && (
-                <button
-                  type="button"
-                  onClick={onFindRestStop}
-                  className="min-h-[36px] px-3 rounded-lg bg-amber-400 text-zinc-950 hover:bg-amber-300 text-xs font-bold cursor-pointer whitespace-nowrap"
-                >
-                  {t('Найти отдых')}
-                </button>
-              )}
-              {onSnoozeFatigue && (
-                <button
-                  type="button"
-                  onClick={onSnoozeFatigue}
-                  className="min-h-[36px] px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-                >
-                  {t('Отложить 15м')}
-                </button>
-              )}
-              {onMarkRested && (
-                <button
-                  type="button"
-                  onClick={onMarkRested}
-                  className="min-h-[36px] px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-                >
-                  {t('Отдохнул')}
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-        {(upcomingHazard || inTunnel) && (
-          <div className="mb-1.5 shrink-0 inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-amber-500/18 border border-amber-400/35 text-amber-300 text-xs sm:text-sm font-semibold">
-            {upcomingHazard?.kind === 'camera' ? (
-              <Camera className="w-4 h-4 shrink-0" />
-            ) : (
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-            )}
-            <span>
-              {upcomingHazard
-                ? upcomingHazard.kind === 'camera'
-                  ? upcomingHazard.maxspeed
-                    ? t('Камера {} · {}', upcomingHazard.maxspeed, t('{} м', upcomingHazard.distanceM))
-                    : t('Камера · {}', t('{} м', upcomingHazard.distanceM))
-                  : upcomingHazard.kind === 'crossing'
-                    ? t('Ж/д переезд · {}', t('{} м', upcomingHazard.distanceM))
-                    : t('Тоннель · {}', t('{} м', upcomingHazard.distanceM))
-                : t('В тоннеле')}
-            </span>
-          </div>
-        )}
-        <div
-          className={`relative flex flex-col items-center justify-center shrink-0 ${
-            hasLiveRpm
-              ? 'w-[min(390px,60vh,86vw)] h-[min(390px,60vh,86vw)]'
-              : ''
-          }`}
-        >
-          {hasLiveRpm && (
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 400 400"
-              className="pointer-events-none absolute inset-0 w-full h-full"
-            >
-              {/* Base tachometer arc track */}
-              <circle
-                cx="200"
-                cy="200"
-                r={gaugeRadius}
-                fill="none"
-                stroke="rgba(255, 255, 255, 0.1)"
-                strokeWidth="4.5"
-                strokeLinecap="round"
-                strokeDasharray={`${gaugeArcSpan} ${gaugeCirc}`}
-                transform="rotate(150 200 200)"
-              />
-
-              {/* Redline warning zone marker */}
-              <circle
-                cx="200"
-                cy="200"
-                r={gaugeRadius}
-                fill="none"
-                stroke="#EF4444"
-                strokeOpacity="0.34"
-                strokeWidth="4.5"
-                strokeLinecap="round"
-                strokeDasharray={`${redArcLength} ${gaugeCirc}`}
-                transform={`rotate(${150 + redStartRatio * 240} 200 200)`}
-              />
-
-              {/* Minimal 1000 RPM radial ticks */}
-              {Array.from({ length: thousandsSteps + 1 }, (_, k) => {
-                const tickRpm = k * 1000;
-                const angleRad = ((150 + (tickRpm / maxGaugeRpm) * 240) * Math.PI) / 180;
-                const x1 = 200 + Math.cos(angleRad) * 170;
-                const y1 = 200 + Math.sin(angleRad) * 170;
-                const x2 = 200 + Math.cos(angleRad) * 176;
-                const y2 = 200 + Math.sin(angleRad) * 176;
-                const isRedTick = tickRpm >= safeCritRpm;
-                return (
-                  <line
-                    key={k}
-                    x1={x1}
-                    y1={y1}
-                    x2={x2}
-                    y2={y2}
-                    stroke={isRedTick ? 'rgba(239, 68, 68, 0.65)' : 'rgba(255, 255, 255, 0.24)'}
-                    strokeWidth={k === 0 || isRedTick ? '1.75' : '1.25'}
-                    strokeLinecap="round"
-                  />
-                );
-              })}
-
-              {/* Active live RPM arc */}
-              {safeRpm > 0 && (
-                <circle
-                  cx="200"
-                  cy="200"
-                  r={gaugeRadius}
-                  fill="none"
-                  stroke={rpmStrokeColor}
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                  strokeDasharray={`${activeArcLength} ${gaugeCirc}`}
-                  transform="rotate(150 200 200)"
-                  style={{
-                    transition: reduceMotion
-                      ? undefined
-                      : 'stroke-dasharray 220ms ease-out, stroke 240ms ease',
-                  }}
-                />
-              )}
-            </svg>
-          )}
-
-          <div
-            className={`relative z-10 flex flex-col items-center justify-center ${
-              hasLiveRpm ? '-translate-y-3' : ''
-            }`}
-          >
-            <div
-              className={`font-mono-tabular font-bold leading-none tracking-tight car-transition ${
-                hasLiveRpm
-                  ? 'text-[clamp(3.5rem,13vh,6.25rem)]'
-                  : 'text-[clamp(4.75rem,21vh,10rem)]'
-              } ${isOverspeed ? 'text-red-400' : 'text-white'}`}
-            >
-              {displaySpeed}
-            </div>
-            <div className="mt-2 inline-flex items-baseline justify-center gap-2 leading-none text-sm sm:text-base font-normal tracking-wide text-zinc-300">
-              {speedSource && (
-                <>
-                  <span className="text-xs sm:text-sm font-semibold tracking-wider text-zinc-400 leading-none">
-                    {speedSource}
-                  </span>
-                  <span aria-hidden="true" className="self-center w-px h-3 sm:h-3.5 bg-zinc-600 shrink-0" />
-                </>
-              )}
-              <span className="leading-none">{speedUnitText}</span>
-              {ecoScoreEnabled && ecoSummary && ecoSummary.sampleCount > 0 && (
-                <>
-                  <span aria-hidden="true" className="self-center w-px h-3 sm:h-3.5 bg-zinc-600 shrink-0" />
-                  <span
-                    className={`font-mono-tabular text-xs sm:text-sm font-semibold leading-none ${
-                      ecoSummary.style === 'smooth'
-                        ? 'text-emerald-400'
-                        : ecoSummary.style === 'moderate'
-                          ? 'text-amber-300'
-                          : 'text-red-400'
-                    }`}
-                  >
-                    {t('Eco {}', ecoSummary.score)}
-                  </span>
-                </>
-              )}
-            </div>
-            {hasLiveRpm && (
+      {/* Center: Left Alerts Wing + Central Speedometer Gauge + Right Trip Stats Wing */}
+      <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center px-4 sm:px-6 text-center overflow-hidden">
+        <div className="w-full max-w-5xl grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-5 lg:gap-7">
+          {/* Left Wing: Overspeed / Hazard / Fatigue alerts */}
+          <div className="min-w-0 flex flex-col items-center sm:items-end justify-center gap-3 order-1">
+            {isOverspeed && overspeedDeltaDisplay !== null && (
               <div
-                className={`mt-1.5 font-mono-tabular text-xs sm:text-sm font-semibold tracking-wide transition-colors duration-200 ${
-                  rpmZone === 'crit'
-                    ? 'text-red-400'
-                    : rpmZone === 'warn'
-                      ? 'text-amber-400'
-                      : 'text-zinc-400'
+                role="status"
+                aria-live="polite"
+                className={`w-full sm:w-auto sm:min-w-[176px] sm:max-w-[265px] sm:border-r sm:border-red-400/50 divide-y divide-red-400/35 text-center sm:text-right ${
+                  reduceMotion ? '' : 'animate-pulse'
                 }`}
               >
-                {t('{} об/мин', formatNumber(safeRpm, undefined, language))}
+                <div className="pb-1.5 sm:pr-4 flex items-center justify-center sm:justify-end gap-1.5 text-red-200 text-xs sm:text-sm font-semibold leading-snug whitespace-nowrap">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
+                  <span>{t('Превышение лимита {}', effectiveLimitDisplay)}</span>
+                </div>
+                <div className="pt-1.5 sm:pr-4 font-mono-tabular text-sm sm:text-base font-bold text-red-300 leading-none">
+                  +{overspeedDeltaDisplay} {speedUnitText}
+                </div>
+              </div>
+            )}
+
+            {(upcomingHazard || inTunnel) && (
+              <div className="w-full sm:w-auto sm:min-w-[176px] sm:max-w-[265px] sm:border-r sm:border-amber-400/45 py-0.5 sm:pr-4 text-amber-300 text-xs sm:text-sm font-semibold flex items-center justify-center sm:justify-end gap-1.5 text-center sm:text-right">
+                {upcomingHazard?.kind === 'camera' ? (
+                  <Camera className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                )}
+                <span>
+                  {upcomingHazard
+                    ? upcomingHazard.kind === 'camera'
+                      ? upcomingHazard.maxspeed
+                        ? t('Камера {} · {}', upcomingHazard.maxspeed, t('{} м', upcomingHazard.distanceM))
+                        : t('Камера · {}', t('{} м', upcomingHazard.distanceM))
+                      : upcomingHazard.kind === 'crossing'
+                        ? t('Ж/д переезд · {}', t('{} м', upcomingHazard.distanceM))
+                        : t('Тоннель · {}', t('{} м', upcomingHazard.distanceM))
+                    : t('В тоннеле')}
+                </span>
+              </div>
+            )}
+
+            {fatigueStatus?.due && (
+              <div className="w-full sm:w-auto sm:max-w-[265px] sm:border-r sm:border-amber-400/45 divide-y divide-amber-400/30 text-amber-200 text-center sm:text-right">
+                <div className="pb-1.5 sm:pr-4 inline-flex items-center justify-center sm:justify-end gap-1.5 text-xs font-semibold w-full">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-300" />
+                  <span>
+                    {t('Пора отдохнуть · за рулём {}', formatDriveDurationShort(fatigueStatus.drivingMinutes))}
+                  </span>
+                </div>
+                <div className="pt-2 sm:pr-4 flex flex-wrap items-center justify-center sm:justify-end gap-1.5">
+                  {onFindRestStop && (
+                    <button
+                      type="button"
+                      onClick={onFindRestStop}
+                      className="min-h-[32px] px-2.5 rounded-lg bg-amber-400 text-zinc-950 hover:bg-amber-300 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                    >
+                      {t('Найти отдых')}
+                    </button>
+                  )}
+                  {onSnoozeFatigue && (
+                    <button
+                      type="button"
+                      onClick={onSnoozeFatigue}
+                      className="min-h-[32px] px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-white cursor-pointer whitespace-nowrap"
+                    >
+                      {t('Отложить 15м')}
+                    </button>
+                  )}
+                  {onMarkRested && (
+                    <button
+                      type="button"
+                      onClick={onMarkRested}
+                      className="min-h-[32px] px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-white cursor-pointer whitespace-nowrap"
+                    >
+                      {t('Отдохнул')}
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
 
-          {hasLiveRpm && (displayRoadLimit !== null || streetName) && (
-            <div className="absolute bottom-[4%] left-1/2 -translate-x-1/2 z-10 w-[82%] flex items-center justify-center gap-2">
-              {displayRoadLimit !== null && (
-                <span
-                  title={roadLimitTitle}
-                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full border-[3px] font-mono-tabular text-xs sm:text-sm font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
+          {/* Center Column: Speedometer Gauge + Road Limit */}
+          <div className="flex flex-col items-center justify-center justify-self-center order-2 shrink-0">
+            <div
+              className={`relative flex flex-col items-center justify-center shrink-0 ${
+                hasLiveRpm
+                  ? 'w-[min(390px,60vh,86vw)] h-[min(390px,60vh,86vw)]'
+                  : ''
+              }`}
+            >
+              {hasLiveRpm && (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 400 400"
+                  className="pointer-events-none absolute inset-0 w-full h-full"
                 >
-                  {displayRoadLimit}
-                </span>
+                  {/* Base tachometer arc track */}
+                  <circle
+                    cx="200"
+                    cy="200"
+                    r={gaugeRadius}
+                    fill="none"
+                    stroke="rgba(255, 255, 255, 0.1)"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeDasharray={`${gaugeArcSpan} ${gaugeCirc}`}
+                    transform="rotate(150 200 200)"
+                  />
+
+                  {/* Redline warning zone marker */}
+                  <circle
+                    cx="200"
+                    cy="200"
+                    r={gaugeRadius}
+                    fill="none"
+                    stroke="#EF4444"
+                    strokeOpacity="0.34"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeDasharray={`${redArcLength} ${gaugeCirc}`}
+                    transform={`rotate(${150 + redStartRatio * 240} 200 200)`}
+                  />
+
+                  {/* Minimal 1000 RPM radial ticks */}
+                  {Array.from({ length: thousandsSteps + 1 }, (_, k) => {
+                    const tickRpm = k * 1000;
+                    const angleRad = ((150 + (tickRpm / maxGaugeRpm) * 240) * Math.PI) / 180;
+                    const x1 = 200 + Math.cos(angleRad) * 170;
+                    const y1 = 200 + Math.sin(angleRad) * 170;
+                    const x2 = 200 + Math.cos(angleRad) * 176;
+                    const y2 = 200 + Math.sin(angleRad) * 176;
+                    const isRedTick = tickRpm >= safeCritRpm;
+                    return (
+                      <line
+                        key={k}
+                        x1={x1}
+                        y1={y1}
+                        x2={x2}
+                        y2={y2}
+                        stroke={isRedTick ? 'rgba(239, 68, 68, 0.65)' : 'rgba(255, 255, 255, 0.24)'}
+                        strokeWidth={k === 0 || isRedTick ? '1.75' : '1.25'}
+                        strokeLinecap="round"
+                      />
+                    );
+                  })}
+
+                  {/* Active live RPM arc */}
+                  {safeRpm > 0 && (
+                    <circle
+                      cx="200"
+                      cy="200"
+                      r={gaugeRadius}
+                      fill="none"
+                      stroke={rpmStrokeColor}
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeDasharray={`${activeArcLength} ${gaugeCirc}`}
+                      transform="rotate(150 200 200)"
+                      style={{
+                        transition: reduceMotion
+                          ? undefined
+                          : 'stroke-dasharray 220ms ease-out, stroke 240ms ease',
+                      }}
+                    />
+                  )}
+                </svg>
               )}
-              {streetName && (
-                <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-zinc-300 truncate min-w-0">
-                  <Navigation className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
-                  <span className="truncate">{streetName}</span>
-                </span>
+
+              <div
+                className={`relative z-10 flex flex-col items-center justify-center ${
+                  hasLiveRpm ? '-translate-y-3' : ''
+                }`}
+              >
+                <div
+                  className={`font-mono-tabular font-bold leading-none tracking-tight car-transition ${
+                    hasLiveRpm
+                      ? 'text-[clamp(3.5rem,13vh,6.25rem)]'
+                      : 'text-[clamp(4.75rem,21vh,10rem)]'
+                  } ${isOverspeed ? 'text-red-400' : 'text-white'}`}
+                >
+                  {displaySpeed}
+                </div>
+                <div className="mt-2 inline-flex items-baseline justify-center gap-2 leading-none text-sm sm:text-base font-normal tracking-wide text-zinc-300">
+                  {speedSource && (
+                    <>
+                      <span className="text-xs sm:text-sm font-semibold tracking-wider text-zinc-400 leading-none">
+                        {speedSource}
+                      </span>
+                      <span aria-hidden="true" className="self-center w-px h-3 sm:h-3.5 bg-zinc-600 shrink-0" />
+                    </>
+                  )}
+                  <span className="leading-none">{speedUnitText}</span>
+                  {ecoScoreEnabled && ecoSummary && ecoSummary.sampleCount > 0 && (
+                    <>
+                      <span aria-hidden="true" className="self-center w-px h-3 sm:h-3.5 bg-zinc-600 shrink-0" />
+                      <span
+                        className={`font-mono-tabular text-xs sm:text-sm font-semibold leading-none ${
+                          ecoSummary.style === 'smooth'
+                            ? 'text-emerald-400'
+                            : ecoSummary.style === 'moderate'
+                              ? 'text-amber-300'
+                              : 'text-red-400'
+                        }`}
+                      >
+                        {t('Eco {}', ecoSummary.score)}
+                      </span>
+                    </>
+                  )}
+                </div>
+                {hasLiveRpm && (
+                  <div
+                    className={`mt-1.5 font-mono-tabular text-xs sm:text-sm font-semibold tracking-wide transition-colors duration-200 ${
+                      rpmZone === 'crit'
+                        ? 'text-red-400'
+                        : rpmZone === 'warn'
+                          ? 'text-amber-400'
+                          : 'text-zinc-400'
+                    }`}
+                  >
+                    {t('{} об/мин', formatNumber(safeRpm, undefined, language))}
+                  </div>
+                )}
+              </div>
+
+              {hasLiveRpm && (displayRoadLimit !== null || streetName) && (
+                <div className="absolute bottom-[4%] left-1/2 -translate-x-1/2 z-10 w-[82%] flex items-center justify-center gap-2">
+                  {displayRoadLimit !== null && (
+                    <span
+                      title={roadLimitTitle}
+                      className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full border-[3px] font-mono-tabular text-xs sm:text-sm font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
+                    >
+                      {displayRoadLimit}
+                    </span>
+                  )}
+                  {streetName && (
+                    <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-zinc-300 truncate min-w-0">
+                      <Navigation className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
+                      <span className="truncate">{streetName}</span>
+                    </span>
+                  )}
+                </div>
               )}
             </div>
-          )}
-        </div>
 
-        {!hasLiveRpm && (displayRoadLimit !== null || streetName) && (
-          <div className="mt-3 shrink-0 flex items-center justify-center gap-2.5 max-w-[90vw]">
-            {displayRoadLimit !== null && (
-              <span
-                title={roadLimitTitle}
-                className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border-[3.5px] font-mono-tabular text-sm sm:text-base font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
-              >
-                {displayRoadLimit}
-              </span>
-            )}
-            {streetName && (
-              <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-300 truncate max-w-[260px] sm:max-w-[380px]">
-                <Navigation className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
-                <span className="truncate">{streetName}</span>
-              </span>
+            {!hasLiveRpm && (displayRoadLimit !== null || streetName) && (
+              <div className="mt-3 shrink-0 flex items-center justify-center gap-2.5 max-w-[90vw]">
+                {displayRoadLimit !== null && (
+                  <span
+                    title={roadLimitTitle}
+                    className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border-[3.5px] font-mono-tabular text-sm sm:text-base font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
+                  >
+                    {displayRoadLimit}
+                  </span>
+                )}
+                {streetName && (
+                  <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-300 truncate max-w-[260px] sm:max-w-[380px]">
+                    <Navigation className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
+                    <span className="truncate">{streetName}</span>
+                  </span>
+                )}
+              </div>
             )}
           </div>
-        )}
+
+          {/* Right Wing: Stacked Trip Stats */}
+          <div className="min-w-0 flex flex-col items-center sm:items-start justify-center order-3">
+            {hasTripStats && (
+              <div
+                role="region"
+                aria-label={t('Статистика поездки')}
+                className="w-full sm:w-auto sm:min-w-[176px] sm:max-w-[240px] sm:border-l sm:border-white/20 text-xs sm:text-sm text-zinc-300 font-mono-tabular divide-y divide-white/[0.14]"
+              >
+                {hasTripDist && tripKm !== null && (
+                  <div className="flex items-center justify-between gap-5 py-2 sm:pl-4">
+                    <span className="text-zinc-400 font-sans text-[11px] sm:text-xs">{t('Путь')}</span>
+                    <span className="font-semibold text-white">
+                      {formatDistanceValue(tripKm, distanceUnit, speedUnit, language, 1)}
+                    </span>
+                  </div>
+                )}
+                {hasDriveTime && driveMinutes !== null && (
+                  <div className="flex items-center justify-between gap-5 py-2 sm:pl-4">
+                    <span className="text-zinc-400 font-sans text-[11px] sm:text-xs">{t('В пути')}</span>
+                    <span className="font-semibold text-white">
+                      {formatDriveDurationShort(driveMinutes)}
+                    </span>
+                  </div>
+                )}
+                {hasAvgSpeed && avgSpeedKmh !== null && (
+                  <div className="flex items-center justify-between gap-5 py-2 sm:pl-4">
+                    <span className="text-zinc-400 font-sans text-[11px] sm:text-xs">{t('Средняя')}</span>
+                    <span className="font-semibold text-white">
+                      {convertSpeedValue(avgSpeedKmh, speedUnit, language) ?? 0} {speedUnitText}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Bottom Row: Mute on left, Mini-player centered, Right spacer */}

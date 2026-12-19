@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { WeatherData } from '../../hooks/useWeather';
 import { describeWmoCode } from '../../hooks/useWeather';
-import type { GpsReading, TempUnit, WidgetSize } from '../../types/launcher';
+import type { GpsReading, HomeWidgetStyle, TempUnit, WidgetSize } from '../../types/launcher';
 import { getAppLocale, t, useLang } from '../../utils/i18n';
 import { tempUnitLabel } from '../../utils/obdDiagnostics';
 import {
@@ -29,6 +29,7 @@ import { useNow } from '../../hooks/useNow';
 
 interface ClockWeatherWidgetProps {
   size: WidgetSize;
+  widgetStyle?: HomeWidgetStyle;
   now: Date;
   gps: GpsReading;
   showMapTile: boolean;
@@ -44,6 +45,7 @@ interface ClockWeatherWidgetProps {
 
 export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
   size,
+  widgetStyle = 'compact',
   now,
   gps,
   showMapTile,
@@ -58,6 +60,7 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
 }) => {
   useLang();
   const clock = useNow(1000);
+  const isExpandedStyle = widgetStyle === 'expanded';
 
   if (size === 'full') {
     return (
@@ -127,8 +130,16 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
 
   return (
     <section
-      className={`md-card flex flex-col justify-between gap-1 h-full min-h-0 relative overflow-hidden ${
-        size === 'compact' ? 'p-2.5' : 'p-3'
+      className={`md-card flex flex-col justify-between h-full min-h-0 relative overflow-hidden ${
+        isExpandedStyle ? 'gap-2' : 'gap-1'
+      } ${
+        size === 'compact'
+          ? isExpandedStyle
+            ? 'p-3.5'
+            : 'p-2.5'
+          : isExpandedStyle
+            ? 'p-4'
+            : 'p-3'
       }`}
     >
       {/* Top Row: Clock + Refresh + Size Button */}
@@ -241,6 +252,15 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
               <ThermalShiftBar positionPct={shiftInfo.positionPct} compact />
             </div>
           </button>
+
+          {isExpandedStyle && (
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-zinc-100 dark:border-zinc-700/80 text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-300 shrink-0 min-w-0">
+              <span className="truncate">{t('Ощущ. {}', feelsDisplay)}</span>
+              <span className="shrink-0 text-zinc-500 dark:text-zinc-400">
+                {weather ? t('{} км/ч', weather.windKmh) : '—'} · {weather ? `${weather.humidityPct}%` : '—'}
+              </span>
+            </div>
+          )}
 
           {showMapTile && (
             <div className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400 pt-0.5">

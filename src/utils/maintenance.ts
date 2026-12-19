@@ -407,3 +407,156 @@ export function computeNearestMaintenanceItem(input: {
 export function isTireLogTitle(title: string): boolean {
   return /резин|шин|tire/i.test(title);
 }
+
+export interface MileageReminderItem {
+  id: string;
+  kind: 'oil' | 'service' | 'custom';
+  customItemId?: string;
+  title: string;
+  intervalKm: number;
+  lastOdoKm: number;
+  dueOdoKm: number;
+  remainingKm: number;
+  progressPct: number;
+  level: MaintenanceUrgencyLevel;
+  detail: string;
+}
+
+export function evaluateMaintenanceMileageReminders(input: {
+  odoKm: number;
+  maintenanceSettings: MaintenanceSettings;
+  distanceUnit?: DistanceUnitMode;
+  speedUnit?: SpeedUnitMode;
+  language?: LanguageCode;
+}): MileageReminderItem[] {
+  const { odoKm, maintenanceSettings, distanceUnit, speedUnit, language } = input;
+  const safeOdo = Number.isFinite(odoKm) ? Math.max(0, odoKm) : 0;
+  const items: MileageReminderItem[] = [];
+
+  const pushItem = (
+    id: string,
+    kind: 'oil' | 'service' | 'custom',
+    title: string,
+    intervalKmRaw: number,
+    lastOdoKmRaw: number,
+    warnThresholdKm: number,
+    infoThresholdKm: number,
+    customItemId?: string,
+  ) => {
+    const intervalKm = Math.max(100, Math.round(intervalKmRaw));
+    const lastOdoKm = Math.max(0, Math.round(lastOdoKmRaw));
+    const dueOdoKm = lastOdoKm + intervalKm;
+    const remainingKm = dueOdoKm - safeOdo;
+    const usedKm = Math.max(0, safeOdo - lastOdoKm);
+    const progressPct = Math.max(0, Math.min(150, Math.round((usedKm / intervalKm) * 100)));
+    const level: MaintenanceUrgencyLevel =
+      remainingKm <= 0
+        ? 'crit'
+        : remainingKm <= warnThresholdKm
+          ? 'warn'
+          : remainingKm <= infoThresholdKm
+            ? 'info'
+            : 'ok';
+
+    items.push({
+      id,
+      kind,
+      ...(customItemId ? { customItemId } : {}),
+      title,
+      intervalKm,
+      lastOdoKm,
+      dueOdoKm,
+      remainingKm,
+      progressPct,
+      level,
+      detail: formatKmLeft(remainingKm, distanceUnit, speedUnit, language),
+    });
+  };
+
+  pushItem(
+    'oil',
+    'oil',
+    t('Замена масла'),
+    maintenanceSettings.oilIntervalKm,
+    maintenanceSettings.oilLastOdoKm,
+    500,
+    1200,
+  );
+
+  pushItem(
+    'service',
+    'service',
+    t('Плановое ТО'),
+    maintenanceSettings.serviceIntervalKm,
+    maintenanceSettings.serviceLastOdoKm,
+    700,
+    1500,
+  );
+
+  for (const custom of maintenanceSettings.customItems) {
+    const tracksMileage = (custom.mode === 'mileage' || custom.mode === 'both') && custom.intervalKm > 0;
+    if (!tracksMileage) continue;
+    const warnKm = Math.max(300, Math.round(custom.intervalKm * 0.1));
+    const infoKm = Math.max(600, Math.round(custom.intervalKm * 0.25));
+    pushItem(
+      `custom-${custom.id}`,
+      'custom',
+      t(custom.title),
+      custom.intervalKm,
+      custom.lastOdoKm,
+      warnKm,
+      infoKm,
+      custom.id,
+    );
+  }
+
+  items.sort((a, b) => a.remainingKm - b.remainingKm);
+  return items;
+}
+
+export function markMaintenanceMileageDone(
+  maint: MaintenanceSettings,
+  target: { kind: 'oil' | 'service' | 'custom'; customItemId?: string; title?: string },
+  odoKm: number,
+  nowDate = new Date(),
+): MaintenanceSettings {
+  const safeOdo = Math.max(0, Math.round(Number.isFinite(odoKm) ? odoKm : maint.currentOdoKm));
+  const dateIso = nowDate.toISOString().slice(0, 10);
+  const next: MaintenanceSettings = {
+    ...maint,
+    currentOdoKm: Math.max(maint.currentOdoKm, safeOdo),
+  };
+
+  let logTitle = target.title ?? '';
+  if (target.kind === 'oil') {
+    next.oilLastOdoKm = safeOdo;
+    logTitle = logTitle || t('Замена масла');
+  } else if (target.kind === 'service') {
+    next.serviceLastOdoKm = safeOdo;
+    logTitle = logTitle || t('Плановое ТО');
+  } else if (target.kind === 'custom' && target.customItemId) {
+    next.customItems = maint.customItems.map((item) => {
+      if (item.id !== target.customItemId) return item;
+      logTitle = logTitle || item.title;
+      return {
+        ...item,
+        lastOdoKm: safeOdo,
+        lastDateIso: dateIso,
+      };
+    });
+  }
+
+  if (logTitle) {
+    const newEntry = {
+      id: `log-${nowDate.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: logTitle,
+      note: t('Выполнено автоматически по пробегу'),
+      odoKm: safeOdo,
+      dateIso,
+    };
+    next.log = [newEntry, ...maint.log].slice(0, 120);
+  }
+
+  return next;
+}
+

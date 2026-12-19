@@ -1,0 +1,292 @@
+// @vitest-environment jsdom
+import React, { useState } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_SETTINGS } from '../../data/defaults';
+import { createInitialObdState } from '../../utils/obdDiagnostics';
+import { setLanguage } from '../../utils/i18n';
+import { SettingsView, type SettingsCategory } from './SettingsView';
+
+function makeSettingsViewProps(
+  activeCategory: SettingsCategory,
+  onCategoryChange: (cat: SettingsCategory) => void,
+): React.ComponentProps<typeof SettingsView> {
+  return {
+    settings: DEFAULT_SETTINGS,
+    isDark: false,
+    nightReason: 'day',
+    network: {
+      online: true,
+      connectionType: 'wifi',
+      effectiveType: '4g',
+      downlinkMbps: 25,
+    },
+    canStatus: {
+      connected: false,
+      source: 'disconnected',
+      protocol: null,
+      adapterName: null,
+      baudRate: null,
+      dtcCount: null,
+      dtcCodes: [],
+      lastFrameAt: null,
+      error: null,
+    },
+    obdState: createInitialObdState(),
+    obdEvents: [],
+    savedBtDevices: [],
+    androidPairedDevices: [],
+    connectedBtDevices: [],
+    capabilities: {
+      canToggleWifi: true,
+      canToggleHotspot: true,
+      canToggleBluetooth: true,
+      canToggleMobileData: true,
+      canToggleAirplaneMode: false,
+      canToggleGps: true,
+      canSetVolume: true,
+      canSetBrightness: false,
+      canAccessBluetooth: true,
+      canAccessLocation: true,
+      canScanWifi: true,
+      canRebootShutdown: false,
+    },
+    deviceFeatures: null,
+    launcherStatus: null,
+    systemEvents: [],
+    anrTelemetry: null,
+    onClearSystemEvents: vi.fn(),
+    onClearAnrReports: vi.fn(),
+    onRefreshSystemDiagnostics: vi.fn(),
+    onRequestDefaultLauncher: vi.fn(() => ({ status: 'unavailable' as const })),
+    permissionsState: null,
+    permissionFeedback: null,
+    onRecheckPermissions: vi.fn(() => null),
+    onRequestPermission: vi.fn(() => ({ status: 'unavailable' as const })),
+    onRequestAllRuntimePermissions: vi.fn(() => ({ status: 'unavailable' as const })),
+    onOpenPermissionSettings: vi.fn(() => false),
+    isNativeAndroid: false,
+    headUnitPlatform: null,
+    hardwareFeedback: null,
+    savedCityName: null,
+    weatherData: null,
+    weatherLoading: false,
+    gpsActive: false,
+    activeCategory,
+    onCategoryChange,
+    onSearchCities: vi.fn(async () => []),
+    onSelectCity: vi.fn(),
+    onUseAutoLocation: vi.fn(),
+    onRefreshWeather: vi.fn(),
+    onRefreshBluetooth: vi.fn(() => []),
+    onConnectBtDevice: vi.fn(() => ({ status: 'unavailable' as const })),
+    onSaveBtDevice: vi.fn(),
+    onRemoveSavedBtDevice: vi.fn(),
+    onToggleHardware: vi.fn(),
+    onConnectSerialObd: vi.fn(),
+    onConnectBleObd: vi.fn(),
+    onConnectWifiObd: vi.fn(),
+    onToggleDemoObd: vi.fn(),
+    onOpenTelemetryModal: vi.fn(),
+    onConnectWsCan: vi.fn(),
+    onDisconnectCan: vi.fn(),
+    onClearObdEvents: vi.fn(),
+    onUpdateSettings: vi.fn(),
+    onResetDefaults: vi.fn(),
+    onTestDrivingMode: vi.fn(),
+    githubUpdate: {
+      checking: false,
+      hasUpdate: false,
+      latestRelease: null,
+      error: null,
+      currentVersion: '1.0.0',
+      checkNow: vi.fn(async () => {}),
+    } as unknown as React.ComponentProps<typeof SettingsView>['githubUpdate'],
+  };
+}
+
+function SettingsViewHarness({ initial = 'view' }: { initial?: SettingsCategory }) {
+  const [category, setCategory] = useState<SettingsCategory>(initial);
+  return <SettingsView {...makeSettingsViewProps(category, setCategory)} />;
+}
+
+describe('SettingsView separate top-level categories', () => {
+  beforeEach(async () => {
+    await setLanguage('ru');
+  });
+
+  it('renders Экран, Строка состояния, Карта и погода, and Музыка as separate sidebar tabs without nested switches', () => {
+    render(<SettingsViewHarness />);
+
+    const viewBtn = screen.getByRole('button', { name: 'Экран' });
+    const barBtn = screen.getByRole('button', { name: 'Строка состояния' });
+    const wxBtn = screen.getByRole('button', { name: 'Карта и погода' });
+    const mediaBtn = screen.getByRole('button', { name: 'Музыка' });
+    const maintBtn = screen.getByRole('button', { name: 'Авто и безопасность' });
+
+    expect(viewBtn).toBeTruthy();
+    expect(barBtn).toBeTruthy();
+    expect(wxBtn).toBeTruthy();
+    expect(mediaBtn).toBeTruthy();
+    expect(maintBtn).toBeTruthy();
+
+    expect(screen.queryByRole('button', { name: 'Экран и панель' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Навигация и медиа' })).toBeNull();
+
+    // Default tab is Экран, no sub-section radiogroup, no nightReason subtitle, brightness slider is at the top
+    expect(screen.queryByRole('radiogroup', { name: 'Разделы экрана и панели' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Экран' })).toBeTruthy();
+    expect(screen.queryByText('day')).toBeNull();
+    const brightnessSlider = screen.getByRole('slider', { name: 'Яркость экрана' });
+    const layoutHeading = screen.getByText('Макет главного экрана');
+    expect(
+      Boolean(brightnessSlider.compareDocumentPosition(layoutHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    // Click Строка состояния directly from sidebar
+    fireEvent.click(barBtn);
+    expect(screen.queryByRole('radiogroup', { name: 'Разделы экрана и панели' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Строка состояния' })).toBeTruthy();
+
+    // Click Карта и погода directly from sidebar
+    fireEvent.click(wxBtn);
+    expect(screen.queryByRole('radiogroup', { name: 'Разделы навигации и медиа' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Карта и погода' })).toBeTruthy();
+
+    // Click Музыка directly from sidebar
+    fireEvent.click(mediaBtn);
+    expect(screen.queryByRole('radiogroup', { name: 'Разделы навигации и медиа' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Музыка' })).toBeTruthy();
+
+    // Авто и безопасность retains its sub-section switcher
+    fireEvent.click(maintBtn);
+    expect(screen.getByRole('radiogroup', { name: 'Разделы авто и безопасности' })).toBeTruthy();
+
+    // Основное, Связь и авто, and Копия и сброс are separate sidebar tabs without nested switch
+    const systemBtn = screen.getByRole('button', { name: 'Основное' });
+    const connectionsBtn = screen.getByRole('button', { name: 'Связь и авто' });
+    const backupBtn = screen.getByRole('button', { name: 'Копия и сброс' });
+
+    expect(systemBtn).toBeTruthy();
+    expect(connectionsBtn).toBeTruthy();
+    expect(backupBtn).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Подключения и ГУ' })).toBeNull();
+
+    fireEvent.click(systemBtn);
+    expect(screen.queryByRole('radiogroup', { name: 'Разделы системы' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Основное' })).toBeTruthy();
+
+    fireEvent.click(connectionsBtn);
+    expect(screen.queryByRole('radiogroup', { name: 'Разделы системы' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Связь и авто' })).toBeTruthy();
+
+    fireEvent.click(backupBtn);
+    expect(screen.queryByRole('radiogroup', { name: 'Разделы системы' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Копия и сброс' })).toBeTruthy();
+  });
+
+  it('filters settings via search bar, jumps to matched category, and supports Done on mileage reminder', () => {
+    const onUpdateSettings = vi.fn();
+    const baseProps = makeSettingsViewProps('view', vi.fn());
+
+    function InteractiveHarness() {
+      const [category, setCategory] = useState<SettingsCategory>('view');
+      return (
+        <SettingsView
+          {...baseProps}
+          activeCategory={category}
+          onCategoryChange={setCategory}
+          onUpdateSettings={onUpdateSettings}
+        />
+      );
+    }
+
+    render(<InteractiveHarness />);
+
+    const searchInput = screen.getByRole('searchbox', { name: 'Поиск по настройкам' });
+    fireEvent.change(searchInput, { target: { value: 'несуществующийзапрос123' } });
+    expect(screen.getByText('Ничего не найдено по запросу «несуществующийзапрос123»')).toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: 'пробег' } });
+    const resultsRegion = screen.getByRole('region', { name: 'Результаты поиска' });
+    expect(resultsRegion).toBeInTheDocument();
+
+    const reminderMatch = screen.getByRole('button', { name: /Напоминания по пробегу/i });
+    fireEvent.click(reminderMatch);
+
+    // Search clears and active tab switches to Авто и безопасность (maint)
+    expect((searchInput as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('heading', { name: 'Обслуживание' })).toBeInTheDocument();
+    expect(screen.getByText('Напоминания по пробегу')).toBeInTheDocument();
+
+    const doneButtons = screen.getAllByRole('button', { name: 'Выполнено' });
+    expect(doneButtons.length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(doneButtons[0]);
+    expect(onUpdateSettings).toHaveBeenCalledTimes(1);
+    const updater = onUpdateSettings.mock.calls[0][0] as (prev: typeof DEFAULT_SETTINGS) => typeof DEFAULT_SETTINGS;
+    const updated = updater(DEFAULT_SETTINGS);
+    expect(updated.maintenanceSettings.log.length).toBeGreaterThan(DEFAULT_SETTINGS.maintenanceSettings.log.length);
+  });
+
+  it('switches home widget style between Компактный формат and Расширенный формат and indexes it in search', () => {
+    const onUpdateSettings = vi.fn();
+    const props = {
+      ...makeSettingsViewProps('view', vi.fn()),
+      onUpdateSettings,
+    };
+    render(<SettingsView {...props} />);
+
+    const compactBtn = screen.getByRole('button', { name: /Компактный формат/i });
+    const expandedBtn = screen.getByRole('button', { name: /Расширенный формат/i });
+
+    expect(compactBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(expandedBtn).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(expandedBtn);
+    expect(onUpdateSettings).toHaveBeenCalledTimes(1);
+    const updater = onUpdateSettings.mock.calls[0][0] as (
+      prev: typeof DEFAULT_SETTINGS,
+    ) => typeof DEFAULT_SETTINGS;
+    expect(updater(DEFAULT_SETTINGS).launcherLayout.homeWidgetStyle).toBe('expanded');
+
+    const searchInput = screen.getByRole('searchbox', { name: 'Поиск по настройкам' });
+    fireEvent.change(searchInput, { target: { value: 'расширенный' } });
+    expect(
+      screen.getByRole('button', { name: /Стилизация виджетов на главном экране/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('toggles button click sound in Основное tab and finds it via Settings search', () => {
+    const onUpdateSettings = vi.fn();
+    const props = {
+      ...makeSettingsViewProps('system', vi.fn()),
+      onUpdateSettings,
+    };
+    render(<SettingsView {...props} />);
+
+    const soundToggle = screen.getByRole('switch', { name: /Звук нажатия кнопок/i });
+    expect(soundToggle).toHaveAttribute('aria-checked', 'true');
+
+    const glassRadio = screen.getByRole('radio', { name: 'Стекло' });
+    expect(glassRadio).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(glassRadio);
+    expect(onUpdateSettings).toHaveBeenCalledTimes(1);
+    const styleUpdater = onUpdateSettings.mock.calls[0][0] as (
+      prev: typeof DEFAULT_SETTINGS,
+    ) => typeof DEFAULT_SETTINGS;
+    expect(styleUpdater(DEFAULT_SETTINGS).systemSettings.touchSoundStyle).toBe('glass');
+
+    fireEvent.click(soundToggle);
+    expect(onUpdateSettings).toHaveBeenCalledTimes(2);
+    const updater = onUpdateSettings.mock.calls[1][0] as (
+      prev: typeof DEFAULT_SETTINGS,
+    ) => typeof DEFAULT_SETTINGS;
+    expect(updater(DEFAULT_SETTINGS).systemSettings.touchSoundsEnabled).toBe(false);
+
+    const searchInput = screen.getByRole('searchbox', { name: 'Поиск по настройкам' });
+    fireEvent.change(searchInput, { target: { value: 'звук' } });
+    expect(
+      screen.getByRole('button', { name: /Звук нажатия кнопок/i }),
+    ).toBeInTheDocument();
+  });
+});
