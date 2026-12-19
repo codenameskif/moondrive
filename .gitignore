@@ -9,3 +9,5 @@ coverage/
 android/app/src/main/assets/www/
 android/.gradle/
 android/app/build/
+*.jks
+*.keystore

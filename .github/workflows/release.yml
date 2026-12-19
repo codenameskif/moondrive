@@ -4,7 +4,6 @@ on:
   push:
     tags:
       - 'v*'
-      - 'MoonDrive*'
   workflow_dispatch:
 
 permissions:
@@ -91,9 +90,8 @@ jobs:
             UNSIGNED=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
             cp "$UNSIGNED" "$APK_OUT"
           else
-            echo "::warning::KEYSTORE_BASE64 not set; building debug APK instead of signed release APK."
-            ./gradlew --no-daemon --stacktrace assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk "$APK_OUT"
+            echo "::error::Секреты подписи не заданы (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD). Релиз без подписи не публикуется."
+            exit 1
           fi
           SHA256=$(sha256sum "$APK_OUT" | awk '{print $1}')
           SIZE=$(stat -c%s "$APK_OUT")
