@@ -7,8 +7,8 @@
   "url": "https://github.com/codenameskif/moondrive/releases/tag/v1.2.4",
   "apkUrl": "https://github.com/codenameskif/moondrive/releases/download/v1.2.4/MoonDrive-1.2.4.apk",
   "apk": "https://github.com/codenameskif/moondrive/releases/download/v1.2.4/MoonDrive-1.2.4.apk",
-  "size": 0,
-  "sha256": "",
-  "publishedAt": "2026-12-18T00:00:00Z",
+  "size": 4675471,
+  "sha256": "3fd72a7716203f321b8f9d9a04bde7d718beb210164c88f200315f736f731073",
+  "publishedAt": "2026-12-19T12:30:13Z",
   "notes": "Русский\n- Внутриприложенное обновление APK с проверкой SHA-256 и подписи\n- Поддержка OEM-платформ ГУ (Topway, MTC/HCT, FYT) и оптимизации батареи\n\nEnglish\n- In-app APK self-updater with SHA-256 and signing certificate verification\n- Extended Android head unit OEM hooks (Topway, MTC/HCT, FYT) and battery optimization\n\nҚазақша\n- SHA-256 және қолтаңбаны тексеретін қолданба ішіндегі APK жаңартуы\n- Бас құрылғы платформаларын (Topway, MTC/HCT, FYT) кеңейтілген қолдау"
 }
