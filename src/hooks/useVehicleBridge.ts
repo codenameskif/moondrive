@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import type {
   ActiveMediaAppInfo,
   MonoDriveNativeBridge,
@@ -23,11 +23,14 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   const isDemoActiveRef = useRef<() => boolean>(() => false);
   const hasActiveTransportRef = useRef<() => boolean>(() => false);
 
+  const isDemoActive = useCallback(() => isDemoActiveRef.current(), []);
+  const hasActiveTransport = useCallback(() => hasActiveTransportRef.current(), []);
+
   const alerts = useObdAlerts(optionsRef);
 
   const state = useObdState({
-    isDemoActive: () => isDemoActiveRef.current(),
-    hasActiveTransport: () => hasActiveTransportRef.current(),
+    isDemoActive,
+    hasActiveTransport,
     evaluateThresholdAlerts: alerts.evaluateThresholdAlerts,
     evaluateDriftAlerts: alerts.evaluateDriftAlerts,
   });

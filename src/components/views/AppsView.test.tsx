@@ -9,15 +9,12 @@ import { AppsView } from './AppsView';
 
 function makeAppsProps(overrides?: Partial<React.ComponentProps<typeof AppsView>>) {
   return {
-    resolutionPreset: 'auto' as const,
     canStatus: INITIAL_CAN_STATUS,
     obdState: createInitialObdState(),
     customPids: [],
     tempUnit: 'c' as const,
     thresholds: DEFAULT_SETTINGS.safetySettings.obdThresholds,
     obdAlertsEnabled: true,
-    ramTotalGb: 4,
-    readJsHeapMb: () => ({ usedMb: 48, limitMb: 512 }),
     dockApps: DEFAULT_SETTINGS.launcherLayout.dockApps,
     androidApps: [],
     onStartDemoObd: vi.fn(),

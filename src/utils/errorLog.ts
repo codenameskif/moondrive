@@ -9,8 +9,13 @@ import type {
   AnrReportEntry,
   AnrTelemetrySnapshot,
   DeviceFeaturesSnapshot,
+  ExternalMediaSessionState,
+  HeadUnitPlatformSnapshot,
   LauncherStatusSnapshot,
+  NativeHardwareEventPayload,
+  NativeModuleStates,
   NativePermissionsSnapshot,
+  NativePhoneCallState,
   SystemCapabilities,
   SystemEventLogEntry,
 } from '../types/nativeBridge';
@@ -20,6 +25,7 @@ import {
   awaitNativeOperation,
   getNativeBridge,
   parseBridgeOperationResult,
+  parseBridgePayload,
 } from './nativeBridge';
 
 export type AppErrorLevel = 'error' | 'warn' | 'info';
@@ -345,7 +351,170 @@ export interface DiagnosticReportInput {
   capabilities?: SystemCapabilities;
   launcherStatus?: LauncherStatusSnapshot | null;
   permissionsState?: NativePermissionsSnapshot | null;
+  headUnitPlatform?: HeadUnitPlatformSnapshot | null;
+  phoneState?: (NativePhoneCallState & { available?: boolean; permissionGranted?: boolean }) | null;
+  externalMedia?: ExternalMediaSessionState | null;
+  moduleStates?: NativeModuleStates | null;
+  audioVolume?: number | null;
+  audioMuted?: boolean | null;
   isNativeAndroid?: boolean;
+}
+
+export interface HeadUnitCompatCheck {
+  key: 'platform' | 'phone' | 'media' | 'volume' | 'background';
+  label: string;
+  status: 'ok' | 'warn' | 'info';
+  detail: string;
+}
+
+export function resolveHeadUnitVendorLabel(platform?: HeadUnitPlatformSnapshot | null): string {
+  if (!platform) return 'Android Standard';
+  if (platform.fytMcuDetected || platform.platformVendor === 'fyt') return 'FYT / Teyes MCU';
+  if (platform.topwayBtDetected || platform.platformVendor === 'topway') return 'Topway / TS10';
+  if (platform.mtcDetected || platform.platformVendor === 'mtc') return 'MTC / PX';
+  if (platform.platformVendor && platform.platformVendor !== 'standard') {
+    return platform.platformVendor.toUpperCase();
+  }
+  return 'Android Standard';
+}
+
+export function evaluateHeadUnitCompatibility(input: DiagnosticReportInput = {}): HeadUnitCompatCheck[] {
+  const bridge = getNativeBridge();
+  const isAndroid = input.isNativeAndroid ?? Boolean(bridge);
+  const platform = input.headUnitPlatform;
+  const features = input.deviceFeatures;
+  const caps = input.capabilities;
+  const perms = input.permissionsState?.permissions ?? [];
+  const hasPerm = (key: string) => perms.find((p) => p.key === key)?.granted;
+  const vendorLabel = resolveHeadUnitVendorLabel(platform);
+
+  const platformDetail = platform?.platformChip
+    ? `${vendorLabel} · ${platform.platformChip}${platform.mcuSource ? ` (${platform.mcuSource})` : ''}`
+    : platform?.mcuSource
+      ? `${vendorLabel} · ${platform.mcuSource}`
+      : vendorLabel;
+
+  const isOemMcu = Boolean(
+    platform?.fytMcuDetected || platform?.topwayBtDetected || platform?.mtcDetected,
+  );
+
+  // 1. Phone / ACTION_CALL / HFP
+  let phoneStatus: HeadUnitCompatCheck['status'] = 'info';
+  let phoneDetail = t('Веб-режим: вызовы через tel:');
+  if (isAndroid) {
+    const phoneAvail = input.phoneState?.available ?? features?.telephonyHardware ?? false;
+    const phonePerm = input.phoneState?.permissionGranted ?? hasPerm('phone');
+    const hfpReady = platform?.btProfilesReady?.headsetProxyReady;
+    if (!phoneAvail) {
+      phoneStatus = 'warn';
+      phoneDetail = isOemMcu
+        ? t('OEM BT-модуль MCU · нет системного Dialer (tel:)')
+        : t('Нет Telephony / Dialer в системе');
+    } else if (phonePerm === false) {
+      phoneStatus = 'warn';
+      phoneDetail = t('Нет разрешения Телефон — откат на ACTION_DIAL');
+    } else {
+      phoneStatus = 'ok';
+      phoneDetail =
+        hfpReady === false
+          ? t('ACTION_CALL готов · HFP прокси не активен')
+          : t('ACTION_CALL и HFP готовы');
+    }
+  }
+
+  // 2. Media notifications / MediaSession
+  let mediaStatus: HeadUnitCompatCheck['status'] = 'info';
+  let mediaDetail = t('Внутренний аудиоплеер');
+  if (isAndroid) {
+    const listenerPerm = hasPerm('notification_listener');
+    const listenerAvail = features?.notificationListenerAvailable ?? true;
+    const extApp = input.externalMedia?.active ? input.externalMedia.appName || input.externalMedia.packageName : null;
+    if (!listenerAvail) {
+      mediaStatus = 'warn';
+      mediaDetail = t('NotificationListener недоступен в прошивке');
+    } else if (listenerPerm === false) {
+      mediaStatus = 'warn';
+      mediaDetail = t('Не выдан доступ к медиа-уведомлениям');
+    } else {
+      mediaStatus = 'ok';
+      mediaDetail = extApp
+        ? t('Активна сессия: {}', extApp)
+        : t('Слушатель уведомлений активен');
+    }
+  }
+
+  // 3. MCU / AudioManager Volume
+  let volumeStatus: HeadUnitCompatCheck['status'] = 'info';
+  let volumeDetail = t('Программный микшер браузера');
+  if (isAndroid) {
+    if (features?.audioVolumeFixed) {
+      volumeStatus = 'warn';
+      volumeDetail = t('Фиксированная громкость (управление через MCU ГУ)');
+    } else if (caps?.canSetVolume) {
+      volumeStatus = 'ok';
+      volumeDetail =
+        typeof input.audioVolume === 'number'
+          ? t('AudioManager STREAM_MUSIC ({}%)', Math.round(input.audioVolume))
+          : 'AudioManager STREAM_MUSIC';
+    } else {
+      volumeStatus = 'warn';
+      volumeDetail = t('Системная регулировка громкости ограничена');
+    }
+  }
+
+  // 4. Background / OBD / BLE / Launcher role
+  let bgStatus: HeadUnitCompatCheck['status'] = 'info';
+  let bgDetail = t('Локальный веб-контекст');
+  if (isAndroid) {
+    const batteryOk = caps?.batteryOptimizationIgnored;
+    const isHome = input.launcherStatus?.isDefaultLauncher;
+    const btOk = features?.bluetoothHardware !== false;
+    if (batteryOk === false) {
+      bgStatus = 'warn';
+      bgDetail = t('Оптимизация батареи включена — фон/OBD могут засыпать');
+    } else if (!btOk) {
+      bgStatus = 'warn';
+      bgDetail = t('Аппаратный Bluetooth не обнаружен');
+    } else {
+      bgStatus = 'ok';
+      bgDetail = isHome
+        ? t('Главный лаунчер · фон разрешён')
+        : t('Фон разрешён · не выбран лаунчером по умолчанию');
+    }
+  }
+
+  return [
+    {
+      key: 'platform',
+      label: t('Платформа ГУ и MCU'),
+      status: isOemMcu ? 'ok' : 'info',
+      detail: platformDetail,
+    },
+    {
+      key: 'phone',
+      label: t('Звонки (ACTION_CALL / HFP)'),
+      status: phoneStatus,
+      detail: phoneDetail,
+    },
+    {
+      key: 'media',
+      label: t('Медиа-уведомления'),
+      status: mediaStatus,
+      detail: mediaDetail,
+    },
+    {
+      key: 'volume',
+      label: t('Громкость MCU / Audio'),
+      status: volumeStatus,
+      detail: volumeDetail,
+    },
+    {
+      key: 'background',
+      label: t('OBD / BLE и фоновый режим'),
+      status: bgStatus,
+      detail: bgDetail,
+    },
+  ];
 }
 
 function sanitizeSettingsForReport(settings?: LauncherSettings): unknown {
@@ -386,6 +555,13 @@ export function buildDiagnosticFilename(ext: 'txt' | 'json' = 'txt'): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
   return `moondrive-diagnostic-${stamp}.${ext}`;
+}
+
+export function buildHeadUnitBundleFilename(ext: 'txt' | 'json' = 'txt'): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+  return `moondrive-hu-diag-${stamp}.${ext}`;
 }
 
 export function buildAnrFilename(ext: 'json' | 'txt' = 'json'): string {
@@ -699,6 +875,52 @@ export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): st
     lines.push(JSON.stringify(sanitizeSettingsForReport(effectiveSettings), null, 2));
     lines.push('');
   }
+
+  const compatChecks = evaluateHeadUnitCompatibility(input);
+  lines.push('=== [7] HEAD UNIT COMPATIBILITY (FYT / TEYES / TS10 / TOPWAY) ===');
+  lines.push(`vendorProfile: ${resolveHeadUnitVendorLabel(input.headUnitPlatform)}`);
+  if (input.headUnitPlatform) {
+    lines.push(`headUnitPlatform: ${JSON.stringify(input.headUnitPlatform)}`);
+  }
+  if (input.phoneState) {
+    lines.push(
+      `phoneState: ${JSON.stringify({
+        state: input.phoneState.state,
+        available: input.phoneState.available ?? null,
+        permissionGranted: input.phoneState.permissionGranted ?? null,
+        hasNumber: Boolean(input.phoneState.number),
+        numberMasked: input.phoneState.number ? maskPhoneInLog(input.phoneState.number) : null,
+      })}`,
+    );
+  }
+  if (input.externalMedia) {
+    lines.push(
+      `externalMedia: ${JSON.stringify({
+        active: input.externalMedia.active,
+        packageName: input.externalMedia.packageName ?? null,
+        appName: input.externalMedia.appName ?? null,
+        isPlaying: input.externalMedia.isPlaying ?? null,
+        canSeek: input.externalMedia.canSeek ?? null,
+      })}`,
+    );
+  }
+  if (input.moduleStates) {
+    lines.push(`moduleStates: ${JSON.stringify(input.moduleStates)}`);
+  }
+  if (typeof input.audioVolume === 'number' || typeof input.audioMuted === 'boolean') {
+    lines.push(
+      `audioState: ${JSON.stringify({
+        volumePercent: input.audioVolume ?? null,
+        muted: input.audioMuted ?? null,
+        fixedVolume: input.deviceFeatures?.audioVolumeFixed ?? null,
+      })}`,
+    );
+  }
+  lines.push('compatChecks:');
+  for (const chk of compatChecks) {
+    lines.push(`  [${chk.status.toUpperCase()}] ${chk.key}: ${chk.detail}`);
+  }
+  lines.push('');
 
   return lines.join('\n');
 }
@@ -1035,4 +1257,241 @@ export async function uploadAnrTelemetry(
       message: err instanceof Error ? err.message : t('Ошибка сети при отправке телеметрии ANR'),
     };
   }
+}
+
+export interface UnifiedHeadUnitBundleResult {
+  reportText: string;
+  bundleJson: Record<string, unknown>;
+  compatChecks: HeadUnitCompatCheck[];
+  issueCount: number;
+  systemEventsCount: number;
+  anrStallsCount: number;
+}
+
+export function collectLiveHeadUnitDiagnosticBundle(
+  baseInput: DiagnosticReportInput = {},
+): UnifiedHeadUnitBundleResult {
+  const bridge = getNativeBridge();
+  const actualHw = parseBridgePayload<NativeHardwareEventPayload>(
+    bridge?.getActualSystemState?.() ?? bridge?.getHardwareState?.(),
+  );
+  const liveFeatures =
+    parseBridgePayload<DeviceFeaturesSnapshot>(bridge?.getDeviceFeatures?.()) ??
+    actualHw?.deviceFeatures ??
+    baseInput.deviceFeatures ??
+    null;
+  const liveCapsRaw = parseBridgePayload<Partial<SystemCapabilities>>(
+    bridge?.getSystemCapabilities?.(),
+  );
+  const liveCapabilities = liveCapsRaw
+    ? ({ ...(baseInput.capabilities ?? {}), ...liveCapsRaw } as SystemCapabilities)
+    : baseInput.capabilities;
+  const liveLauncher =
+    parseBridgePayload<LauncherStatusSnapshot>(bridge?.getLauncherStatus?.()) ??
+    actualHw?.launcher ??
+    baseInput.launcherStatus ??
+    null;
+  const livePerms =
+    parseBridgePayload<NativePermissionsSnapshot>(bridge?.getPermissionsState?.()) ??
+    baseInput.permissionsState ??
+    null;
+  const liveSystemEvents =
+    parseBridgePayload<SystemEventLogEntry[]>(bridge?.getSystemEvents?.()) ??
+    baseInput.systemEvents ??
+    [];
+  const liveAnr =
+    parseBridgePayload<AnrTelemetrySnapshot>(bridge?.getAnrTelemetry?.()) ??
+    baseInput.anrTelemetry ??
+    null;
+  const livePhone =
+    parseBridgePayload<NativePhoneCallState & { available?: boolean; permissionGranted?: boolean }>(
+      bridge?.getPhoneState?.(),
+    ) ??
+    baseInput.phoneState ??
+    null;
+  const liveMedia =
+    parseBridgePayload<ExternalMediaSessionState>(bridge?.getExternalMediaState?.()) ??
+    baseInput.externalMedia ??
+    null;
+  const liveModules =
+    parseBridgePayload<NativeModuleStates>(bridge?.getModuleStates?.()) ??
+    baseInput.moduleStates ??
+    null;
+  const liveVolRaw = bridge?.getVolume?.();
+  const liveVol =
+    typeof liveVolRaw === 'number' && Number.isFinite(liveVolRaw)
+      ? liveVolRaw
+      : typeof actualHw?.volume === 'number'
+        ? actualHw.volume
+        : baseInput.audioVolume ?? null;
+  const liveMutedRaw = bridge?.isMuted?.();
+  const liveMuted =
+    typeof liveMutedRaw === 'boolean'
+      ? liveMutedRaw
+      : typeof actualHw?.isMuted === 'boolean'
+        ? actualHw.isMuted
+        : baseInput.audioMuted ?? null;
+
+  const livePlatform: HeadUnitPlatformSnapshot | null = actualHw
+    ? {
+        platformVendor: actualHw.platformVendor ?? baseInput.headUnitPlatform?.platformVendor,
+        platformChip: actualHw.platformChip ?? baseInput.headUnitPlatform?.platformChip,
+        fytMcuDetected: actualHw.fytMcuDetected ?? baseInput.headUnitPlatform?.fytMcuDetected,
+        topwayBtDetected: actualHw.topwayBtDetected ?? baseInput.headUnitPlatform?.topwayBtDetected,
+        mtcDetected: actualHw.mtcDetected ?? baseInput.headUnitPlatform?.mtcDetected,
+        headlightsOn: actualHw.headlightsOn ?? baseInput.headUnitPlatform?.headlightsOn,
+        accPowered: actualHw.accPowered ?? baseInput.headUnitPlatform?.accPowered,
+        sleepState: actualHw.sleepState ?? baseInput.headUnitPlatform?.sleepState,
+        reverseGear: actualHw.reverseGear ?? baseInput.headUnitPlatform?.reverseGear,
+        mcuSource: actualHw.mcuSource ?? baseInput.headUnitPlatform?.mcuSource,
+        wakeTimestamp: actualHw.wakeTimestamp ?? baseInput.headUnitPlatform?.wakeTimestamp,
+        btProfilesReady: actualHw.btProfilesReady ?? baseInput.headUnitPlatform?.btProfilesReady,
+      }
+    : baseInput.headUnitPlatform ?? null;
+
+  const mergedInput: DiagnosticReportInput = {
+    ...baseInput,
+    appLogs: baseInput.appLogs ?? getAppErrorLog(),
+    systemEvents: liveSystemEvents,
+    anrTelemetry: liveAnr,
+    deviceFeatures: liveFeatures,
+    capabilities: liveCapabilities,
+    launcherStatus: liveLauncher,
+    permissionsState: livePerms,
+    headUnitPlatform: livePlatform,
+    phoneState: livePhone,
+    externalMedia: liveMedia,
+    moduleStates: liveModules,
+    audioVolume: liveVol,
+    audioMuted: liveMuted,
+    isNativeAndroid: baseInput.isNativeAndroid ?? Boolean(bridge),
+  };
+
+  const compatChecks = evaluateHeadUnitCompatibility(mergedInput);
+  const reportText = buildDiagnosticReportText(mergedInput);
+  const appLogs = mergedInput.appLogs ?? [];
+  const issueCount =
+    appLogs.filter((e) => e.level === 'error' || e.level === 'warn').length +
+    liveSystemEvents.filter(isSystemEventIssue).length;
+  const anrBundle = buildAnrReportBundle({
+    anrTelemetry: liveAnr,
+    systemEvents: liveSystemEvents,
+    appLogs,
+    deviceFeatures: liveFeatures,
+    isNativeAndroid: mergedInput.isNativeAndroid,
+  });
+
+  const bundleJson: Record<string, unknown> = {
+    format: 'moondrive-headunit-diagnostic-bundle',
+    schemaVersion: 1,
+    generatedAt: Date.now(),
+    generatedIso: new Date().toISOString(),
+    appVersion: resolveCurrentAppVersion(),
+    runtimeMode: mergedInput.isNativeAndroid ? 'Android APK WebView' : 'Browser / PWA',
+    issueCount,
+    compatibility: {
+      vendorProfile: resolveHeadUnitVendorLabel(livePlatform),
+      headUnitPlatform: livePlatform,
+      checks: compatChecks,
+      phoneState: livePhone
+        ? {
+            state: livePhone.state,
+            available: livePhone.available ?? null,
+            permissionGranted: livePhone.permissionGranted ?? null,
+            numberMasked: livePhone.number ? maskPhoneInLog(livePhone.number) : null,
+          }
+        : null,
+      externalMedia: liveMedia
+        ? {
+            active: liveMedia.active,
+            packageName: liveMedia.packageName ?? null,
+            appName: liveMedia.appName ?? null,
+            isPlaying: liveMedia.isPlaying ?? null,
+            canSeek: liveMedia.canSeek ?? null,
+          }
+        : null,
+      moduleStates: liveModules,
+      audio: {
+        volumePercent: liveVol,
+        muted: liveMuted,
+        audioVolumeFixed: liveFeatures?.audioVolumeFixed ?? null,
+      },
+    },
+    anrTelemetry: anrBundle,
+    systemEvents: liveSystemEvents.map((ev) => ({
+      ...ev,
+      message:
+        ev.category === 'phone'
+          ? redactPhoneTextForLog(redactSensitiveText(ev.message))
+          : redactSensitiveText(ev.message),
+      details: ev.details ? sanitizeDetailsObject(ev.details, ev.category === 'phone') : undefined,
+    })),
+    appErrors: appLogs.map((item) => ({
+      ...item,
+      message: redactSensitiveText(item.message),
+      location: item.location ? redactSensitiveText(item.location) : undefined,
+      stack: item.stack ? redactSensitiveText(item.stack) : undefined,
+      details: item.details ? sanitizeDetailsObject(item.details, false) : undefined,
+    })),
+    device: {
+      deviceFeatures: liveFeatures,
+      capabilities: liveCapabilities ?? null,
+      launcherStatus: liveLauncher,
+      permissions:
+        livePerms?.permissions.map((p) => ({
+          key: p.key,
+          status: p.status,
+          granted: p.granted,
+        })) ?? null,
+    },
+    obd: {
+      canStatus: mergedInput.canStatus ?? null,
+      summary: mergedInput.obdState
+        ? {
+            demo: mergedInput.obdState.demo,
+            vin: mergedInput.obdState.vin || null,
+            mil: mergedInput.obdState.mil,
+            dtc: mergedInput.obdState.dtc,
+            counters: mergedInput.obdState.counters,
+          }
+        : null,
+      alerts: mergedInput.obdEvents?.slice(0, 20) ?? [],
+      recentLog: mergedInput.obdState?.log.slice(-60) ?? [],
+    },
+    storage: collectStorageDiagnosticsSnapshot(mergedInput.settings),
+    settings: sanitizeSettingsForReport(mergedInput.settings),
+  };
+
+  return {
+    reportText,
+    bundleJson,
+    compatChecks,
+    issueCount,
+    systemEventsCount: liveSystemEvents.length,
+    anrStallsCount: liveAnr?.persistedCount ?? liveAnr?.totalStalls ?? 0,
+  };
+}
+
+export function exportUnifiedHeadUnitBundle(
+  input: DiagnosticReportInput = {},
+  format: 'txt' | 'json' = 'txt',
+): DiagnosticExportResult {
+  const bundle = collectLiveHeadUnitDiagnosticBundle(input);
+  const content =
+    format === 'json' ? JSON.stringify(bundle.bundleJson, null, 2) : bundle.reportText;
+  return exportDiagnosticReportFile(content, buildHeadUnitBundleFilename(format));
+}
+
+export async function shareUnifiedHeadUnitBundle(
+  input: DiagnosticReportInput = {},
+  format: 'txt' | 'json' = 'txt',
+): Promise<DiagnosticExportResult> {
+  const bundle = collectLiveHeadUnitDiagnosticBundle(input);
+  const content =
+    format === 'json' ? JSON.stringify(bundle.bundleJson, null, 2) : bundle.reportText;
+  return shareDiagnosticReport(
+    'MoonDrive Head Unit Diagnostic Bundle',
+    content,
+    buildHeadUnitBundleFilename(format),
+  );
 }

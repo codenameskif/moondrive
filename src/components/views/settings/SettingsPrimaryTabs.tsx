@@ -1126,7 +1126,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {(
               [
-                { id: 'nothing-red', label: 'Nothing Red', light: '#D71921', dark: '#D71921' },
+                { id: 'nothing-red', label: 'Nothing Red', light: '#B4343A', dark: '#BF4248' },
                 { id: 'periwinkle', label: t('Синий туман'), light: '#4E6FA8', dark: '#8FB2EB' },
                 { id: 'ocean-slate', label: t('Спокойный синий'), light: '#2B5C87', dark: '#5D92C2' },
                 { id: 'deep-teal', label: t('Морская волна'), light: '#186E67', dark: '#4AA89E' },

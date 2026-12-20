@@ -6,12 +6,19 @@
     --font-display: "Google Sans", system-ui, -apple-system, sans-serif;
     --font-sans: "Google Sans", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-    --accent-color: #D71921;
+    --accent-color: #B4343A;
     --accent-contrast: #FFFFFF;
   }
 
   [data-accent="nothing-red"] {
-    --accent-color: #D71921;
+    --accent-color: #B4343A;
+    --accent-contrast: #FFFFFF;
+  }
+
+  .dark[data-accent="nothing-red"],
+  .dark [data-accent="nothing-red"],
+  [data-accent="nothing-red"] .dark {
+    --accent-color: #BF4248;
     --accent-contrast: #FFFFFF;
   }
 
@@ -20,6 +27,7 @@
     --accent-contrast: #FFFFFF;
   }
 
+  .dark[data-accent="periwinkle"],
   .dark [data-accent="periwinkle"],
   [data-accent="periwinkle"] .dark {
     --accent-color: #8FB2EB;
@@ -31,6 +39,7 @@
     --accent-contrast: #FFFFFF;
   }
 
+  .dark[data-accent="ocean-slate"],
   .dark [data-accent="ocean-slate"],
   [data-accent="ocean-slate"] .dark {
     --accent-color: #5D92C2;
@@ -42,6 +51,7 @@
     --accent-contrast: #FFFFFF;
   }
 
+  .dark[data-accent="deep-teal"],
   .dark [data-accent="deep-teal"],
   [data-accent="deep-teal"] .dark {
     --accent-color: #4AA89E;
@@ -53,6 +63,7 @@
     --accent-contrast: #FFFFFF;
   }
 
+  .dark[data-accent="forest-sage"],
   .dark [data-accent="forest-sage"],
   [data-accent="forest-sage"] .dark {
     --accent-color: #5EAD7E;
@@ -64,6 +75,7 @@
     --accent-contrast: #FFFFFF;
   }
 
+  .dark[data-accent="dusty-lavender"],
   .dark [data-accent="dusty-lavender"],
   [data-accent="dusty-lavender"] .dark {
     --accent-color: #9D84CF;
@@ -75,6 +87,7 @@
     --accent-contrast: #FFFFFF;
   }
 
+  .dark[data-accent="warm-sand"],
   .dark [data-accent="warm-sand"],
   [data-accent="warm-sand"] .dark {
     --accent-color: #C79862;
@@ -86,6 +99,7 @@
     --accent-contrast: #FFFFFF;
   }
 
+  .dark[data-accent="dusty-rose"],
   .dark [data-accent="dusty-rose"],
   [data-accent="dusty-rose"] .dark {
     --accent-color: #C27E92;
@@ -97,6 +111,7 @@
     --accent-contrast: #FFFFFF;
   }
 
+  .dark[data-accent="slate-mist"],
   .dark [data-accent="slate-mist"],
   [data-accent="slate-mist"] .dark {
     --accent-color: #9AA3B2;

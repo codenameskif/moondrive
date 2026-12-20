@@ -149,7 +149,7 @@ interface ThemeTokens {
 
 function readThemeTokens(): ThemeTokens {
   const root = document.documentElement;
-  const accent = getComputedStyle(root).getPropertyValue('--accent-color').trim() || '#D71921';
+  const accent = getComputedStyle(root).getPropertyValue('--accent-color').trim() || '#B4343A';
   const isDark = root.classList.contains('dark');
   return { accent, isDark };
 }
@@ -213,7 +213,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
   const curveYRef = useRef<Float32Array>(new Float32Array(48));
   const echoYRef = useRef<Float32Array>(new Float32Array(48));
   const peakYRef = useRef<Float32Array>(new Float32Array(48));
-  const themeRef = useRef<ThemeTokens>({ accent: '#D71921', isDark: false });
+  const themeRef = useRef<ThemeTokens>({ accent: '#B4343A', isDark: false });
 
   const renderStateRef = useRef({
     panelMode,

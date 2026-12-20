@@ -20,12 +20,15 @@ import {
   buildAnrReportText,
   buildDiagnosticReportText,
   clearAppErrorLog,
+  collectLiveHeadUnitDiagnosticBundle,
+  evaluateHeadUnitCompatibility,
   getAppErrorLog,
   getSystemEventTone,
   isSystemEventIssue,
   isValidHttpsTelemetryUrl,
   recordAppError,
   redactSensitiveText,
+  resolveHeadUnitVendorLabel,
 } from './errorLog';
 import { setLanguage } from './i18n';
 import { sanitizeLauncherSettings } from './validation';
@@ -504,5 +507,217 @@ describe('validation, backup & diagnostic error logs', () => {
     expect(sanitizeVisualizerMode('bars')).toBe('horizon');
     expect(sanitizeVisualizerMode('wave')).toBe('horizon');
     expect(sanitizeVisualizerMode(null)).toBe('horizon');
+  });
+
+  it('evaluates head-unit compatibility across FYT/Teyes/TS10/Topway profiles', () => {
+    expect(resolveHeadUnitVendorLabel({ fytMcuDetected: true })).toBe('FYT / Teyes MCU');
+    expect(resolveHeadUnitVendorLabel({ topwayBtDetected: true })).toBe('Topway / TS10');
+    expect(resolveHeadUnitVendorLabel({ mtcDetected: true })).toBe('MTC / PX');
+    expect(resolveHeadUnitVendorLabel(null)).toBe('Android Standard');
+
+    const checks = evaluateHeadUnitCompatibility({
+      isNativeAndroid: true,
+      headUnitPlatform: {
+        platformVendor: 'fyt',
+        platformChip: 'UIS7862',
+        fytMcuDetected: true,
+        mcuSource: 'com.syu.ms',
+        btProfilesReady: { headsetProxyReady: true, a2dpProxyReady: true },
+      },
+      deviceFeatures: {
+        manufacturer: 'Teyes',
+        model: 'CC3 2K',
+        androidRelease: '10',
+        sdkInt: 29,
+        wifiHardware: true,
+        wifiDirectToggle: false,
+        bluetoothHardware: true,
+        bleHardware: true,
+        bluetoothDirectToggle: true,
+        gpsHardware: true,
+        gpsProviders: ['gps'],
+        telephonyHardware: false,
+        lightSensor: false,
+        usbHostOtg: true,
+        audioVolumeFixed: true,
+        homeSettingsAvailable: true,
+        roleHomeAvailable: true,
+        notificationListenerAvailable: true,
+        installedNavigators: [],
+      },
+      permissionsState: {
+        allGranted: false,
+        allRuntimeGranted: true,
+        permissions: [
+          {
+            key: 'notification_listener',
+            label: 'Media',
+            description: '',
+            kind: 'special',
+            granted: true,
+            permanentlyDenied: false,
+            canRequestInApp: false,
+            requiresSystemSettings: true,
+            status: 'granted',
+          },
+        ],
+      },
+      capabilities: {
+        canToggleWifi: true,
+        canToggleMobileData: false,
+        canToggleBluetooth: true,
+        canToggleHotspot: false,
+        canToggleGps: false,
+        canSetVolume: false,
+        canSetBrightness: true,
+        canRebootShutdown: false,
+        batteryOptimizationIgnored: false,
+      },
+      launcherStatus: {
+        isDefaultLauncher: true,
+        currentHomePackage: 'com.moondrive.launcher',
+        currentHomeLabel: 'MoonDrive',
+        roleHomeSupported: true,
+        homeSettingsAvailable: true,
+      },
+      externalMedia: {
+        active: true,
+        packageName: 'com.spotify.music',
+        appName: 'Spotify',
+        title: 'Track',
+        artist: 'Artist',
+        isPlaying: true,
+      },
+      audioVolume: 65,
+    });
+
+    expect(checks.find((c) => c.key === 'platform')?.status).toBe('ok');
+    expect(checks.find((c) => c.key === 'platform')?.detail).toContain('FYT / Teyes MCU · UIS7862');
+    expect(checks.find((c) => c.key === 'phone')?.status).toBe('warn');
+    expect(checks.find((c) => c.key === 'phone')?.detail).toContain('OEM BT-модуль MCU');
+    expect(checks.find((c) => c.key === 'media')?.status).toBe('ok');
+    expect(checks.find((c) => c.key === 'media')?.detail).toContain('Spotify');
+    expect(checks.find((c) => c.key === 'volume')?.status).toBe('warn');
+    expect(checks.find((c) => c.key === 'background')?.status).toBe('warn');
+  });
+
+  it('collects unified live head-unit bundle with ANR telemetry, bridge events, and phone redaction', () => {
+    vi.stubGlobal('window', {
+      innerWidth: 1280,
+      innerHeight: 720,
+      devicePixelRatio: 1,
+      location: { href: 'https://moondrive.local/' },
+      MoonDriveBridge: {
+        getActualSystemState: () =>
+          JSON.stringify({
+            platformVendor: 'topway',
+            platformChip: 'TS10',
+            topwayBtDetected: true,
+            mcuSource: 'com.ts.MainUI',
+            volume: 74,
+            isMuted: false,
+            btProfilesReady: { headsetProxyReady: true },
+          }),
+        getDeviceFeatures: () =>
+          JSON.stringify({
+            manufacturer: 'Topway',
+            model: 'TS10',
+            brand: 'Topway',
+            device: 'ts10',
+            androidRelease: '11',
+            sdkInt: 30,
+            wifiHardware: true,
+            wifiDirectToggle: true,
+            bluetoothHardware: true,
+            bleHardware: true,
+            gpsHardware: true,
+            gpsProviders: ['gps'],
+            telephonyHardware: true,
+            lightSensor: false,
+            usbHostOtg: true,
+            audioVolumeFixed: false,
+            notificationListenerAvailable: true,
+          }),
+        getSystemCapabilities: () =>
+          JSON.stringify({
+            canSetVolume: true,
+            batteryOptimizationIgnored: true,
+          }),
+        getLauncherStatus: () => JSON.stringify({ isDefaultLauncher: true }),
+        getPermissionsState: () =>
+          JSON.stringify({
+            sdkInt: 30,
+            targetSdk: 33,
+            permissions: [
+              { key: 'phone', title: 'Phone', description: '', granted: true, critical: false, status: 'granted', canRequestDirectly: true, opensSystemSettings: false },
+              { key: 'notification_listener', title: 'Media', description: '', granted: true, critical: false, status: 'granted', canRequestDirectly: false, opensSystemSettings: true },
+            ],
+          }),
+        getSystemEvents: () =>
+          JSON.stringify([
+            {
+              id: 'ev-phone',
+              timestamp: 1770003000000,
+              category: 'phone',
+              operation: 'callNumber',
+              code: 'CALL_STARTED',
+              status: 'success',
+              level: 'info',
+              message: 'Dialing +77015554433 via ACTION_CALL',
+            },
+          ]),
+        getAnrTelemetry: () =>
+          JSON.stringify({
+            active: true,
+            thresholdMs: 2500,
+            totalStalls: 1,
+            maxStallMs: 3100,
+            persistedCount: 1,
+            reports: [
+              {
+                id: 'anr-ts10',
+                timestamp: 1770003005000,
+                isoTime: '2026-02-01T12:16:45.000Z',
+                type: 'stall',
+                stallMs: 3100,
+                thresholdMs: 2500,
+                threadState: 'BLOCKED',
+                topFrame: 'Bridge.onAudioFocus',
+              },
+            ],
+          }),
+        getPhoneState: () =>
+          JSON.stringify({
+            state: 'ringing',
+            number: '+77015554433',
+            available: true,
+            permissionGranted: true,
+          }),
+        getExternalMediaState: () =>
+          JSON.stringify({
+            active: true,
+            packageName: 'ru.yandex.music',
+            appName: 'Яндекс Музыка',
+            isPlaying: true,
+          }),
+        getVolume: () => 74,
+        isMuted: () => false,
+      },
+    });
+
+    const res = collectLiveHeadUnitDiagnosticBundle({
+      settings: DEFAULT_SETTINGS,
+      isNativeAndroid: true,
+    });
+
+    expect(res.anrStallsCount).toBe(1);
+    expect(res.systemEventsCount).toBe(1);
+    expect(res.compatChecks.find((c) => c.key === 'platform')?.detail).toContain('Topway / TS10');
+    expect(res.compatChecks.find((c) => c.key === 'phone')?.status).toBe('ok');
+    expect(res.compatChecks.find((c) => c.key === 'volume')?.detail).toContain('74%');
+    expect(res.reportText).toContain('[7] HEAD UNIT COMPATIBILITY (FYT / TEYES / TS10 / TOPWAY)');
+    expect(res.reportText).toContain('Bridge.onAudioFocus');
+    expect(res.reportText).not.toContain('7015554433');
+    expect(JSON.stringify(res.bundleJson)).not.toContain('7015554433');
   });
 });

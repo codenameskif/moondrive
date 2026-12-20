@@ -12,6 +12,7 @@ import {
   FatigueStatus,
   FirstAidSettings,
   GpsReading,
+  HardwareModules,
   HomeWidgetStyle,
   LanguageCode,
   LauncherLayout,
@@ -21,6 +22,7 @@ import {
   ObdAlertEvent,
   ObdDiagnosticsState,
   OsmRoadMatch,
+  PinnedContactItem,
   QuickMapAppTarget,
   SafetySettings,
   TempUnit,
@@ -41,6 +43,7 @@ import { WidgetPickerModal } from '../modals/WidgetPickerModal';
 import { AppsWidget } from '../widgets/AppsWidget';
 import { ClockWidget } from '../widgets/ClockWidget';
 import { ClockWeatherWidget } from '../widgets/ClockWeatherWidget';
+import { ContactsWidget } from '../widgets/ContactsWidget';
 import { DriverBriefingBanner } from '../widgets/DriverBriefingBanner';
 import { HomeCompassWidget } from '../widgets/HomeCompassWidget';
 import { HomeEcoWidget } from '../widgets/HomeEcoWidget';
@@ -133,6 +136,8 @@ interface HomeViewProps {
   expandedWidget: WidgetId | null;
   onToggleExpandWidget: (id: WidgetId) => void;
   onReplaceWidget?: (targetId: WidgetId, nextId: WidgetId) => void;
+  hardwareModules?: HardwareModules;
+  onUpdatePinnedContacts?: (next: PinnedContactItem[]) => void;
 }
 
 const COL_START_CLASS: Record<1 | 2 | 3, string> = {
@@ -236,6 +241,8 @@ export const HomeView = React.memo<HomeViewProps>(({
   expandedWidget,
   onToggleExpandWidget,
   onReplaceWidget,
+  hardwareModules,
+  onUpdatePinnedContacts,
 }) => {
   const [animateLaunchOnMount] = useState<boolean>(() => {
     if (!playLaunchAnimation || reduceMotion) return false;
@@ -348,6 +355,7 @@ export const HomeView = React.memo<HomeViewProps>(({
       apps: () => onToggleExpandWidget('apps'),
       clock: () => onToggleExpandWidget('clock'),
       weather: () => onToggleExpandWidget('weather'),
+      contacts: () => onToggleExpandWidget('contacts'),
     }),
     [onToggleExpandWidget],
   );
@@ -486,6 +494,18 @@ export const HomeView = React.memo<HomeViewProps>(({
             onRefreshWeather={onRefreshWeather}
             onOpenFullWeather={onOpenFullWeather}
             onOpenWeatherSettings={onOpenWeatherSettings}
+            onCycleSize={onCycleSize}
+          />
+        );
+      case 'contacts':
+        return (
+          <ContactsWidget
+            size={size}
+            widgetStyle={widgetStyle}
+            pinnedContacts={layout.pinnedContacts}
+            hardwareModules={hardwareModules}
+            onUpdatePinnedContacts={onUpdatePinnedContacts}
+            onOpenPhone={onNavigateScreen ? () => onNavigateScreen('phone') : undefined}
             onCycleSize={onCycleSize}
           />
         );

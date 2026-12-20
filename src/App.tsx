@@ -12,6 +12,7 @@ import {
 } from './components/lazyScreens';
 import { DrivingSpeedScreen } from './components/DrivingSpeedScreen';
 import { GestureOverlayHud } from './components/GestureOverlayHud';
+import { IncomingCallHud } from './components/IncomingCallHud';
 import { LauncherBackground } from './components/LauncherBackground';
 import { LauncherOverlayContext } from './components/LauncherOverlayContext';
 import { TopStatusBar } from './components/TopStatusBar';
@@ -66,6 +67,7 @@ import type {
   OsmPoiKind,
   TouchSoundStyle,
   PinnedAndroidAppMeta,
+  PinnedContactItem,
   WidgetId,
 } from './types/launcher';
 
@@ -254,7 +256,6 @@ function MoonDriveAppShell() {
     isNativeAndroid,
     headUnitPlatform,
     ramTotalGb,
-    readJsHeapMb,
   } = useHeadUnitHardware(
     profile.hardwareModules.gpsEnabled,
     profile.hardwareModules.airplaneMode,
@@ -894,6 +895,18 @@ function MoonDriveAppShell() {
     },
     [updateProfile],
   );
+  const handleUpdatePinnedContacts = useCallback(
+    (next: PinnedContactItem[]) => {
+      updateProfile((p) => ({
+        ...p,
+        launcherLayout: {
+          ...p.launcherLayout,
+          pinnedContacts: next.slice(0, 3),
+        },
+      }));
+    },
+    [updateProfile],
+  );
   const handleOpenObdFromWidget = useCallback(() => {
     setAppsUtility('obd');
     setActiveScreen('apps');
@@ -1255,6 +1268,8 @@ function MoonDriveAppShell() {
                   expandedWidget={expandedWidget}
                   onToggleExpandWidget={handleToggleExpandWidget}
                   onReplaceWidget={handleReplaceWidget}
+                  hardwareModules={profile.hardwareModules}
+                  onUpdatePinnedContacts={handleUpdatePinnedContacts}
                 />
               )}
 
@@ -1365,7 +1380,6 @@ function MoonDriveAppShell() {
 
                   {activeScreen === 'apps' && (
                     <AppsView
-                      resolutionPreset={profile.launcherLayout.resolutionPreset}
                       canStatus={canStatus}
                       obdState={obdState}
                       demoScenario={demoScenario}
@@ -1374,8 +1388,6 @@ function MoonDriveAppShell() {
                       tempUnit={profile.mapWeatherSettings.tempUnit}
                       thresholds={profile.safetySettings.obdThresholds}
                       obdAlertsEnabled={profile.safetySettings.obdAlertsEnabled}
-                      ramTotalGb={ramTotalGb}
-                      readJsHeapMb={readJsHeapMb}
                       activeUtility={appsUtility}
                       onUtilityChange={setAppsUtility}
                       dockApps={profile.launcherLayout.dockApps}
@@ -1690,6 +1702,10 @@ function MoonDriveAppShell() {
             fmFrequency={audio.fmFrequency}
             externalMedia={audio.externalMedia}
             usingExternalMedia={audio.usingExternalMedia}
+          />
+
+          <IncomingCallHud
+            suppressForPhoneScreen={activeScreen === 'phone' && drivingScreenMode === 'closed'}
           />
 
           {/* Software Brightness Dimmer Overlay (active whenever global Settings.System brightness is unavailable) */}

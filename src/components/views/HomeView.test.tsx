@@ -298,11 +298,13 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     const clockOption = within(dialog).getByRole('button', { name: /Часы/ });
     const weatherOption = within(dialog).getByRole('button', { name: /Погода/ });
     const tpmsOption = within(dialog).getByRole('button', { name: /Авто и TPMS/ });
+    const contactsOption = within(dialog).getByRole('button', { name: /Контакты/ });
     expect(speedOption).toBeInTheDocument();
     expect(appsOption).toBeInTheDocument();
     expect(clockOption).toBeInTheDocument();
     expect(weatherOption).toBeInTheDocument();
     expect(tpmsOption).toBeInTheDocument();
+    expect(contactsOption).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: /Мультимедиа/ })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: /Время и погода/ })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Отмена' })).toBeNull();

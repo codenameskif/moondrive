@@ -10,6 +10,8 @@ import {
   Music2,
   Phone,
   Settings,
+  User,
+  Users,
   X,
 } from 'lucide-react';
 import { WIDGET_CATALOG } from '../../data/defaults';
@@ -23,6 +25,7 @@ const PICKABLE_WIDGETS: readonly WidgetId[] = [
   'clock',
   'weather',
   'vehicle_tpms',
+  'contacts',
 ];
 
 interface WidgetPickerModalProps {
@@ -265,6 +268,46 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
               <span className="w-6 h-px bg-zinc-900/20 dark:bg-white/25" />
               <span className="text-zinc-500 dark:text-zinc-300">41°</span>
             </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (widgetId === 'contacts') {
+      const previewTones = [
+        'bg-rose-500/15 text-rose-600 dark:text-rose-300 ring-rose-500/30',
+        'bg-sky-500/15 text-sky-600 dark:text-sky-300 ring-sky-500/30',
+        'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 ring-emerald-500/30',
+      ];
+      return (
+        <div
+          aria-hidden="true"
+          className="rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200/80 dark:border-zinc-700/70 p-2 h-[96px] flex flex-col gap-1.5"
+        >
+          <div className="flex items-center justify-between text-[9px] font-semibold text-zinc-500 dark:text-zinc-400 px-0.5 leading-none">
+            <span className="inline-flex items-center gap-1">
+              <Users className="w-2.5 h-2.5 text-[var(--accent-color)]" />
+              <span>{t('Контакты')}</span>
+            </span>
+            <span className="font-mono-tabular">3/3</span>
+          </div>
+          <div className="flex-1 min-h-0 grid grid-cols-3 gap-1.5">
+            {previewTones.map((tone, idx) => (
+              <div
+                key={idx}
+                className="rounded-lg bg-zinc-100/80 dark:bg-white/[0.05] px-1 py-1 flex flex-col items-center justify-center gap-1"
+              >
+                <div
+                  className={`w-6 h-6 rounded-full ring-1 flex items-center justify-center ${tone}`}
+                >
+                  <User className="w-3 h-3" />
+                </div>
+                <span className="w-8 h-1 rounded-full bg-zinc-300 dark:bg-zinc-600" />
+                <span className="w-4 h-4 rounded-full bg-zinc-200/80 dark:bg-white/[0.08] flex items-center justify-center text-zinc-900 dark:text-white">
+                  <Phone className="w-2 h-2 fill-current" />
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       );

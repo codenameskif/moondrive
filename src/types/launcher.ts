@@ -38,7 +38,8 @@ export type WidgetId =
   | 'speed_trip'
   | 'apps'
   | 'clock'
-  | 'weather';
+  | 'weather'
+  | 'contacts';
 
 export type WidgetSize = 'compact' | 'column' | 'full';
 export type HomeLayoutPreset = 'bottom-row' | 'three-columns';
@@ -453,11 +454,18 @@ export interface VehicleSettings {
   gpsSpeedOffsetKmh: number;
 }
 
+export interface PinnedContactItem {
+  id: string;
+  name: string;
+  number: string;
+}
+
 export interface LauncherLayout {
   dockApps: DockItemId[];
   dockMaxApps?: number;
   dockIconOverrides?: Partial<Record<DockItemId, DockIconKey>>;
   pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>;
+  pinnedContacts?: PinnedContactItem[];
   homePreset: HomeLayoutPreset;
   homeWidgetStyle?: HomeWidgetStyle;
   homeWidgets: WidgetId[];

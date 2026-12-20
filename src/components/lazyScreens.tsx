@@ -57,6 +57,9 @@ export const SECONDARY_SCREEN_LOADERS = [
 
 /** Подгружает остальные экраны в фоне, пока приложение простаивает. */
 export function preloadSecondaryScreens(): () => void {
+  if (import.meta.env.DEV && import.meta.env.MODE !== 'test') {
+    return () => undefined;
+  }
   let cancelled = false;
   let index = 0;
   const PRELOAD_ORDER = SECONDARY_SCREEN_LOADERS;

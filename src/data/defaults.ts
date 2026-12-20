@@ -131,6 +131,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     dockMaxApps: 8,
     dockIconOverrides: {},
     pinnedAndroidApps: {},
+    pinnedContacts: [],
     homePreset: 'bottom-row',
     homeWidgetStyle: 'compact',
     homeWidgets: ['media', 'clock_weather', 'speed_trip'],
@@ -142,6 +143,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
       apps: 'compact',
       clock: 'compact',
       weather: 'compact',
+      contacts: 'compact',
     },
     showMapTile: false,
     showHomeCompass: false,
@@ -325,6 +327,7 @@ export const WIDGET_CATALOG: Record<WidgetId, { title: string; subtitle: string 
   apps: { title: 'Приложения', subtitle: 'Быстрый запуск по 6 приложений с пролистыванием' },
   clock: { title: 'Часы', subtitle: 'Цифровые и аналоговые часы с датой' },
   weather: { title: 'Погода', subtitle: 'Температура, ветер, влажность и прогноз на 3 шага' },
+  contacts: { title: 'Контакты', subtitle: 'Быстрый вызов до 3 закреплённых контактов' },
 };
 
 export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: string }> = {

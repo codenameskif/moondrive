@@ -359,11 +359,14 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       aria-modal="true"
       aria-label={t('Экран режима вождения')}
       data-gesture-surface="true"
-      className="dark absolute inset-0 z-[65] flex flex-col justify-between bg-[#21232A] text-white select-none overflow-hidden"
+      className="dark absolute inset-0 z-[65] flex flex-col justify-between bg-[#0B0D11] text-white select-none overflow-hidden"
     >
-      {/* Subtle Automotive Ambient Backdrop */}
+      {/* Darkened Automotive Ambient Backdrop + Center HUD Vignette */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden text-white">
-        <LauncherBackground style={backgroundStyle} variant="driving" />
+        <div className="w-full h-full opacity-50">
+          <LauncherBackground style={backgroundStyle} variant="driving" />
+        </div>
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_48%,rgba(11,13,17,0.82)_0%,rgba(11,13,17,0.56)_46%,rgba(11,13,17,0.86)_100%)]" />
       </div>
 
       {/* Top Row: Time + Weather on left, Exit test + Hold-to-unlock on right */}
@@ -372,7 +375,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
           <div className="font-mono-tabular text-xl sm:text-2xl font-bold tracking-tight text-white leading-none">
             {timeStr}
           </div>
-          <div aria-hidden="true" className="w-full h-px bg-white/15 my-1.5" />
+          <div aria-hidden="true" className="w-full h-px bg-white/20 my-1.5" />
           <div className="flex items-center gap-1.5 text-xs sm:text-sm text-zinc-300 min-w-0 w-full">
             {weather && tempText ? (
               <>
@@ -570,7 +573,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
                     cy="200"
                     r={gaugeRadius}
                     fill="none"
-                    stroke="rgba(255, 255, 255, 0.1)"
+                    stroke="rgba(255, 255, 255, 0.14)"
                     strokeWidth="4.5"
                     strokeLinecap="round"
                     strokeDasharray={`${gaugeArcSpan} ${gaugeCirc}`}
@@ -738,7 +741,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
               <div
                 role="region"
                 aria-label={t('Статистика поездки')}
-                className="w-full sm:w-auto sm:min-w-[176px] sm:max-w-[240px] sm:border-l sm:border-white/20 text-xs sm:text-sm text-zinc-300 font-mono-tabular divide-y divide-white/[0.14]"
+                className="w-full sm:w-auto sm:min-w-[176px] sm:max-w-[240px] sm:border-l sm:border-white/25 text-xs sm:text-sm text-zinc-300 font-mono-tabular divide-y divide-white/[0.16]"
               >
                 {hasTripDist && tripKm !== null && (
                   <div className="flex items-center justify-between gap-5 py-2 sm:pl-4">

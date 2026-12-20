@@ -3,7 +3,6 @@ import {
   Activity,
   AppWindow,
   CloudSun,
-  Cpu,
   HeartPulse,
   MapPinned,
   Moon,
@@ -11,7 +10,6 @@ import {
   Phone,
   Pin,
   PinOff,
-  RefreshCw,
   Settings,
   Sun,
 } from 'lucide-react';
@@ -31,7 +29,6 @@ import type {
   ObdDemoScenario,
   ObdDiagnosticsState,
   QuickMapAppTarget,
-  ResolutionPreset,
   SafetySettings,
   TempUnit,
 } from '../../types/launcher';
@@ -45,7 +42,6 @@ import { ObdTelemetryConsole } from '../ObdTelemetryConsole';
 type UtilityPanel = 'none' | 'obd';
 
 interface AppsViewProps {
-  resolutionPreset: ResolutionPreset;
   canStatus: CanBusStatus;
   obdState: ObdDiagnosticsState;
   demoScenario?: ObdDemoScenario;
@@ -54,8 +50,6 @@ interface AppsViewProps {
   tempUnit: TempUnit;
   thresholds: SafetySettings['obdThresholds'];
   obdAlertsEnabled: boolean;
-  ramTotalGb: number | null;
-  readJsHeapMb: () => { usedMb: number; limitMb: number } | null;
   activeUtility?: UtilityPanel;
   onUtilityChange?: (next: UtilityPanel) => void;
   dockApps?: DockItemId[];
@@ -86,7 +80,6 @@ interface AppsViewProps {
 }
 
 export const AppsView = React.memo<AppsViewProps>(({
-  resolutionPreset,
   canStatus,
   obdState,
   demoScenario,
@@ -95,8 +88,6 @@ export const AppsView = React.memo<AppsViewProps>(({
   tempUnit,
   thresholds,
   obdAlertsEnabled,
-  ramTotalGb,
-  readJsHeapMb,
   activeUtility,
   onUtilityChange,
   dockApps = [],
@@ -138,9 +129,6 @@ export const AppsView = React.memo<AppsViewProps>(({
       setInternalUtility(next);
     }
   };
-  const [heapInfo, setHeapInfo] = useState<{ usedMb: number; limitMb: number } | null>(() =>
-    readJsHeapMb(),
-  );
   const [internalAndroidApps, setInternalAndroidApps] = useState<InstalledAndroidApp[]>(() => {
     if (androidAppsProp !== undefined) return androidAppsProp;
     const bridge = getNativeBridge();
@@ -277,10 +265,6 @@ export const AppsView = React.memo<AppsViewProps>(({
       : []),
   ];
 
-  const refreshMemoryStats = () => {
-    setHeapInfo(readJsHeapMb());
-  };
-
   const dockCount = dockApps.filter((d) => d !== 'home').length;
   const effectiveMaxApps = Math.max(MIN_DOCK_APPS, Math.min(MAX_DOCK_APPS, Math.round(maxDockApps)));
 
@@ -319,38 +303,6 @@ export const AppsView = React.memo<AppsViewProps>(({
 
   return (
     <div className="h-full p-3 sm:p-5 overflow-y-auto car-scroll space-y-4">
-      {/* System Summary Bar */}
-      <div className="md-card p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Cpu className="w-5 h-5 text-[var(--accent-color)]" />
-          <div>
-            <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              {t('Приложения и модули системы')}
-            </div>
-            <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono-tabular">
-              {t('Экран: {}', resolutionPreset === 'auto' ? t('Адаптивный') : resolutionPreset)} ·{' '}
-              {t('ОЗУ: {}', ramTotalGb !== null ? t('{} ГБ', ramTotalGb) : t('Н/Д'))}
-              {heapInfo && (
-                <>
-                  {' ('}
-                  {t('JS: {}/{} МБ', heapInfo.usedMb, heapInfo.limitMb)}
-                  {')'}
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={refreshMemoryStats}
-          className="min-h-[44px] px-4 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-2 cursor-pointer"
-        >
-          <RefreshCw className="w-4 h-4" />
-          {t('Обновить телеметрию ОЗУ')}
-        </button>
-      </div>
-
       {/* Compact App Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
         {apps.map((app) => {

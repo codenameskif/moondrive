@@ -27,6 +27,7 @@ import type {
   ObdThresholdKey,
   OsmTileSource,
   PinnedAndroidAppMeta,
+  PinnedContactItem,
   QuickMapAppTarget,
   QuickMusicAppTarget,
   RegenLevel,
@@ -168,7 +169,7 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'moon',
   'sun',
 ];
-const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather'];
+const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather', 'contacts'];
 const VALID_WIDGET_SIZES: WidgetSize[] = ['compact', 'column', 'full'];
 const VALID_HOME_PRESETS: HomeLayoutPreset[] = ['bottom-row', 'three-columns'];
 const VALID_HOME_WIDGET_STYLES: HomeWidgetStyle[] = ['compact', 'expanded'];
@@ -276,6 +277,26 @@ export function sanitizeLauncherSettings(
         ...(iconDataUrl ? { iconDataUrl } : {}),
       };
       count += 1;
+    }
+  }
+
+  const pinnedContacts: PinnedContactItem[] = [];
+  const rawPinnedContacts = input.launcherLayout?.pinnedContacts;
+  if (Array.isArray(rawPinnedContacts)) {
+    const seenContactKeys = new Set<string>();
+    for (let i = 0; i < rawPinnedContacts.length && pinnedContacts.length < 3; i += 1) {
+      const item = rawPinnedContacts[i];
+      if (!item || typeof item !== 'object') continue;
+      const number = safeBoundedString(item.number, 40, '');
+      if (!number) continue;
+      const dedupKey = number.replace(/[^\d+*#]/g, '') || number;
+      if (seenContactKeys.has(dedupKey)) continue;
+      seenContactKeys.add(dedupKey);
+      pinnedContacts.push({
+        id: safeString(item.id, 64, `pin-${i}`),
+        name: safeString(item.name, 80, number),
+        number,
+      });
     }
   }
 
@@ -504,6 +525,7 @@ export function sanitizeLauncherSettings(
       dockMaxApps,
       dockIconOverrides,
       pinnedAndroidApps,
+      pinnedContacts,
       homePreset:
         input.launcherLayout?.homePreset &&
         VALID_HOME_PRESETS.includes(input.launcherLayout.homePreset)
