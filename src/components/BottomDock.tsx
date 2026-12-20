@@ -125,12 +125,14 @@ export const BottomDock = React.memo<BottomDockProps>(({
   const dragState = useRef<{
     id: DockItemId | null;
     pointerId: number | null;
+    pointerType: string;
     startX: number;
     startY: number;
     didDrag: boolean;
   }>({
     id: null,
     pointerId: null,
+    pointerType: 'mouse',
     startX: 0,
     startY: 0,
     didDrag: false,
@@ -229,6 +231,13 @@ export const BottomDock = React.memo<BottomDockProps>(({
       const dist = Math.hypot(e.clientX - st.startX, e.clientY - st.startY);
       if (!st.didDrag && dist > 10) {
         clearLongPressTimer();
+        // On touch devices, let drag gestures scroll the dock natively instead of reordering items.
+        // Mouse dragging keeps immediate reorder; touch users reorder via long-press quick menu.
+        if (st.pointerType !== 'mouse') {
+          st.id = null;
+          st.pointerId = null;
+          return;
+        }
         st.didDrag = true;
         setDraggingId(st.id);
         setQuickMenu(null);
@@ -445,6 +454,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
               dragState.current = {
                 id: item,
                 pointerId: e.pointerId,
+                pointerType: e.pointerType || 'mouse',
                 startX: e.clientX,
                 startY: e.clientY,
                 didDrag: false,
@@ -476,7 +486,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
               }
               onDockAction(item);
             }}
-            style={{ touchAction: 'none' }}
+            style={isDragging ? { touchAction: 'none' } : undefined}
             className={btnClass}
           >
             {item === 'theme' && !dockIconOverrides?.theme
@@ -512,6 +522,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
             aria-label={dockAriaLabel}
             data-dock-style="m3-expressive"
             data-dock-position={dockPosition}
+            data-gesture-ignore="true"
             className={`relative z-20 shrink-0 py-[8px] select-none ${
               dockPosition === 'left' ? 'pl-[8px] pr-0' : 'pr-[8px] pl-0'
             }`}
@@ -521,7 +532,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
               {/* Top: Circular Expressive App Buttons */}
               <nav
                 aria-label={dockAriaLabel}
-                className="flex flex-col items-center gap-[4px] sm:gap-[6px] w-[42px] min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="flex flex-col items-center gap-[4px] sm:gap-[6px] w-[42px] min-h-0 overflow-y-auto overflow-x-hidden touch-pan-y overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
                 {renderDockItems(true)}
               </nav>
@@ -586,6 +597,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
             aria-label={dockAriaLabel}
             data-dock-style="classic"
             data-dock-position={dockPosition}
+            data-gesture-ignore="true"
             className={`w-13 shrink-0 py-2 px-1 flex flex-col items-center justify-between gap-2 select-none z-20 ${
               dockPosition === 'left' ? 'md-sidedock-left' : 'md-sidedock-right'
             }`}
@@ -593,7 +605,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
             {/* Top: Clean TRON-style Side Dock */}
             <nav
               aria-label={dockAriaLabel}
-              className="flex flex-col items-center gap-1 sm:gap-1.5 min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden w-full"
+              className="flex flex-col items-center gap-1 sm:gap-1.5 min-h-0 overflow-y-auto overflow-x-hidden touch-pan-y overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden w-full"
             >
               {renderDockItems(false)}
             </nav>
@@ -654,6 +666,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
         <footer
           data-dock-style="m3-expressive"
           data-dock-position="bottom"
+          data-gesture-ignore="true"
           className="relative z-20 shrink-0 px-[8px] pt-0 pb-[8px] select-none"
         >
           {/* Full-width Borderless Floating Pill Bar aligned flush with 8px widget grid */}
@@ -715,7 +728,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
             {/* Right: Circular Expressive App Buttons */}
             <nav
               aria-label={dockAriaLabel}
-              className="flex items-center gap-[4px] sm:gap-[6px] h-[42px] min-w-0 overflow-x-auto car-scroll"
+              className="flex items-center gap-[4px] sm:gap-[6px] h-[42px] min-w-0 overflow-x-auto touch-pan-x overscroll-contain car-scroll"
             >
               {renderDockItems(true)}
             </nav>
@@ -725,6 +738,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
         <footer
           data-dock-style="classic"
           data-dock-position="bottom"
+          data-gesture-ignore="true"
           className="h-13 shrink-0 px-2 sm:px-3 flex items-center justify-between gap-2 md-bottomdock select-none z-20"
         >
           {/* Left: Home (Circle) + Volume Touch Controls */}
@@ -781,7 +795,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
           {/* Right: Clean TRON-style Dock (dashed "+" button on left when < 8 + up to 8 apps) */}
           <nav
             aria-label={dockAriaLabel}
-            className="flex items-center gap-1 sm:gap-1.5 min-w-0 overflow-x-auto car-scroll"
+            className="flex items-center gap-1 sm:gap-1.5 min-w-0 overflow-x-auto touch-pan-x overscroll-contain car-scroll"
           >
             {renderDockItems(false)}
           </nav>

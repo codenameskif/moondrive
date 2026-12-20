@@ -501,7 +501,9 @@ export const HomeView = React.memo<HomeViewProps>(({
   return (
     <div
       data-home-widget-style={widgetStyle}
-      className={`relative h-full overflow-y-auto overflow-x-hidden md:overflow-hidden car-scroll ${
+      className={`relative h-full overflow-y-auto overflow-x-hidden md:overflow-hidden car-scroll select-none touch-pan-y ${
+        !plan.fullWidgetId ? 'md:touch-none' : ''
+      } ${
         isExpandedStyle ? 'p-2.5' : 'p-2'
       }`}
     >
