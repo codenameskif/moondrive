@@ -17,7 +17,7 @@ declare global {
   }
 }
 
-export const THEME_TRANSITION_DURATION_MS = 520;
+export const THEME_TRANSITION_DURATION_MS = 0;
 
 export function getLuxHysteresisExitThreshold(luxThreshold: number): number {
   return luxThreshold + Math.max(15, Math.round(luxThreshold * 0.15));
@@ -285,7 +285,7 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
         window.clearTimeout(transitionTimerRef.current);
         transitionTimerRef.current = null;
       }
-      document.documentElement.classList.remove('theme-transitioning');
+      document.documentElement.classList.remove('theme-switching');
     };
   }, []);
 
@@ -322,28 +322,22 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
       }
     };
 
-    if (wasDark !== null && wasDark !== isDark && !isReducedMotion) {
+    if (wasDark !== null && wasDark !== isDark) {
       if (transitionTimerRef.current !== null) {
         window.clearTimeout(transitionTimerRef.current);
         transitionTimerRef.current = null;
       }
-      root.classList.add('theme-transitioning');
+      root.classList.add('theme-switching');
+      applyDarkClass(isDark);
+      // Double rAF guarantees the new theme paints with transitions disabled, without forcing a synchronous reflow
       transitionRafRef.current = window.requestAnimationFrame(() => {
-        transitionRafRef.current = null;
-        applyDarkClass(isDark);
+        transitionRafRef.current = window.requestAnimationFrame(() => {
+          transitionRafRef.current = null;
+          root.classList.remove('theme-switching');
+        });
       });
-      transitionTimerRef.current = window.setTimeout(() => {
-        transitionTimerRef.current = null;
-        root.classList.remove('theme-transitioning');
-      }, THEME_TRANSITION_DURATION_MS + 60);
     } else {
-      if (isReducedMotion) {
-        if (transitionTimerRef.current !== null) {
-          window.clearTimeout(transitionTimerRef.current);
-          transitionTimerRef.current = null;
-        }
-        root.classList.remove('theme-transitioning');
-      }
+      root.classList.remove('theme-switching');
       applyDarkClass(isDark);
     }
 

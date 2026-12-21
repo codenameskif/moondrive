@@ -68,6 +68,7 @@ export const DEFAULT_OBD_THRESHOLDS: Record<
 export const DEFAULT_SETTINGS: LauncherSettings = {
   vehicleName: 'Автомобиль',
   driverName: '',
+  carBrandLogo: 'none',
   canWsUrl: 'ws://127.0.0.1:8765',
   obdWifiAddress: '192.168.0.10:35000',
   themeSettings: {
@@ -144,6 +145,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
       clock: 'compact',
       weather: 'compact',
       contacts: 'compact',
+      eco: 'compact',
     },
     showMapTile: false,
     showHomeCompass: false,
@@ -154,6 +156,8 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
   },
   statusBarSettings: {
     enabled: true,
+    style: 'classic',
+    showOnlyActive: false,
     showClock: true,
     showSeconds: false,
     timeFormat: 'auto',
@@ -247,6 +251,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     anrAutoUpload: false,
     touchSoundsEnabled: true,
     touchSoundStyle: 'ios',
+    autoCheckUpdates: true,
   },
   customPids: [],
   calendarReminders: [],
@@ -328,6 +333,7 @@ export const WIDGET_CATALOG: Record<WidgetId, { title: string; subtitle: string 
   clock: { title: 'Часы', subtitle: 'Цифровые и аналоговые часы с датой' },
   weather: { title: 'Погода', subtitle: 'Температура, ветер, влажность и прогноз на 3 шага' },
   contacts: { title: 'Контакты', subtitle: 'Быстрый вызов до 3 закреплённых контактов' },
+  eco: { title: 'Эко-рейтинг', subtitle: 'Плавность вождения, разгона, торможения и расхода' },
 };
 
 export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: string }> = {

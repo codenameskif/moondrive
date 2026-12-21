@@ -169,7 +169,7 @@ const ORBIT_STARS: Array<[number, number, number, number]> = Array.from({ length
   return [x, y, r, a];
 });
 
-export const LauncherBackground: React.FC<LauncherBackgroundProps> = ({
+export const LauncherBackground: React.FC<LauncherBackgroundProps> = React.memo(({
   style,
   variant = 'home',
   idPrefix,
@@ -798,7 +798,7 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = ({
 
         {/* Subtle cosmic dust / star field */}
         <g fill="currentColor">
-          {ORBIT_STARS.map(([sx, sy, sr, sa], i) => (
+          {(preview ? ORBIT_STARS.filter((_, i) => i % 4 === 0) : ORBIT_STARS).map(([sx, sy, sr, sa], i) => (
             <circle key={i} cx={sx} cy={sy} r={preview ? sr * 1.2 : sr} fillOpacity={op(sa)} />
           ))}
         </g>
@@ -826,61 +826,71 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = ({
           ))}
         </g>
 
-        {/* Subtle faint ghost wireframe planet (back-right) */}
-        <g transform={`translate(${ghost.x}, ${ghost.y})`} fill="currentColor">
-          {GHOST_SPHERE_DOTS.map((d, i) => (
-            <circle
-              key={i}
-              cx={d.x}
-              cy={d.y}
-              r={d.size * 0.85 * dotScale}
-              fillOpacity={op(d.alpha * 0.22)}
-            />
-          ))}
-        </g>
+        {!preview && (
+          <g transform={`translate(${ghost.x}, ${ghost.y})`} fill="currentColor">
+            {GHOST_SPHERE_DOTS.map((d, i) => (
+              <circle
+                key={i}
+                cx={d.x}
+                cy={d.y}
+                r={d.size * 0.85 * dotScale}
+                fillOpacity={op(d.alpha * 0.22)}
+              />
+            ))}
+          </g>
+        )}
 
-        {/* Saturn-like dotted wireframe planet with rings (lower-left) */}
+        {/* Saturn-like planet with rings (lower-left) */}
         <g transform={`translate(${saturn.x}, ${saturn.y})`}>
-          {/* Back half of rings */}
-          <g fill="var(--accent-color)">
-            {SATURN_RING_DOTS.filter((d) => d.z < 0).map((d, i) => (
-              <circle
-                key={i}
-                cx={d.x}
-                cy={d.y}
-                r={d.size * dotScale}
-                fillOpacity={op(d.alpha * 0.45)}
-              />
-            ))}
-          </g>
-          {/* Dotted body */}
-          <circle cx="0" cy="0" r="28" fill="var(--accent-color)" fillOpacity={op(0.04)} />
-          <g fill="currentColor">
-            {SATURN_SPHERE_DOTS.map((d, i) => (
-              <circle
-                key={i}
-                cx={d.x}
-                cy={d.y}
-                r={d.size * 0.92 * dotScale}
-                fillOpacity={op(d.alpha * 0.42)}
-              />
-            ))}
-          </g>
-          {/* Front half of rings */}
-          <g fill="var(--accent-color)">
-            {SATURN_RING_DOTS.filter((d) => d.z >= 0).map((d, i) => (
-              <circle
-                key={i}
-                cx={d.x}
-                cy={d.y}
-                r={d.size * dotScale}
-                fillOpacity={op(d.alpha * 0.52)}
-              />
-            ))}
-          </g>
+          {preview ? (
+            <>
+              <ellipse cx="0" cy="0" rx="52" ry="15" transform="rotate(-12)" fill="none" stroke="var(--accent-color)" strokeOpacity={op(0.45)} strokeWidth="2.2" />
+              <circle cx="0" cy="0" r="28" fill="currentColor" fillOpacity={op(0.22)} stroke="currentColor" strokeOpacity={op(0.35)} strokeWidth="1.6" />
+            </>
+          ) : (
+            <>
+              {/* Back half of rings */}
+              <g fill="var(--accent-color)">
+                {SATURN_RING_DOTS.filter((d) => d.z < 0).map((d, i) => (
+                  <circle
+                    key={i}
+                    cx={d.x}
+                    cy={d.y}
+                    r={d.size * dotScale}
+                    fillOpacity={op(d.alpha * 0.45)}
+                  />
+                ))}
+              </g>
+              {/* Dotted body */}
+              <circle cx="0" cy="0" r="28" fill="var(--accent-color)" fillOpacity={op(0.04)} />
+              <g fill="currentColor">
+                {SATURN_SPHERE_DOTS.map((d, i) => (
+                  <circle
+                    key={i}
+                    cx={d.x}
+                    cy={d.y}
+                    r={d.size * 0.92 * dotScale}
+                    fillOpacity={op(d.alpha * 0.42)}
+                  />
+                ))}
+              </g>
+              {/* Front half of rings */}
+              <g fill="var(--accent-color)">
+                {SATURN_RING_DOTS.filter((d) => d.z >= 0).map((d, i) => (
+                  <circle
+                    key={i}
+                    cx={d.x}
+                    cy={d.y}
+                    r={d.size * dotScale}
+                    fillOpacity={op(d.alpha * 0.52)}
+                  />
+                ))}
+              </g>
+            </>
+          )}
         </g>
 
-        {/* Central 3D dotted wireframe sphere */}
+        {/* Central sphere */}
         <g transform={`translate(${ORBIT_CX}, ${ORBIT_CY})`}>
           <circle cx="0" cy="0" r="62" fill={`url(#bgOrbitSphereFill-${uid})`} />
           <circle
@@ -889,21 +899,29 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = ({
             r="63.5"
             fill="none"
             stroke="var(--accent-color)"
-            strokeOpacity={op(0.28)}
-            strokeWidth={preview ? 1.8 : 1.1}
+            strokeOpacity={op(0.38)}
+            strokeWidth={preview ? 2.6 : 1.1}
           />
-          <g>
-            {HERO_SPHERE_DOTS.map((d, i) => (
-              <circle
-                key={i}
-                cx={d.x}
-                cy={d.y}
-                r={d.size * dotScale}
-                fill={d.z > 0.15 ? 'var(--accent-color)' : 'currentColor'}
-                fillOpacity={op(d.alpha * (d.z > 0.15 ? 0.85 : 0.55))}
-              />
-            ))}
-          </g>
+          {preview ? (
+            <>
+              <ellipse cx="0" cy="0" rx="62" ry="22" fill="none" stroke="var(--accent-color)" strokeOpacity={op(0.35)} strokeWidth="1.8" strokeDasharray="3 6" />
+              <ellipse cx="0" cy="0" rx="62" ry="44" fill="none" stroke="currentColor" strokeOpacity={op(0.28)} strokeWidth="1.4" strokeDasharray="3 7" />
+              <ellipse cx="0" cy="0" rx="28" ry="62" fill="none" stroke="currentColor" strokeOpacity={op(0.25)} strokeWidth="1.4" strokeDasharray="3 7" />
+            </>
+          ) : (
+            <g>
+              {HERO_SPHERE_DOTS.map((d, i) => (
+                <circle
+                  key={i}
+                  cx={d.x}
+                  cy={d.y}
+                  r={d.size * dotScale}
+                  fill={d.z > 0.15 ? 'var(--accent-color)' : 'currentColor'}
+                  fillOpacity={op(d.alpha * (d.z > 0.15 ? 0.85 : 0.55))}
+                />
+              ))}
+            </g>
+          )}
         </g>
 
         {/* Luminous small beacon moons */}
@@ -1115,4 +1133,4 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = ({
       </g>
     </svg>
   );
-};
+});

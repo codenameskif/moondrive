@@ -70,7 +70,7 @@ interface ContactsWidgetProps {
   onCycleSize: () => void;
 }
 
-export const ContactsWidget: React.FC<ContactsWidgetProps> = ({
+export const ContactsWidget = React.memo<ContactsWidgetProps>(({
   size,
   widgetStyle = 'compact',
   pinnedContacts = [],
@@ -899,4 +899,4 @@ export const ContactsWidget: React.FC<ContactsWidgetProps> = ({
       {modalNode && (typeof document === 'undefined' ? modalNode : createPortal(modalNode, modalHostEl ?? document.body))}
     </>
   );
-};
+});

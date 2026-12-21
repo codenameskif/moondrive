@@ -24,8 +24,9 @@ const LOCALE_TAGS: Record<SupportedLang, string> = {
 const LOCAL_STORAGE_KEY = 'moondrive_launcher_profile_v1';
 const LEGACY_LOCAL_STORAGE_KEY = 'monodrive_launcher_profile_v1';
 
+const EMPTY_DICT: Dictionary = {};
 let currentLang: SupportedLang = 'ru';
-let activeDict: Dictionary = {};
+let activeDict: Dictionary = EMPTY_DICT;
 const loadedDicts = new Map<SupportedLang, Dictionary>();
 let pluralRules = new Intl.PluralRules(LOCALE_TAGS.ru);
 const ruPluralRules = new Intl.PluralRules(LOCALE_TAGS.ru);
@@ -100,8 +101,8 @@ export function setLanguage(code: LanguageCode = 'auto'): Promise<void> {
   const generation = ++loadGeneration;
 
   if (target === 'ru') {
-    if (currentLang !== 'ru' || activeDict !== loadedDicts.get('ru')) {
-      applyLanguageState('ru', {});
+    if (currentLang !== 'ru' || activeDict !== EMPTY_DICT) {
+      applyLanguageState('ru', EMPTY_DICT);
     } else if (typeof document !== 'undefined' && document.documentElement.lang !== 'ru') {
       document.documentElement.lang = 'ru';
     }

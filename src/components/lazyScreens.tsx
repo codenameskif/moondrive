@@ -57,21 +57,27 @@ export const SECONDARY_SCREEN_LOADERS = [
 
 /** Подгружает остальные экраны в фоне, пока приложение простаивает. */
 export function preloadSecondaryScreens(): () => void {
-  if (import.meta.env.DEV && import.meta.env.MODE !== 'test') {
+  if (import.meta.env.MODE === 'test') {
     return () => undefined;
   }
   let cancelled = false;
-  let index = 0;
+  let index = 2;
   const PRELOAD_ORDER = SECONDARY_SCREEN_LOADERS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const next = () => {
     if (cancelled || index >= PRELOAD_ORDER.length) return;
     const loader = PRELOAD_ORDER[index++];
     void loader().catch(() => undefined).finally(() => {
-      if (!cancelled) timer = setTimeout(next, 400);
+      if (!cancelled) timer = setTimeout(next, 300);
     });
   };
-  timer = setTimeout(next, 2500);
+  // Preload Apps & Settings immediately after initial paint so dock navigation has zero delay
+  timer = setTimeout(() => {
+    if (cancelled) return;
+    void Promise.allSettled([PRELOAD_ORDER[0](), PRELOAD_ORDER[1]()]).finally(() => {
+      if (!cancelled) timer = setTimeout(next, 800);
+    });
+  }, 150);
   return () => {
     cancelled = true;
     if (timer) clearTimeout(timer);

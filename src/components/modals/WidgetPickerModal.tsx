@@ -2,10 +2,11 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Activity,
-  Check,
+  CheckCircle2,
   Clock,
   CloudSun,
   LayoutGrid,
+  Leaf,
   MapPinned,
   Music2,
   Phone,
@@ -26,6 +27,7 @@ const PICKABLE_WIDGETS: readonly WidgetId[] = [
   'weather',
   'vehicle_tpms',
   'contacts',
+  'eco',
 ];
 
 interface WidgetPickerModalProps {
@@ -185,6 +187,63 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
             </div>
             <span className="text-[9px] font-mono-tabular text-zinc-600 dark:text-slate-300/90 whitespace-nowrap shrink-0">
               {t('Макс: {}', '+20°')}
+            </span>
+          </div>
+        </div>
+      );
+    }
+
+    if (widgetId === 'eco') {
+      return (
+        <div
+          aria-hidden="true"
+          className="relative rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200/80 dark:border-zinc-700/70 p-2.5 h-[96px] overflow-hidden flex flex-col justify-between"
+        >
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(90% 105% at 18% 48%, rgba(34,197,94,0.24) 0%, transparent 66%), radial-gradient(65% 75% at 92% 8%, rgba(16,185,129,0.12) 0%, transparent 68%)',
+            }}
+          />
+          <div className="relative z-10 flex items-center justify-between gap-2 text-[10px] leading-tight">
+            <span className="font-semibold text-zinc-900 dark:text-slate-100 truncate">
+              {t('Эко-рейтинг')}
+            </span>
+            <span className="font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+              {t('Плавно')}
+            </span>
+          </div>
+          <div className="relative z-10 flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-1 shrink-0">
+              <Leaf className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span className="font-mono-tabular font-bold text-3xl leading-none tracking-tight text-zinc-900 dark:text-white">
+                84
+              </span>
+            </div>
+            <div className="min-w-0 flex-1 flex flex-col gap-0.5 text-[9.5px] leading-tight text-zinc-600 dark:text-slate-300/90">
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate">{t('Разгон')}</span>
+                <span className="font-mono-tabular font-semibold shrink-0">88%</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate">{t('Торможение')}</span>
+                <span className="font-mono-tabular font-semibold shrink-0">82%</span>
+              </div>
+            </div>
+          </div>
+          <div className="relative z-10 flex items-center gap-1.5 min-w-0">
+            <span className="text-[9px] font-mono-tabular text-zinc-600 dark:text-slate-300/90 whitespace-nowrap shrink-0">
+              0
+            </span>
+            <div className="relative flex-1 h-1 rounded-full eco-spectrum-bar min-w-[28px]">
+              <span
+                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-white ring-1 ring-zinc-900/80 dark:ring-[#11151d]"
+                style={{ left: '84%' }}
+              />
+            </div>
+            <span className="text-[9px] font-mono-tabular text-zinc-600 dark:text-slate-300/90 whitespace-nowrap shrink-0">
+              100
             </span>
           </div>
         </div>
@@ -381,9 +440,10 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
                 key={widgetId}
                 type="button"
                 onClick={() => onSelectWidget(widgetId)}
+                aria-current={isCurrent ? 'true' : undefined}
                 className={`w-full p-3 rounded-2xl border text-left flex flex-col justify-between gap-2.5 cursor-pointer car-transition ${
                   isCurrent
-                    ? 'border-[var(--accent-color)] bg-zinc-50 dark:bg-[#2b2f3a]'
+                    ? 'border-zinc-200 dark:border-zinc-700 bg-zinc-100/90 dark:bg-[#333742]'
                     : 'border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742]/70 hover:border-zinc-400 dark:hover:border-zinc-500'
                 }`}
               >
@@ -397,9 +457,12 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
                     </div>
                   </div>
                   {isCurrent && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-color)]/15 text-[var(--accent-color)] text-[11px] font-semibold shrink-0">
-                      <Check className="w-3.5 h-3.5" />
-                      {t('Выбран')}
+                    <span
+                      title={t('Выбран')}
+                      aria-label={t('Выбран')}
+                      className="inline-flex items-center justify-center text-emerald-500 dark:text-emerald-400 shrink-0"
+                    >
+                      <CheckCircle2 className="w-5 h-5" />
                     </span>
                   )}
                 </div>

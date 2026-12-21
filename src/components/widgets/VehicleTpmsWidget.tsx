@@ -536,7 +536,7 @@ const HorizontalCarTpms: React.FC<HorizontalCarTpmsProps> = ({
   );
 };
 
-export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
+export const VehicleTpmsWidget = React.memo<VehicleTpmsWidgetProps>(({
   size,
   widgetStyle = 'compact',
   telemetry,
@@ -761,4 +761,4 @@ export const VehicleTpmsWidget: React.FC<VehicleTpmsWidgetProps> = ({
       )}
     </section>
   );
-};
+});

@@ -66,7 +66,7 @@ interface SpeedTripWidgetProps {
   onCycleSize: () => void;
 }
 
-export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
+export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
   size,
   widgetStyle = 'compact',
   telemetry,
@@ -742,4 +742,4 @@ export const SpeedTripWidget: React.FC<SpeedTripWidgetProps> = ({
       )}
     </section>
   );
-};
+});

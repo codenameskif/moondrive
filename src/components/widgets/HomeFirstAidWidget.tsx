@@ -28,7 +28,7 @@ function barColorClass(level: MaintenanceUrgencyLevel): string {
   }
 }
 
-export const HomeFirstAidWidget: React.FC<HomeFirstAidWidgetProps> = ({
+export const HomeFirstAidWidget = React.memo<HomeFirstAidWidgetProps>(({
   now,
   firstAidSettings,
   onOpenKit,
@@ -190,4 +190,4 @@ export const HomeFirstAidWidget: React.FC<HomeFirstAidWidgetProps> = ({
       />
     </button>
   );
-};
+});

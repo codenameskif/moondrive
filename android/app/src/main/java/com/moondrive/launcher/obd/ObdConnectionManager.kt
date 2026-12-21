@@ -1393,24 +1393,8 @@ class ObdConnectionManager(
         }
     }
 
-    private fun parseTcpHostPort(raw: String?): Pair<String, Int>? {
-        val cleaned = raw?.trim().orEmpty()
-            .removePrefix("tcp://")
-            .removePrefix("tcp:")
-            .trim()
-        if (cleaned.isEmpty() || cleaned.equals("auto", ignoreCase = true)) {
-            return DEFAULT_WIFI_OBD_HOST to DEFAULT_WIFI_OBD_PORT
-        }
-        val colonIdx = cleaned.lastIndexOf(':')
-        val hostPart = if (colonIdx > 0) cleaned.substring(0, colonIdx).trim() else cleaned
-        val portPart = if (colonIdx > 0) cleaned.substring(colonIdx + 1).trim() else ""
-        if (hostPart.isEmpty() || hostPart.length > 128 || hostPart.any { it.isWhitespace() }) {
-            return null
-        }
-        val port = if (portPart.isEmpty()) DEFAULT_WIFI_OBD_PORT else portPart.toIntOrNull() ?: return null
-        if (port !in 1..65535) return null
-        return hostPart to port
-    }
+    private fun parseTcpHostPort(raw: String?): Pair<String, Int>? =
+        ObdProtocolParser.parseTcpHostPort(raw)
 
     private fun connectTcpInternal(host: String, port: Int, requestId: String?) {
         disconnectInternal(emitEvent = false)
@@ -2068,52 +2052,17 @@ class ObdConnectionManager(
         }
     }
 
-    private fun parseHexBytes(raw: String, prefix: String): List<Int>? {
-        val clean = raw.replace(Regex("[\\r\\n> ]+"), "").uppercase()
-        if (clean.contains("NODATA") || clean.contains("ERROR") || clean.contains("UNABLE") || clean == "TIMEOUT") {
-            return null
-        }
-        val idx = clean.indexOf(prefix.uppercase())
-        if (idx == -1) return null
-        val dataHex = clean.substring(idx + prefix.length)
-        val result = mutableListOf<Int>()
-        var i = 0
-        while (i + 1 < dataHex.length) {
-            val b = dataHex.substring(i, i + 2).toIntOrNull(16) ?: break
-            result.add(b)
-            i += 2
-        }
-        return result
-    }
+    private fun parseHexBytes(raw: String, prefix: String): List<Int>? =
+        ObdProtocolParser.parseHexBytes(raw, prefix)
 
-    private fun parseVin(raw: String): String {
-        val clean = raw.replace(Regex("[\\r\\n> ]+"), "").uppercase()
-        val idx = clean.indexOf("4902")
-        if (idx == -1) return ""
-        val payload = clean.substring(idx + 6)
-        val sb = StringBuilder()
-        var i = 0
-        while (i + 1 < payload.length) {
-            val ch = payload.substring(i, i + 2).toIntOrNull(16) ?: break
-            if (ch in 32..126) sb.append(ch.toChar())
-            i += 2
-        }
-        val vin = sb.toString().trim()
-        return if (vin.length >= 10) vin.take(17) else ""
-    }
+    private fun parseVin(raw: String): String =
+        ObdProtocolParser.parseVin(raw)
 
-    private fun isObdBtName(name: String): Boolean {
-        return BleObdProfileSelector.isObdBleLikely(name, emptyList()) ||
-            name.lowercase().contains("can")
-    }
+    private fun isObdBtName(name: String): Boolean =
+        ObdProtocolParser.isObdBtName(name)
 
-    private fun isObdUsbBridge(vendorId: Int): Boolean {
-        return vendorId == 0x0403 || // FTDI
-            vendorId == 0x10C4 || // Silicon Labs CP210x
-            vendorId == 0x1A86 || // WCH CH340/CH341
-            vendorId == 0x067B || // Prolific PL2303
-            vendorId == 0x2341    // CDC ACM / Arduino CAN
-    }
+    private fun isObdUsbBridge(vendorId: Int): Boolean =
+        ObdProtocolParser.isObdUsbBridge(vendorId)
 
     private fun findSerialInterface(device: UsbDevice): Pair<UsbInterface, Pair<UsbEndpoint, UsbEndpoint>>? {
         for (i in 0 until device.interfaceCount) {
@@ -2881,8 +2830,6 @@ class ObdConnectionManager(
         private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         private val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private const val ACTION_USB_PERMISSION = "com.moondrive.launcher.USB_OBD_PERMISSION"
-        private const val DEFAULT_WIFI_OBD_HOST = "192.168.0.10"
-        private const val DEFAULT_WIFI_OBD_PORT = 35000
         private const val TCP_CONNECT_TIMEOUT_MS = 3500
         private const val DEFAULT_USB_BAUD = 38400
         private const val COMMAND_TIMEOUT_MS = 2200L

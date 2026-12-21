@@ -30,6 +30,7 @@ describe('Settings 9-tab top-level routing', () => {
       connections: 'connections',
       backup: 'backup',
       apk: 'apk',
+      about: 'about',
     };
 
     for (const [cat, topTab] of Object.entries(expected) as [SettingsCategory, string][]) {

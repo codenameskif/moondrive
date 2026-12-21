@@ -51,7 +51,7 @@ function barColorClass(level: MaintenanceUrgencyLevel): string {
   }
 }
 
-export const NearestMaintenanceWidget: React.FC<NearestMaintenanceWidgetProps> = ({
+export const NearestMaintenanceWidget = React.memo<NearestMaintenanceWidgetProps>(({
   now,
   telemetry,
   maintenanceSettings,
@@ -126,4 +126,4 @@ export const NearestMaintenanceWidget: React.FC<NearestMaintenanceWidgetProps> =
       />
     </button>
   );
-};
+});

@@ -28,7 +28,16 @@ export type TpmsUnit = 'bar' | 'psi';
 export type SpeedUnitMode = 'auto' | 'kmh' | 'mph';
 export type DistanceUnitMode = 'same' | 'km' | 'mi';
 export type SpeedVolumeSourceMode = 'auto' | 'obd' | 'gps';
-export type ResolutionPreset = 'auto' | '1024x600' | '1280x720' | '2000x1200';
+export type ResolutionPreset =
+  | 'auto'
+  | '1024x600'
+  | '1280x720'
+  | '2000x1200'
+  | '1280x480'
+  | '1920x720'
+  | '768x1024'
+  | '800x1280'
+  | '1080x1920';
 export type AndroidTarget = 'android-6' | 'android-7+';
 
 export type WidgetId =
@@ -39,7 +48,8 @@ export type WidgetId =
   | 'apps'
   | 'clock'
   | 'weather'
-  | 'contacts';
+  | 'contacts'
+  | 'eco';
 
 export type WidgetSize = 'compact' | 'column' | 'full';
 export type HomeLayoutPreset = 'bottom-row' | 'three-columns';
@@ -219,8 +229,12 @@ export interface MaintenanceLogEntry {
   dateIso: string;
 }
 
+export type StatusBarStyle = 'classic' | 'pill';
+
 export interface StatusBarSettings {
   enabled?: boolean;
+  style?: StatusBarStyle;
+  showOnlyActive?: boolean;
   showClock: boolean;
   showSeconds: boolean;
   timeFormat: TimeFormatMode;
@@ -392,6 +406,7 @@ export interface SystemSettings {
   anrAutoUpload?: boolean;
   touchSoundsEnabled?: boolean;
   touchSoundStyle?: TouchSoundStyle;
+  autoCheckUpdates?: boolean;
 }
 
 export interface ThemeSettings {
@@ -486,9 +501,36 @@ export interface CalendarReminder {
   createdAt: number;
 }
 
+export type CarBrandLogoId =
+  | 'none'
+  | 'toyota'
+  | 'lexus'
+  | 'bmw'
+  | 'mercedes'
+  | 'audi'
+  | 'vw'
+  | 'skoda'
+  | 'kia'
+  | 'hyundai'
+  | 'lada'
+  | 'honda'
+  | 'mazda'
+  | 'nissan'
+  | 'mitsubishi'
+  | 'subaru'
+  | 'chevrolet'
+  | 'renault'
+  | 'opel'
+  | 'volvo'
+  | 'tesla'
+  | 'geely'
+  | 'chery'
+  | 'haval';
+
 export interface LauncherSettings {
   vehicleName: string;
   driverName: string;
+  carBrandLogo?: CarBrandLogoId;
   canWsUrl: string;
   obdWifiAddress?: string;
   themeSettings: ThemeSettings;

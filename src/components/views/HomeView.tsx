@@ -37,6 +37,7 @@ import type {
   InstalledAndroidApp,
 } from '../../types/nativeBridge';
 import { computeHomeGridPlan } from '../../utils/gridLayout';
+import type { ScreenFormFactor } from '../../utils/screenLayout';
 import { hasTpmsReadings } from '../../utils/tpms';
 import { LauncherBackground } from '../LauncherBackground';
 import { WidgetPickerModal } from '../modals/WidgetPickerModal';
@@ -45,6 +46,7 @@ import { ClockWidget } from '../widgets/ClockWidget';
 import { ClockWeatherWidget } from '../widgets/ClockWeatherWidget';
 import { ContactsWidget } from '../widgets/ContactsWidget';
 import { DriverBriefingBanner } from '../widgets/DriverBriefingBanner';
+import { EcoWidget } from '../widgets/EcoWidget';
 import { HomeCompassWidget } from '../widgets/HomeCompassWidget';
 import { HomeEcoWidget } from '../widgets/HomeEcoWidget';
 import { HomeFirstAidWidget } from '../widgets/HomeFirstAidWidget';
@@ -59,7 +61,9 @@ import type { MaintenanceModalTarget } from '../modals/NearestMaintenanceModal';
 interface HomeViewProps {
   now: Date;
   layout: LauncherLayout;
+  formFactor?: ScreenFormFactor;
   driverName: string;
+  carBrandLogo?: import('../../types/launcher').CarBrandLogoId;
   vehicleName: string;
   telemetry: CarTelemetry;
   canStatus: CanBusStatus;
@@ -77,6 +81,7 @@ interface HomeViewProps {
   ecoSummary?: EcoScoreSummary;
   fatigueStatus?: FatigueStatus;
   onMarkRested?: () => void;
+  onResetEco?: () => void;
   onOpenRoadChecklist?: () => void;
   language?: LanguageCode;
   tempUnit?: TempUnit;
@@ -164,7 +169,9 @@ const ROW_SPAN_CLASS: Record<1 | 2, string> = {
 export const HomeView = React.memo<HomeViewProps>(({
   now,
   layout,
+  formFactor = 'standard',
   driverName,
+  carBrandLogo = 'none',
   vehicleName,
   telemetry,
   canStatus,
@@ -182,6 +189,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   ecoSummary,
   fatigueStatus,
   onMarkRested,
+  onResetEco,
   onOpenRoadChecklist,
   language = 'auto',
   tempUnit = 'c',
@@ -356,6 +364,7 @@ export const HomeView = React.memo<HomeViewProps>(({
       clock: () => onToggleExpandWidget('clock'),
       weather: () => onToggleExpandWidget('weather'),
       contacts: () => onToggleExpandWidget('contacts'),
+      eco: () => onToggleExpandWidget('eco'),
     }),
     [onToggleExpandWidget],
   );
@@ -509,6 +518,23 @@ export const HomeView = React.memo<HomeViewProps>(({
             onCycleSize={onCycleSize}
           />
         );
+      case 'eco':
+        return (
+          <EcoWidget
+            size={size}
+            widgetStyle={widgetStyle}
+            ecoSummary={ecoSummary}
+            rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
+            obdConnected={canStatus.connected || Boolean(obdState?.demo)}
+            obdState={obdState}
+            speedKmh={telemetry.speedKmh ?? gps.speedKmh}
+            speedUnit={vehicleSettings.speedUnit}
+            reduceMotion={reduceMotion}
+            onResetEco={onResetEco}
+            onOpenDetails={onOpenRoadChecklist}
+            onCycleSize={onCycleSize}
+          />
+        );
     }
   };
 
@@ -518,13 +544,111 @@ export const HomeView = React.memo<HomeViewProps>(({
     plan.placed.length > 0 &&
     plan.placed.every((item) => item.rowStart === 2);
 
+  const isUltrawide = formFactor === 'ultrawide';
+  const isPortrait = formFactor === 'portrait';
+  const hasFullWidget = Boolean(plan.fullWidgetId);
+
+  const gridClassName = (() => {
+    const gapClass = isUltrawide ? 'gap-1.5' : isExpandedStyle ? 'gap-2.5' : 'gap-2';
+    if (isPortrait) {
+      if (hasFullWidget) {
+        return `relative z-10 grid grid-cols-1 h-full ${gapClass}`;
+      }
+      if (isBottomCompactBarOnly) {
+        return `relative z-10 grid grid-cols-2 grid-rows-[minmax(0,1fr)_auto_auto] min-h-full ${gapClass}`;
+      }
+      return `relative z-10 grid grid-cols-2 auto-rows-min content-start min-h-full ${gapClass}`;
+    }
+    if (isUltrawide) {
+      if (hasFullWidget) {
+        return `relative z-10 grid grid-cols-1 grid-rows-1 h-full ${gapClass}`;
+      }
+      if (isBottomCompactBarOnly) {
+        return `relative z-10 grid h-full grid-rows-[auto_minmax(0,1fr)] ${gapClass}`;
+      }
+      return `relative z-10 grid h-full ${gapClass}`;
+    }
+    return `relative z-10 grid grid-cols-1 md:grid-cols-3 min-h-full md:h-full ${gapClass} ${
+      isBottomCompactBarOnly
+        ? isExpandedStyle
+          ? 'md:grid-rows-[minmax(0,1fr)_184px] xl:grid-rows-[minmax(0,1fr)_200px]'
+          : 'md:grid-rows-[minmax(0,1fr)_144px] xl:grid-rows-[minmax(0,1fr)_152px]'
+        : 'md:grid-rows-2'
+    }`;
+  })();
+
+  const ultrawideCols = Math.max(1, Math.min(4, plan.placed.length));
+  const gridInlineStyle: React.CSSProperties | undefined = (() => {
+    if (!isUltrawide || hasFullWidget) return undefined;
+    if (isBottomCompactBarOnly) {
+      return {
+        gridTemplateColumns: `repeat(${ultrawideCols}, minmax(0, 1fr))`,
+      };
+    }
+    if (plan.placed.length <= 4) {
+      return {
+        gridTemplateColumns: `repeat(${ultrawideCols}, minmax(0, 1fr))`,
+        gridTemplateRows: 'minmax(0, 1fr)',
+      };
+    }
+    return {
+      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+      gridTemplateRows: 'repeat(2, minmax(0, 1fr))',
+    };
+  })();
+
+  const hasEcoCard = Boolean(
+    layout.showHomeEco && (safetySettings?.ecoScoreEnabled ?? true) && ecoSummary,
+  );
+  const hasTpmsPill = Boolean(layout.showHomeTpms && hasTpmsReadings(telemetry));
+
+  const getItemLayoutClass = (
+    item: (typeof plan.placed)[number],
+    idx: number,
+    total: number,
+  ): string => {
+    if (isPortrait) {
+      if (hasFullWidget) {
+        return 'col-span-1 h-full min-h-0 min-w-0';
+      }
+      if (item.size === 'column' || total === 1) {
+        return 'col-span-2 min-h-[210px] min-w-0';
+      }
+      if (total === 3 && idx === 0) {
+        return 'col-span-2 min-h-[216px] min-w-0';
+      }
+      const isOrphanLast = total > 3 && total % 2 === 1 && idx === total - 1;
+      if (isOrphanLast) {
+        return 'col-span-2 min-h-[188px] min-w-0';
+      }
+      return 'col-span-1 min-h-[184px] min-w-0';
+    }
+    if (isUltrawide) {
+      if (hasFullWidget) {
+        return 'min-h-0 min-w-0 h-full';
+      }
+      if (isBottomCompactBarOnly) {
+        return 'row-start-2 min-h-0 min-w-0 h-full';
+      }
+      return 'min-h-0 min-w-0 h-full';
+    }
+    return `min-h-0 min-w-0 h-full ${COL_START_CLASS[item.colStart]} ${COL_SPAN_CLASS[item.colSpan]} ${ROW_START_CLASS[item.rowStart]} ${ROW_SPAN_CLASS[item.rowSpan]}`;
+  };
+
   return (
     <div
       data-home-widget-style={widgetStyle}
-      className={`relative h-full overflow-y-auto overflow-x-hidden md:overflow-hidden car-scroll select-none touch-pan-y ${
-        !plan.fullWidgetId ? 'md:touch-none' : ''
-      } ${
-        isExpandedStyle ? 'p-2.5' : 'p-2'
+      data-form-factor={formFactor}
+      className={`relative h-full overflow-y-auto overflow-x-hidden car-scroll select-none touch-pan-y ${
+        isPortrait
+          ? hasFullWidget
+            ? 'overflow-hidden p-2.5'
+            : 'p-2.5 pb-4'
+          : isUltrawide
+            ? 'overflow-hidden p-1.5'
+            : `md:overflow-hidden ${!plan.fullWidgetId ? 'md:touch-none' : ''} ${
+                isExpandedStyle ? 'p-2.5' : 'p-2'
+              }`
       }`}
     >
       {/* Subtle Automotive Abstract Background */}
@@ -539,118 +663,270 @@ export const HomeView = React.memo<HomeViewProps>(({
         </div>
       )}
 
-      {/* 6-Region (3-Column × 2-Row) Viewport-Locked Bento Grid */}
-      <div
-        className={`relative z-10 grid grid-cols-1 md:grid-cols-3 min-h-full md:h-full ${
-          isExpandedStyle ? 'gap-2.5' : 'gap-2'
-        } ${
-          isBottomCompactBarOnly
-            ? isExpandedStyle
-              ? 'md:grid-rows-[minmax(0,1fr)_184px] xl:grid-rows-[minmax(0,1fr)_200px]'
-              : 'md:grid-rows-[minmax(0,1fr)_144px] xl:grid-rows-[minmax(0,1fr)_152px]'
-            : 'md:grid-rows-2'
-        }`}
-      >
+      {/* Adaptive Bento Grid (Standard 3×2 / Ultrawide Panoramic / Portrait Tesla-style) */}
+      <div className={gridClassName} style={gridInlineStyle}>
         {isBottomCompactBarOnly && (
           <div
-            className={`md:col-start-1 md:col-span-3 md:row-start-1 flex flex-col justify-between gap-2 px-1.5 sm:px-2 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2.5 min-w-0 ${
-              backgroundStyle === 'matte-black' ? 'dark text-zinc-100' : ''
-            }`}
+            className={`${
+              isPortrait
+                ? 'col-span-2 flex flex-col justify-between gap-2 px-1 pt-1 pb-1 min-w-0'
+                : isUltrawide
+                  ? 'col-span-full row-start-1 flex items-center justify-between gap-2.5 px-1.5 py-0.5 min-w-0'
+                  : 'md:col-start-1 md:col-span-3 md:row-start-1 flex flex-col justify-between gap-2 px-1.5 sm:px-2 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2.5 min-w-0'
+            } ${backgroundStyle === 'matte-black' ? 'dark text-zinc-100' : ''}`}
           >
-            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2.5 sm:gap-3 min-w-0">
-              <div
-                className={`min-w-0 md:justify-self-start flex flex-col items-start gap-1 ${
-                  launchActive ? 'widget-launch-in' : ''
-                }`}
-                style={launchActive ? { animationDelay: '40ms' } : undefined}
-              >
-                {layout.showHomeCompass && (
-                  <HomeCompassWidget gps={gps} reduceMotion={reduceMotion} />
-                )}
-                {layout.showHomeTpms && hasTpmsReadings(telemetry) && (
-                  <HomeTpmsWidget
-                    telemetry={telemetry}
-                    tpmsUnit={vehicleSettings.tpmsUnit}
-                    tpmsStatus={tpmsStatus}
-                    onOpenDetails={onOpenTpmsView ?? onOpenVehicleView}
-                  />
-                )}
-              </div>
-
-              {layout.showHomeEco && (safetySettings?.ecoScoreEnabled ?? true) && ecoSummary ? (
+            {isUltrawide ? (
+              <>
                 <div
-                  className={`min-w-0 w-full md:w-[315px] lg:w-[340px] xl:w-[355px] md:justify-self-center flex justify-center ${
-                    launchActive ? 'widget-launch-in' : ''
-                  }`}
-                  style={launchActive ? { animationDelay: '65ms' } : undefined}
+                  className={`min-w-0 flex-1 ${launchActive ? 'widget-launch-in' : ''}`}
+                  style={launchActive ? { animationDelay: '60ms' } : undefined}
                 >
-                  <HomeEcoWidget
-                    ecoSummary={ecoSummary}
-                    rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
-                    obdConnected={canStatus.connected || Boolean(obdState?.demo)}
+                  <DriverBriefingBanner
+                    now={now}
+                    driverName={driverName}
+                    carBrandLogo={carBrandLogo}
+                    telemetry={telemetry}
+                    canStatus={canStatus}
                     obdState={obdState}
-                    speedKmh={telemetry.speedKmh ?? gps.speedKmh}
-                    speedUnit={vehicleSettings.speedUnit}
+                    obdEvents={obdEvents}
+                    maintenanceSettings={maintenanceSettings}
+                    firstAidSettings={firstAidSettings}
+                    safetySettings={safetySettings}
+                    fatigueStatus={fatigueStatus}
+                    weather={weather}
+                    weatherLoading={weatherLoading}
+                    weatherError={weatherError}
                     reduceMotion={reduceMotion}
-                    onOpenDetails={onOpenRoadChecklist}
+                    startupDone={startupBriefingDone}
+                    onStartupDone={onStartupBriefingDone}
+                    warmupWidget={warmupWidget}
+                    onRefreshWeather={onRefreshWeather}
+                    onOpenWarnings={onOpenWarnings}
                   />
                 </div>
-              ) : (
-                <div className="hidden md:block" />
-              )}
+                {hasEcoCard && ecoSummary && (
+                  <div
+                    className={`w-[280px] xl:w-[320px] shrink-0 ${
+                      launchActive ? 'widget-launch-in' : ''
+                    }`}
+                    style={launchActive ? { animationDelay: '85ms' } : undefined}
+                  >
+                    <HomeEcoWidget
+                      ecoSummary={ecoSummary}
+                      rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
+                      obdConnected={canStatus.connected || Boolean(obdState?.demo)}
+                      obdState={obdState}
+                      speedKmh={telemetry.speedKmh ?? gps.speedKmh}
+                      speedUnit={vehicleSettings.speedUnit}
+                      reduceMotion={reduceMotion}
+                      onOpenDetails={onOpenRoadChecklist}
+                    />
+                  </div>
+                )}
+                <div
+                  className={`flex flex-col items-end gap-1 shrink-0 ${
+                    launchActive ? 'widget-launch-in' : ''
+                  }`}
+                  style={launchActive ? { animationDelay: '100ms' } : undefined}
+                >
+                  <NearestMaintenanceWidget
+                    now={now}
+                    telemetry={telemetry}
+                    maintenanceSettings={maintenanceSettings}
+                    firstAidSettings={firstAidSettings}
+                    distanceUnit={vehicleSettings.distanceUnit}
+                    speedUnit={vehicleSettings.speedUnit}
+                    language={language}
+                    weather={weather}
+                    onOpenMaintenance={onOpenMaintenance}
+                    onOpenTarget={onOpenMaintenanceTarget}
+                  />
+                  {hasTpmsPill && (
+                    <HomeTpmsWidget
+                      telemetry={telemetry}
+                      tpmsUnit={vehicleSettings.tpmsUnit}
+                      tpmsStatus={tpmsStatus}
+                      onOpenDetails={onOpenTpmsView ?? onOpenVehicleView}
+                    />
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div
+                  className={
+                    isPortrait
+                      ? 'flex flex-col gap-2 min-w-0'
+                      : 'grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2.5 sm:gap-3 min-w-0'
+                  }
+                >
+                  {isPortrait ? (
+                    <>
+                      <div className="flex items-start justify-between gap-2 min-w-0">
+                        <div
+                          className={`min-w-0 flex flex-col items-start gap-1 ${
+                            launchActive ? 'widget-launch-in' : ''
+                          }`}
+                          style={launchActive ? { animationDelay: '40ms' } : undefined}
+                        >
+                          {layout.showHomeCompass && (
+                            <HomeCompassWidget gps={gps} reduceMotion={reduceMotion} />
+                          )}
+                          {hasTpmsPill && (
+                            <HomeTpmsWidget
+                              telemetry={telemetry}
+                              tpmsUnit={vehicleSettings.tpmsUnit}
+                              tpmsStatus={tpmsStatus}
+                              onOpenDetails={onOpenTpmsView ?? onOpenVehicleView}
+                            />
+                          )}
+                        </div>
+                        <div
+                          className={`flex flex-col items-end gap-1 min-w-0 shrink-0 ${
+                            launchActive ? 'widget-launch-in' : ''
+                          }`}
+                          style={launchActive ? { animationDelay: '90ms' } : undefined}
+                        >
+                          <NearestMaintenanceWidget
+                            now={now}
+                            telemetry={telemetry}
+                            maintenanceSettings={maintenanceSettings}
+                            firstAidSettings={firstAidSettings}
+                            distanceUnit={vehicleSettings.distanceUnit}
+                            speedUnit={vehicleSettings.speedUnit}
+                            language={language}
+                            weather={weather}
+                            onOpenMaintenance={onOpenMaintenance}
+                            onOpenTarget={onOpenMaintenanceTarget}
+                          />
+                          <HomeFirstAidWidget
+                            now={now}
+                            firstAidSettings={firstAidSettings}
+                            onOpenKit={onOpenKit}
+                            onOpenTarget={onOpenMaintenanceTarget}
+                          />
+                        </div>
+                      </div>
+                      {hasEcoCard && ecoSummary && (
+                        <div
+                          className={`w-full flex justify-center ${
+                            launchActive ? 'widget-launch-in' : ''
+                          }`}
+                          style={launchActive ? { animationDelay: '65ms' } : undefined}
+                        >
+                          <HomeEcoWidget
+                            ecoSummary={ecoSummary}
+                            rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
+                            obdConnected={canStatus.connected || Boolean(obdState?.demo)}
+                            obdState={obdState}
+                            speedKmh={telemetry.speedKmh ?? gps.speedKmh}
+                            speedUnit={vehicleSettings.speedUnit}
+                            reduceMotion={reduceMotion}
+                            onOpenDetails={onOpenRoadChecklist}
+                          />
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div
+                        className={`min-w-0 md:justify-self-start flex flex-col items-start gap-1 ${
+                          launchActive ? 'widget-launch-in' : ''
+                        }`}
+                        style={launchActive ? { animationDelay: '40ms' } : undefined}
+                      >
+                        {layout.showHomeCompass && (
+                          <HomeCompassWidget gps={gps} reduceMotion={reduceMotion} />
+                        )}
+                        {hasTpmsPill && (
+                          <HomeTpmsWidget
+                            telemetry={telemetry}
+                            tpmsUnit={vehicleSettings.tpmsUnit}
+                            tpmsStatus={tpmsStatus}
+                            onOpenDetails={onOpenTpmsView ?? onOpenVehicleView}
+                          />
+                        )}
+                      </div>
 
-              <div
-                className={`flex flex-col items-end gap-1 min-w-0 md:justify-self-end shrink-0 ${
-                  launchActive ? 'widget-launch-in' : ''
-                }`}
-                style={launchActive ? { animationDelay: '90ms' } : undefined}
-              >
-                <NearestMaintenanceWidget
-                  now={now}
-                  telemetry={telemetry}
-                  maintenanceSettings={maintenanceSettings}
-                  firstAidSettings={firstAidSettings}
-                  distanceUnit={vehicleSettings.distanceUnit}
-                  speedUnit={vehicleSettings.speedUnit}
-                  language={language}
-                  weather={weather}
-                  onOpenMaintenance={onOpenMaintenance}
-                  onOpenTarget={onOpenMaintenanceTarget}
-                />
-                <HomeFirstAidWidget
-                  now={now}
-                  firstAidSettings={firstAidSettings}
-                  onOpenKit={onOpenKit}
-                  onOpenTarget={onOpenMaintenanceTarget}
-                />
-              </div>
-            </div>
-            <div
-              className={`min-w-0 ${launchActive ? 'widget-launch-in' : ''}`}
-              style={launchActive ? { animationDelay: '130ms' } : undefined}
-            >
-              <DriverBriefingBanner
-                now={now}
-                driverName={driverName}
-                telemetry={telemetry}
-                canStatus={canStatus}
-                obdState={obdState}
-                obdEvents={obdEvents}
-                maintenanceSettings={maintenanceSettings}
-                firstAidSettings={firstAidSettings}
-                safetySettings={safetySettings}
-                fatigueStatus={fatigueStatus}
-                weather={weather}
-                weatherLoading={weatherLoading}
-                weatherError={weatherError}
-                reduceMotion={reduceMotion}
-                startupDone={startupBriefingDone}
-                onStartupDone={onStartupBriefingDone}
-                warmupWidget={warmupWidget}
-                onRefreshWeather={onRefreshWeather}
-                onOpenWarnings={onOpenWarnings}
-              />
-            </div>
+                      {hasEcoCard && ecoSummary ? (
+                        <div
+                          className={`min-w-0 w-full md:w-[315px] lg:w-[340px] xl:w-[355px] md:justify-self-center flex justify-center ${
+                            launchActive ? 'widget-launch-in' : ''
+                          }`}
+                          style={launchActive ? { animationDelay: '65ms' } : undefined}
+                        >
+                          <HomeEcoWidget
+                            ecoSummary={ecoSummary}
+                            rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
+                            obdConnected={canStatus.connected || Boolean(obdState?.demo)}
+                            obdState={obdState}
+                            speedKmh={telemetry.speedKmh ?? gps.speedKmh}
+                            speedUnit={vehicleSettings.speedUnit}
+                            reduceMotion={reduceMotion}
+                            onOpenDetails={onOpenRoadChecklist}
+                          />
+                        </div>
+                      ) : (
+                        <div className="hidden md:block" />
+                      )}
+
+                      <div
+                        className={`flex flex-col items-end gap-1 min-w-0 md:justify-self-end shrink-0 ${
+                          launchActive ? 'widget-launch-in' : ''
+                        }`}
+                        style={launchActive ? { animationDelay: '90ms' } : undefined}
+                      >
+                        <NearestMaintenanceWidget
+                          now={now}
+                          telemetry={telemetry}
+                          maintenanceSettings={maintenanceSettings}
+                          firstAidSettings={firstAidSettings}
+                          distanceUnit={vehicleSettings.distanceUnit}
+                          speedUnit={vehicleSettings.speedUnit}
+                          language={language}
+                          weather={weather}
+                          onOpenMaintenance={onOpenMaintenance}
+                          onOpenTarget={onOpenMaintenanceTarget}
+                        />
+                        <HomeFirstAidWidget
+                          now={now}
+                          firstAidSettings={firstAidSettings}
+                          onOpenKit={onOpenKit}
+                          onOpenTarget={onOpenMaintenanceTarget}
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+                <div
+                  className={`min-w-0 ${launchActive ? 'widget-launch-in' : ''}`}
+                  style={launchActive ? { animationDelay: '130ms' } : undefined}
+                >
+                  <DriverBriefingBanner
+                    now={now}
+                    driverName={driverName}
+                    carBrandLogo={carBrandLogo}
+                    telemetry={telemetry}
+                    canStatus={canStatus}
+                    obdState={obdState}
+                    obdEvents={obdEvents}
+                    maintenanceSettings={maintenanceSettings}
+                    firstAidSettings={firstAidSettings}
+                    safetySettings={safetySettings}
+                    fatigueStatus={fatigueStatus}
+                    weather={weather}
+                    weatherLoading={weatherLoading}
+                    weatherError={weatherError}
+                    reduceMotion={reduceMotion}
+                    startupDone={startupBriefingDone}
+                    onStartupDone={onStartupBriefingDone}
+                    warmupWidget={warmupWidget}
+                    onRefreshWeather={onRefreshWeather}
+                    onOpenWarnings={onOpenWarnings}
+                  />
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -665,7 +941,7 @@ export const HomeView = React.memo<HomeViewProps>(({
             onPointerLeave={clearLongPressTimer}
             onClickCapture={handleWidgetClickCapture}
             onContextMenu={(e) => handleWidgetContextMenu(e, item.size)}
-            className={`min-h-0 min-w-0 h-full ${COL_START_CLASS[item.colStart]} ${COL_SPAN_CLASS[item.colSpan]} ${ROW_START_CLASS[item.rowStart]} ${ROW_SPAN_CLASS[item.rowSpan]} ${
+            className={`${getItemLayoutClass(item, idx, plan.placed.length)} ${
               launchActive ? 'widget-launch-in' : ''
             }`}
             style={

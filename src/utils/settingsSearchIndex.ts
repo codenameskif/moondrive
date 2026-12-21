@@ -75,6 +75,13 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     keywords: 'driver name greeting профиль имя',
   },
   {
+    id: 'view-car-brand-logo',
+    category: 'view',
+    categoryLabelKey: 'Экран',
+    titleKey: 'Логотип автомобиля при запуске',
+    keywords: 'car brand logo emblem startup boot greeting марка логотип авто запуск приветствие эмблема',
+  },
+  {
     id: 'view-theme-mode',
     category: 'view',
     categoryLabelKey: 'Экран',
@@ -240,6 +247,15 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     categoryLabelKey: 'Система и обновления',
     titleKey: 'Система и обновления',
     keywords: 'language update ota apk permissions diagnostics logs язык обновление разрешения',
+  },
+
+  // О программе (about)
+  {
+    id: 'about-moondrive',
+    category: 'about',
+    categoryLabelKey: 'О программе',
+    titleKey: 'О программе',
+    keywords: 'about version moondrive github update crash log android о программе версия обновления журнал сбоев',
   },
 ];
 

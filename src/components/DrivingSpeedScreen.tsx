@@ -359,7 +359,9 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       aria-modal="true"
       aria-label={t('Экран режима вождения')}
       data-gesture-surface="true"
-      className="dark absolute inset-0 z-[65] flex flex-col justify-between bg-[#0B0D11] text-white select-none overflow-hidden"
+      className={`dark absolute inset-0 z-[65] flex flex-col justify-between bg-[#0B0D11] text-white select-none overflow-hidden ${
+        reduceMotion ? '' : 'md-driving-spring-in'
+      }`}
     >
       {/* Darkened Automotive Ambient Backdrop + Center HUD Vignette */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden text-white">

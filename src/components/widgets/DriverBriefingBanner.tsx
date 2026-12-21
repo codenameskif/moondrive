@@ -19,6 +19,7 @@ import {
 import type { WeatherData } from '../../hooks/useWeather';
 import type {
   CanBusStatus,
+  CarBrandLogoId,
   CarTelemetry,
   FatigueStatus,
   FirstAidSettings,
@@ -27,6 +28,7 @@ import type {
   ObdDiagnosticsState,
   SafetySettings,
 } from '../../types/launcher';
+import { CarBrandLogo } from '../CarBrandLogo';
 import {
   BoundedLruSet,
   type BriefingLevel,
@@ -48,6 +50,7 @@ import {
 interface DriverBriefingBannerProps {
   now: Date;
   driverName: string;
+  carBrandLogo?: CarBrandLogoId;
   telemetry: CarTelemetry;
   canStatus: CanBusStatus;
   obdState?: ObdDiagnosticsState;
@@ -134,9 +137,10 @@ function barColorClass(level: BriefingLevel): string {
   }
 }
 
-export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
+export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
   now,
   driverName,
+  carBrandLogo = 'none',
   telemetry,
   canStatus,
   obdState,
@@ -411,9 +415,18 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
         style={current.level === 'info' ? { backgroundColor: 'var(--accent-color)' } : undefined}
       />
 
-      {/* Status icon */}
+      {/* Status icon / startup brand emblem */}
       <div className="flex items-center justify-center shrink-0">
-        {renderSlideIcon(current.icon, current.level)}
+        {current.id === 'greeting' && carBrandLogo !== 'none' ? (
+          <CarBrandLogo
+            brand={carBrandLogo}
+            className={`w-10 h-10 sm:w-11 sm:h-11 text-zinc-900 dark:text-zinc-50 ${
+              reduceMotion ? '' : 'briefing-slide-in'
+            }`}
+          />
+        ) : (
+          renderSlideIcon(current.icon, current.level)
+        )}
       </div>
 
       {/* 2 text lines */}
@@ -430,4 +443,4 @@ export const DriverBriefingBanner: React.FC<DriverBriefingBannerProps> = ({
       </div>
     </div>
   );
-};
+});

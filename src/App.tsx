@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomDock } from './components/BottomDock';
+import { CarBrandLogo } from './components/CarBrandLogo';
 import type { DevicePairingTab } from './components/modals/DevicePairingModal';
 import { LauncherModalsHost } from './components/modals/LauncherModalsHost';
 import type { SettingsCategory } from './components/views/SettingsView';
@@ -15,6 +16,7 @@ import { GestureOverlayHud } from './components/GestureOverlayHud';
 import { IncomingCallHud } from './components/IncomingCallHud';
 import { LauncherBackground } from './components/LauncherBackground';
 import { LauncherOverlayContext } from './components/LauncherOverlayContext';
+import { ScreenTransition } from './components/ScreenTransition';
 import { TopStatusBar } from './components/TopStatusBar';
 import { HomeView } from './components/views/HomeView';
 import { WeatherView } from './components/views/WeatherView';
@@ -38,6 +40,7 @@ import { useMoonDriveBridgeSync } from './hooks/useMoonDriveBridgeSync';
 import { useNearbyPoi } from './hooks/useNearbyPoi';
 import { useNow } from './hooks/useNow';
 import { useOsmRoadData } from './hooks/useOsmRoadData';
+import { useScreenFormFactor } from './hooks/useScreenFormFactor';
 import { useSwipeGestures } from './hooks/useSwipeGestures';
 import { useVehicleBridge } from './hooks/useVehicleBridge';
 import { describeWmoCode, useWeather } from './hooks/useWeather';
@@ -60,6 +63,7 @@ import { getNativeBridge } from './utils/nativeBridge';
 import { playUiClickSound, primeAlertAudio } from './utils/soundAlert';
 import type {
   ActiveScreen,
+  CarBrandLogoId,
   CustomPidDef,
   DockIconKey,
   DockItemId,
@@ -287,7 +291,7 @@ function MoonDriveAppShell() {
         ? 'GPS'
         : null;
 
-  const githubUpdate = useGitHubUpdate(true);
+  const githubUpdate = useGitHubUpdate(profile.systemSettings.autoCheckUpdates !== false);
 
   const { roadInfo: osmRoadInfo } = useOsmRoadData({
     gps: correctedGps,
@@ -655,18 +659,11 @@ function MoonDriveAppShell() {
     [buildPinnedAndroidAppsMap, updateProfile],
   );
 
-  const resolutionStyle = (() => {
-    switch (profile.launcherLayout.resolutionPreset) {
-      case '1024x600':
-        return { maxWidth: '1024px', maxHeight: '600px' };
-      case '1280x720':
-        return { maxWidth: '1280px', maxHeight: '720px' };
-      case '2000x1200':
-        return { maxWidth: '2000px', maxHeight: '1200px' };
-      default:
-        return undefined;
-    }
-  })();
+  const {
+    formFactor,
+    frameStyle: resolutionStyle,
+    isConstrained: isResolutionConstrained,
+  } = useScreenFormFactor(profile.launcherLayout.resolutionPreset);
 
   const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
   const tourniquetTick = profile.firstAidSettings.tourniquetTimer.running
@@ -784,6 +781,13 @@ function MoonDriveAppShell() {
 
   const handleStartupBriefingDone = useCallback(() => {
     setStartupBriefingDone(true);
+  }, []);
+
+  const handlePreviewGreeting = useCallback(() => {
+    setExpandedWidget(null);
+    setStartupBriefingDone(false);
+    setHomeLaunchIntroDone(false);
+    setActiveScreen('home');
   }, []);
 
   const handleDismissWarmup = useCallback(() => {
@@ -1097,6 +1101,43 @@ function MoonDriveAppShell() {
     [frameEl, modalHostEl, dropdownHostEl],
   );
 
+  const screenOrder = useMemo<ActiveScreen[]>(() => {
+    const order: ActiveScreen[] = ['home'];
+    const add = (screen: ActiveScreen) => {
+      if (!order.includes(screen)) order.push(screen);
+    };
+    for (const item of profile.launcherLayout.dockApps) {
+      switch (item) {
+        case 'media':
+        case 'radio':
+          add('media');
+          break;
+        case 'phone':
+          add('phone');
+          break;
+        case 'apps':
+        case 'obd':
+          add('apps');
+          break;
+        case 'settings':
+        case 'kit':
+          add('settings');
+          break;
+        case 'checklist':
+          add('checklist');
+          break;
+        case 'weather':
+          add('weather');
+          break;
+        default:
+          break;
+      }
+    }
+    const fallback: ActiveScreen[] = ['media', 'phone', 'apps', 'settings', 'checklist', 'weather'];
+    for (const s of fallback) add(s);
+    return order;
+  }, [profile.launcherLayout.dockApps]);
+
   const dockPosition = profile.themeSettings.dockPosition ?? 'bottom';
   const dockNode = (
     <BottomDock
@@ -1122,52 +1163,63 @@ function MoonDriveAppShell() {
     />
   );
 
+  const isPillStatusBar =
+    profile.statusBarSettings.enabled !== false &&
+    profile.statusBarSettings.style === 'pill';
+
+  const statusBarNode =
+    profile.statusBarSettings.enabled !== false ? (
+      <TopStatusBar
+        now={now}
+        telemetry={telemetry}
+        canStatus={canStatus}
+        obdState={obdState}
+        obdAlertsCount={obdEvents.length}
+        warningsCount={detectedProblems.length}
+        obdThresholds={profile.safetySettings.obdThresholds}
+        obdAlertsEnabled={profile.safetySettings.obdAlertsEnabled}
+        hardware={profile.hardwareModules}
+        network={network}
+        gps={correctedGps}
+        weather={weatherState.weather}
+        savedCityName={weatherState.savedCityName}
+        maintenanceSettings={profile.maintenanceSettings}
+        language={profile.systemSettings.language}
+        isDark={isDark}
+        themeMode={profile.themeSettings.mode}
+        currentLux={currentLux}
+        statusBarSettings={profile.statusBarSettings}
+        tempUnit={profile.mapWeatherSettings.tempUnit}
+        speedUnit={profile.vehicleSettings.speedUnit}
+        distanceUnit={profile.vehicleSettings.distanceUnit}
+        onOpenConnections={handleOpenConnectionsFromBar}
+        onQuickToggleNight={handleQuickToggleNight}
+        onOpenTelemetry={handleOpenTelemetryModal}
+        onOpenWarnings={handleOpenWarningsModal}
+        onOpenMaintenance={handleOpenMaintenanceSettings}
+        onOpenWeatherSettings={handleOpenFullWeather}
+        calendarOpen={calendarModalOpen}
+        onOpenCalendar={
+          profile.statusBarSettings.openCalendarOnClockClick
+            ? handleToggleCalendarModal
+            : undefined
+        }
+      />
+    ) : null;
+
   return (
     <LauncherOverlayContext.Provider value={overlayContextValue}>
       <div className="h-screen w-screen md-frame-backdrop flex items-center justify-center overflow-hidden">
         <div
           ref={setFrameEl}
           style={resolutionStyle}
-          className="relative w-full h-full flex flex-col md-shell overflow-hidden"
+          data-form-factor={formFactor}
+          data-resolution-preset={profile.launcherLayout.resolutionPreset}
+          className={`relative w-full h-full flex flex-col md-shell overflow-hidden ${
+            isResolutionConstrained ? 'rounded-2xl shadow-2xl ring-1 ring-black/10 dark:ring-white/10' : ''
+          }`}
         >
-          {profile.statusBarSettings.enabled !== false && (
-            <TopStatusBar
-              now={now}
-              telemetry={telemetry}
-              canStatus={canStatus}
-              obdState={obdState}
-              obdAlertsCount={obdEvents.length}
-              warningsCount={detectedProblems.length}
-              obdThresholds={profile.safetySettings.obdThresholds}
-              obdAlertsEnabled={profile.safetySettings.obdAlertsEnabled}
-              hardware={profile.hardwareModules}
-              network={network}
-              gps={correctedGps}
-              weather={weatherState.weather}
-              savedCityName={weatherState.savedCityName}
-              maintenanceSettings={profile.maintenanceSettings}
-              language={profile.systemSettings.language}
-              isDark={isDark}
-              themeMode={profile.themeSettings.mode}
-              currentLux={currentLux}
-              statusBarSettings={profile.statusBarSettings}
-              tempUnit={profile.mapWeatherSettings.tempUnit}
-              speedUnit={profile.vehicleSettings.speedUnit}
-              distanceUnit={profile.vehicleSettings.distanceUnit}
-              onOpenConnections={handleOpenConnectionsFromBar}
-              onQuickToggleNight={handleQuickToggleNight}
-              onOpenTelemetry={handleOpenTelemetryModal}
-              onOpenWarnings={handleOpenWarningsModal}
-              onOpenMaintenance={handleOpenMaintenanceSettings}
-              onOpenWeatherSettings={handleOpenFullWeather}
-              calendarOpen={calendarModalOpen}
-              onOpenCalendar={
-                profile.statusBarSettings.openCalendarOnClockClick
-                  ? handleToggleCalendarModal
-                  : undefined
-              }
-            />
-          )}
+          {!isPillStatusBar && statusBarNode}
 
           <div
             className={`relative flex-1 min-h-0 flex overflow-hidden ${
@@ -1187,12 +1239,21 @@ function MoonDriveAppShell() {
             )}
             {dockPosition === 'left' && dockNode}
 
-            <main className="relative z-10 flex-1 min-w-0 min-h-0 overflow-hidden">
+            <div className="relative z-10 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+              {isPillStatusBar && statusBarNode}
+              <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
+              <ScreenTransition
+                activeScreen={activeScreen}
+                screenOrder={screenOrder}
+                reduceMotion={profile.themeSettings.reduceMotion}
+              >
               {activeScreen === 'home' && (
                 <HomeView
                   now={now}
                   layout={profile.launcherLayout}
+                  formFactor={formFactor}
                   driverName={profile.driverName}
+                  carBrandLogo={profile.carBrandLogo}
                   vehicleName={profile.vehicleName}
                   telemetry={telemetry}
                   canStatus={canStatus}
@@ -1210,6 +1271,7 @@ function MoonDriveAppShell() {
                   ecoSummary={ecoSummary}
                   fatigueStatus={fatigueStatus}
                   onMarkRested={markRested}
+                  onResetEco={resetEcoSession}
                   onOpenRoadChecklist={handleOpenRoadChecklist}
                   language={profile.systemSettings.language}
                   tempUnit={profile.mapWeatherSettings.tempUnit}
@@ -1500,13 +1562,16 @@ function MoonDriveAppShell() {
                       onUpdateSettings={updateProfile}
                       onResetDefaults={resetDefaults}
                       onTestDrivingMode={handleTestDrivingMode}
+                      onPreviewGreeting={handlePreviewGreeting}
                       speedVolumeStatus={speedVolumeStatus}
                       githubUpdate={githubUpdate}
                     />
                   )}
                 </>
               )}
-            </main>
+              </ScreenTransition>
+              </main>
+            </div>
             {dockPosition !== 'left' && dockNode}
           </div>
 
@@ -1722,6 +1787,7 @@ function MoonDriveAppShell() {
             displayOff={displayOff}
             rebooting={rebooting}
             powerOff={powerOff}
+            carBrandLogo={profile.carBrandLogo}
             onWakeDisplay={() => setDisplayOff(false)}
             onPowerOn={() => setPowerOff(false)}
           />
@@ -1736,6 +1802,7 @@ function PowerOverlays({
   displayOff,
   rebooting,
   powerOff,
+  carBrandLogo = 'none',
   onWakeDisplay,
   onPowerOn,
 }: {
@@ -1743,6 +1810,7 @@ function PowerOverlays({
   displayOff: boolean;
   rebooting: boolean;
   powerOff: boolean;
+  carBrandLogo?: CarBrandLogoId;
   onWakeDisplay: () => void;
   onPowerOn: () => void;
 }) {
@@ -1765,7 +1833,10 @@ function PowerOverlays({
       )}
 
       {rebooting && (
-        <div className="absolute inset-0 z-[100] bg-black text-white flex flex-col items-center justify-center gap-3">
+        <div className="absolute inset-0 z-[100] bg-black text-white flex flex-col items-center justify-center gap-4">
+          {carBrandLogo !== 'none' && (
+            <CarBrandLogo brand={carBrandLogo} className="w-20 h-20 text-zinc-100" />
+          )}
           <div className="w-9 h-9 rounded-full border-2 border-zinc-700 border-t-[var(--accent-color)] animate-spin" />
           <span className="font-display text-sm tracking-wide text-zinc-300">
             {t('Перезагрузка системы...')}

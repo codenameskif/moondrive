@@ -48,7 +48,7 @@ function formatAccelSigned(val: number | null): string {
   return `${rounded > 0 ? '+' : '−'}${Math.abs(rounded).toFixed(1)}`;
 }
 
-export const HomeEcoWidget: React.FC<HomeEcoWidgetProps> = ({
+export const HomeEcoWidget = React.memo<HomeEcoWidgetProps>(({
   ecoSummary,
   rpm,
   obdConnected,
@@ -284,4 +284,4 @@ export const HomeEcoWidget: React.FC<HomeEcoWidgetProps> = ({
       </div>
     </section>
   );
-};
+});

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AppWindow,
@@ -79,6 +79,77 @@ interface AppsViewProps {
   onToggleTheme?: () => void;
 }
 
+interface AndroidAppCardProps {
+  nativeApp: InstalledAndroidApp;
+  dockId: DockItemId;
+  pinned: boolean;
+  dockFull: boolean;
+  dockCount: number;
+  effectiveMaxApps: number;
+  onTogglePinApp?: (id: DockItemId) => void;
+}
+
+const AndroidAppCard = React.memo<AndroidAppCardProps>(({
+  nativeApp,
+  dockId,
+  pinned,
+  dockFull,
+  dockCount,
+  effectiveMaxApps,
+  onTogglePinApp,
+}) => (
+  <div className="relative min-h-[60px] p-2.5 sm:p-3 md-card hover:border-zinc-400 dark:hover:border-zinc-500 flex items-center gap-2.5 car-transition">
+    <button
+      type="button"
+      onClick={() => getNativeBridge()?.launchApp?.(nativeApp.packageName)}
+      className="flex-1 min-w-0 min-h-[44px] flex items-center gap-2.5 text-left cursor-pointer"
+    >
+      <span className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-[#333742] flex items-center justify-center shrink-0 overflow-hidden">
+        {nativeApp.iconDataUrl ? (
+          <img
+            src={nativeApp.iconDataUrl}
+            alt={nativeApp.label}
+            className="w-7 h-7 object-contain"
+          />
+        ) : (
+          <AppWindow className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+          {nativeApp.label}
+        </span>
+        <span className="block text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400 truncate">
+          {nativeApp.packageName}
+        </span>
+      </span>
+    </button>
+
+    {onTogglePinApp && (
+      <button
+        type="button"
+        disabled={dockFull || (pinned && dockCount <= 1)}
+        onClick={() => onTogglePinApp(dockId)}
+        title={
+          pinned
+            ? t('Убрать из дока')
+            : dockFull
+              ? t('Док заполнен (макс. {})', effectiveMaxApps)
+              : t('Закрепить в доке')
+        }
+        aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
+        className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
+          pinned
+            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+            : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#333742] hover:text-zinc-800 dark:hover:text-zinc-200'
+        }`}
+      >
+        {pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+      </button>
+    )}
+  </div>
+));
+
 export const AppsView = React.memo<AppsViewProps>(({
   canStatus,
   obdState,
@@ -119,16 +190,6 @@ export const AppsView = React.memo<AppsViewProps>(({
   useLang();
   const [internalUtility, setInternalUtility] = useState<UtilityPanel>('none');
   const utility = activeUtility ?? internalUtility;
-  const setUtility = (
-    updater: UtilityPanel | ((prev: UtilityPanel) => UtilityPanel),
-  ) => {
-    const next = typeof updater === 'function' ? updater(utility) : updater;
-    if (onUtilityChange) {
-      onUtilityChange(next);
-    } else {
-      setInternalUtility(next);
-    }
-  };
   const [internalAndroidApps, setInternalAndroidApps] = useState<InstalledAndroidApp[]>(() => {
     if (androidAppsProp !== undefined) return androidAppsProp;
     const bridge = getNativeBridge();
@@ -150,12 +211,23 @@ export const AppsView = React.memo<AppsViewProps>(({
 
   const androidApps = androidAppsProp ?? internalAndroidApps;
 
-  const kitSummary = firstAidSettings ? summarizeFirstAid(firstAidSettings) : null;
-  const tourniquetEval = firstAidSettings
-    ? evaluateTourniquetTimer(firstAidSettings.tourniquetTimer)
-    : null;
-  const kitSub = kitSummary
-    ? tourniquetEval?.running
+  const setUtilityStable = useCallback(
+    (updater: UtilityPanel | ((prev: UtilityPanel) => UtilityPanel)) => {
+      const next = typeof updater === 'function' ? updater(utility) : updater;
+      if (onUtilityChange) {
+        onUtilityChange(next);
+      } else {
+        setInternalUtility(next);
+      }
+    },
+    [onUtilityChange, utility],
+  );
+
+  const kitSub = useMemo(() => {
+    if (!firstAidSettings) return t('Аптечка · жгут · 112');
+    const kitSummary = summarizeFirstAid(firstAidSettings);
+    const tourniquetEval = evaluateTourniquetTimer(firstAidSettings.tourniquetTimer);
+    return tourniquetEval.running
       ? t('Жгут наложен · ЧС')
       : kitSummary.critCount > 0
         ? t('Просрочено: {}', kitSummary.critCount)
@@ -163,109 +235,132 @@ export const AppsView = React.memo<AppsViewProps>(({
           ? t('До 30 дн.: {}', kitSummary.warnCount)
           : kitSummary.kitTotalCount > 0
             ? t('{} поз. · жгут и ЧС', kitSummary.kitTotalCount)
-            : t('Аптечка · жгут · 112')
-    : t('Аптечка · жгут · 112');
+            : t('Аптечка · жгут · 112');
+  }, [firstAidSettings]);
 
-  const apps: Array<{
-    id: string;
-    dockId?: DockItemId;
-    label: string;
-    sub: string;
-    icon: React.ReactNode;
-    title?: string;
-    ariaLabel?: string;
-    ariaPressed?: boolean;
-    action: () => void;
-  }> = [
-    {
-      id: 'navi',
-      dockId: 'navi',
-      label: t('Карты'),
-      sub: getNavigatorLabel(quickMapApp),
-      icon: <MapPinned className="w-5 h-5" />,
-      action: onOpenMaps,
-    },
-    {
-      id: 'media',
-      dockId: 'media',
-      label: t('Мультимедиа'),
-      sub: t('Плеер и эквалайзер'),
-      icon: <Music2 className="w-5 h-5" />,
-      action: () => onNavigate('media'),
-    },
-    {
-      id: 'phone',
-      dockId: 'phone',
-      label: t('Телефон BT'),
-      sub: t('Звонки и контакты'),
-      icon: <Phone className="w-5 h-5" />,
-      action: () => onNavigate('phone'),
-    },
-    {
-      id: 'obd',
-      dockId: 'obd',
-      label: 'OBD-II CAN',
-      sub:
-        obdState.demo || canStatus.source === 'demo-emu'
-          ? t('Демо активно · ELM327')
-          : canStatus.connected
-            ? canStatus.protocol ?? t('Подключено')
-            : t('Демо · USB · BLE'),
-      icon: <Activity className="w-5 h-5" />,
-      action: () => setUtility((prev) => (prev === 'obd' ? 'none' : 'obd')),
-    },
-    {
-      id: 'weather',
-      dockId: 'weather',
-      label: t('Погода'),
-      sub: weatherSummary || t('Ощущения и прогноз'),
-      icon: <CloudSun className="w-5 h-5" />,
-      action: () => onNavigate('weather'),
-    },
-    {
-      id: 'checklist',
-      dockId: 'checklist',
-      label: t('В дорогу'),
-      sub: t('Чек-лист дальней поездки'),
-      icon: renderDockIconByKey('road', 'w-5 h-5'),
-      action: () => onNavigate('checklist'),
-    },
-    {
-      id: 'kit',
-      dockId: 'kit',
-      label: t('Аптечка и ЧС'),
-      sub: kitSub,
-      icon: <HeartPulse className="w-5 h-5" />,
-      action: () => (onOpenKit ? onOpenKit() : onNavigate('settings')),
-    },
-    {
-      id: 'settings',
-      dockId: 'settings',
-      label: t('Настройки'),
-      sub: t('Экран · Тема · OBD'),
-      icon: <Settings className="w-5 h-5" />,
-      action: () => onNavigate('settings'),
-    },
-    ...(onToggleTheme
-      ? [
-          {
-            id: 'theme',
-            dockId: 'theme' as DockItemId,
-            label: t('Тема'),
-            sub: isDark ? t('Тёмная') : t('Светлая'),
-            icon: isDark ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />,
-            title: isDark
-              ? t('Переключить на дневной режим')
-              : t('Переключить на ночной режим'),
-            ariaLabel: t('Переключить тему День / Ночь'),
-            ariaPressed: isDark,
-            action: onToggleTheme,
-          },
-        ]
-      : []),
-  ];
+  const apps = useMemo<
+    Array<{
+      id: string;
+      dockId?: DockItemId;
+      label: string;
+      sub: string;
+      icon: React.ReactNode;
+      title?: string;
+      ariaLabel?: string;
+      ariaPressed?: boolean;
+      action: () => void;
+    }>
+  >(
+    () => [
+      {
+        id: 'navi',
+        dockId: 'navi',
+        label: t('Карты'),
+        sub: getNavigatorLabel(quickMapApp),
+        icon: <MapPinned className="w-5 h-5" />,
+        action: onOpenMaps,
+      },
+      {
+        id: 'media',
+        dockId: 'media',
+        label: t('Мультимедиа'),
+        sub: t('Плеер и эквалайзер'),
+        icon: <Music2 className="w-5 h-5" />,
+        action: () => onNavigate('media'),
+      },
+      {
+        id: 'phone',
+        dockId: 'phone',
+        label: t('Телефон BT'),
+        sub: t('Звонки и контакты'),
+        icon: <Phone className="w-5 h-5" />,
+        action: () => onNavigate('phone'),
+      },
+      {
+        id: 'obd',
+        dockId: 'obd',
+        label: 'OBD-II CAN',
+        sub:
+          obdState.demo || canStatus.source === 'demo-emu'
+            ? t('Демо активно · ELM327')
+            : canStatus.connected
+              ? canStatus.protocol ?? t('Подключено')
+              : t('Демо · USB · BLE'),
+        icon: <Activity className="w-5 h-5" />,
+        action: () => setUtilityStable((prev) => (prev === 'obd' ? 'none' : 'obd')),
+      },
+      {
+        id: 'weather',
+        dockId: 'weather',
+        label: t('Погода'),
+        sub: weatherSummary || t('Ощущения и прогноз'),
+        icon: <CloudSun className="w-5 h-5" />,
+        action: () => onNavigate('weather'),
+      },
+      {
+        id: 'checklist',
+        dockId: 'checklist',
+        label: t('В дорогу'),
+        sub: t('Чек-лист дальней поездки'),
+        icon: renderDockIconByKey('road', 'w-5 h-5'),
+        action: () => onNavigate('checklist'),
+      },
+      {
+        id: 'kit',
+        dockId: 'kit',
+        label: t('Аптечка и ЧС'),
+        sub: kitSub,
+        icon: <HeartPulse className="w-5 h-5" />,
+        action: () => (onOpenKit ? onOpenKit() : onNavigate('settings')),
+      },
+      {
+        id: 'settings',
+        dockId: 'settings',
+        label: t('Настройки'),
+        sub: t('Экран · Тема · OBD'),
+        icon: <Settings className="w-5 h-5" />,
+        action: () => onNavigate('settings'),
+      },
+      ...(onToggleTheme
+        ? [
+            {
+              id: 'theme',
+              dockId: 'theme' as DockItemId,
+              label: t('Тема'),
+              sub: isDark ? t('Тёмная') : t('Светлая'),
+              icon: isDark ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />,
+              title: isDark
+                ? t('Переключить на дневной режим')
+                : t('Переключить на ночной режим'),
+              ariaLabel: t('Переключить тему День / Ночь'),
+              ariaPressed: isDark,
+              action: onToggleTheme,
+            },
+          ]
+        : []),
+    ],
+    [
+      canStatus.connected,
+      canStatus.protocol,
+      canStatus.source,
+      isDark,
+      kitSub,
+      obdState.demo,
+      onNavigate,
+      onOpenKit,
+      onOpenMaps,
+      onToggleTheme,
+      quickMapApp,
+      setUtilityStable,
+      weatherSummary,
+    ],
+  );
 
-  const dockCount = dockApps.filter((d) => d !== 'home').length;
+  const pinnedSet = useMemo(() => new Set(dockApps), [dockApps]);
+  const dockCount = useMemo(
+    () => dockApps.filter((d) => d !== 'home').length,
+    [dockApps],
+  );
   const effectiveMaxApps = Math.max(MIN_DOCK_APPS, Math.min(MAX_DOCK_APPS, Math.round(maxDockApps)));
 
   if (utility === 'obd') {
@@ -307,7 +402,7 @@ export const AppsView = React.memo<AppsViewProps>(({
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
         {apps.map((app) => {
           const dockId = app.dockId;
-          const pinned = dockId ? dockApps.includes(dockId) : false;
+          const pinned = dockId ? pinnedSet.has(dockId) : false;
           const dockFull = !pinned && dockCount >= effectiveMaxApps;
           return (
             <div
@@ -371,62 +466,19 @@ export const AppsView = React.memo<AppsViewProps>(({
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
             {androidApps.map((nativeApp) => {
               const dockId = toAndroidDockId(nativeApp.packageName);
-              const pinned = dockApps.includes(dockId);
+              const pinned = pinnedSet.has(dockId);
               const dockFull = !pinned && dockCount >= effectiveMaxApps;
               return (
-                <div
+                <AndroidAppCard
                   key={nativeApp.packageName}
-                  className="relative min-h-[60px] p-2.5 sm:p-3 md-card hover:border-zinc-400 dark:hover:border-zinc-500 flex items-center gap-2.5 car-transition"
-                >
-                  <button
-                    type="button"
-                    onClick={() => getNativeBridge()?.launchApp?.(nativeApp.packageName)}
-                    className="flex-1 min-w-0 min-h-[44px] flex items-center gap-2.5 text-left cursor-pointer"
-                  >
-                    <span className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-[#333742] flex items-center justify-center shrink-0 overflow-hidden">
-                      {nativeApp.iconDataUrl ? (
-                        <img
-                          src={nativeApp.iconDataUrl}
-                          alt={nativeApp.label}
-                          className="w-7 h-7 object-contain"
-                        />
-                      ) : (
-                        <AppWindow className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                        {nativeApp.label}
-                      </span>
-                      <span className="block text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400 truncate">
-                        {nativeApp.packageName}
-                      </span>
-                    </span>
-                  </button>
-
-                  {onTogglePinApp && (
-                    <button
-                      type="button"
-                      disabled={dockFull || (pinned && dockCount <= 1)}
-                      onClick={() => onTogglePinApp(dockId)}
-                      title={
-                        pinned
-                          ? t('Убрать из дока')
-                          : dockFull
-                            ? t('Док заполнен (макс. {})', effectiveMaxApps)
-                            : t('Закрепить в доке')
-                      }
-                      aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
-                      className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
-                        pinned
-                          ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                          : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#333742] hover:text-zinc-800 dark:hover:text-zinc-200'
-                      }`}
-                    >
-                      {pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
-                    </button>
-                  )}
-                </div>
+                  nativeApp={nativeApp}
+                  dockId={dockId}
+                  pinned={pinned}
+                  dockFull={dockFull}
+                  dockCount={dockCount}
+                  effectiveMaxApps={effectiveMaxApps}
+                  onTogglePinApp={onTogglePinApp}
+                />
               );
             })}
           </div>

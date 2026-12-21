@@ -179,6 +179,17 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
   useLang();
   const showClock = statusBarSettings?.showClock ?? true;
   const showSeconds = statusBarSettings?.showSeconds ?? false;
+  const barStyle = statusBarSettings?.style ?? 'classic';
+  const isPill = barStyle === 'pill';
+  const showOnlyActive = statusBarSettings?.showOnlyActive ?? false;
+  const iconSizeClass = isPill ? 'w-4 h-4' : 'w-3.5 h-3.5';
+  const iconBtnSizeClass = isPill ? 'w-8 h-8' : 'w-7 h-7';
+  const iconBtnHeightClass = isPill ? 'h-8 px-1.5' : 'h-7 px-1.5';
+  const sysTextClass = isPill ? 'text-xs' : 'text-[11px]';
+  const weatherTextClass = isPill ? 'text-xs' : 'text-xs';
+  const obdTextClass = isPill ? 'text-xs' : 'text-xs';
+  const clockTextClass = isPill ? 'text-sm sm:text-base' : 'text-sm sm:text-base';
+  const satIconClass = 'w-3 h-3';
   const clock = useNow(showSeconds ? 1000 : 60_000);
   const timeFormat = statusBarSettings?.timeFormat ?? 'auto';
   const dateDisplay = statusBarSettings?.dateDisplay ?? 0;
@@ -191,9 +202,34 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
       ? statusBarSettings.iconOrder
       : DEFAULT_STATUS_BAR_ICON_ORDER;
 
+  const totalAlerts = warningsCount ?? obdAlertsCount + (canStatus.dtcCount ?? 0);
+
+  const isSystemIconActive = (id: StatusBarIconId): boolean => {
+    switch (id) {
+      case 'bt':
+        return hardware.bluetoothEnabled && !hardware.airplaneMode;
+      case 'wifi':
+        return network.online && hardware.wifiEnabled && !hardware.airplaneMode;
+      case 'gsm':
+        return hardware.airplaneMode || (network.online && hardware.gsmEnabled);
+      case 'data':
+        return network.online && !hardware.airplaneMode;
+      case 'gps':
+        return Boolean(gps?.available && hardware.gpsEnabled && !hardware.airplaneMode);
+      case 'hotspot':
+        return hardware.hotspotEnabled && !hardware.airplaneMode;
+      case 'alerts':
+        return totalAlerts > 0;
+      default:
+        return true;
+    }
+  };
+
   const visibleOrder = iconOrder.filter((id) => !hiddenSet.has(id));
   const obdVisibleIds = visibleOrder.filter((id) => OBD_ICON_IDS.has(id));
-  const systemVisibleIds = visibleOrder.filter((id) => !OBD_ICON_IDS.has(id));
+  const systemVisibleIds = visibleOrder.filter(
+    (id) => !OBD_ICON_IDS.has(id) && (!showOnlyActive || isSystemIconActive(id)),
+  );
 
   const timeLocale =
     timeFormat === '12'
@@ -250,7 +286,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={t('Уровень топлива')}
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
-            <Fuel className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
+            <Fuel className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{v !== null ? `${Math.round(v)}%` : '—%'}</span>
           </span>
         );
@@ -264,7 +300,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={t('Температура ОЖ')}
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
-            <Thermometer className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
+            <Thermometer className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{formatObdTemp(v)}</span>
           </span>
         );
@@ -278,7 +314,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={t('Напряжение АКБ')}
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
-            <CarBatteryIcon className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
+            <CarBatteryIcon className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{v !== null ? t('{} В', v.toFixed(1)) : t('— В')}</span>
           </span>
         );
@@ -292,7 +328,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={t('Обороты двигателя')}
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
-            <Gauge className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
+            <Gauge className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{v !== null ? t('{} об', Math.round(v)) : t('— об')}</span>
           </span>
         );
@@ -303,7 +339,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
         const unit = speedUnitLabel(speedUnit, language);
         return (
           <span key={id} title={t('Скорость (ЭБУ)')} className="inline-flex items-center gap-1">
-            <Gauge className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <Gauge className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400 shrink-0`} />
             <span>{disp !== null ? `${disp} ${unit}` : `— ${unit}`}</span>
           </span>
         );
@@ -317,7 +353,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={t('Температура масла')}
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
-            <Droplets className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
+            <Droplets className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{t('Масло {}', formatObdTemp(v))}</span>
           </span>
         );
@@ -333,7 +369,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={t('Давление масла')}
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
-            <Activity className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
+            <Activity className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{v !== null ? t('{} бар', v.toFixed(1)) : t('— бар')}</span>
           </span>
         );
@@ -342,7 +378,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
         const v = vals.cons ?? null;
         return (
           <span key={id} title={t('Мгновенный расход')} className="inline-flex items-center gap-1">
-            <Flame className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <Flame className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400 shrink-0`} />
             <span>{v !== null ? t('{} л', v.toFixed(1)) : t('— л')}</span>
           </span>
         );
@@ -356,7 +392,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={t('Нагрузка двигателя')}
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
-            <Cpu className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
+            <Cpu className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{v !== null ? `${Math.round(v)}%` : '—%'}</span>
           </span>
         );
@@ -370,7 +406,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={t('Температура впуска')}
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
-            <Wind className={`w-3.5 h-3.5 shrink-0 ${iconLevelClass(lvl)}`} />
+            <Wind className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{t('Впуск {}', formatObdTemp(v))}</span>
           </span>
         );
@@ -379,7 +415,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
         const v = vals.out ?? telemetry.outsideTempC ?? null;
         return (
           <span key={id} title={t('За бортом (ЭБУ)')} className="inline-flex items-center gap-1">
-            <ThermometerSnowflake className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <ThermometerSnowflake className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400 shrink-0`} />
             <span>{formatObdTemp(v)}</span>
           </span>
         );
@@ -389,7 +425,9 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
     }
   };
 
-  const totalAlerts = warningsCount ?? obdAlertsCount + (canStatus.dtcCount ?? 0);
+  const pillHoverClass = isPill
+    ? 'rounded-full hover:bg-black/5 dark:hover:bg-white/10'
+    : 'rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700';
 
   const renderMaintenanceBadge = () => {
     const odo = telemetry.odometerKm ?? maintenanceSettings?.currentOdoKm ?? 0;
@@ -410,13 +448,13 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
         type="button"
         onClick={onOpenMaintenance}
         title={t('Статус обслуживания')}
-        className={`h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer ${
+        className={`${iconBtnHeightClass} inline-flex items-center gap-1.5 ${sysTextClass} font-mono-tabular ${pillHoverClass} car-transition cursor-pointer ${
           warn
             ? 'text-[var(--accent-color)] font-semibold'
             : 'text-zinc-600 dark:text-zinc-400'
         }`}
       >
-        <Wrench className="w-3.5 h-3.5 shrink-0" />
+        <Wrench className={`${iconSizeClass} shrink-0`} />
         <span className="hidden md:inline">
           {minLeft !== null
             ? minLeft <= 0
@@ -444,12 +482,12 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             type="button"
             onClick={onOpenWeatherSettings}
             title={cityLabel ? `${cityLabel}: ${tempVal}` : t('Погода')}
-            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-xs font-mono-tabular text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+            className={`${iconBtnHeightClass} inline-flex items-center gap-1.5 ${weatherTextClass} font-mono-tabular text-zinc-700 dark:text-zinc-300 ${pillHoverClass} car-transition cursor-pointer`}
           >
-            <CloudSun className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <CloudSun className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400 shrink-0`} />
             <span>{tempVal}</span>
             {showCityInWeather && cityLabel && (
-              <span className="font-sans text-[11px] text-zinc-500 dark:text-zinc-400 max-w-[90px] sm:max-w-[120px] truncate">
+              <span className={`font-sans ${sysTextClass} text-zinc-500 dark:text-zinc-400 max-w-[90px] sm:max-w-[120px] truncate`}>
                 {cityLabel}
               </span>
             )}
@@ -466,13 +504,13 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             onClick={onOpenWarnings ?? onOpenTelemetry}
             title={totalAlerts > 0 ? t('Предупреждения: {}', totalAlerts) : t('Предупреждения')}
             aria-label={t('Предупреждения')}
-            className={`h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer ${
+            className={`${iconBtnHeightClass} inline-flex items-center gap-1 ${sysTextClass} font-mono-tabular ${pillHoverClass} car-transition cursor-pointer ${
               totalAlerts > 0
                 ? 'text-[var(--accent-color)] font-bold'
                 : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
-            <Bell className="w-3.5 h-3.5 shrink-0" />
+            <Bell className={`${iconSizeClass} shrink-0`} />
             {totalAlerts > 0 && <span>{totalAlerts}</span>}
           </button>
         );
@@ -483,10 +521,10 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             type="button"
             onClick={() => onOpenConnections('wifi')}
             title={t('Передача данных')}
-            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+            className={`${iconBtnHeightClass} inline-flex items-center gap-1 ${sysTextClass} font-mono-tabular text-zinc-600 dark:text-zinc-400 ${pillHoverClass} car-transition cursor-pointer`}
           >
             <ArrowUpDown
-              className={`w-3.5 h-3.5 shrink-0 ${
+              className={`${iconSizeClass} shrink-0 ${
                 network.online && !hardware.airplaneMode
                   ? 'text-zinc-900 dark:text-zinc-100'
                   : 'text-zinc-500 dark:text-zinc-400'
@@ -508,20 +546,20 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             type="button"
             onClick={() => onOpenConnections('wifi')}
             title={hardware.airplaneMode ? t('Режим полёта') : t('Сеть: {}', netLabel)}
-            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-xs font-mono-tabular text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+            className={`${iconBtnHeightClass} inline-flex items-center gap-1.5 ${weatherTextClass} font-mono-tabular text-zinc-700 dark:text-zinc-300 ${pillHoverClass} car-transition cursor-pointer`}
           >
             {hardware.airplaneMode ? (
-              <Plane className="w-3.5 h-3.5 text-[var(--accent-color)]" />
+              <Plane className={`${iconSizeClass} text-[var(--accent-color)]`} />
             ) : (
               <>
                 <Signal
-                  className={`w-3.5 h-3.5 ${
+                  className={`${iconSizeClass} ${
                     network.online && hardware.gsmEnabled
                       ? 'text-zinc-900 dark:text-zinc-100'
                       : 'text-zinc-500 dark:text-zinc-400'
                   }`}
                 />
-                <span className="hidden md:inline text-[11px]">{netLabel}</span>
+                <span className={`hidden md:inline ${sysTextClass}`}>{netLabel}</span>
               </>
             )}
           </button>
@@ -534,12 +572,12 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             onClick={() => onOpenConnections('wifi')}
             title="Wi-Fi"
             aria-label="Wi-Fi"
-            className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+            className={`${iconBtnSizeClass} inline-flex items-center justify-center ${pillHoverClass} car-transition cursor-pointer`}
           >
             {network.online && hardware.wifiEnabled && !hardware.airplaneMode ? (
-              <Wifi className="w-3.5 h-3.5 text-zinc-900 dark:text-zinc-100" />
+              <Wifi className={`${iconSizeClass} text-zinc-900 dark:text-zinc-100`} />
             ) : (
-              <WifiOff className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
+              <WifiOff className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400`} />
             )}
           </button>
         );
@@ -551,10 +589,10 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             onClick={() => onOpenConnections('bluetooth')}
             title="Bluetooth"
             aria-label="Bluetooth"
-            className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+            className={`${iconBtnSizeClass} inline-flex items-center justify-center ${pillHoverClass} car-transition cursor-pointer`}
           >
             <Bluetooth
-              className={`w-3.5 h-3.5 ${
+              className={`${iconSizeClass} ${
                 hardware.bluetoothEnabled && !hardware.airplaneMode
                   ? 'text-[var(--accent-color)]'
                   : 'text-zinc-500 dark:text-zinc-400'
@@ -590,10 +628,10 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             type="button"
             onClick={() => onOpenConnections('vehicle')}
             title={gpsTitle}
-            className="h-7 px-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-mono-tabular hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+            className={`${iconBtnHeightClass} inline-flex items-center gap-1 ${sysTextClass} font-mono-tabular ${pillHoverClass} car-transition cursor-pointer`}
           >
             <MapPin
-              className={`w-3.5 h-3.5 shrink-0 ${
+              className={`${iconSizeClass} shrink-0 ${
                 gpsActive
                   ? weakSignal
                     ? 'text-amber-500'
@@ -613,7 +651,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
                 }`}
               >
                 <span className="inline-flex items-center gap-0.5">
-                  <Satellite className="w-3 h-3 opacity-80 shrink-0" />
+                  <Satellite className={`${satIconClass} opacity-80 shrink-0`} />
                   <span>{satsLabel}</span>
                 </span>
                 <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-600">
@@ -633,10 +671,10 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             onClick={() => onOpenConnections('wifi')}
             title={t('Точка доступа')}
             aria-label={t('Точка доступа')}
-            className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+            className={`${iconBtnSizeClass} inline-flex items-center justify-center ${pillHoverClass} car-transition cursor-pointer`}
           >
             <Radio
-              className={`w-3.5 h-3.5 ${
+              className={`${iconSizeClass} ${
                 hardware.hotspotEnabled && !hardware.airplaneMode
                   ? 'text-[var(--accent-color)]'
                   : 'text-zinc-500 dark:text-zinc-400'
@@ -652,12 +690,12 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             onClick={onQuickToggleNight}
             title={isDark ? t('Переключить на дневной режим') : t('Переключить на ночной режим')}
             aria-label={t('Переключить тему День / Ночь')}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+            className={`${iconBtnSizeClass} flex items-center justify-center text-zinc-700 dark:text-zinc-300 ${pillHoverClass} car-transition cursor-pointer`}
           >
             {isDark ? (
-              <Moon className="w-3.5 h-3.5 text-[var(--accent-color)]" />
+              <Moon className={`${iconSizeClass} text-[var(--accent-color)]`} />
             ) : (
-              <Sun className="w-3.5 h-3.5" />
+              <Sun className={iconSizeClass} />
             )}
           </button>
         );
@@ -667,63 +705,125 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
   };
 
   const hasDateOrClock = Boolean(dateStr) || showClock;
+  const hasObdMetrics = obdVisibleIds.length > 0;
+  const hasSystemContent = systemVisibleIds.length > 0 || hasDateOrClock;
 
-  return (
-    <header className="h-10 shrink-0 px-3 flex items-center justify-between gap-2 md-topbar select-none z-20">
-      {/* Left: Active OBD Telemetry Metrics in configured order */}
-      <button
-        type="button"
-        onClick={onOpenTelemetry}
-        disabled={!onOpenTelemetry}
-        className={`flex-1 min-w-0 flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400 font-mono-tabular whitespace-nowrap overflow-x-auto no-scrollbar text-left ${
-          onOpenTelemetry ? 'cursor-pointer hover:text-zinc-900 dark:hover:text-zinc-200' : ''
+  const obdNode = hasObdMetrics ? (
+    <button
+      type="button"
+      onClick={onOpenTelemetry}
+      disabled={!onOpenTelemetry}
+      className={`${isPill ? '' : 'flex-1'} min-w-0 flex items-center ${isPill ? 'gap-2.5' : 'gap-2'} ${obdTextClass} text-zinc-600 dark:text-zinc-400 font-mono-tabular whitespace-nowrap overflow-x-auto no-scrollbar text-left ${
+        onOpenTelemetry ? 'cursor-pointer hover:text-zinc-900 dark:hover:text-zinc-200' : ''
+      }`}
+    >
+      {obdVisibleIds.map((id, idx) => (
+        <React.Fragment key={id}>
+          {idx > 0 && (
+            <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-600 shrink-0">
+              ·
+            </span>
+          )}
+          <span className="shrink-0">{renderObdMetric(id)}</span>
+        </React.Fragment>
+      ))}
+    </button>
+  ) : null;
+
+  const systemNode = hasSystemContent ? (
+    <div
+      className={`flex items-center shrink-0 ${
+        isPill ? 'gap-1 sm:gap-1.5' : 'gap-0.5 sm:gap-1'
+      }`}
+    >
+      {systemVisibleIds.map((id) => renderSystemItem(id))}
+
+      {hasDateOrClock && (
+        <button
+          type="button"
+          onClick={canOpenCalendar ? onOpenCalendar : undefined}
+          disabled={!canOpenCalendar}
+          aria-label={canOpenCalendar ? t('Открыть календарь') : undefined}
+          aria-expanded={canOpenCalendar ? calendarOpen : undefined}
+          title={canOpenCalendar ? t('Календарь') : undefined}
+          className={`${isPill ? 'h-8' : 'h-7'} flex items-center gap-2 whitespace-nowrap car-transition ${
+            systemVisibleIds.length > 0
+              ? isPill
+                ? 'pl-3 pr-2 ml-0.5 border-l border-zinc-900/10 dark:border-white/15 rounded-r-full'
+                : 'pl-2 pr-1.5 ml-0.5 border-l border-zinc-200 dark:border-zinc-700 rounded-r-lg'
+              : isPill
+                ? 'px-2.5 rounded-full'
+                : 'px-1.5 rounded-lg'
+          } ${
+            canOpenCalendar && calendarOpen
+              ? isPill
+                ? 'bg-black/5 dark:bg-white/10 cursor-pointer'
+                : 'bg-zinc-100 dark:bg-zinc-700 cursor-pointer'
+              : canOpenCalendar
+                ? isPill
+                  ? 'hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer'
+                  : 'hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer'
+                : 'cursor-default'
+          }`}
+        >
+          {dateStr && (
+            <span className={`${sysTextClass} sm:text-xs font-normal text-zinc-600 dark:text-zinc-400`}>
+              {dateStr}
+            </span>
+          )}
+          {showClock && (
+            <span className={`font-mono-tabular ${clockTextClass} font-bold text-zinc-900 dark:text-zinc-100`}>
+              {timeStr}
+            </span>
+          )}
+        </button>
+      )}
+    </div>
+  ) : null;
+
+  if (isPill) {
+    if (!hasObdMetrics && !hasSystemContent) {
+      return null;
+    }
+    return (
+      <header
+        data-status-bar-style="pill"
+        className={`relative z-20 shrink-0 px-[8px] pt-[8px] pb-0 flex items-center gap-2 select-none ${
+          hasObdMetrics && hasSystemContent
+            ? 'justify-between'
+            : hasObdMetrics
+              ? 'justify-start'
+              : 'justify-end'
         }`}
       >
-        {obdVisibleIds.map((id, idx) => (
-          <React.Fragment key={id}>
-            {idx > 0 && (
-              <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-600 shrink-0">
-                ·
-              </span>
-            )}
-            <span className="shrink-0">{renderObdMetric(id)}</span>
-          </React.Fragment>
-        ))}
-      </button>
-
-      {/* Right: System Icons in configured order + Date & Clock */}
-      <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
-        {systemVisibleIds.map((id) => renderSystemItem(id))}
-
-        {hasDateOrClock && (
-          <button
-            type="button"
-            onClick={canOpenCalendar ? onOpenCalendar : undefined}
-            disabled={!canOpenCalendar}
-            aria-label={canOpenCalendar ? t('Открыть календарь') : undefined}
-            aria-expanded={canOpenCalendar ? calendarOpen : undefined}
-            title={canOpenCalendar ? t('Календарь') : undefined}
-            className={`h-7 flex items-center gap-2 pl-2 pr-1.5 ml-0.5 border-l border-zinc-200 dark:border-zinc-700 rounded-r-lg whitespace-nowrap car-transition ${
-              canOpenCalendar && calendarOpen
-                ? 'bg-zinc-100 dark:bg-zinc-700 cursor-pointer'
-                : canOpenCalendar
-                  ? 'hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer'
-                  : 'cursor-default'
-            }`}
+        {hasObdMetrics && (
+          <div
+            data-pill-group="obd"
+            className="md-topbar-pill h-[40px] px-3.5 rounded-full flex items-center min-w-0 max-w-full overflow-hidden"
           >
-            {dateStr && (
-              <span className="text-[11px] sm:text-xs font-normal text-zinc-600 dark:text-zinc-400">
-                {dateStr}
-              </span>
-            )}
-            {showClock && (
-              <span className="font-mono-tabular text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100">
-                {timeStr}
-              </span>
-            )}
-          </button>
+            {obdNode}
+          </div>
         )}
-      </div>
+
+        {hasSystemContent && (
+          <div
+            data-pill-group="system"
+            className="md-topbar-pill h-[40px] px-2.5 rounded-full flex items-center shrink-0 max-w-full overflow-x-auto no-scrollbar"
+          >
+            {systemNode}
+          </div>
+        )}
+      </header>
+    );
+  }
+
+  return (
+    <header
+      data-status-bar-style="classic"
+      className="h-10 shrink-0 px-3 flex items-center justify-between gap-2 md-topbar select-none z-20"
+    >
+      {obdNode ?? <div className="flex-1 min-w-0" />}
+      {systemNode}
     </header>
   );
 });

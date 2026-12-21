@@ -55,4 +55,17 @@ if (typeof window !== 'undefined') {
         },
       )) as unknown as typeof HTMLCanvasElement.prototype.getContext;
   }
+
+  if (typeof HTMLMediaElement !== 'undefined') {
+    Object.defineProperty(HTMLMediaElement.prototype, 'pause', {
+      configurable: true,
+      writable: true,
+      value: () => {},
+    });
+    Object.defineProperty(HTMLMediaElement.prototype, 'play', {
+      configurable: true,
+      writable: true,
+      value: () => Promise.resolve(),
+    });
+  }
 }

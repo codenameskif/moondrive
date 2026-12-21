@@ -1,5 +1,9 @@
+import { fetchWithResilience } from './httpClient';
+import { idbDelete, idbGet, idbSet } from './idbStore';
+
 const COVER_CACHE_KEY = 'moondrive_cover_cache_v1';
 const MAX_PERSISTED_COVERS = 120;
+const MAX_IDB_COVERS = 400;
 const POSITIVE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const NEGATIVE_TTL_MS = 30 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 5000;
@@ -110,10 +114,39 @@ function writePersistedEntry(cacheKey: string, url: string) {
     );
     entries.push([cacheKey, { url, at: now }]);
     const trimmed = entries.slice(-MAX_PERSISTED_COVERS);
-    localStorage.setItem(COVER_CACHE_KEY, JSON.stringify(Object.fromEntries(trimmed)));
+    const localPayload = Object.fromEntries(trimmed);
+    try {
+      localStorage.setItem(COVER_CACHE_KEY, JSON.stringify(localPayload));
+    } catch {
+      // Ignore localStorage quota errors; IndexedDB mirror keeps larger history
+    }
+    const idbPayload = Object.fromEntries(entries.slice(-MAX_IDB_COVERS));
+    void idbSet(COVER_CACHE_KEY, idbPayload);
   } catch {
-    // Ignore localStorage quota errors
+    // Ignore storage errors
   }
+}
+
+/** Warms the in-memory cover art cache from IndexedDB (useful when localStorage was cleared or full). */
+export async function hydrateCoverArtCache(): Promise<number> {
+  const stored = await idbGet<Record<string, PersistedCoverEntry>>(COVER_CACHE_KEY);
+  if (!stored || typeof stored !== 'object') return 0;
+  const now = Date.now();
+  let loaded = 0;
+  for (const [key, val] of Object.entries(stored)) {
+    if (
+      val &&
+      typeof val.url === 'string' &&
+      val.url.startsWith('https://') &&
+      typeof val.at === 'number' &&
+      now - val.at < POSITIVE_TTL_MS &&
+      !memoryCache.has(key)
+    ) {
+      memoryCache.set(key, { url: val.url, at: val.at });
+      loaded += 1;
+    }
+  }
+  return loaded;
 }
 
 export function getCachedCoverArt(
@@ -157,6 +190,7 @@ export function clearCoverArtCache() {
   } catch {
     // ignore
   }
+  void idbDelete(COVER_CACHE_KEY);
 }
 
 interface ItunesSearchResult {
@@ -175,7 +209,12 @@ async function queryItunesCover(
 ): Promise<string | null> {
   const term = artist ? `${artist} ${title}` : title;
   const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=4`;
-  const res = await fetch(url, { signal });
+  const res = await fetchWithResilience(url, {
+    signal,
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    retries: 1,
+    dedupe: false,
+  });
   if (!res.ok) return null;
 
   const data = (await res.json()) as ItunesSearchResult;
@@ -214,7 +253,12 @@ async function queryMusicBrainzCover(
   const escapedTitle = title.replace(/"/g, '');
   const mbQuery = `recording:"${escapedTitle}" AND artist:"${escapedArtist}"`;
   const url = `https://musicbrainz.org/ws/2/recording/?query=${encodeURIComponent(mbQuery)}&fmt=json&limit=1`;
-  const res = await fetch(url, { signal });
+  const res = await fetchWithResilience(url, {
+    signal,
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    retries: 1,
+    dedupe: false,
+  });
   if (!res.ok) return null;
 
   const data = (await res.json()) as MusicBrainzSearchResult;
@@ -222,7 +266,13 @@ async function queryMusicBrainzCover(
   if (!releaseId || !/^[a-f0-9-]{20,}$/i.test(releaseId)) return null;
 
   const coverUrl = `https://coverartarchive.org/release/${releaseId}/front-250`;
-  const coverRes = await fetch(coverUrl, { method: 'HEAD', signal });
+  const coverRes = await fetchWithResilience(coverUrl, {
+    method: 'HEAD',
+    signal,
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    retries: 1,
+    dedupe: false,
+  });
   if (!coverRes.ok) return null;
   return coverUrl;
 }

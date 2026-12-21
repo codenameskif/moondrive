@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { idbGet, idbSet } from './idbStore';
 import type {
   CanBusStatus,
   LauncherSettings,
@@ -116,10 +117,13 @@ function loadStoredEntries(): AppErrorLogEntry[] {
 function persistEntries(next: AppErrorLogEntry[]) {
   entriesCache = next;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    }
   } catch {
-    // Ignore storage quota errors inside WebView
+    // Ignore storage quota errors inside WebView; IndexedDB mirror retains full history
   }
+  void idbSet(STORAGE_KEY, next);
   for (const listener of listeners) {
     try {
       listener(next);
@@ -127,6 +131,36 @@ function persistEntries(next: AppErrorLogEntry[]) {
       // Never propagate subscriber failures back into logger
     }
   }
+}
+
+/** Restores error logs from IndexedDB when localStorage was evicted or exceeded quota. */
+export async function hydrateAppErrorLog(): Promise<AppErrorLogEntry[]> {
+  const stored = await idbGet<AppErrorLogEntry[]>(STORAGE_KEY);
+  if (!Array.isArray(stored) || stored.length === 0) {
+    return getAppErrorLog();
+  }
+  const current = loadStoredEntries();
+  if (current.length >= stored.length) {
+    return current;
+  }
+  const seen = new Set(current.map((e) => e.id));
+  const merged = [...current];
+  for (const entry of stored) {
+    if (entry && typeof entry.id === 'string' && !seen.has(entry.id)) {
+      seen.add(entry.id);
+      merged.push(entry);
+    }
+  }
+  merged.sort((a, b) => b.timestamp - a.timestamp);
+  entriesCache = merged.slice(0, MAX_LOG_ENTRIES);
+  for (const listener of listeners) {
+    try {
+      listener(entriesCache);
+    } catch {
+      // ignore subscriber failure
+    }
+  }
+  return entriesCache;
 }
 
 export function safeLocalStorageSet(

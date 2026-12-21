@@ -6,6 +6,7 @@ import {
   sanitizeWeatherLocation,
 } from '../utils/backup';
 import { safeLocalStorageSet } from '../utils/errorLog';
+import { fetchWithResilience } from '../utils/httpClient';
 import { getAppLocale, getLang, t, useLang } from '../utils/i18n';
 
 export interface HourlyWeatherItem {
@@ -249,11 +250,11 @@ async function fetchBigDataCloudCity(
   langCode: string,
   signal?: AbortSignal,
 ): Promise<BigDataCloudResponse | null> {
-  const res = await fetch(
+  const res = await fetchWithResilience(
     `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
       lat,
     )}&longitude=${encodeURIComponent(lon)}&localityLanguage=${encodeURIComponent(langCode)}`,
-    { signal },
+    { signal, timeoutMs: 8000, retries: 1, dedupe: false },
   );
   if (!res.ok) return null;
   return (await res.json()) as BigDataCloudResponse;
@@ -360,7 +361,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
         lon,
       )}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,surface_pressure,is_day,weather_code,wind_speed_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_sum,wind_speed_10m_max,sunrise,sunset&past_days=1&forecast_days=7&timezone=auto`;
 
-      const res = await fetch(url, { signal });
+      const res = await fetchWithResilience(url, { signal, timeoutMs: 12000, retries: 2, dedupe: false });
       if (!res.ok) {
         throw new CodedWeatherError('http');
       }
@@ -688,7 +689,12 @@ export function useWeather(gps: GpsReading, online: boolean) {
       }
 
       lastFetchedSourceRef.current = 'ip';
-      const ipRes = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal });
+      const ipRes = await fetchWithResilience('https://get.geojs.io/v1/ip/geo.json', {
+        signal,
+        timeoutMs: 8000,
+        retries: 1,
+        dedupe: false,
+      });
       if (!ipRes.ok) {
         throw new CodedWeatherError('geo_failed');
       }
@@ -823,7 +829,12 @@ export function useWeather(gps: GpsReading, online: boolean) {
       trimmed,
     )}&count=6&language=${getLang()}&format=json`;
     try {
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetchWithResilience(url, {
+        signal: controller.signal,
+        timeoutMs: 8000,
+        retries: 1,
+        dedupe: false,
+      });
       if (!res.ok) return [];
       const data = (await res.json()) as { results?: CitySearchResult[] };
       if (!Array.isArray(data.results)) return [];

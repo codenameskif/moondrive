@@ -30,7 +30,7 @@ function getCardinalLabel(dir: CardinalDirection): string {
   }
 }
 
-export const HomeCompassWidget: React.FC<HomeCompassWidgetProps> = ({ gps, reduceMotion }) => {
+export const HomeCompassWidget = React.memo<HomeCompassWidgetProps>(({ gps, reduceMotion }) => {
   useLang();
   const hasHeading =
     gps.available && gps.headingDeg !== null && Number.isFinite(gps.headingDeg);
@@ -120,4 +120,4 @@ export const HomeCompassWidget: React.FC<HomeCompassWidgetProps> = ({ gps, reduc
       </div>
     </div>
   );
-};
+});

@@ -53,7 +53,7 @@ interface AppsWidgetProps {
   onCycleSize: () => void;
 }
 
-export const AppsWidget: React.FC<AppsWidgetProps> = ({
+export const AppsWidget = React.memo<AppsWidgetProps>(({
   size,
   widgetStyle = 'compact',
   reduceMotion = false,
@@ -513,4 +513,4 @@ export const AppsWidget: React.FC<AppsWidgetProps> = ({
       )}
     </section>
   );
-};
+});

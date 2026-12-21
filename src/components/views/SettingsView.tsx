@@ -3,6 +3,7 @@ import {
   Archive,
   Car,
   CloudSun,
+  Cpu,
   Info,
   Music,
   Palette,
@@ -59,7 +60,8 @@ export type SettingsCategory =
   | 'system'
   | 'connections'
   | 'backup'
-  | 'apk';
+  | 'apk'
+  | 'about';
 
 export type SettingsTopTab =
   | 'view'
@@ -70,7 +72,8 @@ export type SettingsTopTab =
   | 'system'
   | 'connections'
   | 'backup'
-  | 'apk';
+  | 'apk'
+  | 'about';
 
 export function resolveSettingsTopTab(cat: SettingsCategory): SettingsTopTab {
   switch (cat) {
@@ -94,6 +97,8 @@ export function resolveSettingsTopTab(cat: SettingsCategory): SettingsTopTab {
       return 'backup';
     case 'apk':
       return 'apk';
+    case 'about':
+      return 'about';
   }
 }
 
@@ -107,7 +112,8 @@ export function getSettingsTopCats(): { id: SettingsTopTab; label: string; icon:
     { id: 'system', label: t('Основное'), icon: <SlidersHorizontal className="w-4 h-4 shrink-0" /> },
     { id: 'connections', label: t('Связь и авто'), icon: <Wifi className="w-4 h-4 shrink-0" /> },
     { id: 'backup', label: t('Копия и сброс'), icon: <Archive className="w-4 h-4 shrink-0" /> },
-    { id: 'apk', label: t('Система и обновления'), icon: <Info className="w-4 h-4 shrink-0" /> },
+    { id: 'apk', label: t('Система и обновления'), icon: <Cpu className="w-4 h-4 shrink-0" /> },
+    { id: 'about', label: t('О программе'), icon: <Info className="w-4 h-4 shrink-0" /> },
   ];
 }
 
@@ -178,6 +184,7 @@ interface SettingsViewProps {
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
   onResetDefaults: () => void;
   onTestDrivingMode: () => void;
+  onPreviewGreeting?: () => void;
   speedVolumeStatus?: SpeedVolumeStatus;
   githubUpdate?: UseGitHubUpdateResult;
 }
@@ -247,6 +254,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   onUpdateSettings,
   onResetDefaults,
   onTestDrivingMode,
+  onPreviewGreeting,
   speedVolumeStatus,
   githubUpdate: providedGithubUpdate,
 }) => {
@@ -264,7 +272,21 @@ export const SettingsView = React.memo<SettingsViewProps>(({
     },
     [onCategoryChange],
   );
-  const handleOpenApkDiagnostics = useCallback(() => setActiveTab('apk'), [setActiveTab]);
+  const [requestedApkSubTab, setRequestedApkSubTab] = useState<{
+    tab: 'overview' | 'permissions' | 'diagnostics';
+    nonce: number;
+  } | null>(null);
+  const handleOpenApkSubTab = useCallback(
+    (sub: 'overview' | 'permissions' | 'diagnostics') => {
+      setRequestedApkSubTab({ tab: sub, nonce: Date.now() });
+      setActiveTab('apk');
+    },
+    [setActiveTab],
+  );
+  const handleOpenApkDiagnostics = useCallback(
+    () => handleOpenApkSubTab('diagnostics'),
+    [handleOpenApkSubTab],
+  );
   const detailScrollRef = useRef<HTMLElement | null>(null);
 
   const scrollDetailToTop = useCallback(() => {
@@ -318,12 +340,16 @@ export const SettingsView = React.memo<SettingsViewProps>(({
       lang,
     ],
   );
-  const localGithubUpdate = useGitHubUpdate(!providedGithubUpdate);
+  const localGithubUpdate = useGitHubUpdate(
+    !providedGithubUpdate && settings.systemSettings.autoCheckUpdates !== false,
+  );
   const githubUpdate = providedGithubUpdate ?? localGithubUpdate;
 
   const dotColorFor = (id: SettingsTopTab) => {
+    if (id === 'about') {
+      return githubUpdate.hasUpdate ? 'bg-emerald-500' : null;
+    }
     if (id === 'apk') {
-      if (githubUpdate.hasUpdate) return 'bg-emerald-500';
       if (
         isNativeAndroid &&
         permissionsState?.summary &&
@@ -473,6 +499,10 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                 />
               )}
 
+          <div
+            key={`${activeTopTab}:${isPrimaryTab ? '' : activeTab}`}
+            className="space-y-5 md-subpanel-spring-in"
+          >
           {isPrimaryTab ? (
             <SettingsPrimaryTabs
               activeTab={activeTab}
@@ -492,6 +522,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
               onUpdateSettings={onUpdateSettings}
               onScrollTop={scrollDetailToTop}
               speedVolumeStatus={speedVolumeStatus}
+              onPreviewGreeting={onPreviewGreeting}
             />
           ) : (
             <SettingsSecondaryTabs
@@ -502,6 +533,8 @@ export const SettingsView = React.memo<SettingsViewProps>(({
               obdState={obdState}
               obdEvents={obdEvents}
               onOpenApkDiagnostics={handleOpenApkDiagnostics}
+              onOpenApkSubTab={handleOpenApkSubTab}
+              requestedApkSubTab={requestedApkSubTab}
               savedBtDevices={savedBtDevices}
               androidPairedDevices={androidPairedDevices}
               connectedBtDevices={connectedBtDevices}
@@ -552,6 +585,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
               githubUpdate={githubUpdate}
             />
           )}
+          </div>
             </>
           )}
         </section>

@@ -289,4 +289,46 @@ describe('SettingsView separate top-level categories', () => {
       screen.getByRole('button', { name: /Звук нажатия кнопок/i }),
     ).toBeInTheDocument();
   });
+
+  it('renders О программе as a separate sidebar tab matching the layout without update channel row', () => {
+    const onUpdateSettings = vi.fn();
+    function InteractiveAboutHarness() {
+      const [category, setCategory] = useState<SettingsCategory>('view');
+      return (
+        <SettingsView
+          {...makeSettingsViewProps(category, setCategory)}
+          onUpdateSettings={onUpdateSettings}
+        />
+      );
+    }
+
+    render(<InteractiveAboutHarness />);
+
+    const aboutTabBtn = screen.getByRole('button', { name: 'О программе' });
+    fireEvent.click(aboutTabBtn);
+
+    expect(screen.getByRole('heading', { name: 'О программе' })).toBeInTheDocument();
+    expect(screen.getByText('MOONDRIVE')).toBeInTheDocument();
+    expect(screen.getByText('MoonDrive · Auto Head Unit UI')).toBeInTheDocument();
+    expect(screen.queryByText('Официальная загрузка')).toBeNull();
+    expect(screen.getByText('Версия')).toBeInTheDocument();
+    expect(screen.getByText('Android головного устройства')).toBeInTheDocument();
+    expect(screen.getByText('Журнал сбоев')).toBeInTheDocument();
+    expect(screen.getByText('ОБНОВЛЕНИЯ')).toBeInTheDocument();
+    expect(screen.queryByText('Канал обновлений')).toBeNull();
+    expect(screen.getByText('Проверить обновления')).toBeInTheDocument();
+
+    const autoCheckSwitch = screen.getByRole('switch', { name: /Проверять обновления автоматически/i });
+    expect(autoCheckSwitch).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(autoCheckSwitch);
+    expect(onUpdateSettings).toHaveBeenCalledTimes(1);
+    const updater = onUpdateSettings.mock.calls[0][0] as (
+      prev: typeof DEFAULT_SETTINGS,
+    ) => typeof DEFAULT_SETTINGS;
+    expect(updater(DEFAULT_SETTINGS).systemSettings.autoCheckUpdates).toBe(false);
+
+    // Clicking crash logs jumps to Система и обновления -> Диагностика
+    fireEvent.click(screen.getByRole('button', { name: /Журнал сбоев/i }));
+    expect(screen.getByRole('radio', { name: 'Диагностика' })).toHaveAttribute('aria-checked', 'true');
+  });
 });

@@ -5,6 +5,7 @@ import type {
   BackgroundStyle,
   BuiltinDockItemId,
   CalendarReminder,
+  CarBrandLogoId,
   CurrencyCode,
   CustomPidDef,
   DateDisplayMode,
@@ -59,6 +60,32 @@ const VALID_BACKGROUND_STYLES: BackgroundStyle[] = [
 ];
 const VALID_DOCK_STYLES: DockStyle[] = ['classic', 'm3-expressive'];
 const VALID_DOCK_POSITIONS: DockPosition[] = ['bottom', 'left', 'right'];
+const VALID_CAR_BRAND_LOGOS: CarBrandLogoId[] = [
+  'none',
+  'toyota',
+  'lexus',
+  'bmw',
+  'mercedes',
+  'audi',
+  'vw',
+  'skoda',
+  'kia',
+  'hyundai',
+  'lada',
+  'honda',
+  'mazda',
+  'nissan',
+  'mitsubishi',
+  'subaru',
+  'chevrolet',
+  'renault',
+  'opel',
+  'volvo',
+  'tesla',
+  'geely',
+  'chery',
+  'haval',
+];
 const VALID_ACCENTS: AccentColor[] = [
   'nothing-red',
   'periwinkle',
@@ -106,7 +133,17 @@ const VALID_TPMS: TpmsUnit[] = ['bar', 'psi'];
 const VALID_SPEED_UNITS: SpeedUnitMode[] = ['auto', 'kmh', 'mph'];
 const VALID_DISTANCE_UNITS: DistanceUnitMode[] = ['same', 'km', 'mi'];
 const VALID_SPEED_VOLUME_SOURCES: SpeedVolumeSourceMode[] = ['auto', 'obd', 'gps'];
-const VALID_RESOLUTIONS: ResolutionPreset[] = ['auto', '1024x600', '1280x720', '2000x1200'];
+const VALID_RESOLUTIONS: ResolutionPreset[] = [
+  'auto',
+  '1024x600',
+  '1280x720',
+  '2000x1200',
+  '1280x480',
+  '1920x720',
+  '768x1024',
+  '800x1280',
+  '1080x1920',
+];
 const VALID_ANDROID_TARGETS: AndroidTarget[] = ['android-6', 'android-7+'];
 const VALID_TOUCH_SOUND_STYLES: TouchSoundStyle[] = ['ios', 'soft', 'click', 'glass', 'wood'];
 const VALID_DOCK_APPS: BuiltinDockItemId[] = [
@@ -169,7 +206,7 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'moon',
   'sun',
 ];
-const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather', 'contacts'];
+const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather', 'contacts', 'eco'];
 const VALID_WIDGET_SIZES: WidgetSize[] = ['compact', 'column', 'full'];
 const VALID_HOME_PRESETS: HomeLayoutPreset[] = ['bottom-row', 'three-columns'];
 const VALID_HOME_WIDGET_STYLES: HomeWidgetStyle[] = ['compact', 'expanded'];
@@ -368,6 +405,10 @@ export function sanitizeLauncherSettings(
   return {
     vehicleName: safeEditableString(input.vehicleName, 64, defaults.vehicleName),
     driverName: safeEditableString(input.driverName, 32, defaults.driverName),
+    carBrandLogo:
+      input.carBrandLogo && VALID_CAR_BRAND_LOGOS.includes(input.carBrandLogo)
+        ? input.carBrandLogo
+        : (defaults.carBrandLogo ?? 'none'),
     canWsUrl: safeBoundedString(input.canWsUrl, 128, defaults.canWsUrl),
     obdWifiAddress: safeString(input.obdWifiAddress, 64, defaults.obdWifiAddress ?? '192.168.0.10:35000'),
     themeSettings: {
@@ -584,6 +625,13 @@ export function sanitizeLauncherSettings(
     },
     statusBarSettings: {
       enabled: Boolean(input.statusBarSettings?.enabled ?? defaults.statusBarSettings.enabled ?? true),
+      style:
+        input.statusBarSettings?.style === 'pill' || input.statusBarSettings?.style === 'classic'
+          ? input.statusBarSettings.style
+          : (defaults.statusBarSettings.style ?? 'classic'),
+      showOnlyActive: Boolean(
+        input.statusBarSettings?.showOnlyActive ?? defaults.statusBarSettings.showOnlyActive ?? false,
+      ),
       showClock: Boolean(input.statusBarSettings?.showClock ?? defaults.statusBarSettings.showClock),
       showSeconds: Boolean(input.statusBarSettings?.showSeconds ?? defaults.statusBarSettings.showSeconds),
       timeFormat:
@@ -989,6 +1037,9 @@ export function sanitizeLauncherSettings(
         VALID_TOUCH_SOUND_STYLES.includes(input.systemSettings.touchSoundStyle)
           ? input.systemSettings.touchSoundStyle
           : defaults.systemSettings.touchSoundStyle ?? 'ios',
+      autoCheckUpdates: Boolean(
+        input.systemSettings?.autoCheckUpdates ?? defaults.systemSettings.autoCheckUpdates ?? true,
+      ),
     },
     customPids: Array.isArray(input.customPids)
       ? input.customPids

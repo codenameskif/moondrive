@@ -148,7 +148,7 @@ function formatUpdatedClock(updatedAt: number | undefined): string | null {
   return `${hh}:${mm}`;
 }
 
-export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
+export const WeatherWidget = React.memo<WeatherWidgetProps>(({
   size,
   widgetStyle = 'compact',
   now,
@@ -454,4 +454,4 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       </button>
     </section>
   );
-};
+});

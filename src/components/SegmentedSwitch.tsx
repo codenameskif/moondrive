@@ -49,7 +49,7 @@ export function SegmentedSwitch<T extends string | number>({
       {activeIndex >= 0 && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-full bg-white dark:bg-zinc-700 shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:shadow-none dark:ring-1 dark:ring-zinc-600/80 transition-transform duration-200 ease-out motion-reduce:transition-none"
+          className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-full bg-white dark:bg-zinc-700 shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:shadow-none dark:ring-1 dark:ring-zinc-600/80 md-spring-thumb motion-reduce:transition-none"
           style={{
             width: `calc((100% - 8px) / ${count})`,
             transform: `translateX(${activeIndex * 100}%)`,

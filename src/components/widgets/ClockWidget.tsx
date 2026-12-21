@@ -233,7 +233,7 @@ interface ClockWidgetProps {
   onCycleSize: () => void;
 }
 
-export const ClockWidget: React.FC<ClockWidgetProps> = ({
+export const ClockWidget = React.memo<ClockWidgetProps>(({
   size,
   widgetStyle = 'compact',
   timeFormat = 'auto',
@@ -564,4 +564,4 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
       )}
     </section>
   );
-};
+});

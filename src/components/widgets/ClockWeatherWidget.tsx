@@ -43,7 +43,7 @@ interface ClockWeatherWidgetProps {
   onCycleSize: () => void;
 }
 
-export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
+export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
   size,
   widgetStyle = 'compact',
   now,
@@ -441,4 +441,4 @@ export const ClockWeatherWidget: React.FC<ClockWeatherWidgetProps> = ({
       )}
     </section>
   );
-};
+});

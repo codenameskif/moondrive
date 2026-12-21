@@ -30,7 +30,7 @@ const TIRE_FILL: Record<TireSeverity, string> = {
   crit: '#f43f5e',
 };
 
-export const HomeTpmsWidget: React.FC<HomeTpmsWidgetProps> = ({
+export const HomeTpmsWidget = React.memo<HomeTpmsWidgetProps>(({
   telemetry,
   tpmsUnit,
   tpmsStatus,
@@ -161,4 +161,4 @@ export const HomeTpmsWidget: React.FC<HomeTpmsWidgetProps> = ({
       </div>
     </button>
   );
-};
+});

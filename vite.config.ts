@@ -192,6 +192,46 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      chunkSizeWarningLimit: 700,
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (id.includes('node_modules')) {
+              if (
+                id.includes('/react/') ||
+                id.includes('/react-dom/') ||
+                id.includes('/scheduler/')
+              ) {
+                return 'vendor-react';
+              }
+              if (id.includes('/lucide-react/')) {
+                return 'vendor-icons';
+              }
+              return undefined;
+            }
+            const normalized = id.replace(/\\/g, '/');
+            if (
+              normalized.includes('/src/utils/obd') ||
+              normalized.includes('/src/hooks/obd/')
+            ) {
+              return 'obd-engine';
+            }
+            if (
+              normalized.includes('/src/utils/errorLog') ||
+              normalized.includes('/src/utils/driverBriefing') ||
+              normalized.includes('/src/utils/githubUpdater')
+            ) {
+              return 'diagnostics';
+            }
+            if (normalized.includes('/src/utils/osm')) {
+              return 'osm-data';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     server: {
       host: '0.0.0.0',
       port: 3000,

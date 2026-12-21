@@ -31,7 +31,7 @@ function getThermalTintClasses(pct: number): { bar: string; icon: string } {
   };
 }
 
-export const EngineWarmupWidget: React.FC<EngineWarmupWidgetProps> = ({
+export const EngineWarmupWidget = React.memo<EngineWarmupWidgetProps>(({
   phase,
   coolantTempC,
   progressPct,
@@ -151,4 +151,4 @@ export const EngineWarmupWidget: React.FC<EngineWarmupWidgetProps> = ({
       </div>
     </div>
   );
-};
+});
