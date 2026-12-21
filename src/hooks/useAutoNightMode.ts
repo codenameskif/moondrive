@@ -320,6 +320,11 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
       } else {
         root.classList.remove('dark');
       }
+      if (dark && themeSettings.amoledBlack) {
+        root.classList.add('amoled');
+      } else {
+        root.classList.remove('amoled');
+      }
     };
 
     if (wasDark !== null && wasDark !== isDark) {
@@ -354,6 +359,7 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
     root.style.setProperty('--font-sans', chosenFont);
   }, [
     isDark,
+    themeSettings.amoledBlack,
     themeSettings.accentColor,
     themeSettings.reduceMotion,
     themeSettings.effectsMode,

@@ -31,6 +31,100 @@ export function getContactInitials(name: string): string {
   return trimmed.slice(0, 2).toUpperCase();
 }
 
+const T9_CHAR_MAP: Record<string, string> = {
+  a: '2', b: '2', c: '2',
+  d: '3', e: '3', f: '3',
+  g: '4', h: '4', i: '4',
+  j: '5', k: '5', l: '5',
+  m: '6', n: '6', o: '6',
+  p: '7', q: '7', r: '7', s: '7',
+  t: '8', u: '8', v: '8',
+  w: '9', x: '9', y: '9', z: '9',
+  // Russian / Cyrillic T9 layout
+  а: '2', б: '2', в: '2', г: '2',
+  д: '3', е: '3', ё: '3', ж: '3', з: '3',
+  и: '4', й: '4', к: '4', л: '4',
+  м: '5', н: '5', о: '5', п: '5',
+  р: '6', с: '6', т: '6', у: '6',
+  ф: '7', х: '7', ц: '7', ч: '7',
+  ш: '8', щ: '8', ъ: '8', ы: '8',
+  ь: '9', э: '9', ю: '9', я: '9',
+  // Kazakh-specific Cyrillic extensions mapped to base letters
+  ә: '2', ғ: '2', қ: '4', ң: '5', ө: '6', ұ: '6', ү: '6', һ: '7', і: '4',
+};
+
+export function textToT9Digits(text: string): string {
+  const lower = text.toLowerCase();
+  let out = '';
+  for (let i = 0; i < lower.length; i += 1) {
+    const ch = lower[i];
+    if (ch >= '0' && ch <= '9') {
+      out += ch;
+    } else if (T9_CHAR_MAP[ch]) {
+      out += T9_CHAR_MAP[ch];
+    }
+  }
+  return out;
+}
+
+export function matchT9Contacts(
+  contacts: PhoneContact[],
+  dialed: string,
+  limit = 3,
+): PhoneContact[] {
+  const query = dialed.replace(/\D/g, '');
+  if (!query || contacts.length === 0) return [];
+
+  const ranked: Array<{ contact: PhoneContact; score: number }> = [];
+
+  for (const contact of contacts) {
+    const phoneDigits = contact.number.replace(/\D/g, '');
+    const fullNameDigits = textToT9Digits(contact.name);
+    const words = contact.name.split(/\s+/).filter(Boolean).map(textToT9Digits);
+
+    let bestScore = Infinity;
+
+    if (phoneDigits) {
+      if (phoneDigits === query) {
+        bestScore = Math.min(bestScore, 0);
+      } else if (phoneDigits.startsWith(query)) {
+        bestScore = Math.min(bestScore, 10);
+      } else if (
+        phoneDigits.length > query.length + 1 &&
+        (phoneDigits.startsWith(`7${query}`) ||
+          phoneDigits.startsWith(`8${query}`) ||
+          phoneDigits.startsWith(`1${query}`))
+      ) {
+        bestScore = Math.min(bestScore, 15);
+      } else if (phoneDigits.includes(query)) {
+        bestScore = Math.min(bestScore, 40);
+      }
+    }
+
+    if (fullNameDigits) {
+      if (fullNameDigits.startsWith(query)) {
+        bestScore = Math.min(bestScore, 20);
+      } else if (words.some((w) => w.startsWith(query))) {
+        bestScore = Math.min(bestScore, 25);
+      } else if (fullNameDigits.includes(query)) {
+        bestScore = Math.min(bestScore, 50);
+      }
+    }
+
+    if (bestScore < Infinity) {
+      const favoriteBoost = contact.favorite ? -3 : 0;
+      ranked.push({ contact, score: bestScore + favoriteBoost });
+    }
+  }
+
+  ranked.sort((a, b) => {
+    if (a.score !== b.score) return a.score - b.score;
+    return a.contact.name.localeCompare(b.contact.name);
+  });
+
+  return ranked.slice(0, limit).map((item) => item.contact);
+}
+
 export function loadStoredContacts(): PhoneContact[] {
   try {
     if (typeof localStorage === 'undefined') return [];

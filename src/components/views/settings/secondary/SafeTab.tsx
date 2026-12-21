@@ -74,7 +74,12 @@ export const SafeTab: React.FC<SafeTabProps> = ({
           }
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 car-transition ${
+            safety.autoDrivingMode ? '' : 'opacity-50 pointer-events-none select-none'
+          }`}
+          aria-disabled={!safety.autoDrivingMode}
+        >
           <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
             {t('Порог включения по скорости')}
           </div>
@@ -83,6 +88,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
             options={([20, 30, 40] as const).map((kmh) => ({
               value: kmh,
               label: t('{} км/ч', kmh),
+              disabled: !safety.autoDrivingMode,
             }))}
             onChange={(drivingSpeedThreshold) =>
               onUpdateSettings((p) => ({
@@ -128,7 +134,12 @@ export const SafeTab: React.FC<SafeTabProps> = ({
           }
         />
 
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+        <div
+          className={`p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3 car-transition ${
+            safety.speedLimitAlert ? '' : 'opacity-50 pointer-events-none select-none'
+          }`}
+          aria-disabled={!safety.speedLimitAlert}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-sm font-medium">{t('Порог скорости для оповещения')}</div>
@@ -142,6 +153,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
                 max={240}
                 fallback={60}
                 integer
+                disabled={!safety.speedLimitAlert}
                 value={safety.speedLimitKmh}
                 onChange={(nextVal) =>
                   onUpdateSettings((p) => ({
@@ -165,6 +177,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
               options={[50, 60, 65, 70].map((val) => ({
                 value: val,
                 label: t('{} км/ч', val),
+                disabled: !safety.speedLimitAlert,
               }))}
               onChange={(speedLimitKmh) =>
                 onUpdateSettings((p) => ({
@@ -183,8 +196,9 @@ export const SafeTab: React.FC<SafeTabProps> = ({
             </span>
             <button
               type="button"
+              disabled={!safety.speedLimitAlert}
               onClick={playSpeedLimitBeep}
-              className="min-h-[36px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[36px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
             >
               <Volume2 className="w-3.5 h-3.5" />
               {t('Проверить сигнал')}
@@ -230,93 +244,118 @@ export const SafeTab: React.FC<SafeTabProps> = ({
               }
             />
 
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="text-sm font-medium">{t('Допуск к ограничению')}</div>
-                <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {t('Предупреждать о превышении сверх дорожного знака')}
+            {(() => {
+              const roadAssistOn = safety.osmRoadAssistEnabled ?? true;
+              const roadLimitActive = roadAssistOn && (safety.osmUseRoadLimit ?? true);
+              return (
+                <div
+                  className={`p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3 car-transition ${
+                    roadLimitActive ? '' : 'opacity-50 pointer-events-none select-none'
+                  }`}
+                  aria-disabled={!roadLimitActive}
+                >
+                  <div>
+                    <div className="text-sm font-medium">{t('Допуск к ограничению')}</div>
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                      {t('Предупреждать о превышении сверх дорожного знака')}
+                    </div>
+                  </div>
+                  <SegmentedSwitch<OsmSpeedToleranceKmh>
+                    value={safety.osmSpeedToleranceKmh ?? 10}
+                    options={([0, 5, 10, 15, 20] as OsmSpeedToleranceKmh[]).map((val) => ({
+                      value: val,
+                      label: `+${val}`,
+                      disabled: !roadLimitActive,
+                    }))}
+                    onChange={(osmSpeedToleranceKmh) =>
+                      onUpdateSettings((p) => ({
+                        ...p,
+                        safetySettings: { ...p.safetySettings, osmSpeedToleranceKmh },
+                      }))
+                    }
+                    size="sm"
+                    ariaLabel={t('Допуск к ограничению скорости')}
+                  />
                 </div>
-              </div>
-              <SegmentedSwitch<OsmSpeedToleranceKmh>
-                value={safety.osmSpeedToleranceKmh ?? 10}
-                options={([0, 5, 10, 15, 20] as OsmSpeedToleranceKmh[]).map((val) => ({
-                  value: val,
-                  label: `+${val}`,
-                }))}
-                onChange={(osmSpeedToleranceKmh) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    safetySettings: { ...p.safetySettings, osmSpeedToleranceKmh },
-                  }))
-                }
-                size="sm"
-                ariaLabel={t('Допуск к ограничению скорости')}
-              />
-            </div>
+              );
+            })()}
 
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-sm font-medium">
-                    {t('Камеры, переезды и тоннели')}
+            {(() => {
+              const roadAssistOn = safety.osmRoadAssistEnabled ?? true;
+              const hazardAlertsOn = roadAssistOn && (safety.osmHazardAlertsEnabled ?? true);
+              const hazardSoundActive = hazardAlertsOn && (safety.osmHazardSoundEnabled ?? true);
+              return (
+                <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium">
+                        {t('Камеры, переезды и тоннели')}
+                      </div>
+                      <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                        {t('Предупреждение с дистанцией и коротким звуковым сигналом')}
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      disabled={!roadAssistOn}
+                      checked={hazardAlertsOn}
+                      onChange={(v) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          safetySettings: { ...p.safetySettings, osmHazardAlertsEnabled: v },
+                        }))
+                      }
+                      ariaLabel={t('Предупреждать о камерах, переездах и тоннелях')}
+                    />
                   </div>
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {t('Предупреждение с дистанцией и коротким звуковым сигналом')}
-                  </div>
-                </div>
-                <ToggleSwitch
-                  checked={safety.osmHazardAlertsEnabled ?? true}
-                  onChange={(v) =>
-                    onUpdateSettings((p) => ({
-                      ...p,
-                      safetySettings: { ...p.safetySettings, osmHazardAlertsEnabled: v },
-                    }))
-                  }
-                  ariaLabel={t('Предупреждать о камерах, переездах и тоннелях')}
-                />
-              </div>
 
-              <div className="flex items-center justify-between gap-3 pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70">
-                <div className="min-w-0">
-                  <div className="text-sm font-medium">
-                    {t('Звуковой сигнал приближения')}
-                  </div>
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {t('Короткий сигнал при приближении к камере, переезду или тоннелю')}
-                  </div>
-                </div>
-                <ToggleSwitch
-                  checked={safety.osmHazardSoundEnabled ?? true}
-                  onChange={(v) =>
-                    onUpdateSettings((p) => ({
-                      ...p,
-                      safetySettings: { ...p.safetySettings, osmHazardSoundEnabled: v },
-                    }))
-                  }
-                  ariaLabel={t('Звуковой сигнал при приближении к камере или переезду')}
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70">
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {t(
-                    'Локальный кэш дорог: {} зон (~{} КБ)',
-                    osmCacheStats.tileCount,
-                    osmCacheStats.approxKb,
-                  )}
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={playHazardAlertBeep}
-                    className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  <div
+                    className={`flex items-center justify-between gap-3 pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70 car-transition ${
+                      hazardAlertsOn ? '' : 'opacity-50'
+                    }`}
+                    aria-disabled={!hazardAlertsOn}
                   >
-                    <Volume2 className="w-3.5 h-3.5" />
-                    {t('Тон радара')}
-                  </button>
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium">
+                        {t('Звуковой сигнал приближения')}
+                      </div>
+                      <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                        {t('Короткий сигнал при приближении к камере, переезду или тоннелю')}
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      disabled={!hazardAlertsOn}
+                      checked={hazardSoundActive}
+                      onChange={(v) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          safetySettings: { ...p.safetySettings, osmHazardSoundEnabled: v },
+                        }))
+                      }
+                      ariaLabel={t('Звуковой сигнал при приближении к камере или переезду')}
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70">
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                      {t(
+                        'Локальный кэш дорог: {} зон (~{} КБ)',
+                        osmCacheStats.tileCount,
+                        osmCacheStats.approxKb,
+                      )}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={!hazardSoundActive}
+                        onClick={playHazardAlertBeep}
+                        className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        {t('Тон радара')}
+                      </button>
                   <button
                     type="button"
-                    disabled={osmCacheStats.tileCount === 0}
+                    disabled={!(safety.osmRoadAssistEnabled ?? true) || osmCacheStats.tileCount === 0}
                     onClick={clearOsmTileCache}
                     className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                   >
@@ -325,7 +364,9 @@ export const SafeTab: React.FC<SafeTabProps> = ({
                   </button>
                 </div>
               </div>
-            </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -347,17 +388,30 @@ export const SafeTab: React.FC<SafeTabProps> = ({
             }
           />
 
-          <ToggleCard
-            label={t('Показывать Эко-рейтинг на главном экране')}
-            hint={t('Прозрачный виджет в верхней зоне главного экрана без фона и рамки')}
-            checked={settings.launcherLayout.showHomeEco}
-            onChange={(showHomeEco) =>
-              onUpdateSettings((p) => ({
-                ...p,
-                launcherLayout: { ...p.launcherLayout, showHomeEco },
-              }))
-            }
-          />
+          {(() => {
+            const isEcoEnabled = safety.ecoScoreEnabled ?? true;
+            const isBottomRowPreset = settings.launcherLayout.homePreset === 'bottom-row';
+            const canShowHomeEco = isEcoEnabled && isBottomRowPreset;
+            const ecoHint = !isEcoEnabled
+              ? t('Сначала включите «Оценка плавности вождения (Eco-score)»')
+              : !isBottomRowPreset
+                ? t('Доступно только для «Макет 1 · Три виджета внизу»')
+                : t('Прозрачный виджет в верхней зоне главного экрана без фона и рамки');
+            return (
+              <ToggleCard
+                label={t('Показывать Эко-рейтинг на главном экране')}
+                hint={ecoHint}
+                disabled={!canShowHomeEco}
+                checked={canShowHomeEco && settings.launcherLayout.showHomeEco}
+                onChange={(showHomeEco) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    launcherLayout: { ...p.launcherLayout, showHomeEco },
+                  }))
+                }
+              />
+            );
+          })()}
 
           <ToggleCard
             label={t('Таймер усталости с напоминанием об отдыхе')}

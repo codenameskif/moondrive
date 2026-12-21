@@ -177,9 +177,9 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
   calendarOpen = false,
 }) => {
   useLang();
-  const showClock = statusBarSettings?.showClock ?? true;
+  const showClock = statusBarSettings?.showClock ?? false;
   const showSeconds = statusBarSettings?.showSeconds ?? false;
-  const barStyle = statusBarSettings?.style ?? 'classic';
+  const barStyle = statusBarSettings?.style ?? 'pill';
   const isPill = barStyle === 'pill';
   const showOnlyActive = statusBarSettings?.showOnlyActive ?? false;
   const iconSizeClass = isPill ? 'w-4 h-4' : 'w-3.5 h-3.5';
@@ -192,7 +192,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
   const satIconClass = 'w-3 h-3';
   const clock = useNow(showSeconds ? 1000 : 60_000);
   const timeFormat = statusBarSettings?.timeFormat ?? 'auto';
-  const dateDisplay = statusBarSettings?.dateDisplay ?? 0;
+  const dateDisplay = statusBarSettings?.dateDisplay ?? 3;
   const showCityInWeather = statusBarSettings?.showCityInWeather ?? false;
   const openCalendarOnClockClick = statusBarSettings?.openCalendarOnClockClick ?? true;
   const canOpenCalendar = Boolean(onOpenCalendar) && openCalendarOnClockClick;
@@ -693,9 +693,19 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             className={`${iconBtnSizeClass} flex items-center justify-center text-zinc-700 dark:text-zinc-300 ${pillHoverClass} car-transition cursor-pointer`}
           >
             {isDark ? (
-              <Moon className={`${iconSizeClass} text-[var(--accent-color)]`} />
+              <Moon
+                className={`${iconSizeClass} text-[var(--accent-color)]`}
+                fill="currentColor"
+                stroke="currentColor"
+                strokeWidth={0.5}
+              />
             ) : (
-              <Sun className={iconSizeClass} />
+              <Sun
+                className={iconSizeClass}
+                fill="currentColor"
+                stroke="currentColor"
+                strokeWidth={2}
+              />
             )}
           </button>
         );

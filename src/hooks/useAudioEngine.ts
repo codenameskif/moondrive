@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { EQ_FREQ_LABELS } from '../data/defaults';
 import type { AudioSettings, MediaSource, MediaTrack } from '../types/launcher';
-import type { ExternalMediaSessionState, NativeMediaControlAction } from '../types/nativeBridge';
+import type {
+  ExternalMediaHistoryItem,
+  ExternalMediaSessionState,
+  NativeMediaControlAction,
+} from '../types/nativeBridge';
 import { BACKUP_RESTORED_EVENT, notifyExtraStoreDirty, sanitizeFmPresets } from '../utils/backup';
 import { buildCoverQueryParts, fetchAlbumCoverArt, getCachedCoverArt } from '../utils/coverArt';
 import { recordAppError, safeLocalStorageSet } from '../utils/errorLog';
@@ -20,6 +24,8 @@ import {
 const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000];
 const FM_PRESETS_KEY = 'moondrive_fm_presets_v1';
 const LEGACY_FM_PRESETS_KEY = 'monodrive_fm_presets_v1';
+const EXTERNAL_MEDIA_HISTORY_KEY = 'moondrive_external_media_history_v1';
+const MAX_EXTERNAL_HISTORY = 30;
 
 export interface FmPreset {
   freq: string;
@@ -33,6 +39,30 @@ function loadFmPresets(): FmPreset[] {
       localStorage.getItem(LEGACY_FM_PRESETS_KEY);
     if (!raw) return [];
     return sanitizeFmPresets(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+function loadExternalMediaHistory(): ExternalMediaHistoryItem[] {
+  try {
+    const raw = localStorage.getItem(EXTERNAL_MEDIA_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is ExternalMediaHistoryItem => {
+        if (!item || typeof item !== 'object') return false;
+        const rec = item as Record<string, unknown>;
+        return (
+          typeof rec.key === 'string' &&
+          typeof rec.title === 'string' &&
+          rec.title.trim().length > 0 &&
+          typeof rec.artist === 'string' &&
+          typeof rec.playedAt === 'number'
+        );
+      })
+      .slice(0, MAX_EXTERNAL_HISTORY);
   } catch {
     return [];
   }
@@ -91,6 +121,9 @@ export function useAudioEngine(
   const [fmFrequency, setFmFrequencyState] = useState<string>('87.5');
   const [fmPresets, setFmPresets] = useState<FmPreset[]>(() => loadFmPresets());
   const [externalMedia, setExternalMedia] = useState<ExternalMediaSessionState | null>(null);
+  const [externalMediaHistory, setExternalMediaHistory] = useState<ExternalMediaHistoryItem[]>(() =>
+    loadExternalMediaHistory(),
+  );
   const [fetchedArtwork, setFetchedArtwork] = useState<{ key: string; url: string } | null>(null);
 
   const localElapsedRef = useRef<number>(0);
@@ -455,9 +488,48 @@ export function useAudioEngine(
       }
       const prev = prevExternalMediaRef.current;
       const trackChanged =
-        prev?.packageName !== session.packageName || prev?.title !== session.title;
+        prev?.packageName !== session.packageName ||
+        prev?.title !== session.title ||
+        prev?.artist !== session.artist;
       prevExternalMediaRef.current = session;
       setExternalMedia(session);
+
+      const cleanTitle = session.title?.trim() ?? '';
+      const cleanApp = session.appName?.trim() ?? '';
+      const isRealTrack = cleanTitle.length > 0 && cleanTitle !== cleanApp;
+      if (isRealTrack && (trackChanged || !prev)) {
+        const cleanArtist = session.artist?.trim() || cleanApp || 'Android MediaSession';
+        const key = `${session.packageName || 'ext'}::${cleanTitle.toLowerCase()}::${cleanArtist.toLowerCase()}`;
+        const entry: ExternalMediaHistoryItem = {
+          key,
+          packageName: session.packageName,
+          appName: session.appName,
+          title: cleanTitle,
+          artist: cleanArtist,
+          album: session.album?.trim() || undefined,
+          durationSec:
+            typeof session.durationSec === 'number' && session.durationSec > 0
+              ? session.durationSec
+              : undefined,
+          playedAt: Date.now(),
+        };
+        setExternalMediaHistory((prevList) => {
+          const head = prevList[0];
+          if (
+            head &&
+            head.key === entry.key &&
+            (head.durationSec ?? 0) === (entry.durationSec ?? 0)
+          ) {
+            return prevList;
+          }
+          const next = [entry, ...prevList.filter((item) => item.key !== entry.key)].slice(
+            0,
+            MAX_EXTERNAL_HISTORY,
+          );
+          safeLocalStorageSet(EXTERNAL_MEDIA_HISTORY_KEY, JSON.stringify(next));
+          return next;
+        });
+      }
 
       if (trackChanged) {
         lastExternalSeekRef.current = null;
@@ -1034,6 +1106,19 @@ export function useAudioEngine(
     return true;
   }, []);
 
+  const skipToExternalQueueItem = useCallback(
+    (queueId: number) => {
+      if (!Number.isSafeInteger(queueId) || queueId < 0) return;
+      invokeMediaControl('skipToQueueItem', queueId);
+    },
+    [invokeMediaControl],
+  );
+
+  const clearExternalMediaHistory = useCallback(() => {
+    setExternalMediaHistory([]);
+    safeLocalStorageSet(EXTERNAL_MEDIA_HISTORY_KEY, '[]');
+  }, []);
+
   return {
     tracks,
     currentTrack,
@@ -1042,6 +1127,9 @@ export function useAudioEngine(
     getElapsedSec,
     subscribeElapsed,
     externalMedia: resolvedExternalMedia,
+    externalMediaHistory,
+    skipToExternalQueueItem,
+    clearExternalMediaHistory,
     usingExternalMedia,
     setElapsedSec: seekTo,
     shuffle,

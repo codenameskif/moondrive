@@ -27,7 +27,7 @@ export interface BackupTabProps {
   appLogs: AppErrorLogEntry[];
   systemEvents: SystemEventLogEntry[];
   totalIssueCount: number;
-  setApkSubTab: React.Dispatch<React.SetStateAction<'overview' | 'permissions' | 'diagnostics'>>;
+  setApkSubTab: React.Dispatch<React.SetStateAction<'permissions' | 'diagnostics'>>;
   handleDownloadDiagnosticLog: () => void;
   handleCopyDiagnosticLog: () => Promise<void>;
   handleShareDiagnosticLog: () => Promise<void>;

@@ -131,7 +131,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   rpm = null,
   rpmWarn = 5200,
   rpmCrit = 6000,
-  backgroundStyle = 'aero',
+  backgroundStyle = 'orbit',
   reduceMotion,
   volume,
   isPlaying,

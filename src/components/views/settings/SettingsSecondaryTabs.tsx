@@ -75,8 +75,8 @@ export interface SecondaryTabsProps {
   obdState?: ObdDiagnosticsState;
   obdEvents: ObdAlertEvent[];
   onOpenApkDiagnostics?: () => void;
-  onOpenApkSubTab?: (sub: 'overview' | 'permissions' | 'diagnostics') => void;
-  requestedApkSubTab?: { tab: 'overview' | 'permissions' | 'diagnostics'; nonce: number } | null;
+  onOpenApkSubTab?: (sub: 'permissions' | 'diagnostics') => void;
+  requestedApkSubTab?: { tab: 'permissions' | 'diagnostics'; nonce: number } | null;
   savedBtDevices: BluetoothDevice[];
   androidPairedDevices: BluetoothDevice[];
   connectedBtDevices: BluetoothDevice[];
@@ -191,7 +191,6 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
   const lang = useLang();
   const localGithubUpdate = useGitHubUpdate(false);
   const updater = githubUpdate ?? localGithubUpdate;
-  const [notesExpanded, setNotesExpanded] = useState<boolean>(false);
   const [logTitle, setLogTitle] = useState<string>('');
   const [logNote, setLogNote] = useState<string>('');
   const [editingThreshold, setEditingThreshold] = useState<ObdThresholdKey | null>(null);
@@ -214,7 +213,7 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
   const [anrNotice, setAnrNotice] = useState<string | null>(null);
   const [anrUploading, setAnrUploading] = useState<boolean>(false);
   const [sysLogFilter, setSysLogFilter] = useState<'all' | 'issues' | 'app' | 'android'>('all');
-  const [apkSubTab, setApkSubTab] = useState<'overview' | 'permissions' | 'diagnostics'>('overview');
+  const [apkSubTab, setApkSubTab] = useState<'permissions' | 'diagnostics'>('permissions');
 
   useEffect(() => {
     if (requestedApkSubTab) {
@@ -756,6 +755,7 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
         deviceFeatures={deviceFeatures}
         launcherStatus={launcherStatus}
         headUnitPlatform={headUnitPlatform}
+        permissionsState={permissionsState}
         isNativeAndroid={isNativeAndroid}
         totalIssueCount={totalIssueCount}
         updater={updater}
@@ -767,6 +767,7 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
           if (onOpenApkSubTab) onOpenApkSubTab('permissions');
           else setApkSubTab('permissions');
         }}
+        onOpenFirstRunWizard={onOpenFirstRunWizard}
         onUpdateSettings={onUpdateSettings}
       />
     );
@@ -774,21 +775,16 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
 
   return (
     <AboutApkTab
-      lang={lang}
       platformVendorBadge={platformVendorBadge}
       settings={settings}
       capabilities={capabilities}
       deviceFeatures={deviceFeatures}
-      launcherStatus={launcherStatus}
       systemEvents={systemEvents}
       anrTelemetry={anrTelemetry}
       permissionsState={permissionsState}
       permissionFeedback={permissionFeedback}
       isNativeAndroid={isNativeAndroid}
       headUnitPlatform={headUnitPlatform}
-      updater={updater}
-      notesExpanded={notesExpanded}
-      setNotesExpanded={setNotesExpanded}
       apkNotice={apkNotice}
       setApkNotice={setApkNotice}
       diagNotice={diagNotice}
@@ -819,12 +815,10 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
       handleUploadAnrNow={handleUploadAnrNow}
       handleClearAnr={handleClearAnr}
       onRefreshSystemDiagnostics={onRefreshSystemDiagnostics}
-      onRequestDefaultLauncher={onRequestDefaultLauncher}
       onRecheckPermissions={onRecheckPermissions}
       onRequestPermission={onRequestPermission}
       onRequestAllRuntimePermissions={onRequestAllRuntimePermissions}
       onOpenPermissionSettings={onOpenPermissionSettings}
-      onOpenFirstRunWizard={onOpenFirstRunWizard}
       onUpdateSettings={onUpdateSettings}
     />
   );

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bluetooth,
   Delete,
@@ -31,6 +31,7 @@ import {
   sanitizePhoneContacts,
 } from '../../utils/backup';
 import { safeLocalStorageSet } from '../../utils/errorLog';
+import { matchT9Contacts } from '../../utils/phoneContacts';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 
 interface PhoneViewProps {
@@ -104,6 +105,8 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
   const [confirmClearLogs, setConfirmClearLogs] = useTimedConfirm<boolean>();
   const [confirmDeleteContactId, setConfirmDeleteContactId] = useTimedConfirm<string>();
   const listScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const t9Matches = useMemo(() => matchT9Contacts(contacts, dialed, 3), [contacts, dialed]);
 
   const skipCallLogsDirtyRef = useRef<boolean>(true);
   const skipContactsDirtyRef = useRef<boolean>(true);
@@ -481,6 +484,48 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                   {dialed || t('Введите номер')}
                 </span>
               </div>
+
+              {/* T9 Contact Suggestions */}
+              {t9Matches.length > 0 && (
+                <div
+                  role="listbox"
+                  aria-label={t('Подсказки контактов')}
+                  className="w-full max-h-[54px] lg:max-h-[106px] [@media(max-height:660px)]:max-h-[50px] overflow-y-auto car-scroll flex flex-col gap-1.5 shrink-0"
+                >
+                  {t9Matches.map((match) => (
+                    <button
+                      key={match.id}
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      disabled={!canDial}
+                      onClick={() => startCall(match.name, match.number)}
+                      className="w-full min-h-[44px] px-2.5 py-1.5 rounded-xl bg-zinc-100/90 dark:bg-white/[0.07] hover:bg-zinc-200/80 dark:hover:bg-white/[0.12] flex items-center gap-2.5 text-left cursor-pointer disabled:opacity-45 car-transition active:scale-[0.98]"
+                    >
+                      <span
+                        className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-xs font-bold"
+                        style={{
+                          backgroundColor: 'color-mix(in srgb, var(--accent-color) 18%, transparent)',
+                          color: 'var(--accent-color)',
+                        }}
+                      >
+                        {getInitial(match.name)}
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate leading-tight">
+                          {match.name}
+                        </span>
+                        <span className="block text-[11px] font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate leading-tight mt-0.5">
+                          {match.number}
+                        </span>
+                      </span>
+                      <span className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-emerald-500 dark:text-emerald-400 bg-emerald-500/10">
+                        <Phone className="w-4 h-4" fill="currentColor" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* 3x4 T9 Keypad */}
               <div className="w-full grid grid-cols-3 gap-2 lg:gap-3 [@media(max-height:660px)]:gap-1.5">

@@ -128,23 +128,32 @@ const ToggleCard: React.FC<{
   checked: boolean;
   onChange: (next: boolean) => void;
   grouped?: boolean;
-}> = ({ label, hint, checked, onChange, grouped = false }) => (
+  disabled?: boolean;
+}> = ({ label, hint, checked, onChange, grouped = false, disabled = false }) => (
   <button
     type="button"
     role="switch"
     aria-checked={checked}
-    onClick={() => onChange(!checked)}
-    className={`w-full min-h-[56px] flex items-center justify-between gap-4 text-left cursor-pointer car-transition ${
+    aria-disabled={disabled}
+    disabled={disabled}
+    onClick={() => {
+      if (!disabled) onChange(!checked);
+    }}
+    className={`w-full min-h-[56px] flex items-center justify-between gap-4 text-left car-transition ${
+      disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+    } ${
       grouped
-        ? 'py-3.5 px-1 hover:bg-zinc-900/[0.03] dark:hover:bg-white/[0.03]'
-        : 'p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70'
+        ? `py-3.5 px-1 ${disabled ? '' : 'hover:bg-zinc-900/[0.03] dark:hover:bg-white/[0.03]'}`
+        : `p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 ${
+            disabled ? '' : 'hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70'
+          }`
     }`}
   >
     <div className="min-w-0">
       <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{label}</div>
       {hint && <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{hint}</div>}
     </div>
-    <ToggleTrack checked={checked} />
+    <ToggleTrack checked={checked} disabled={disabled} />
   </button>
 );
 
@@ -585,17 +594,30 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
             </div>
           </div>
 
-          <ToggleCard
-            label={t('Виджет «Эко-рейтинг» на главном экране')}
-            hint={t('Компактная прозрачная панель в верхней части макета 1 с рейтингом, плавностью разгона/торможения и динамикой')}
-            checked={settings.launcherLayout.showHomeEco}
-            onChange={(showHomeEco) =>
-              onUpdateSettings((p) => ({
-                ...p,
-                launcherLayout: { ...p.launcherLayout, showHomeEco },
-              }))
-            }
-          />
+          {(() => {
+            const isBottomRowPreset = settings.launcherLayout.homePreset === 'bottom-row';
+            const isEcoEnabled = settings.safetySettings.ecoScoreEnabled !== false;
+            const canShowHomeEco = isBottomRowPreset && isEcoEnabled;
+            const ecoHint = !isEcoEnabled
+              ? t('Сначала включите «Оценка плавности вождения (Eco-score)» в разделе «Безопасность»')
+              : !isBottomRowPreset
+                ? t('Доступно только для «Макет 1 · Три виджета внизу»')
+                : t('Компактная прозрачная панель в верхней части макета 1 с рейтингом, плавностью разгона/торможения и динамикой');
+            return (
+              <ToggleCard
+                label={t('Виджет «Эко-рейтинг» на главном экране')}
+                hint={ecoHint}
+                disabled={!canShowHomeEco}
+                checked={canShowHomeEco && settings.launcherLayout.showHomeEco}
+                onChange={(showHomeEco) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    launcherLayout: { ...p.launcherLayout, showHomeEco },
+                  }))
+                }
+              />
+            );
+          })()}
         </div>
 
         {/* Фон главного экрана */}
@@ -610,6 +632,11 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                 id: 'matte-black' as BackgroundStyle,
                 title: t('Без фона'),
                 desc: t('Чёрный матовый'),
+              },
+              {
+                id: 'orbit' as BackgroundStyle,
+                title: t('Орбита'),
+                desc: t('Сферические орбиты и спутники'),
               },
               {
                 id: 'aero' as BackgroundStyle,
@@ -646,14 +673,9 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                 title: t('Горизонт'),
                 desc: t('Перспектива трассы и маячки'),
               },
-              {
-                id: 'orbit' as BackgroundStyle,
-                title: t('Орбита'),
-                desc: t('Сферические орбиты и спутники'),
-              },
             ] as const;
 
-            const currentBg = settings.themeSettings.backgroundStyle ?? 'aero';
+            const currentBg = settings.themeSettings.backgroundStyle ?? 'orbit';
 
             return (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -721,21 +743,21 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
             {t('Стиль панели навигации')}
           </div>
           {(() => {
-            const currentDockStyle: DockStyle = settings.themeSettings.dockStyle ?? 'classic';
+            const currentDockStyle: DockStyle = settings.themeSettings.dockStyle ?? 'm3-expressive';
             const dockSkins: Array<{
               id: DockStyle;
               title: string;
               desc: string;
             }> = [
               {
-                id: 'classic',
-                title: t('Классическая'),
-                desc: t('Строгая полоса вдоль края экрана'),
-              },
-              {
                 id: 'm3-expressive',
                 title: t('Material 3 Expressive'),
                 desc: t('Парящая капсула и круглые кнопки'),
+              },
+              {
+                id: 'classic',
+                title: t('Классическая'),
+                desc: t('Строгая полоса вдоль края экрана'),
               },
             ];
 
@@ -845,19 +867,14 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
           </div>
           {(() => {
             const currentDockPosition: DockPosition =
-              settings.themeSettings.dockPosition ?? 'bottom';
+              settings.themeSettings.dockPosition ?? 'left';
             const isExpressivePreview =
-              (settings.themeSettings.dockStyle ?? 'classic') === 'm3-expressive';
+              (settings.themeSettings.dockStyle ?? 'm3-expressive') === 'm3-expressive';
             const dockPositions: Array<{
               id: DockPosition;
               title: string;
               desc: string;
             }> = [
-              {
-                id: 'bottom',
-                title: t('Снизу'),
-                desc: t('Горизонтально у нижнего края'),
-              },
               {
                 id: 'left',
                 title: t('Слева'),
@@ -867,6 +884,11 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                 id: 'right',
                 title: t('Справа'),
                 desc: t('Боковая панель справа'),
+              },
+              {
+                id: 'bottom',
+                title: t('Снизу'),
+                desc: t('Горизонтально у нижнего края'),
               },
             ];
 
@@ -1206,17 +1228,52 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
           />
         </div>
 
-        <ToggleCard
-          label={t('Ночная тема при включении фар (ILL)')}
-          hint={t('В режиме «Авто» включает тёмную тему по сигналу габаритов или фар на ГУ')}
-          checked={settings.themeSettings.nightOnHeadlights !== false}
-          onChange={(v) =>
-            onUpdateSettings((p) => ({
-              ...p,
-              themeSettings: { ...p.themeSettings, nightOnHeadlights: v },
-            }))
-          }
-        />
+        {(() => {
+          const isLightOnly = settings.themeSettings.mode === 'light';
+          return (
+            <ToggleCard
+              label={t('Чисто чёрный фон (AMOLED)')}
+              hint={
+                isLightOnly
+                  ? t('Доступно для тем «Тёмная» и «Авто»')
+                  : t('Глубокий чёрный фон (#000000) для OLED-экранов и комфортных ночных поездок')
+              }
+              disabled={isLightOnly}
+              checked={!isLightOnly && Boolean(settings.themeSettings.amoledBlack)}
+              onChange={(amoledBlack) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  themeSettings: { ...p.themeSettings, amoledBlack },
+                }))
+              }
+            />
+          );
+        })()}
+
+        {(() => {
+          const isAutoTheme = settings.themeSettings.mode === 'auto-time';
+          const isAutoBrightness = settings.themeSettings.autoBrightness;
+          const canUseHeadlights = isAutoTheme || isAutoBrightness;
+          const headlightsHint = isAutoTheme
+            ? t('В режиме «Авто» включает тёмную тему по сигналу габаритов или фар на ГУ')
+            : isAutoBrightness
+              ? t('Сейчас снижает только яркость; для смены темы выберите режим «Авто»')
+              : t('Включите режим темы «Авто» или автояркость по времени суток');
+          return (
+            <ToggleCard
+              label={t('Ночная тема при включении фар (ILL)')}
+              hint={headlightsHint}
+              disabled={!canUseHeadlights}
+              checked={canUseHeadlights && settings.themeSettings.nightOnHeadlights !== false}
+              onChange={(v) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  themeSettings: { ...p.themeSettings, nightOnHeadlights: v },
+                }))
+              }
+            />
+          );
+        })()}
 
         {/* Акцентный цвет */}
         <div className="space-y-2">
@@ -1470,308 +1527,371 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
           }
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            {t('Стиль панели')}
-          </div>
-          <SegmentedSwitch<StatusBarStyle>
-            value={settings.statusBarSettings.style ?? 'classic'}
-            options={[
-              { value: 'classic', label: t('Классика') },
-              { value: 'pill', label: t('Островок') },
-            ]}
-            onChange={(style) =>
-              onUpdateSettings((p) => ({
-                ...p,
-                statusBarSettings: { ...p.statusBarSettings, style },
-              }))
-            }
-            size="sm"
-            ariaLabel={t('Стиль панели')}
-          />
-        </div>
+        {(() => {
+          const barEnabled = settings.statusBarSettings.enabled !== false;
+          const showClock = settings.statusBarSettings.showClock;
+          const weatherHidden = hiddenSet.has('weather');
+          const hasClockOrDate = showClock || settings.statusBarSettings.dateDisplay !== 3;
+          const clockOrDateActive = barEnabled && hasClockOrDate;
+          const timeFormatActive = barEnabled && showClock;
 
-        {barSubTab === 'general' ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                {t('Формат времени')}
+          return (
+            <>
+              <div
+                className={`flex flex-wrap items-center justify-between gap-3 car-transition ${
+                  barEnabled ? '' : 'opacity-50 pointer-events-none select-none'
+                }`}
+                aria-disabled={!barEnabled}
+              >
+                <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  {t('Стиль панели')}
+                </div>
+                <SegmentedSwitch<StatusBarStyle>
+                  value={settings.statusBarSettings.style ?? 'pill'}
+                  options={[
+                    { value: 'pill', label: t('Островок'), disabled: !barEnabled },
+                    { value: 'classic', label: t('Классика'), disabled: !barEnabled },
+                  ]}
+                  onChange={(style) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      statusBarSettings: { ...p.statusBarSettings, style },
+                    }))
+                  }
+                  size="sm"
+                  ariaLabel={t('Стиль панели')}
+                />
               </div>
-              <SegmentedSwitch<TimeFormatMode>
-                value={settings.statusBarSettings.timeFormat}
-                options={[
-                  { value: 'auto', label: t('Авто') },
-                  { value: '24', label: t('24ч') },
-                  { value: '12', label: t('12ч') },
-                ]}
-                onChange={(timeFormat) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    statusBarSettings: { ...p.statusBarSettings, timeFormat },
-                  }))
-                }
-                size="sm"
-                ariaLabel={t('Формат времени')}
-              />
-            </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                {t('Отображение даты')}
-              </div>
-              <SegmentedSwitch<DateDisplayMode>
-                value={settings.statusBarSettings.dateDisplay}
-                options={[
-                  { value: 0, label: t('Дата и день') },
-                  { value: 1, label: t('Только день') },
-                  { value: 2, label: t('Только дата') },
-                  { value: 3, label: t('Скрыть') },
-                ]}
-                onChange={(dateDisplay) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    statusBarSettings: { ...p.statusBarSettings, dateDisplay },
-                  }))
-                }
-                size="sm"
-                ariaLabel={t('Отображение даты')}
-              />
-            </div>
-
-            <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
-              <ToggleCard
-                grouped
-                label={t('Показывать часы')}
-                checked={settings.statusBarSettings.showClock}
-                onChange={(v) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    statusBarSettings: { ...p.statusBarSettings, showClock: v },
-                  }))
-                }
-              />
-              <ToggleCard
-                grouped
-                label={t('Секунды в часах')}
-                hint={
-                  settings.statusBarSettings.showClock
-                    ? undefined
-                    : t('Включите «Показывать часы», чтобы секунды отображались в панели')
-                }
-                checked={settings.statusBarSettings.showSeconds}
-                onChange={(v) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    statusBarSettings: { ...p.statusBarSettings, showSeconds: v },
-                  }))
-                }
-              />
-              <ToggleCard
-                grouped
-                label={t('Название города рядом с погодой')}
-                hint={
-                  hiddenSet.has('weather')
-                    ? t('Значок «Погода» сейчас скрыт во вкладке «Настройка значков»')
-                    : t('Показывается рядом с температурой в верхней панели')
-                }
-                checked={settings.statusBarSettings.showCityInWeather}
-                onChange={(v) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    statusBarSettings: { ...p.statusBarSettings, showCityInWeather: v },
-                  }))
-                }
-              />
-              <ToggleCard
-                grouped
-                label={t('Открывать календарь при клике на часы')}
-                hint={t('Нажатие на дату и время в верхней панели открывает календарь')}
-                checked={settings.statusBarSettings.openCalendarOnClockClick}
-                onChange={(v) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    statusBarSettings: { ...p.statusBarSettings, openCalendarOnClockClick: v },
-                  }))
-                }
-              />
-            </div>
-          </div>
-        ) : (
-          <div className={`space-y-5 ${iconEditMode ? 'select-none' : ''}`}>
-            <ToggleCard
-              label={t('Показывать только если подключено')}
-              hint={t('Скрывать неактивные значки (Wi-Fi, Bluetooth, сеть, GPS, точка доступа, данные и пустой колокольчик)')}
-              checked={settings.statusBarSettings.showOnlyActive === true}
-              onChange={(showOnlyActive) =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  statusBarSettings: { ...p.statusBarSettings, showOnlyActive },
-                }))
-              }
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs text-zinc-600 dark:text-zinc-400">
-                <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                  {t('Текущий порядок в строке')}
-                </span>{' '}
-                · {t('{} активн.', iconOrder.filter((id) => !hiddenSet.has(id)).length)}
-                {iconEditMode && <> · {t('перетащите плитки в нужном порядке')}</>}
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIconEditMode((v) => !v)}
-                  className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-semibold cursor-pointer ${
-                    iconEditMode
-                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                      : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
-                  }`}
-                >
-                  {iconEditMode ? t('Готово') : t('Порядок')}
-                </button>
-                {confirmResetIcons ? (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfirmResetIcons(null);
+              {barSubTab === 'general' ? (
+                <div className="space-y-4">
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-3 car-transition ${
+                      timeFormatActive ? '' : 'opacity-50 pointer-events-none select-none'
+                    }`}
+                    aria-disabled={!timeFormatActive}
+                  >
+                    <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                      {t('Формат времени')}
+                    </div>
+                    <SegmentedSwitch<TimeFormatMode>
+                      value={settings.statusBarSettings.timeFormat}
+                      options={[
+                        { value: 'auto', label: t('Авто'), disabled: !timeFormatActive },
+                        { value: '24', label: t('24ч'), disabled: !timeFormatActive },
+                        { value: '12', label: t('12ч'), disabled: !timeFormatActive },
+                      ]}
+                      onChange={(timeFormat) =>
                         onUpdateSettings((p) => ({
                           ...p,
-                          statusBarSettings: {
-                            ...p.statusBarSettings,
-                            iconOrder: [...DEFAULT_STATUS_BAR_ICON_ORDER],
-                            hiddenIcons: [...DEFAULT_STATUS_BAR_HIDDEN_ICONS],
-                          },
-                        }));
-                      }}
-                      className="min-h-[38px] px-3 rounded-xl text-xs font-semibold cursor-pointer"
-                      style={{
-                        backgroundColor: 'var(--accent-color)',
-                        color: 'var(--accent-contrast)',
-                      }}
-                    >
-                      {t('Подтвердить')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmResetIcons(null)}
-                      className="min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
-                    >
-                      {t('Отмена')}
-                    </button>
+                          statusBarSettings: { ...p.statusBarSettings, timeFormat },
+                        }))
+                      }
+                      size="sm"
+                      ariaLabel={t('Формат времени')}
+                    />
                   </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmResetIcons(true)}
-                    className="min-h-[38px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    {t('Сбросить')}
-                  </button>
-                )}
-              </div>
-            </div>
 
-            {(
-              [
-                { group: 'system' as const, title: t('Системные'), ids: systemIds },
-                { group: 'obd' as const, title: t('OBD показатели'), ids: obdIds },
-              ]
-            ).map((grp) => (
-              <div key={grp.title} className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
-                  <span className="font-bold">{grp.title}</span>
-                  <span className="font-mono-tabular">
-                    {grp.ids.filter((id) => !hiddenSet.has(id)).length} / {grp.ids.length}
-                  </span>
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-3 car-transition ${
+                      barEnabled ? '' : 'opacity-50 pointer-events-none select-none'
+                    }`}
+                    aria-disabled={!barEnabled}
+                  >
+                    <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                      {t('Отображение даты')}
+                    </div>
+                    <SegmentedSwitch<DateDisplayMode>
+                      value={settings.statusBarSettings.dateDisplay}
+                      options={[
+                        { value: 0, label: t('Дата и день'), disabled: !barEnabled },
+                        { value: 1, label: t('Только день'), disabled: !barEnabled },
+                        { value: 2, label: t('Только дата'), disabled: !barEnabled },
+                        { value: 3, label: t('Скрыть'), disabled: !barEnabled },
+                      ]}
+                      onChange={(dateDisplay) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          statusBarSettings: { ...p.statusBarSettings, dateDisplay },
+                        }))
+                      }
+                      size="sm"
+                      ariaLabel={t('Отображение даты')}
+                    />
+                  </div>
+
+                  <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
+                    <ToggleCard
+                      grouped
+                      label={t('Показывать часы')}
+                      hint={
+                        barEnabled
+                          ? undefined
+                          : t('Сначала включите «Показывать строку состояния»')
+                      }
+                      disabled={!barEnabled}
+                      checked={barEnabled && showClock}
+                      onChange={(v) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          statusBarSettings: { ...p.statusBarSettings, showClock: v },
+                        }))
+                      }
+                    />
+                    <ToggleCard
+                      grouped
+                      label={t('Секунды в часах')}
+                      hint={
+                        !barEnabled
+                          ? t('Сначала включите «Показывать строку состояния»')
+                          : showClock
+                            ? undefined
+                            : t('Включите «Показывать часы», чтобы секунды отображались в панели')
+                      }
+                      disabled={!barEnabled || !showClock}
+                      checked={barEnabled && showClock && settings.statusBarSettings.showSeconds}
+                      onChange={(v) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          statusBarSettings: { ...p.statusBarSettings, showSeconds: v },
+                        }))
+                      }
+                    />
+                    <ToggleCard
+                      grouped
+                      label={t('Название города рядом с погодой')}
+                      hint={
+                        !barEnabled
+                          ? t('Сначала включите «Показывать строку состояния»')
+                          : weatherHidden
+                            ? t('Значок «Погода» сейчас скрыт во вкладке «Настройка значков»')
+                            : t('Показывается рядом с температурой в верхней панели')
+                      }
+                      disabled={!barEnabled || weatherHidden}
+                      checked={
+                        barEnabled && !weatherHidden && settings.statusBarSettings.showCityInWeather
+                      }
+                      onChange={(v) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          statusBarSettings: { ...p.statusBarSettings, showCityInWeather: v },
+                        }))
+                      }
+                    />
+                    <ToggleCard
+                      grouped
+                      label={t('Открывать календарь при клике на часы')}
+                      hint={
+                        !barEnabled
+                          ? t('Сначала включите «Показывать строку состояния»')
+                          : hasClockOrDate
+                            ? t('Нажатие на дату и время в верхней панели открывает календарь')
+                            : t('Включите «Показывать часы» или выберите отображение даты')
+                      }
+                      disabled={!clockOrDateActive}
+                      checked={
+                        clockOrDateActive && settings.statusBarSettings.openCalendarOnClockClick
+                      }
+                      onChange={(v) =>
+                        onUpdateSettings((p) => ({
+                          ...p,
+                          statusBarSettings: { ...p.statusBarSettings, openCalendarOnClockClick: v },
+                        }))
+                      }
+                    />
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {grp.ids.map((id) => {
-                    const meta = STATUS_ICON_CATALOG.find((c) => c.id === id);
-                    if (!meta) return null;
-                    const enabled = !hiddenSet.has(id);
-                    const isDragging = draggingIconId === id;
-                    return (
-                      <div
-                        key={id}
-                        ref={(el) => {
-                          if (el) iconTileRefs.current.set(id, el);
-                          else iconTileRefs.current.delete(id);
-                        }}
-                        className={`min-h-[46px] rounded-xl border flex items-stretch justify-between car-transition ${
-                          iconEditMode ? 'touch-none ' : ''
-                        }${
-                          isDragging
-                            ? 'scale-[1.03] shadow-md ring-2 ring-[var(--accent-color)]/60 z-10 cursor-grabbing '
-                            : ''
-                        }${
-                          enabled
-                            ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-300 dark:border-zinc-600 text-zinc-900 dark:text-zinc-100'
-                            : 'bg-zinc-50/40 dark:bg-[#333742]/30 border-zinc-200/60 dark:border-zinc-700/50 text-zinc-400 dark:text-zinc-600'
+              ) : (
+                <div
+                  className={`space-y-5 car-transition ${iconEditMode ? 'select-none' : ''} ${
+                    barEnabled ? '' : 'opacity-50 pointer-events-none select-none'
+                  }`}
+                  aria-disabled={!barEnabled}
+                >
+                  <ToggleCard
+                    label={t('Показывать только если подключено')}
+                    hint={t('Скрывать неактивные значки (Wi-Fi, Bluetooth, сеть, GPS, точка доступа, данные и пустой колокольчик)')}
+                    disabled={!barEnabled}
+                    checked={barEnabled && settings.statusBarSettings.showOnlyActive === true}
+                    onChange={(showOnlyActive) =>
+                      onUpdateSettings((p) => ({
+                        ...p,
+                        statusBarSettings: { ...p.statusBarSettings, showOnlyActive },
+                      }))
+                    }
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs text-zinc-600 dark:text-zinc-400">
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        {t('Текущий порядок в строке')}
+                      </span>{' '}
+                      · {t('{} активн.', iconOrder.filter((id) => !hiddenSet.has(id)).length)}
+                      {iconEditMode && <> · {t('перетащите плитки в нужном порядке')}</>}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={!barEnabled}
+                        onClick={() => setIconEditMode((v) => !v)}
+                        className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                          iconEditMode
+                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
+                            : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
                         }`}
                       >
+                        {iconEditMode ? t('Готово') : t('Порядок')}
+                      </button>
+                      {confirmResetIcons ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={!barEnabled}
+                            onClick={() => {
+                              setConfirmResetIcons(null);
+                              onUpdateSettings((p) => ({
+                                ...p,
+                                statusBarSettings: {
+                                  ...p.statusBarSettings,
+                                  iconOrder: [...DEFAULT_STATUS_BAR_ICON_ORDER],
+                                  hiddenIcons: [...DEFAULT_STATUS_BAR_HIDDEN_ICONS],
+                                },
+                              }));
+                            }}
+                            className="min-h-[38px] px-3 rounded-xl text-xs font-semibold cursor-pointer"
+                            style={{
+                              backgroundColor: 'var(--accent-color)',
+                              color: 'var(--accent-contrast)',
+                            }}
+                          >
+                            {t('Подтвердить')}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!barEnabled}
+                            onClick={() => setConfirmResetIcons(null)}
+                            className="min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                          >
+                            {t('Отмена')}
+                          </button>
+                        </div>
+                      ) : (
                         <button
                           type="button"
-                          onPointerDown={
-                            iconEditMode
-                              ? (e) => {
-                                  if (suppressIconClickTimerRef.current !== null) {
-                                    window.clearTimeout(suppressIconClickTimerRef.current);
-                                    suppressIconClickTimerRef.current = null;
-                                  }
-                                  suppressIconClickRef.current = false;
-                                  iconDragRef.current = {
-                                    id,
-                                    group: grp.group,
-                                    pointerId: e.pointerId,
-                                    startX: e.clientX,
-                                    startY: e.clientY,
-                                    didDrag: false,
-                                    threshold: 6,
-                                  };
-                                }
-                              : undefined
-                          }
-                          onClick={() => {
-                            if (suppressIconClickRef.current) {
-                              suppressIconClickRef.current = false;
-                              if (suppressIconClickTimerRef.current !== null) {
-                                window.clearTimeout(suppressIconClickTimerRef.current);
-                                suppressIconClickTimerRef.current = null;
-                              }
-                              return;
-                            }
-                            if (iconEditMode) return;
-                            toggleIcon(id);
-                          }}
-                          className={`flex items-center justify-between gap-2 min-w-0 flex-1 px-2.5 py-2 rounded-xl text-left ${
-                            iconEditMode
-                              ? isDragging
-                                ? 'cursor-grabbing'
-                                : 'cursor-grab'
-                              : 'cursor-pointer'
-                          }`}
+                          disabled={!barEnabled}
+                          onClick={() => setConfirmResetIcons(true)}
+                          className="min-h-[38px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                         >
-                          <span className="flex items-center gap-2 min-w-0 flex-1">
-                            <span className={enabled ? 'text-[var(--accent-color)] shrink-0' : 'shrink-0'}>
-                              {STATUS_ICONS[id]}
-                            </span>
-                            <span className="text-xs font-medium truncate">{t(meta.label)}</span>
-                          </span>
-                          {iconEditMode && (
-                            <GripVertical className="w-3.5 h-3.5 shrink-0 text-zinc-400/80" />
-                          )}
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          {t('Сбросить')}
                         </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {(
+                    [
+                      { group: 'system' as const, title: t('Системные'), ids: systemIds },
+                      { group: 'obd' as const, title: t('OBD показатели'), ids: obdIds },
+                    ]
+                  ).map((grp) => (
+                    <div key={grp.title} className="space-y-2">
+                      <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
+                        <span className="font-bold">{grp.title}</span>
+                        <span className="font-mono-tabular">
+                          {grp.ids.filter((id) => !hiddenSet.has(id)).length} / {grp.ids.length}
+                        </span>
                       </div>
-                    );
-                  })}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {grp.ids.map((id) => {
+                          const meta = STATUS_ICON_CATALOG.find((c) => c.id === id);
+                          if (!meta) return null;
+                          const enabled = !hiddenSet.has(id);
+                          const isDragging = draggingIconId === id;
+                          return (
+                            <div
+                              key={id}
+                              ref={(el) => {
+                                if (el) iconTileRefs.current.set(id, el);
+                                else iconTileRefs.current.delete(id);
+                              }}
+                              className={`min-h-[46px] rounded-xl border flex items-stretch justify-between car-transition ${
+                                iconEditMode ? 'touch-none ' : ''
+                              }${
+                                isDragging
+                                  ? 'scale-[1.03] shadow-md ring-2 ring-[var(--accent-color)]/60 z-10 cursor-grabbing '
+                                  : ''
+                              }${
+                                enabled
+                                  ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-300 dark:border-zinc-600 text-zinc-900 dark:text-zinc-100'
+                                  : 'bg-zinc-50/40 dark:bg-[#333742]/30 border-zinc-200/60 dark:border-zinc-700/50 text-zinc-400 dark:text-zinc-600'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                disabled={!barEnabled}
+                                onPointerDown={
+                                  iconEditMode && barEnabled
+                                    ? (e) => {
+                                        if (suppressIconClickTimerRef.current !== null) {
+                                          window.clearTimeout(suppressIconClickTimerRef.current);
+                                          suppressIconClickTimerRef.current = null;
+                                        }
+                                        suppressIconClickRef.current = false;
+                                        iconDragRef.current = {
+                                          id,
+                                          group: grp.group,
+                                          pointerId: e.pointerId,
+                                          startX: e.clientX,
+                                          startY: e.clientY,
+                                          didDrag: false,
+                                          threshold: 6,
+                                        };
+                                      }
+                                    : undefined
+                                }
+                                onClick={() => {
+                                  if (!barEnabled) return;
+                                  if (suppressIconClickRef.current) {
+                                    suppressIconClickRef.current = false;
+                                    if (suppressIconClickTimerRef.current !== null) {
+                                      window.clearTimeout(suppressIconClickTimerRef.current);
+                                      suppressIconClickTimerRef.current = null;
+                                    }
+                                    return;
+                                  }
+                                  if (iconEditMode) return;
+                                  toggleIcon(id);
+                                }}
+                                className={`flex items-center justify-between gap-2 min-w-0 flex-1 px-2.5 py-2 rounded-xl text-left ${
+                                  iconEditMode
+                                    ? isDragging
+                                      ? 'cursor-grabbing'
+                                      : 'cursor-grab'
+                                    : 'cursor-pointer'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0 flex-1">
+                                  <span className={enabled ? 'text-[var(--accent-color)] shrink-0' : 'shrink-0'}>
+                                    {STATUS_ICONS[id]}
+                                  </span>
+                                  <span className="text-xs font-medium truncate">{t(meta.label)}</span>
+                                </span>
+                                {iconEditMode && (
+                                  <GripVertical className="w-3.5 h-3.5 shrink-0 text-zinc-400/80" />
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
+              )}
+            </>
+          );
+        })()}
       </div>
     );
   }
@@ -2009,17 +2129,27 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
             }))
           }
         />
-        <ToggleCard
-          label={t('Возобновлять при пробуждении')}
-          hint={t('Продолжает воспроизведение после возврата питания ACC, если пауза была вызвана сном ГУ')}
-          checked={settings.mediaSettings.autoResumeOnWake === true}
-          onChange={(v) =>
-            onUpdateSettings((p) => ({
-              ...p,
-              mediaSettings: { ...p.mediaSettings, autoResumeOnWake: v },
-            }))
-          }
-        />
+        {(() => {
+          const autoPauseEnabled = settings.mediaSettings.autoPauseOnSleep !== false;
+          return (
+            <ToggleCard
+              label={t('Возобновлять при пробуждении')}
+              hint={
+                autoPauseEnabled
+                  ? t('Продолжает воспроизведение после возврата питания ACC, если пауза была вызвана сном ГУ')
+                  : t('Сначала включите «Пауза медиа при засыпании ГУ (MCU)»')
+              }
+              disabled={!autoPauseEnabled}
+              checked={autoPauseEnabled && settings.mediaSettings.autoResumeOnWake === true}
+              onChange={(v) =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  mediaSettings: { ...p.mediaSettings, autoResumeOnWake: v },
+                }))
+              }
+            />
+          );
+        })()}
         {(() => {
           const notifPerm = permissionsState?.permissions?.find(
             (item) => item.key === 'notification_listener',

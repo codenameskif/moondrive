@@ -162,6 +162,23 @@
     --md-dock-active-shadow: none;
   }
 
+  .dark.amoled {
+    --md-frame-backdrop: #000000;
+    --md-shell-bg: #000000;
+    --md-shell-ink: #F5F5F7;
+    --md-chrome-bg: rgba(10, 10, 13, 0.94);
+    --md-chrome-border: rgba(255, 255, 255, 0.06);
+    --md-card-bg: #0C0C0F;
+    --md-card-border: transparent;
+    --md-card-border-width: 0px;
+    --md-card-shadow: none;
+    --md-tile-bg: #141418;
+    --md-tile-hover: #1C1C22;
+    --md-tile-border: transparent;
+    --md-dock-active-bg: #FFFFFF;
+    --md-dock-active-fg: #000000;
+  }
+
   html,
   body,
   #root {
@@ -309,6 +326,139 @@
   box-shadow:
     0 10px 28px -8px rgba(0, 0, 0, 0.45),
     0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+/* Pure-black AMOLED surfaces & calm borderless elevation */
+.dark.amoled .md-topbar-pill,
+.dark.amoled .m3e-dock-island {
+  background-color: rgba(14, 14, 18, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  box-shadow: none;
+}
+
+.dark.amoled [data-home-widget-style="expanded"] {
+  --md-card-border: rgba(255, 255, 255, 0.05);
+  --md-card-shadow: none;
+}
+
+.dark.amoled [class~="bg-[#121316]"],
+.dark.amoled [class~="dark:bg-[#1B1D23]"],
+.dark.amoled [class~="dark:bg-[#21232A]"],
+.dark.amoled [class~="dark:bg-[#1a1d24]"],
+.dark.amoled [class~="dark:bg-[#1b1e25]"] {
+  background-color: #000000;
+}
+
+.dark.amoled [class~="dark:bg-[#21232A]/85"] {
+  background-color: rgba(0, 0, 0, 0.9);
+}
+
+.dark.amoled [class~="dark:bg-[#191B22]/90"],
+.dark.amoled [class~="dark:bg-[#1E2129]/95"] {
+  background-color: rgba(12, 12, 15, 0.95);
+}
+
+.dark.amoled [class~="dark:bg-[#22252D]"] {
+  background-color: #08080A;
+}
+.dark.amoled [class~="dark:bg-[#22252D]/95"] {
+  background-color: rgba(8, 8, 10, 0.95);
+}
+.dark.amoled [class~="dark:bg-[#22252D]/90"] {
+  background-color: rgba(8, 8, 10, 0.9);
+}
+.dark.amoled [class~="dark:bg-[#22252D]/80"] {
+  background-color: rgba(8, 8, 10, 0.8);
+}
+.dark.amoled [class~="dark:bg-[#22252D]/75"] {
+  background-color: rgba(8, 8, 10, 0.75);
+}
+.dark.amoled [class~="dark:bg-[#22252D]/65"] {
+  background-color: rgba(8, 8, 10, 0.65);
+}
+.dark.amoled [class~="dark:bg-[#22252D]/60"] {
+  background-color: rgba(8, 8, 10, 0.6);
+}
+
+.dark.amoled [class~="dark:bg-[#2A2D36]"],
+.dark.amoled [class~="dark:bg-[#262932]"] {
+  background-color: #0C0C0F;
+}
+.dark.amoled [class~="dark:bg-[#2A2D36]/95"] {
+  background-color: rgba(12, 12, 15, 0.95);
+}
+.dark.amoled [class~="dark:bg-[#2A2D36]/80"] {
+  background-color: rgba(12, 12, 15, 0.8);
+}
+.dark.amoled [class~="dark:bg-[#2A2D36]/55"] {
+  background-color: rgba(12, 12, 15, 0.55);
+}
+
+.dark.amoled [class~="dark:bg-[#333742]"],
+.dark.amoled [class~="dark:bg-[#2B2F3A]"] {
+  background-color: #141418;
+}
+.dark.amoled [class~="dark:bg-[#333742]/80"] {
+  background-color: rgba(20, 20, 24, 0.8);
+}
+.dark.amoled [class~="dark:bg-[#333742]/75"] {
+  background-color: rgba(20, 20, 24, 0.75);
+}
+.dark.amoled [class~="dark:bg-[#333742]/70"] {
+  background-color: rgba(20, 20, 24, 0.7);
+}
+.dark.amoled [class~="dark:bg-[#333742]/55"] {
+  background-color: rgba(20, 20, 24, 0.55);
+}
+.dark.amoled [class~="dark:bg-[#333742]/50"] {
+  background-color: rgba(20, 20, 24, 0.5);
+}
+.dark.amoled [class~="dark:bg-[#333742]/45"] {
+  background-color: rgba(20, 20, 24, 0.45);
+}
+.dark.amoled [class~="dark:bg-[#333742]/40"] {
+  background-color: rgba(20, 20, 24, 0.4);
+}
+.dark.amoled [class~="dark:bg-[#333742]/35"] {
+  background-color: rgba(20, 20, 24, 0.35);
+}
+.dark.amoled [class~="dark:bg-[#333742]/30"] {
+  background-color: rgba(20, 20, 24, 0.3);
+}
+
+/* Remove harsh boxy card borders in AMOLED; elevate via subtle surface tone */
+.dark.amoled [class~="dark:border-zinc-700"],
+.dark.amoled [class~="dark:border-zinc-700/80"],
+.dark.amoled [class~="dark:border-zinc-700/75"],
+.dark.amoled [class~="dark:border-zinc-700/70"],
+.dark.amoled [class~="dark:border-zinc-700/60"],
+.dark.amoled [class~="dark:border-zinc-700/50"],
+.dark.amoled [class~="dark:border-zinc-600"],
+.dark.amoled [class~="dark:border-white/10"],
+.dark.amoled [class~="dark:border-white/15"] {
+  border-color: transparent;
+}
+
+/* Keep gentle hairlines only for single-side dividers & grouped lists */
+.dark.amoled [class~="border-t"][class~="dark:border-zinc-700"],
+.dark.amoled [class~="border-t"][class~="dark:border-zinc-700/80"],
+.dark.amoled [class~="border-t"][class~="dark:border-zinc-700/70"],
+.dark.amoled [class~="border-b"][class~="dark:border-zinc-700"],
+.dark.amoled [class~="border-b"][class~="dark:border-zinc-700/80"],
+.dark.amoled [class~="border-b"][class~="dark:border-zinc-700/70"],
+.dark.amoled [class~="border-l"][class~="dark:border-zinc-700"],
+.dark.amoled [class~="border-r"][class~="dark:border-zinc-700"],
+.dark.amoled [class~="dark:divide-zinc-700/80"] > :not(:last-child),
+.dark.amoled [class~="dark:divide-zinc-700/75"] > :not(:last-child),
+.dark.amoled [class~="dark:divide-zinc-700/70"] > :not(:last-child) {
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+.dark.amoled [class~="dark:border-zinc-500"],
+.dark.amoled [class~="dark:border-zinc-500/60"],
+.dark.amoled [class~="dark:border-zinc-500/80"],
+.dark.amoled [class~="dark:border-zinc-400/50"] {
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
 .m3e-dock-btn-active {

@@ -30,6 +30,7 @@ import { useAudioProgress, type FmPreset } from '../../hooks/useAudioEngine';
 import type { SpeedVolumeStatus } from '../../utils/speedVolume';
 import type {
   ActiveMediaAppInfo,
+  ExternalMediaHistoryItem,
   ExternalMediaSessionState,
   NativeModuleStates,
 } from '../../types/nativeBridge';
@@ -68,6 +69,9 @@ interface MediaWidgetProps {
   getElapsedSec?: () => number;
   subscribeElapsed?: (listener: () => void) => () => void;
   externalMedia?: ExternalMediaSessionState | null;
+  externalMediaHistory?: ExternalMediaHistoryItem[];
+  onSkipToExternalQueueItem?: (queueId: number) => void;
+  onClearExternalMediaHistory?: () => void;
   usingExternalMedia?: boolean;
   activeSource: MediaSource;
   fmFrequency: string;
@@ -423,6 +427,9 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
   getElapsedSec,
   subscribeElapsed,
   externalMedia = null,
+  externalMediaHistory = [],
+  onSkipToExternalQueueItem,
+  onClearExternalMediaHistory,
   usingExternalMedia = false,
   activeSource,
   fmFrequency,
@@ -1290,9 +1297,26 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                       ? t('DSP / Эквалайзер')
                       : activeSource === 'fm'
                         ? t('Станции ({})', fmPresets.length)
-                        : t('Треки ({})', tracks.length)}
+                        : usingExternalMedia && externalMedia?.active
+                          ? (externalMedia.queue?.length ?? 0) > 0
+                            ? externalMedia.queueTitle
+                              ? `${externalMedia.queueTitle} (${externalMedia.queue!.length})`
+                              : t('Очередь ({})', externalMedia.queue!.length)
+                            : externalMediaHistory.length > 0
+                              ? t('История ({})', externalMediaHistory.length)
+                              : t('Очередь (0)')
+                          : t('Треки ({})', tracks.length)}
                 </span>
-                {rightView === 'list' && activeSource !== 'bluetooth' && activeSource !== 'fm' && (
+                {rightView === 'list' && usingExternalMedia && externalMedia?.active && (externalMedia.queue?.length ?? 0) === 0 && externalMediaHistory.length > 0 && onClearExternalMediaHistory && (
+                  <button
+                    type="button"
+                    onClick={onClearExternalMediaHistory}
+                    className="text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 cursor-pointer shrink-0"
+                  >
+                    {t('Очистить')}
+                  </button>
+                )}
+                {rightView === 'list' && !(usingExternalMedia && externalMedia?.active) && activeSource !== 'bluetooth' && activeSource !== 'fm' && (
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -1493,6 +1517,95 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                       {t('Открыть FM-тюнер')}
                     </button>
                   )}
+                </div>
+              )
+            ) : usingExternalMedia && externalMedia?.active ? (
+              (externalMedia.queue?.length ?? 0) > 0 ? (
+                <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto car-scroll pr-1">
+                  {externalMedia.queue!.map((item, idx) => {
+                    const isActiveItem =
+                      externalMedia.activeQueueItemId != null
+                        ? item.queueId === externalMedia.activeQueueItemId
+                        : item.title === externalMedia.title &&
+                          (!item.artist || item.artist === externalMedia.artist);
+                    const canJump =
+                      Number.isSafeInteger(item.queueId) &&
+                      item.queueId >= 0 &&
+                      typeof onSkipToExternalQueueItem === 'function';
+                    return (
+                      <button
+                        key={`${item.queueId}-${idx}`}
+                        type="button"
+                        disabled={!canJump}
+                        onClick={() => {
+                          if (canJump) onSkipToExternalQueueItem(item.queueId);
+                        }}
+                        className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-left ${
+                          canJump ? 'cursor-pointer' : 'cursor-default'
+                        } ${
+                          isActiveItem
+                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
+                            : 'bg-zinc-50 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold truncate">{item.title}</div>
+                          <div className="text-xs opacity-70 truncate">
+                            {item.artist || externalMedia.appName || externalMedia.packageName || 'MediaSession'}
+                          </div>
+                        </div>
+                        <span className="font-mono-tabular text-xs shrink-0">
+                          {item.durationSec && item.durationSec > 0 ? formatTime(item.durationSec) : '—:—'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : externalMediaHistory.length > 0 ? (
+                <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto car-scroll pr-1">
+                  <div className="px-2.5 py-2 rounded-xl bg-zinc-50 dark:bg-[#333742]/70 border border-zinc-200/70 dark:border-zinc-700/70 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {t(
+                      '{} не передаёт полный плейлист — показана история прослушивания',
+                      externalMedia.appName || externalMedia.packageName || t('Внешний плеер'),
+                    )}
+                  </div>
+                  {externalMediaHistory.map((item) => {
+                    const isCurrentHistoryItem =
+                      item.title === externalMedia.title &&
+                      (!externalMedia.artist || item.artist === externalMedia.artist) &&
+                      (!externalMedia.packageName || item.packageName === externalMedia.packageName);
+                    return (
+                      <div
+                        key={item.key}
+                        className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-left ${
+                          isCurrentHistoryItem
+                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
+                            : 'bg-zinc-50 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold truncate">{item.title}</div>
+                          <div className="text-xs opacity-70 truncate">
+                            {item.artist}
+                            {item.appName && item.appName !== item.artist ? ` · ${item.appName}` : ''}
+                          </div>
+                        </div>
+                        <span className="font-mono-tabular text-xs shrink-0">
+                          {item.durationSec && item.durationSec > 0 ? formatTime(item.durationSec) : '—:—'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-2 px-4 text-xs text-zinc-500 dark:text-zinc-400">
+                  <ListMusic className="w-7 h-7 opacity-40" />
+                  <span>
+                    {t(
+                      '{} не передаёт список треков через MediaSession',
+                      externalMedia.appName || externalMedia.packageName || t('Внешний плеер'),
+                    )}
+                  </span>
                 </div>
               )
             ) : tracks.length === 0 ? (

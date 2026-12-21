@@ -1,17 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
   AppWindow,
-  CloudSun,
-  HeartPulse,
-  MapPinned,
-  Moon,
-  Music2,
-  Phone,
   Pin,
   PinOff,
-  Settings,
-  Sun,
 } from 'lucide-react';
 import {
   DEFAULT_DOCK_MAX_APPS,
@@ -257,7 +248,7 @@ export const AppsView = React.memo<AppsViewProps>(({
         dockId: 'navi',
         label: t('Карты'),
         sub: getNavigatorLabel(quickMapApp),
-        icon: <MapPinned className="w-5 h-5" />,
+        icon: renderDockIconByKey('map-pinned', 'w-5 h-5', true),
         action: onOpenMaps,
       },
       {
@@ -265,7 +256,7 @@ export const AppsView = React.memo<AppsViewProps>(({
         dockId: 'media',
         label: t('Мультимедиа'),
         sub: t('Плеер и эквалайзер'),
-        icon: <Music2 className="w-5 h-5" />,
+        icon: renderDockIconByKey('music', 'w-5 h-5', true),
         action: () => onNavigate('media'),
       },
       {
@@ -273,7 +264,7 @@ export const AppsView = React.memo<AppsViewProps>(({
         dockId: 'phone',
         label: t('Телефон BT'),
         sub: t('Звонки и контакты'),
-        icon: <Phone className="w-5 h-5" />,
+        icon: renderDockIconByKey('phone', 'w-5 h-5', true),
         action: () => onNavigate('phone'),
       },
       {
@@ -286,7 +277,7 @@ export const AppsView = React.memo<AppsViewProps>(({
             : canStatus.connected
               ? canStatus.protocol ?? t('Подключено')
               : t('Демо · USB · BLE'),
-        icon: <Activity className="w-5 h-5" />,
+        icon: renderDockIconByKey('activity', 'w-5 h-5', true),
         action: () => setUtilityStable((prev) => (prev === 'obd' ? 'none' : 'obd')),
       },
       {
@@ -294,7 +285,7 @@ export const AppsView = React.memo<AppsViewProps>(({
         dockId: 'weather',
         label: t('Погода'),
         sub: weatherSummary || t('Ощущения и прогноз'),
-        icon: <CloudSun className="w-5 h-5" />,
+        icon: renderDockIconByKey('cloud-sun', 'w-5 h-5', true),
         action: () => onNavigate('weather'),
       },
       {
@@ -302,7 +293,7 @@ export const AppsView = React.memo<AppsViewProps>(({
         dockId: 'checklist',
         label: t('В дорогу'),
         sub: t('Чек-лист дальней поездки'),
-        icon: renderDockIconByKey('road', 'w-5 h-5'),
+        icon: renderDockIconByKey('road', 'w-5 h-5', true),
         action: () => onNavigate('checklist'),
       },
       {
@@ -310,7 +301,7 @@ export const AppsView = React.memo<AppsViewProps>(({
         dockId: 'kit',
         label: t('Аптечка и ЧС'),
         sub: kitSub,
-        icon: <HeartPulse className="w-5 h-5" />,
+        icon: renderDockIconByKey('heart-pulse', 'w-5 h-5', true),
         action: () => (onOpenKit ? onOpenKit() : onNavigate('settings')),
       },
       {
@@ -318,7 +309,7 @@ export const AppsView = React.memo<AppsViewProps>(({
         dockId: 'settings',
         label: t('Настройки'),
         sub: t('Экран · Тема · OBD'),
-        icon: <Settings className="w-5 h-5" />,
+        icon: renderDockIconByKey('settings', 'w-5 h-5', true),
         action: () => onNavigate('settings'),
       },
       ...(onToggleTheme
@@ -328,7 +319,7 @@ export const AppsView = React.memo<AppsViewProps>(({
               dockId: 'theme' as DockItemId,
               label: t('Тема'),
               sub: isDark ? t('Тёмная') : t('Светлая'),
-              icon: isDark ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />,
+              icon: renderDockIconByKey(isDark ? 'moon' : 'sun', 'w-5 h-5', true),
               title: isDark
                 ? t('Переключить на дневной режим')
                 : t('Переключить на ночной режим'),

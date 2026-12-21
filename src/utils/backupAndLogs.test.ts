@@ -386,17 +386,17 @@ describe('validation, backup & diagnostic error logs', () => {
     expect(diagnostic).toContain('token=[REDACTED]');
   });
 
-  it('sanitizes themeSettings.dockStyle and falls back to classic for invalid values', () => {
-    const expressive = sanitizeLauncherSettings(
+  it('sanitizes themeSettings.dockStyle and falls back to m3-expressive for invalid values', () => {
+    const classic = sanitizeLauncherSettings(
       {
         themeSettings: {
           ...DEFAULT_SETTINGS.themeSettings,
-          dockStyle: 'm3-expressive',
+          dockStyle: 'classic',
         },
       },
       DEFAULT_SETTINGS,
     );
-    expect(expressive.themeSettings.dockStyle).toBe('m3-expressive');
+    expect(classic.themeSettings.dockStyle).toBe('classic');
 
     const fallback = sanitizeLauncherSettings(
       {
@@ -407,7 +407,7 @@ describe('validation, backup & diagnostic error logs', () => {
       },
       DEFAULT_SETTINGS,
     );
-    expect(fallback.themeSettings.dockStyle).toBe('classic');
+    expect(fallback.themeSettings.dockStyle).toBe('m3-expressive');
   });
 
   it('defaults statusBarSettings.enabled to true and preserves false', () => {
@@ -426,17 +426,17 @@ describe('validation, backup & diagnostic error logs', () => {
     expect(disabled.statusBarSettings.enabled).toBe(false);
   });
 
-  it('sanitizes themeSettings.dockPosition and falls back to bottom for invalid values', () => {
-    const left = sanitizeLauncherSettings(
+  it('sanitizes themeSettings.dockPosition and falls back to left for invalid values', () => {
+    const bottom = sanitizeLauncherSettings(
       {
         themeSettings: {
           ...DEFAULT_SETTINGS.themeSettings,
-          dockPosition: 'left',
+          dockPosition: 'bottom',
         },
       },
       DEFAULT_SETTINGS,
     );
-    expect(left.themeSettings.dockPosition).toBe('left');
+    expect(bottom.themeSettings.dockPosition).toBe('bottom');
 
     const right = sanitizeLauncherSettings(
       {
@@ -458,7 +458,7 @@ describe('validation, backup & diagnostic error logs', () => {
       },
       DEFAULT_SETTINGS,
     );
-    expect(fallback.themeSettings.dockPosition).toBe('bottom');
+    expect(fallback.themeSettings.dockPosition).toBe('left');
   });
 
   it('clamps launcherLayout.dockMaxApps between 3 and 10 and trims dockApps accordingly', () => {

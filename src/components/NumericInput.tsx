@@ -11,6 +11,7 @@ interface NumericInputProps {
   placeholder?: string;
   title?: string;
   ariaLabel?: string;
+  disabled?: boolean;
 }
 
 export const NumericInput: React.FC<NumericInputProps> = ({
@@ -24,6 +25,7 @@ export const NumericInput: React.FC<NumericInputProps> = ({
   placeholder,
   title,
   ariaLabel,
+  disabled = false,
 }) => {
   const [draft, setDraft] = useState<string>(() => (Number.isFinite(value) ? String(value) : ''));
   const focusedRef = useRef<boolean>(false);
@@ -66,6 +68,7 @@ export const NumericInput: React.FC<NumericInputProps> = ({
       placeholder={placeholder}
       title={title}
       aria-label={ariaLabel}
+      disabled={disabled}
       onFocus={() => {
         focusedRef.current = true;
       }}

@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
@@ -22,6 +23,7 @@ import com.moondrive.launcher.bridge.BridgeResult
 import com.moondrive.launcher.bridge.NativeEventDispatcher
 import com.moondrive.launcher.bridge.SystemEventLog
 import com.moondrive.launcher.system.PermissionManager
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
@@ -95,6 +97,14 @@ class NativeMediaController(
         }
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
+            emitCurrentSnapshot()
+        }
+
+        override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) {
+            emitCurrentSnapshot()
+        }
+
+        override fun onQueueTitleChanged(title: CharSequence?) {
             emitCurrentSnapshot()
         }
 
@@ -310,7 +320,7 @@ class NativeMediaController(
 
     fun mediaControl(action: String?, positionSec: Double? = null): JSONObject {
         val cleanAction = action?.trim()?.lowercase().orEmpty()
-        if (cleanAction !in setOf("play", "pause", "toggle", "next", "prev", "previous", "seek")) {
+        if (cleanAction !in setOf("play", "pause", "toggle", "next", "prev", "previous", "seek", "skiptoqueueitem")) {
             return BridgeResult.rejected(
                 operation = "mediaControl",
                 reason = "Неизвестная команда плеера: $cleanAction",
@@ -336,6 +346,14 @@ class NativeMediaController(
 
         if (targetController != null) {
             return controlSpecificController(targetController, cleanAction, positionSec)
+        }
+
+        if (cleanAction == "skiptoqueueitem") {
+            return BridgeResult.unavailable(
+                operation = "mediaControl:skipToQueueItem",
+                reason = "Переход по очереди требует активной MediaSession",
+                code = "NO_ACTIVE_MEDIA_SESSION",
+            )
         }
 
         if (cleanAction != "seek" && headUnitBtBridge != null &&
@@ -465,6 +483,18 @@ class NativeMediaController(
                     val posMs = (safeSec * 1000.0).toLong().coerceAtLeast(0L)
                     controls.seekTo(posMs)
                     mainHandler.postDelayed({ emitCurrentSnapshot() }, 450L)
+                }
+                "skiptoqueueitem" -> {
+                    val queueId = positionSec?.takeIf { it.isFinite() }?.toLong()
+                    if (queueId == null || queueId < 0L) {
+                        return BridgeResult.rejected(
+                            operation = "mediaControl:skipToQueueItem",
+                            reason = "Некорректный идентификатор элемента очереди",
+                            code = "INVALID_QUEUE_ID",
+                        )
+                    }
+                    controls.skipToQueueItem(queueId)
+                    mainHandler.postDelayed({ emitCurrentSnapshot() }, 300L)
                 }
             }
             mainHandler.postDelayed({ emitCurrentSnapshot() }, 120L)
@@ -618,6 +648,9 @@ class NativeMediaController(
         val actions = playbackState?.actions ?: 0L
         val canSeek = (actions and PlaybackState.ACTION_SEEK_TO) != 0L
         val artworkDataUrl = encodeMetadataArtwork(metadata)
+        val activeQueueItemId = playbackState?.activeQueueItemId ?: MediaSession.QueueItem.UNKNOWN_ID
+        val queueTitle = controller.queueTitle?.toString()?.trim().orEmpty()
+        val queueArray = serializeQueue(controller.queue, activeQueueItemId)
 
         return JSONObject().apply {
             put("active", true)
@@ -632,8 +665,59 @@ class NativeMediaController(
             put("durationSec", durationSec)
             put("positionSec", positionSec)
             put("canSeek", canSeek)
+            if (queueTitle.isNotEmpty()) put("queueTitle", queueTitle)
+            if (activeQueueItemId >= 0L) put("activeQueueItemId", activeQueueItemId)
+            if (queueArray.length() > 0) put("queue", queueArray)
             put("updatedAt", System.currentTimeMillis())
         }
+    }
+
+    private fun serializeQueue(
+        rawQueue: List<MediaSession.QueueItem>?,
+        activeQueueItemId: Long,
+    ): JSONArray {
+        val result = JSONArray()
+        if (rawQueue.isNullOrEmpty()) return result
+        val maxItems = 40
+        val startIndex = if (rawQueue.size <= maxItems) {
+            0
+        } else {
+            val activeIdx = if (activeQueueItemId >= 0L) {
+                rawQueue.indexOfFirst { it.queueId == activeQueueItemId }
+            } else {
+                -1
+            }
+            if (activeIdx >= 0) {
+                (activeIdx - maxItems / 2).coerceIn(0, rawQueue.size - maxItems)
+            } else {
+                0
+            }
+        }
+        val endIndex = (startIndex + maxItems).coerceAtMost(rawQueue.size)
+        for (i in startIndex until endIndex) {
+            val item = rawQueue[i]
+            val desc = item.description
+            val itemTitle = desc.title?.toString()?.trim().orEmpty()
+            val itemArtist = desc.subtitle?.toString()?.trim().orEmpty()
+            val itemAlbum = desc.description?.toString()?.trim().orEmpty()
+            if (itemTitle.isEmpty() && itemArtist.isEmpty()) continue
+            val itemDurationMs = try {
+                desc.extras?.getLong(MediaMetadata.METADATA_KEY_DURATION, 0L) ?: 0L
+            } catch (_: Exception) {
+                0L
+            }
+            val itemDurationSec = if (itemDurationMs > 0L) (itemDurationMs / 1000L).toInt() else 0
+            result.put(
+                JSONObject().apply {
+                    put("queueId", item.queueId)
+                    put("title", itemTitle.ifEmpty { itemArtist })
+                    if (itemArtist.isNotEmpty()) put("artist", itemArtist)
+                    if (itemAlbum.isNotEmpty()) put("album", itemAlbum)
+                    if (itemDurationSec > 0) put("durationSec", itemDurationSec)
+                },
+            )
+        }
+        return result
     }
 
     private fun computeCurrentPositionSec(state: PlaybackState?, durationSec: Int): Int {

@@ -152,14 +152,14 @@ export const ScreenTransition: React.FC<ScreenTransitionProps> = ({
         <div
           key={state.exiting.key}
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 h-full w-full overflow-hidden ${exitClass}`}
+          className={`pointer-events-none absolute inset-0 z-0 h-full w-full overflow-hidden ${exitClass}`}
         >
           {state.exiting.node}
         </div>
       )}
       <div
         key={state.currentKey}
-        className={`relative h-full w-full overflow-hidden ${enterClass}`}
+        className={`relative z-10 h-full w-full overflow-hidden ${enterClass}`}
       >
         {children}
       </div>

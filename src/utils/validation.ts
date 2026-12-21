@@ -272,7 +272,7 @@ export function sanitizeLauncherSettings(
     input.launcherLayout?.dockMaxApps,
     3,
     10,
-    defaults.launcherLayout.dockMaxApps ?? 8,
+    defaults.launcherLayout.dockMaxApps ?? 5,
   );
 
   const dockApps = (
@@ -289,12 +289,21 @@ export function sanitizeLauncherSettings(
     }
   }
 
+  const appsWidgetApps = Array.from(
+    new Set(
+      (Array.isArray(input.launcherLayout?.appsWidgetApps)
+        ? input.launcherLayout.appsWidgetApps
+        : (defaults.launcherLayout.appsWidgetApps ?? [])
+      ).filter((id): id is DockItemId => isValidDockItemId(id) && id !== 'home'),
+    ),
+  ).slice(0, 18);
+
   const pinnedAndroidApps: Record<string, PinnedAndroidAppMeta> = {};
   const rawPinnedAndroid = input.launcherLayout?.pinnedAndroidApps;
   if (rawPinnedAndroid && typeof rawPinnedAndroid === 'object') {
     let count = 0;
     for (const [pkg, meta] of Object.entries(rawPinnedAndroid)) {
-      if (count >= 16) break;
+      if (count >= 32) break;
       if (!ANDROID_PKG_RE.test(pkg) || pkg.length > 128 || !meta || typeof meta !== 'object') continue;
       const category = VALID_ANDROID_CATEGORIES.includes(
         meta.category as (typeof VALID_ANDROID_CATEGORIES)[number],
@@ -425,7 +434,7 @@ export function sanitizeLauncherSettings(
         input.themeSettings?.dockPosition &&
         VALID_DOCK_POSITIONS.includes(input.themeSettings.dockPosition)
           ? input.themeSettings.dockPosition
-          : (defaults.themeSettings.dockPosition ?? 'bottom'),
+          : (defaults.themeSettings.dockPosition ?? 'left'),
       mode:
         input.themeSettings?.mode && VALID_THEME_MODES.includes(input.themeSettings.mode)
           ? input.themeSettings.mode
@@ -443,6 +452,9 @@ export function sanitizeLauncherSettings(
       autoBrightness: Boolean(input.themeSettings?.autoBrightness ?? defaults.themeSettings.autoBrightness),
       nightOnHeadlights: Boolean(
         input.themeSettings?.nightOnHeadlights ?? defaults.themeSettings.nightOnHeadlights ?? true,
+      ),
+      amoledBlack: Boolean(
+        input.themeSettings?.amoledBlack ?? defaults.themeSettings.amoledBlack ?? false,
       ),
       fontScale:
         input.themeSettings?.fontScale !== undefined && VALID_FONT_SCALES.includes(input.themeSettings.fontScale)
@@ -565,6 +577,7 @@ export function sanitizeLauncherSettings(
       dockApps,
       dockMaxApps,
       dockIconOverrides,
+      appsWidgetApps,
       pinnedAndroidApps,
       pinnedContacts,
       homePreset:
@@ -628,7 +641,7 @@ export function sanitizeLauncherSettings(
       style:
         input.statusBarSettings?.style === 'pill' || input.statusBarSettings?.style === 'classic'
           ? input.statusBarSettings.style
-          : (defaults.statusBarSettings.style ?? 'classic'),
+          : (defaults.statusBarSettings.style ?? 'pill'),
       showOnlyActive: Boolean(
         input.statusBarSettings?.showOnlyActive ?? defaults.statusBarSettings.showOnlyActive ?? false,
       ),

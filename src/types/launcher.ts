@@ -421,6 +421,7 @@ export interface ThemeSettings {
   reduceMotion: boolean;
   autoBrightness: boolean;
   nightOnHeadlights?: boolean;
+  amoledBlack?: boolean;
   fontScale: FontScaleIdx;
   fontFamily: FontFamilyKey;
   wakeLock: boolean;
@@ -479,6 +480,7 @@ export interface LauncherLayout {
   dockApps: DockItemId[];
   dockMaxApps?: number;
   dockIconOverrides?: Partial<Record<DockItemId, DockIconKey>>;
+  appsWidgetApps?: DockItemId[];
   pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>;
   pinnedContacts?: PinnedContactItem[];
   homePreset: HomeLayoutPreset;

@@ -5,17 +5,20 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Cpu,
   Download,
   ExternalLink,
   Loader2,
   ShieldAlert,
   ShieldCheck,
+  Sliders,
 } from 'lucide-react';
 import type { LauncherSettings } from '../../../../types/launcher';
 import type {
   DeviceFeaturesSnapshot,
   HeadUnitPlatformSnapshot,
   LauncherStatusSnapshot,
+  NativePermissionsSnapshot,
 } from '../../../../types/nativeBridge';
 import type { UseGitHubUpdateResult } from '../../../../hooks/useGitHubUpdate';
 import {
@@ -27,6 +30,7 @@ import {
 } from '../../../../utils/githubUpdater';
 import { copyDiagnosticText } from '../../../../utils/errorLog';
 import { t, type SupportedLang } from '../../../../utils/i18n';
+import { getNativeBridge } from '../../../../utils/nativeBridge';
 import { ToggleTrack } from '../../../ToggleSwitch';
 
 export interface AboutTabProps {
@@ -36,11 +40,13 @@ export interface AboutTabProps {
   deviceFeatures: DeviceFeaturesSnapshot | null;
   launcherStatus: LauncherStatusSnapshot | null;
   headUnitPlatform?: HeadUnitPlatformSnapshot | null;
+  permissionsState?: NativePermissionsSnapshot | null;
   isNativeAndroid: boolean;
   totalIssueCount: number;
   updater: UseGitHubUpdateResult;
   onOpenCrashLogs: () => void;
   onOpenSystemPermissions: () => void;
+  onOpenFirstRunWizard?: () => void;
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
 }
 
@@ -79,16 +85,22 @@ export const AboutTab: React.FC<AboutTabProps> = ({
   deviceFeatures,
   launcherStatus,
   headUnitPlatform,
+  permissionsState,
   isNativeAndroid,
   totalIssueCount,
   updater,
   onOpenCrashLogs,
   onOpenSystemPermissions,
+  onOpenFirstRunWizard,
   onUpdateSettings,
 }) => {
   const [androidDetailsOpen, setAndroidDetailsOpen] = useState(false);
   const [notesExpanded, setNotesExpanded] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const permSummary = permissionsState?.summary;
+  const permPercent = permSummary && permSummary.total > 0
+    ? Math.round((permSummary.granted / permSummary.total) * 100)
+    : 0;
 
   const autoCheckUpdates = settings.systemSettings.autoCheckUpdates !== false;
   const currentVersion = updater.currentVersion || APP_VERSION;
@@ -143,6 +155,73 @@ export const AboutTab: React.FC<AboutTabProps> = ({
         <h2 className="font-display text-xl font-semibold text-zinc-900 dark:text-zinc-100">
           {t('О программе')}
         </h2>
+      </div>
+
+      {/* Head Unit Readiness Summary Card */}
+      <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700/70 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Cpu className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                {deviceFeatures
+                  ? `${deviceFeatures.manufacturer} ${deviceFeatures.model} · Android ${deviceFeatures.androidRelease}`
+                  : t('Головное устройство')}
+              </div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate font-mono-tabular">
+                {platformVendorBadge}
+                {headUnitPlatform?.platformChip ? ` · ${headUnitPlatform.platformChip}` : ''}
+                {isNativeAndroid && (
+                  <>
+                    {' · '}
+                    <span
+                      className={
+                        launcherStatus?.isDefaultLauncher
+                          ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                          : 'text-amber-600 dark:text-amber-400 font-semibold'
+                      }
+                    >
+                      {launcherStatus?.isDefaultLauncher ? t('HOME активен') : t('HOME не назначен')}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {isNativeAndroid && permSummary && (
+          <div className="space-y-1.5 pt-1 border-t border-zinc-200/70 dark:border-zinc-700/70">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="text-zinc-600 dark:text-zinc-300 font-medium">
+                {t('Готовность разрешений: {} из {}', permSummary.granted, permSummary.total)}
+              </span>
+              {permSummary.granted < permSummary.total ? (
+                <button
+                  type="button"
+                  onClick={onOpenSystemPermissions}
+                  className="font-semibold text-[var(--accent-color)] hover:underline cursor-pointer"
+                >
+                  {t('Настроить права')}
+                </button>
+              ) : (
+                <span className="font-mono-tabular text-zinc-500 dark:text-zinc-400">
+                  {permPercent}%
+                </span>
+              )}
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  permSummary.granted >= permSummary.total
+                    ? 'bg-emerald-500'
+                    : 'bg-amber-500'
+                }`}
+                style={{ width: `${permPercent}%` }}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Section: MOONDRIVE */}
@@ -536,6 +615,56 @@ export const AboutTab: React.FC<AboutTabProps> = ({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Section: СИСТЕМА */}
+      <div className="space-y-2">
+        <div className="px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          {t('СИСТЕМА')}
+        </div>
+
+        <div className="rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700/70 divide-y divide-zinc-200/80 dark:divide-zinc-700/70 overflow-hidden">
+          {onOpenFirstRunWizard && (
+            <button
+              type="button"
+              onClick={onOpenFirstRunWizard}
+              className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-4 text-left hover:bg-zinc-100/80 dark:hover:bg-white/[0.04] car-transition cursor-pointer"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  {t('Мастер настройки (3 шага)')}
+                </div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  {t('Повторно пройти настройку разрешений, автозапуска HOME и устройств авто')}
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const bridge = getNativeBridge();
+              if (bridge?.openSystemSettings) {
+                bridge.openSystemSettings('main');
+              } else {
+                setNotice(t('Доступно только внутри собранного Android APK'));
+              }
+            }}
+            className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-4 text-left hover:bg-zinc-100/80 dark:hover:bg-white/[0.04] car-transition cursor-pointer"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                {t('Системные настройки Android')}
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                {t('Быстрый переход в Wi-Fi, Bluetooth и параметры головного устройства.')}
+              </div>
+            </div>
+            <Sliders className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -4,13 +4,21 @@ import {
   Activity,
   CheckCircle2,
   Clock,
+  Cloud,
   CloudSun,
+  Disc3,
   LayoutGrid,
   Leaf,
   MapPinned,
+  Maximize2,
   Music2,
   Phone,
+  Play,
+  PlusCircle,
+  RefreshCw,
   Settings,
+  SkipBack,
+  SkipForward,
   User,
   Users,
   X,
@@ -21,6 +29,8 @@ import { t, useLang } from '../../utils/i18n';
 import { useLauncherOverlay } from '../LauncherOverlayContext';
 
 const PICKABLE_WIDGETS: readonly WidgetId[] = [
+  'media',
+  'clock_weather',
   'speed_trip',
   'apps',
   'clock',
@@ -62,6 +72,101 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
   const targetMeta = WIDGET_CATALOG[targetWidgetId];
 
   const renderPreview = (widgetId: WidgetId) => {
+    if (widgetId === 'media') {
+      return (
+        <div
+          aria-hidden="true"
+          className="relative rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200/80 dark:border-zinc-700/70 p-2.5 h-[96px] overflow-hidden flex flex-col justify-between"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="w-5 h-5 rounded-full bg-zinc-200 dark:bg-zinc-300/85 text-zinc-900 flex items-center justify-center shrink-0">
+                <Music2 className="w-2.5 h-2.5" />
+              </span>
+              <span className="text-[10px] font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                {t('Локально')}
+              </span>
+            </div>
+            <Maximize2 className="w-2.5 h-2.5 text-zinc-400 dark:text-zinc-500 shrink-0" />
+          </div>
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0 flex flex-col gap-1.5">
+              <span className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100 leading-none truncate">
+                {t('Треки не выбраны')}
+              </span>
+              <div className="flex items-center gap-2 text-zinc-500 dark:text-zinc-400">
+                <SkipBack className="w-3 h-3 fill-current" />
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <SkipForward className="w-3 h-3 fill-current" />
+              </div>
+            </div>
+            <div className="relative shrink-0 flex items-center justify-center">
+              <Disc3 className="w-10 h-10 text-zinc-300 dark:text-zinc-600/80" />
+              <PlusCircle className="w-3 h-3 text-zinc-400 dark:text-zinc-400 absolute -bottom-0.5 -right-0.5 bg-white dark:bg-[#22252D] rounded-full" />
+            </div>
+          </div>
+          <div className="h-1 w-full rounded-full bg-zinc-200 dark:bg-zinc-700/80 shrink-0" />
+        </div>
+      );
+    }
+
+    if (widgetId === 'clock_weather') {
+      return (
+        <div
+          aria-hidden="true"
+          className="relative rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200/80 dark:border-zinc-700/70 p-2.5 h-[96px] overflow-hidden flex flex-col justify-between"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="leading-none">
+              <div className="font-mono-tabular font-bold text-lg text-zinc-900 dark:text-zinc-100 tracking-tight leading-none">
+                19:47
+                <span
+                  className="text-[10px] font-semibold ml-0.5"
+                  style={{ color: 'var(--accent-color)' }}
+                >
+                  :06
+                </span>
+              </div>
+              <div className="text-[8.5px] font-mono-tabular text-zinc-500 dark:text-zinc-400 mt-1 leading-none">
+                21.12
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 text-zinc-400 dark:text-zinc-500 shrink-0">
+              <RefreshCw className="w-2.5 h-2.5" />
+              <Maximize2 className="w-2.5 h-2.5" />
+            </div>
+          </div>
+          <div className="flex items-end justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Cloud
+                className="w-4 h-4 shrink-0"
+                style={{ color: 'var(--accent-color)' }}
+              />
+              <div className="min-w-0 leading-tight">
+                <div className="text-[10px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                  {t('Пасмурно')}
+                </div>
+                <div className="text-[8px] uppercase text-zinc-500 dark:text-zinc-400 truncate">
+                  {t('К вчера')}
+                </div>
+              </div>
+            </div>
+            <div className="text-right leading-none shrink-0">
+              <span className="font-mono-tabular font-bold text-2xl tracking-tight text-zinc-900 dark:text-zinc-100">
+                -10°
+              </span>
+            </div>
+          </div>
+          <div className="relative h-1 w-full rounded-full weather-spectrum-bar shrink-0">
+            <span
+              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-white ring-1 ring-zinc-900/80 dark:ring-[#11151d]"
+              style={{ left: '16%' }}
+            />
+          </div>
+        </div>
+      );
+    }
+
     if (widgetId === 'speed_trip') {
       return (
         <div

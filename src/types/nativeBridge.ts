@@ -14,6 +14,25 @@ export interface ActiveMediaAppInfo {
   iconDataUrl?: string;
 }
 
+export interface ExternalMediaQueueItem {
+  queueId: number;
+  title: string;
+  artist?: string;
+  album?: string;
+  durationSec?: number;
+}
+
+export interface ExternalMediaHistoryItem {
+  key: string;
+  packageName?: string;
+  appName?: string;
+  title: string;
+  artist: string;
+  album?: string;
+  durationSec?: number;
+  playedAt: number;
+}
+
 export interface ExternalMediaSessionState {
   active: boolean;
   packageName?: string;
@@ -27,6 +46,9 @@ export interface ExternalMediaSessionState {
   durationSec?: number;
   positionSec?: number;
   canSeek?: boolean;
+  queueTitle?: string;
+  activeQueueItemId?: number | null;
+  queue?: ExternalMediaQueueItem[];
   updatedAt?: number;
 }
 
@@ -477,7 +499,7 @@ export interface NativeHardwareEventPayload extends Partial<HardwareModules> {
   btProfilesReady?: NativeBtProfilesReadySnapshot;
 }
 
-export type NativeMediaControlAction = 'play' | 'pause' | 'toggle' | 'next' | 'prev' | 'seek';
+export type NativeMediaControlAction = 'play' | 'pause' | 'toggle' | 'next' | 'prev' | 'seek' | 'skipToQueueItem';
 
 export type NativeSystemSettingsSection =
   | 'main'

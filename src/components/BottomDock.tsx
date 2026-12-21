@@ -68,8 +68,8 @@ export const BottomDock = React.memo<BottomDockProps>(({
   activeScreen,
   activeUtility = 'none',
   settingsCategory,
-  dockStyle = 'classic',
-  dockPosition = 'bottom',
+  dockStyle = 'm3-expressive',
+  dockPosition = 'left',
   dockApps,
   maxDockApps = DEFAULT_DOCK_MAX_APPS,
   dockIconOverrides,
@@ -476,6 +476,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
               ? renderDockIconByKey(
                   isDark ? 'moon' : 'sun',
                   expressive ? 'w-[20px] h-[20px] block shrink-0' : 'w-5 h-5 block shrink-0',
+                  true,
                 )
               : renderDockIcon(
                   item,
@@ -483,6 +484,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
                   expressive ? 'w-[20px] h-[20px] block shrink-0' : 'w-5 h-5 block shrink-0',
                   androidApps,
                   pinnedAndroidApps,
+                  true,
                 )}
           </button>
         );

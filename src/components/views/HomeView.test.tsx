@@ -234,7 +234,7 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     vi.useRealTimers();
   });
 
-  it('opens widget picker on long-tap with only Apps widget selectable and replaces the slot', () => {
+  it('opens widget picker on long-tap with all widgets selectable and replaces the slot', () => {
     vi.useFakeTimers();
     const onReplaceWidget = vi.fn();
     const props = makeHomeProps({
@@ -293,20 +293,22 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     expect(dialog.parentElement).toBe(host);
     expect(within(dialog).getByText('Замена: Поездка и скорость')).toBeInTheDocument();
 
+    const mediaOption = within(dialog).getByRole('button', { name: /Мультимедиа/ });
+    const clockWeatherOption = within(dialog).getByRole('button', { name: /Время и погода/ });
     const speedOption = within(dialog).getByRole('button', { name: /Поездка и скорость/ });
     const appsOption = within(dialog).getByRole('button', { name: /Приложения/ });
-    const clockOption = within(dialog).getByRole('button', { name: /Часы/ });
-    const weatherOption = within(dialog).getByRole('button', { name: /Погода/ });
+    const clockOption = within(dialog).getByRole('button', { name: /^Часы/ });
+    const weatherOption = within(dialog).getByRole('button', { name: /^Погода/ });
     const tpmsOption = within(dialog).getByRole('button', { name: /Авто и TPMS/ });
     const contactsOption = within(dialog).getByRole('button', { name: /Контакты/ });
+    expect(mediaOption).toBeInTheDocument();
+    expect(clockWeatherOption).toBeInTheDocument();
     expect(speedOption).toBeInTheDocument();
     expect(appsOption).toBeInTheDocument();
     expect(clockOption).toBeInTheDocument();
     expect(weatherOption).toBeInTheDocument();
     expect(tpmsOption).toBeInTheDocument();
     expect(contactsOption).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: /Мультимедиа/ })).toBeNull();
-    expect(within(dialog).queryByRole('button', { name: /Время и погода/ })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Отмена' })).toBeNull();
 
     fireEvent.click(appsOption);
@@ -321,6 +323,17 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     const props = makeHomeProps({
       homePreset: 'bottom-row',
       homeWidgets: ['media', 'clock_weather', 'apps'],
+      appsWidgetApps: [
+        'navi',
+        'media',
+        'phone',
+        'obd',
+        'weather',
+        'checklist',
+        'kit',
+        'settings',
+        'theme',
+      ],
     });
 
     render(
@@ -373,6 +386,126 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('lets users manually add and remove apps via + slots and quick menu in AppsWidget', () => {
+    const onUpdateAppsWidgetApps = vi.fn();
+    const props = makeHomeProps({
+      homePreset: 'bottom-row',
+      homeWidgets: ['media', 'clock_weather', 'apps'],
+      appsWidgetApps: [],
+    });
+
+    const host = document.createElement('div');
+    host.className = 'pointer-events-none absolute inset-0 z-50';
+    document.body.appendChild(host);
+
+    const { rerender } = render(
+      <LauncherOverlayContext.Provider
+        value={{ frameEl: null, modalHostEl: host, dropdownHostEl: null }}
+      >
+        <HomeView
+          {...props}
+          expandedWidget={null}
+          onToggleExpandWidget={vi.fn()}
+          onReplaceWidget={vi.fn()}
+          onUpdateAppsWidgetApps={onUpdateAppsWidgetApps}
+        />
+      </LauncherOverlayContext.Provider>,
+    );
+
+    const appsSection = screen.getByRole('region', { name: 'Приложения' });
+    const addButtons = within(appsSection).getAllByRole('button', { name: 'Добавить приложение' });
+    expect(addButtons).toHaveLength(6);
+
+    fireEvent.click(addButtons[0]);
+    const dialog = screen.getByRole('dialog', { name: 'Выбор программы' });
+    expect(dialog.parentElement?.parentElement).toBe(host);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Телефон/ }));
+    expect(onUpdateAppsWidgetApps).toHaveBeenCalledWith(['phone']);
+    expect(screen.queryByRole('dialog', { name: 'Выбор программы' })).toBeNull();
+
+    // Rerender with the newly added app and remove it via context menu
+    rerender(
+      <LauncherOverlayContext.Provider
+        value={{ frameEl: null, modalHostEl: host, dropdownHostEl: null }}
+      >
+        <HomeView
+          {...makeHomeProps({
+            homePreset: 'bottom-row',
+            homeWidgets: ['media', 'clock_weather', 'apps'],
+            appsWidgetApps: ['phone'],
+          })}
+          expandedWidget={null}
+          onToggleExpandWidget={vi.fn()}
+          onReplaceWidget={vi.fn()}
+          onUpdateAppsWidgetApps={onUpdateAppsWidgetApps}
+        />
+      </LauncherOverlayContext.Provider>,
+    );
+
+    const phoneBtn = within(appsSection).getByRole('button', { name: /Телефон/ });
+    fireEvent.contextMenu(phoneBtn);
+    const menu = screen.getByRole('menu');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Убрать из виджета' }));
+    expect(onUpdateAppsWidgetApps).toHaveBeenLastCalledWith([]);
+    host.remove();
+  });
+
+  it('keeps 6 apps on a single page and creates page 2 only on long left overscroll swipe', () => {
+    const props = makeHomeProps({
+      homePreset: 'bottom-row',
+      homeWidgets: ['media', 'clock_weather', 'apps'],
+      appsWidgetApps: ['navi', 'media', 'phone', 'obd', 'weather', 'checklist'],
+    });
+
+    render(
+      <HomeView
+        {...props}
+        expandedWidget={null}
+        onToggleExpandWidget={vi.fn()}
+        onReplaceWidget={vi.fn()}
+        onUpdateAppsWidgetApps={vi.fn()}
+      />,
+    );
+
+    const appsSection = screen.getByRole('region', { name: 'Приложения' });
+    // No second page or dots automatically created for exactly 6 apps
+    expect(within(appsSection).queryByRole('tablist')).toBeNull();
+    const viewport = within(appsSection).getByTestId('apps-widget-viewport');
+    expect(viewport).toHaveAttribute('data-gesture-ignore', 'true');
+
+    // Short pull (< 82px) shows hint but does NOT add page 2
+    fireEvent.pointerDown(viewport, { button: 0, pointerId: 11, clientX: 240, clientY: 50 });
+    fireEvent.pointerMove(viewport, { pointerId: 11, clientX: 190, clientY: 50 });
+    expect(within(appsSection).getByTestId('apps-widget-add-page-hint')).toHaveTextContent(
+      'Новая стр.',
+    );
+    fireEvent.pointerUp(viewport, { pointerId: 11, clientX: 190, clientY: 50 });
+    expect(within(appsSection).queryByRole('tablist')).toBeNull();
+
+    // Long pull (>= 82px) arms hint ("Отпустите") and creates page 2 on release
+    fireEvent.pointerDown(viewport, { button: 0, pointerId: 12, clientX: 240, clientY: 50 });
+    fireEvent.pointerMove(viewport, { pointerId: 12, clientX: 140, clientY: 50 });
+    expect(within(appsSection).getByTestId('apps-widget-add-page-hint')).toHaveTextContent(
+      'Отпустите',
+    );
+    fireEvent.pointerUp(viewport, { pointerId: 12, clientX: 140, clientY: 50 });
+
+    const tabs = within(appsSection).getAllByRole('tab');
+    expect(tabs).toHaveLength(2);
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    const secondPage = appsSection.querySelector('[aria-hidden="false"]') as HTMLElement;
+    expect(within(secondPage).getAllByRole('button', { name: 'Добавить приложение' })).toHaveLength(
+      6,
+    );
+
+    // Swiping back collapses the unused draft page cleanly
+    fireEvent.pointerDown(viewport, { button: 0, pointerId: 13, clientX: 80, clientY: 50 });
+    fireEvent.pointerMove(viewport, { pointerId: 13, clientX: 170, clientY: 50 });
+    fireEvent.pointerUp(viewport, { pointerId: 13, clientX: 170, clientY: 50 });
+    expect(within(appsSection).queryByRole('tablist')).toBeNull();
+  });
+
   it('renders ClockWidget, toggles digital/analog mode, and opens calendar', () => {
     const onOpenCalendar = vi.fn();
     const props = makeHomeProps({
@@ -408,6 +541,15 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     const props = makeHomeProps({
       homePreset: 'bottom-row',
       homeWidgets: ['media', 'clock_weather', 'apps'],
+      appsWidgetApps: [
+        'navi',
+        'media',
+        'phone',
+        'obd',
+        'weather',
+        'checklist',
+        'settings',
+      ],
     });
 
     render(

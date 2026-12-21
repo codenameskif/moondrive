@@ -273,11 +273,11 @@ export const SettingsView = React.memo<SettingsViewProps>(({
     [onCategoryChange],
   );
   const [requestedApkSubTab, setRequestedApkSubTab] = useState<{
-    tab: 'overview' | 'permissions' | 'diagnostics';
+    tab: 'permissions' | 'diagnostics';
     nonce: number;
   } | null>(null);
   const handleOpenApkSubTab = useCallback(
-    (sub: 'overview' | 'permissions' | 'diagnostics') => {
+    (sub: 'permissions' | 'diagnostics') => {
       setRequestedApkSubTab({ tab: sub, nonce: Date.now() });
       setActiveTab('apk');
     },

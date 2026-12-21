@@ -8,6 +8,7 @@ import {
   BackgroundStyle,
   CanBusStatus,
   CarTelemetry,
+  DockItemId,
   EcoScoreSummary,
   FatigueStatus,
   FirstAidSettings,
@@ -33,6 +34,7 @@ import {
   WidgetSize,
 } from '../../types/launcher';
 import type {
+  ExternalMediaHistoryItem,
   ExternalMediaSessionState,
   InstalledAndroidApp,
 } from '../../types/nativeBridge';
@@ -100,6 +102,9 @@ interface HomeViewProps {
   getElapsedSec?: () => number;
   subscribeElapsed?: (listener: () => void) => () => void;
   externalMedia?: ExternalMediaSessionState | null;
+  externalMediaHistory?: ExternalMediaHistoryItem[];
+  onSkipToExternalQueueItem?: (queueId: number) => void;
+  onClearExternalMediaHistory?: () => void;
   usingExternalMedia?: boolean;
   activeSource: MediaSource;
   fmFrequency: string;
@@ -135,6 +140,7 @@ interface HomeViewProps {
   onNavigateScreen?: (screen: ActiveScreen) => void;
   onOpenMaps?: () => void;
   onOpenObd?: () => void;
+  onOpenConnectivity?: () => void;
   onToggleTheme?: () => void;
   timeFormat?: TimeFormatMode;
   onOpenCalendar?: () => void;
@@ -143,6 +149,7 @@ interface HomeViewProps {
   onReplaceWidget?: (targetId: WidgetId, nextId: WidgetId) => void;
   hardwareModules?: HardwareModules;
   onUpdatePinnedContacts?: (next: PinnedContactItem[]) => void;
+  onUpdateAppsWidgetApps?: (next: DockItemId[]) => void;
 }
 
 const COL_START_CLASS: Record<1 | 2 | 3, string> = {
@@ -193,7 +200,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   onOpenRoadChecklist,
   language = 'auto',
   tempUnit = 'c',
-  backgroundStyle = 'aero',
+  backgroundStyle = 'orbit',
   hideBackground = false,
   reduceMotion,
   playLaunchAnimation = false,
@@ -208,6 +215,9 @@ export const HomeView = React.memo<HomeViewProps>(({
   getElapsedSec,
   subscribeElapsed,
   externalMedia = null,
+  externalMediaHistory,
+  onSkipToExternalQueueItem,
+  onClearExternalMediaHistory,
   usingExternalMedia = false,
   activeSource,
   fmFrequency,
@@ -243,6 +253,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   onNavigateScreen,
   onOpenMaps,
   onOpenObd,
+  onOpenConnectivity,
   onToggleTheme,
   timeFormat = 'auto',
   onOpenCalendar,
@@ -251,6 +262,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   onReplaceWidget,
   hardwareModules,
   onUpdatePinnedContacts,
+  onUpdateAppsWidgetApps,
 }) => {
   const [animateLaunchOnMount] = useState<boolean>(() => {
     if (!playLaunchAnimation || reduceMotion) return false;
@@ -316,7 +328,11 @@ export const HomeView = React.memo<HomeViewProps>(({
   ) => {
     if (!onReplaceWidget || size === 'full' || e.button !== 0) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('input[type="range"], [role="slider"]')) return;
+    if (
+      target?.closest('input[type="range"], [role="slider"], [data-widget-longpress-ignore="true"]')
+    ) {
+      return;
+    }
 
     clearLongPressTimer();
     suppressNextClickRef.current = false;
@@ -385,6 +401,9 @@ export const HomeView = React.memo<HomeViewProps>(({
             getElapsedSec={getElapsedSec}
             subscribeElapsed={subscribeElapsed}
             externalMedia={externalMedia}
+            externalMediaHistory={externalMediaHistory}
+            onSkipToExternalQueueItem={onSkipToExternalQueueItem}
+            onClearExternalMediaHistory={onClearExternalMediaHistory}
             usingExternalMedia={usingExternalMedia}
             activeSource={activeSource}
             fmFrequency={fmFrequency}
@@ -468,13 +487,18 @@ export const HomeView = React.memo<HomeViewProps>(({
             widgetStyle={widgetStyle}
             reduceMotion={reduceMotion}
             quickMapApp={quickMapApp}
+            widgetApps={layout.appsWidgetApps}
+            pinnedAndroidApps={layout.pinnedAndroidApps}
             androidApps={androidApps}
             isDark={isDark}
             onNavigate={onNavigateScreen}
             onOpenMaps={onOpenMaps}
             onOpenObd={onOpenObd}
             onOpenKit={onOpenKit}
+            onOpenVehicle={onOpenVehicleView}
+            onOpenConnectivity={onOpenConnectivity}
             onToggleTheme={onToggleTheme}
+            onChangeWidgetApps={onUpdateAppsWidgetApps}
             onCycleSize={onCycleSize}
           />
         );

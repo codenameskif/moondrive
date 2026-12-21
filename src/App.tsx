@@ -649,7 +649,7 @@ function MoonDriveAppShell() {
             ...p.launcherLayout,
             dockApps: nextApps,
             pinnedAndroidApps: buildPinnedAndroidAppsMap(
-              nextApps,
+              [...nextApps, ...(p.launcherLayout.appsWidgetApps ?? [])],
               p.launcherLayout.pinnedAndroidApps,
             ),
           },
@@ -911,6 +911,25 @@ function MoonDriveAppShell() {
     },
     [updateProfile],
   );
+  const handleUpdateAppsWidgetApps = useCallback(
+    (next: DockItemId[]) => {
+      updateProfile((p) => ({
+        ...p,
+        launcherLayout: {
+          ...p.launcherLayout,
+          appsWidgetApps: next,
+          pinnedAndroidApps: buildPinnedAndroidAppsMap(
+            [...p.launcherLayout.dockApps, ...next],
+            p.launcherLayout.pinnedAndroidApps,
+          ),
+        },
+      }));
+    },
+    [buildPinnedAndroidAppsMap, updateProfile],
+  );
+  const handleOpenConnectivityFromWidget = useCallback(() => {
+    openConnectionsModal('bluetooth');
+  }, [openConnectionsModal]);
   const handleOpenObdFromWidget = useCallback(() => {
     setAppsUtility('obd');
     setActiveScreen('apps');
@@ -949,7 +968,7 @@ function MoonDriveAppShell() {
           ...p.launcherLayout,
           dockApps: nextApps,
           pinnedAndroidApps: buildPinnedAndroidAppsMap(
-            nextApps,
+            [...nextApps, ...(p.launcherLayout.appsWidgetApps ?? [])],
             p.launcherLayout.pinnedAndroidApps,
           ),
           ...(nextOverrides !== undefined ? { dockIconOverrides: nextOverrides } : {}),
@@ -1138,13 +1157,13 @@ function MoonDriveAppShell() {
     return order;
   }, [profile.launcherLayout.dockApps]);
 
-  const dockPosition = profile.themeSettings.dockPosition ?? 'bottom';
+  const dockPosition = profile.themeSettings.dockPosition ?? 'left';
   const dockNode = (
     <BottomDock
       activeScreen={activeScreen}
       activeUtility={appsUtility}
       settingsCategory={settingsCategory}
-      dockStyle={profile.themeSettings.dockStyle ?? 'classic'}
+      dockStyle={profile.themeSettings.dockStyle ?? 'm3-expressive'}
       dockPosition={dockPosition}
       dockApps={profile.launcherLayout.dockApps}
       maxDockApps={profile.launcherLayout.dockMaxApps ?? DEFAULT_DOCK_MAX_APPS}
@@ -1232,7 +1251,7 @@ function MoonDriveAppShell() {
                 className="pointer-events-none absolute inset-0 overflow-hidden select-none text-zinc-900 dark:text-zinc-100"
               >
                 <LauncherBackground
-                  style={profile.themeSettings.backgroundStyle ?? 'aero'}
+                  style={profile.themeSettings.backgroundStyle ?? 'orbit'}
                   variant="home"
                 />
               </div>
@@ -1240,7 +1259,6 @@ function MoonDriveAppShell() {
             {dockPosition === 'left' && dockNode}
 
             <div className="relative z-10 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-              {isPillStatusBar && statusBarNode}
               <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
               <ScreenTransition
                 activeScreen={activeScreen}
@@ -1248,7 +1266,10 @@ function MoonDriveAppShell() {
                 reduceMotion={profile.themeSettings.reduceMotion}
               >
               {activeScreen === 'home' && (
-                <HomeView
+                <div className="flex flex-col h-full w-full min-h-0 overflow-hidden">
+                  {isPillStatusBar && !expandedWidget && statusBarNode}
+                  <div className="flex-1 min-h-0 overflow-hidden">
+                    <HomeView
                   now={now}
                   layout={profile.launcherLayout}
                   formFactor={formFactor}
@@ -1275,7 +1296,7 @@ function MoonDriveAppShell() {
                   onOpenRoadChecklist={handleOpenRoadChecklist}
                   language={profile.systemSettings.language}
                   tempUnit={profile.mapWeatherSettings.tempUnit}
-                  backgroundStyle={profile.themeSettings.backgroundStyle ?? 'aero'}
+                  backgroundStyle={profile.themeSettings.backgroundStyle ?? 'orbit'}
                   hideBackground={profile.themeSettings.dockStyle === 'm3-expressive'}
                   reduceMotion={profile.themeSettings.reduceMotion}
                   playLaunchAnimation={!homeLaunchIntroDone && profile.themeSettings.effectsMode !== 'off'}
@@ -1289,6 +1310,9 @@ function MoonDriveAppShell() {
                   getElapsedSec={audio.getElapsedSec}
                   subscribeElapsed={audio.subscribeElapsed}
                   externalMedia={audio.externalMedia}
+                  externalMediaHistory={audio.externalMediaHistory}
+                  onSkipToExternalQueueItem={audio.skipToExternalQueueItem}
+                  onClearExternalMediaHistory={audio.clearExternalMediaHistory}
                   usingExternalMedia={audio.usingExternalMedia}
                   activeSource={audio.activeSource}
                   fmFrequency={audio.fmFrequency}
@@ -1324,6 +1348,7 @@ function MoonDriveAppShell() {
                   onNavigateScreen={handleNavigateFromApps}
                   onOpenMaps={handleOpenMapsFromApps}
                   onOpenObd={handleOpenObdFromWidget}
+                  onOpenConnectivity={handleOpenConnectivityFromWidget}
                   onToggleTheme={handleQuickToggleNight}
                   timeFormat={profile.statusBarSettings.timeFormat}
                   onOpenCalendar={handleToggleCalendarModal}
@@ -1332,7 +1357,10 @@ function MoonDriveAppShell() {
                   onReplaceWidget={handleReplaceWidget}
                   hardwareModules={profile.hardwareModules}
                   onUpdatePinnedContacts={handleUpdatePinnedContacts}
+                  onUpdateAppsWidgetApps={handleUpdateAppsWidgetApps}
                 />
+                  </div>
+                </div>
               )}
 
               {activeScreen === 'media' && (
@@ -1346,6 +1374,9 @@ function MoonDriveAppShell() {
                     getElapsedSec={audio.getElapsedSec}
                     subscribeElapsed={audio.subscribeElapsed}
                     externalMedia={audio.externalMedia}
+                    externalMediaHistory={audio.externalMediaHistory}
+                    onSkipToExternalQueueItem={audio.skipToExternalQueueItem}
+                    onClearExternalMediaHistory={audio.clearExternalMediaHistory}
                     usingExternalMedia={audio.usingExternalMedia}
                     activeSource={audio.activeSource}
                     fmFrequency={audio.fmFrequency}
@@ -1618,7 +1649,7 @@ function MoonDriveAppShell() {
               rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
               rpmWarn={profile.safetySettings.obdThresholds.rpm.warn}
               rpmCrit={profile.safetySettings.obdThresholds.rpm.crit}
-              backgroundStyle={profile.themeSettings.backgroundStyle ?? 'aero'}
+              backgroundStyle={profile.themeSettings.backgroundStyle ?? 'orbit'}
               reduceMotion={profile.themeSettings.reduceMotion}
               volume={profile.audioSettings.volume}
               isPlaying={audio.isPlaying}

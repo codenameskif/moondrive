@@ -141,10 +141,10 @@ describe('TopStatusBar skins and showOnlyActive', () => {
     await setLanguage('ru');
   });
 
-  it('renders classic skin by default', () => {
+  it('renders pill skin by default', () => {
     const { container } = renderBar({});
     const header = container.querySelector('header');
-    expect(header).toHaveAttribute('data-status-bar-style', 'classic');
+    expect(header).toHaveAttribute('data-status-bar-style', 'pill');
   });
 
   it('renders a single right-aligned system pill capsule when no OBD metrics are shown', () => {
@@ -269,6 +269,7 @@ describe('TopStatusBar skins and showOnlyActive', () => {
     renderBar({
       statusBarSettings: {
         style: 'pill',
+        showClock: true,
         showOnlyActive: true,
         iconOrder: ['bt', 'wifi', 'hotspot'],
         hiddenIcons: [],
