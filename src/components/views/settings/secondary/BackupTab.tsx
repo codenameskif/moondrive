@@ -87,7 +87,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
                   <button
                     type="button"
                     onClick={exportSettingsJson}
-                    className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     {t('Сохранить')}
@@ -104,7 +104,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
                   <button
                     type="button"
                     onClick={() => importInputRef.current?.click()}
-                    className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     {t('Выбрать файл')}
@@ -177,7 +177,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmAction(null)}
-                          className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium cursor-pointer"
+                          className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-zinc-700 text-xs font-medium cursor-pointer"
                         >
                           {t('Отмена')}
                         </button>
@@ -186,7 +186,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
                       <button
                         type="button"
                         onClick={() => setConfirmAction('restore-auto-backup')}
-                        className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         {t('Восстановить')}
@@ -232,7 +232,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleShareDiagnosticLog()}
-                  className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                   {t('Поделиться')}
@@ -240,7 +240,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleCopyDiagnosticLog()}
-                  className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   {t('Копировать')}
@@ -252,7 +252,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
                       setApkSubTab('diagnostics');
                       onOpenApkDiagnostics();
                     }}
-                    className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     {t('Открыть журнал ({})', appLogs.length + systemEvents.length)}
@@ -260,7 +260,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
                 )}
               </div>
               {diagNotice && (
-                <div className="text-xs text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 break-all">
+                <div className="text-xs text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-[#333742] rounded-xl px-3 py-2 break-all">
                   {diagNotice}
                 </div>
               )}
@@ -278,7 +278,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmAction(null)}
-                      className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                      className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#333742] text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
                       {t('Отмена')}
                     </button>
@@ -298,7 +298,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmAction('reset-defaults')}
-                  className="min-h-[44px] px-4 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-2 cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-2 cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
                   {t('Сбросить локальные настройки')}

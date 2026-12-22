@@ -331,4 +331,52 @@ describe('SettingsView separate top-level categories', () => {
     fireEvent.click(screen.getByRole('button', { name: /Журнал сбоев/i }));
     expect(screen.getByRole('radio', { name: 'Диагностика' })).toHaveAttribute('aria-checked', 'true');
   });
+
+  it('renders Жесты tab, swaps brightness and volume zones, switches split mode and sensitivity, and indexes in search', () => {
+    const onUpdateSettings = vi.fn();
+    function InteractiveGesturesHarness() {
+      const [category, setCategory] = useState<SettingsCategory>('view');
+      return (
+        <SettingsView
+          {...makeSettingsViewProps(category, setCategory)}
+          onUpdateSettings={onUpdateSettings}
+        />
+      );
+    }
+
+    render(<InteractiveGesturesHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Жесты' }));
+    expect(screen.getByRole('heading', { name: 'Жесты' })).toBeInTheDocument();
+
+    // Swap left/right zones (default left=brightness, right=volume -> left=volume, right=brightness)
+    fireEvent.click(screen.getByRole('button', { name: 'Поменять местами' }));
+    expect(onUpdateSettings).toHaveBeenCalledTimes(1);
+    const swapUpdater = onUpdateSettings.mock.calls[0][0] as (
+      prev: typeof DEFAULT_SETTINGS,
+    ) => typeof DEFAULT_SETTINGS;
+    expect(swapUpdater(DEFAULT_SETTINGS).swipeGestures?.leftZoneAction).toBe('volume');
+    expect(swapUpdater(DEFAULT_SETTINGS).swipeGestures?.rightZoneAction).toBe('brightness');
+
+    // Switch split mode to thirds
+    fireEvent.click(screen.getByRole('radio', { name: /По краям/i }));
+    const splitUpdater = onUpdateSettings.mock.calls[1][0] as (
+      prev: typeof DEFAULT_SETTINGS,
+    ) => typeof DEFAULT_SETTINGS;
+    expect(splitUpdater(DEFAULT_SETTINGS).swipeGestures?.zoneSplit).toBe('thirds');
+
+    // Switch sensitivity to high
+    fireEvent.click(screen.getByRole('radio', { name: /Высокая/i }));
+    const sensUpdater = onUpdateSettings.mock.calls[2][0] as (
+      prev: typeof DEFAULT_SETTINGS,
+    ) => typeof DEFAULT_SETTINGS;
+    expect(sensUpdater(DEFAULT_SETTINGS).swipeGestures?.sensitivity).toBe('high');
+
+    // Search finds Gestures tab
+    const searchInput = screen.getByRole('searchbox', { name: 'Поиск по настройкам' });
+    fireEvent.change(searchInput, { target: { value: 'свайп' } });
+    expect(
+      screen.getByRole('button', { name: /Жесты свайпа по экрану/i }),
+    ).toBeInTheDocument();
+  });
 });

@@ -4,35 +4,35 @@ import type { WidgetSize } from '../../types/launcher';
 import { t, useLang } from '../../utils/i18n';
 
 interface WidgetSizeButtonProps {
-  size: WidgetSize;
-  onCycle: () => void;
-  light?: boolean;
+ size: WidgetSize;
+ onCycle: () => void;
+ light?: boolean;
 }
 
 export const WidgetSizeButton: React.FC<WidgetSizeButtonProps> = ({
-  size,
-  onCycle,
-  light = false,
+ size,
+ onCycle,
+ light = false,
 }) => {
-  useLang();
-  const isFull = size === 'full';
-  const label = isFull ? t('Вернуть виджет в сетку') : t('Развернуть виджет на весь экран');
+ useLang();
+ const isFull = size === 'full';
+ const label = isFull ? t('Вернуть виджет в сетку') : t('Развернуть виджет на весь экран');
 
-  return (
-    <button
-      type="button"
-      onClick={onCycle}
-      title={label}
-      aria-label={label}
-      className={`w-8 h-8 rounded-xl inline-flex items-center justify-center car-transition cursor-pointer shrink-0 ${
-        light
-          ? 'text-white/90 hover:text-white hover:bg-white/15 drop-shadow-xs'
-          : isFull
-            ? 'text-zinc-900 dark:text-zinc-100 hover:opacity-75'
-            : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
-      }`}
-    >
-      {isFull ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-    </button>
-  );
+ return (
+ <button
+ type="button"
+ onClick={onCycle}
+ title={label}
+ aria-label={label}
+ className={`w-8 h-8 rounded-xl inline-flex items-center justify-center car-transition cursor-pointer shrink-0 ${
+ light
+ ? 'text-white/90 hover:text-white hover:bg-white/15 drop-shadow-xs'
+ : isFull
+ ? 'text-zinc-900 dark:text-zinc-100 hover:opacity-75'
+ : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+ }`}
+ >
+ {isFull ? <Minimize2 className="w-3.5 h-3.5"/> : <Maximize2 className="w-3.5 h-3.5"/>}
+ </button>
+ );
 };

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Disc3, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { Disc3, SkipBack, SkipForward, Sun, Volume1, Volume2, VolumeX } from 'lucide-react';
 import type { GestureHudState } from '../hooks/useSwipeGestures';
 import type { MediaSource, MediaTrack } from '../types/launcher';
 import type { ExternalMediaSessionState } from '../types/nativeBridge';
@@ -8,6 +8,7 @@ import { t, useLang } from '../utils/i18n';
 interface GestureOverlayHudProps {
   hudState: GestureHudState;
   volume: number;
+  brightness?: number;
   activeSource: MediaSource;
   currentTrack: MediaTrack | null;
   fmFrequency: string;
@@ -22,6 +23,7 @@ const FM_TICKS = Array.from({ length: 17 }, (_, idx) => idx);
 export const GestureOverlayHud: React.FC<GestureOverlayHudProps> = ({
   hudState,
   volume,
+  brightness = 70,
   activeSource,
   currentTrack,
   fmFrequency,
@@ -57,6 +59,37 @@ export const GestureOverlayHud: React.FC<GestureOverlayHudProps> = ({
               style={{
                 width: `${clampedVol}%`,
                 backgroundColor: 'var(--accent-color)',
+              }}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (hudState.kind === 'brightness') {
+    const clampedBri = Math.max(5, Math.min(100, Math.round(brightness)));
+
+    return (
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed sm:absolute inset-x-0 top-14 sm:top-16 z-[85] flex justify-center px-4"
+      >
+        <div className="hud-card-in min-w-[215px] max-w-[280px] rounded-2xl bg-white/95 dark:bg-[#22252D]/95 backdrop-blur-md shadow-2xl px-4 py-3 flex flex-col gap-2 text-zinc-900 dark:text-zinc-100">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <Sun className="w-4 h-4 text-amber-500 shrink-0" />
+              <span className="text-xs font-semibold truncate">{t('Яркость')}</span>
+            </div>
+            <span className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-white shrink-0">
+              {clampedBri}%
+            </span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden">
+            <div
+              className="h-full rounded-full transition-[width] duration-75 bg-amber-500"
+              style={{
+                width: `${clampedBri}%`,
               }}
             />
           </div>

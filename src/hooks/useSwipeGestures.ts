@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { SwipeGesturesSettings, VerticalSwipeAction } from '../types/launcher';
 import {
   classifySwipeLock,
   computeSwipeDragRatio,
@@ -6,12 +7,15 @@ import {
   hasScrollableAncestor,
   isGestureExcludedTarget,
   resolveTrackSwipeDirection,
+  resolveVerticalSwipeAction,
+  sensitivityToPxPerPercent,
   type SwipeAxisLock,
   type TrackSwipeDirection,
 } from '../utils/swipeGestures';
 
 export type GestureHudState =
   | { kind: 'volume'; timestamp: number }
+  | { kind: 'brightness'; timestamp: number }
   | {
       kind: 'track-preview';
       direction: TrackSwipeDirection;
@@ -26,12 +30,25 @@ export type GestureHudState =
     }
   | null;
 
+const DEFAULT_GESTURE_CONFIG: SwipeGesturesSettings = {
+  enabled: true,
+  leftZoneAction: 'brightness',
+  rightZoneAction: 'volume',
+  horizontalAction: 'track',
+  zoneSplit: 'half',
+  sensitivity: 'medium',
+  invertVertical: false,
+  showHud: true,
+};
+
 interface UseSwipeGesturesOptions {
   enabled: boolean;
   containerEl: HTMLElement | null;
+  config?: SwipeGesturesSettings;
   onNextTrack: () => void;
   onPrevTrack: () => void;
   onVolumeDelta: (delta: number) => void;
+  onBrightnessDelta?: (delta: number) => void;
   hudDurationMs?: number;
 }
 
@@ -44,16 +61,19 @@ interface ActivePointerState {
   lock: SwipeAxisLock | null;
   canHorizontal: boolean;
   canVertical: boolean;
+  verticalAction: VerticalSwipeAction;
   accumDy: number;
-  didMutateVolume: boolean;
+  didMutateVertical: boolean;
 }
 
 export function useSwipeGestures({
   enabled,
   containerEl,
+  config = DEFAULT_GESTURE_CONFIG,
   onNextTrack,
   onPrevTrack,
   onVolumeDelta,
+  onBrightnessDelta,
   hudDurationMs = 1250,
 }: UseSwipeGesturesOptions) {
   const [hudState, setHudState] = useState<GestureHudState>(null);
@@ -61,8 +81,11 @@ export function useSwipeGestures({
   const suppressClickUntilRef = useRef<number>(0);
   const hideTimerRef = useRef<number | null>(null);
 
-  const callbacksRef = useRef({ onNextTrack, onPrevTrack, onVolumeDelta });
-  callbacksRef.current = { onNextTrack, onPrevTrack, onVolumeDelta };
+  const callbacksRef = useRef({ onNextTrack, onPrevTrack, onVolumeDelta, onBrightnessDelta });
+  callbacksRef.current = { onNextTrack, onPrevTrack, onVolumeDelta, onBrightnessDelta };
+
+  const configRef = useRef<SwipeGesturesSettings>(config);
+  configRef.current = config;
 
   const clearHideTimer = useCallback(() => {
     if (hideTimerRef.current !== null) {
@@ -88,6 +111,13 @@ export function useSwipeGestures({
   }, [enabled, clearHideTimer]);
 
   useEffect(() => {
+    if (!config.showHud) {
+      clearHideTimer();
+      setHudState(null);
+    }
+  }, [config.showHud, clearHideTimer]);
+
+  useEffect(() => {
     return () => {
       clearHideTimer();
     };
@@ -104,8 +134,13 @@ export function useSwipeGestures({
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (isGestureExcludedTarget(e.target)) return;
 
-      const canHorizontal = !hasScrollableAncestor(e.target, 'x', containerEl);
-      const canVertical = !hasScrollableAncestor(e.target, 'y', containerEl);
+      const cfg = configRef.current;
+      const rect = containerEl.getBoundingClientRect();
+      const verticalAction = resolveVerticalSwipeAction(e.clientX, rect, cfg);
+      const canHorizontal =
+        cfg.horizontalAction === 'track' && !hasScrollableAncestor(e.target, 'x', containerEl);
+      const canVertical =
+        verticalAction !== 'none' && !hasScrollableAncestor(e.target, 'y', containerEl);
       if (!canHorizontal && !canVertical) return;
 
       activeRef.current = {
@@ -117,8 +152,9 @@ export function useSwipeGestures({
         lock: null,
         canHorizontal,
         canVertical,
+        verticalAction,
         accumDy: 0,
-        didMutateVolume: false,
+        didMutateVertical: false,
       };
     };
 
@@ -131,6 +167,7 @@ export function useSwipeGestures({
         return;
       }
 
+      const cfg = configRef.current;
       const dx = e.clientX - st.startX;
       const dy = e.clientY - st.startY;
 
@@ -145,31 +182,47 @@ export function useSwipeGestures({
       }
 
       if (st.lock === 'horizontal') {
-        const dir: TrackSwipeDirection = dx < 0 ? 'prev' : 'next';
-        const absX = Math.abs(dx);
-        const progress = Math.min(1, absX / 48);
-        setHudState({
-          kind: 'track-preview',
-          direction: dir,
-          ready: absX >= 48,
-          progress,
-          dragRatio: computeSwipeDragRatio(dx),
-        });
+        if (cfg.showHud) {
+          const dir: TrackSwipeDirection = dx < 0 ? 'prev' : 'next';
+          const absX = Math.abs(dx);
+          const progress = Math.min(1, absX / 48);
+          setHudState({
+            kind: 'track-preview',
+            direction: dir,
+            ready: absX >= 48,
+            progress,
+            dragRatio: computeSwipeDragRatio(dx),
+          });
+        }
         return;
       }
 
-      if (st.lock === 'vertical') {
+      if (st.lock === 'vertical' && st.verticalAction !== 'none') {
         const deltaY = e.clientY - st.lastY;
         st.lastY = e.clientY;
         st.accumDy += deltaY;
 
-        const { stepDelta, remainderPx } = computeVolumeDeltaStep(st.accumDy, 6);
+        const pxPerPercent = sensitivityToPxPerPercent(cfg.sensitivity);
+        const { stepDelta, remainderPx } = computeVolumeDeltaStep(
+          st.accumDy,
+          pxPerPercent,
+          cfg.invertVertical,
+        );
         st.accumDy = remainderPx;
         if (stepDelta !== 0) {
-          st.didMutateVolume = true;
-          callbacksRef.current.onVolumeDelta(stepDelta);
+          st.didMutateVertical = true;
+          if (st.verticalAction === 'brightness') {
+            callbacksRef.current.onBrightnessDelta?.(stepDelta);
+          } else {
+            callbacksRef.current.onVolumeDelta(stepDelta);
+          }
         }
-        setHudState({ kind: 'volume', timestamp: Date.now() });
+        if (cfg.showHud) {
+          setHudState({
+            kind: st.verticalAction === 'brightness' ? 'brightness' : 'volume',
+            timestamp: Date.now(),
+          });
+        }
       }
     };
 
@@ -177,6 +230,7 @@ export function useSwipeGestures({
       const st = activeRef.current;
       if (!st || st.pointerId !== e.pointerId) return;
       activeRef.current = null;
+      const cfg = configRef.current;
 
       if (st.lock === 'horizontal') {
         suppressClickUntilRef.current = performance.now() + 260;
@@ -186,14 +240,18 @@ export function useSwipeGestures({
           const dir = resolveTrackSwipeDirection(dx, elapsed);
           if (dir === 'next') {
             callbacksRef.current.onNextTrack();
-            setHudState({ kind: 'track-committed', direction: 'next', timestamp: Date.now() });
-            scheduleHudDismiss();
+            if (cfg.showHud) {
+              setHudState({ kind: 'track-committed', direction: 'next', timestamp: Date.now() });
+              scheduleHudDismiss();
+            }
             return;
           }
           if (dir === 'prev') {
             callbacksRef.current.onPrevTrack();
-            setHudState({ kind: 'track-committed', direction: 'prev', timestamp: Date.now() });
-            scheduleHudDismiss();
+            if (cfg.showHud) {
+              setHudState({ kind: 'track-committed', direction: 'prev', timestamp: Date.now() });
+              scheduleHudDismiss();
+            }
             return;
           }
         }
@@ -202,10 +260,15 @@ export function useSwipeGestures({
       }
 
       if (st.lock === 'vertical') {
-        if (st.didMutateVolume) {
+        if (st.didMutateVertical) {
           suppressClickUntilRef.current = performance.now() + 260;
-          setHudState({ kind: 'volume', timestamp: Date.now() });
-          scheduleHudDismiss();
+          if (cfg.showHud && st.verticalAction !== 'none') {
+            setHudState({
+              kind: st.verticalAction === 'brightness' ? 'brightness' : 'volume',
+              timestamp: Date.now(),
+            });
+            scheduleHudDismiss();
+          }
         } else {
           setHudState(null);
         }

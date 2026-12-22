@@ -158,7 +158,7 @@ export const AboutTab: React.FC<AboutTabProps> = ({
       </div>
 
       {/* Head Unit Readiness Summary Card */}
-      <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700/70 space-y-2.5">
+      <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <Cpu className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
@@ -230,7 +230,7 @@ export const AboutTab: React.FC<AboutTabProps> = ({
           MOONDRIVE
         </div>
 
-        <div className="rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700/70 divide-y divide-zinc-200/80 dark:divide-zinc-700/70 overflow-hidden">
+        <div className="rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] divide-y divide-zinc-200/80 dark:divide-zinc-700/70 overflow-hidden">
           {/* App Identity Row */}
           <div className="px-4 py-4 flex items-center gap-4">
             <MoonDriveAppIcon />
@@ -368,7 +368,7 @@ export const AboutTab: React.FC<AboutTabProps> = ({
           {t('ОБНОВЛЕНИЯ')}
         </div>
 
-        <div className="rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700/70 divide-y divide-zinc-200/80 dark:divide-zinc-700/70 overflow-hidden">
+        <div className="rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] divide-y divide-zinc-200/80 dark:divide-zinc-700/70 overflow-hidden">
           {/* Auto-check toggle */}
           <button
             type="button"
@@ -510,7 +510,7 @@ export const AboutTab: React.FC<AboutTabProps> = ({
 
             {updater.canNativeSelfUpdate &&
               (isDownloading || needsInstallPerm || nativeStatus === 'error') && (
-                <div className="rounded-xl p-2.5 bg-zinc-100/80 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 space-y-1.5">
+                <div className="rounded-xl p-2.5 bg-zinc-100/80 dark:bg-zinc-800/80 space-y-1.5">
                   {isDownloading && (
                     <>
                       <div className="flex items-center justify-between gap-2 text-xs font-medium">
@@ -607,7 +607,7 @@ export const AboutTab: React.FC<AboutTabProps> = ({
                 href={release.htmlUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5"
+                className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 {t('Страница релиза')}
@@ -623,7 +623,7 @@ export const AboutTab: React.FC<AboutTabProps> = ({
           {t('СИСТЕМА')}
         </div>
 
-        <div className="rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700/70 divide-y divide-zinc-200/80 dark:divide-zinc-700/70 overflow-hidden">
+        <div className="rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] divide-y divide-zinc-200/80 dark:divide-zinc-700/70 overflow-hidden">
           {onOpenFirstRunWizard && (
             <button
               type="button"

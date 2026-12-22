@@ -6,6 +6,7 @@ import {
   ActiveScreen,
   AudioSettings,
   BackgroundStyle,
+  CalendarReminder,
   CanBusStatus,
   CarTelemetry,
   DockItemId,
@@ -29,6 +30,7 @@ import {
   TempUnit,
   TimeFormatMode,
   TpmsBridgeStatus,
+  VehicleMetricKey,
   VehicleSettings,
   WidgetId,
   WidgetSize,
@@ -44,18 +46,22 @@ import { hasTpmsReadings } from '../../utils/tpms';
 import { LauncherBackground } from '../LauncherBackground';
 import { WidgetPickerModal } from '../modals/WidgetPickerModal';
 import { AppsWidget } from '../widgets/AppsWidget';
+import { CalendarWidget } from '../widgets/CalendarWidget';
 import { ClockWidget } from '../widgets/ClockWidget';
 import { ClockWeatherWidget } from '../widgets/ClockWeatherWidget';
 import { ContactsWidget } from '../widgets/ContactsWidget';
 import { DriverBriefingBanner } from '../widgets/DriverBriefingBanner';
 import { EcoWidget } from '../widgets/EcoWidget';
+import { EngineWarmupCardWidget } from '../widgets/EngineWarmupCardWidget';
 import { HomeCompassWidget } from '../widgets/HomeCompassWidget';
 import { HomeEcoWidget } from '../widgets/HomeEcoWidget';
 import { HomeFirstAidWidget } from '../widgets/HomeFirstAidWidget';
 import { HomeTpmsWidget } from '../widgets/HomeTpmsWidget';
+import { MaintenanceCardWidget } from '../widgets/MaintenanceCardWidget';
 import { MediaWidget } from '../widgets/MediaWidget';
 import { NearestMaintenanceWidget } from '../widgets/NearestMaintenanceWidget';
 import { SpeedTripWidget } from '../widgets/SpeedTripWidget';
+import { VehicleMetricsWidget } from '../widgets/VehicleMetricsWidget';
 import { VehicleTpmsWidget } from '../widgets/VehicleTpmsWidget';
 import { WeatherWidget } from '../widgets/WeatherWidget';
 import type { MaintenanceModalTarget } from '../modals/NearestMaintenanceModal';
@@ -148,8 +154,10 @@ interface HomeViewProps {
   onToggleExpandWidget: (id: WidgetId) => void;
   onReplaceWidget?: (targetId: WidgetId, nextId: WidgetId) => void;
   hardwareModules?: HardwareModules;
+  calendarReminders?: CalendarReminder[];
   onUpdatePinnedContacts?: (next: PinnedContactItem[]) => void;
   onUpdateAppsWidgetApps?: (next: DockItemId[]) => void;
+  onUpdateVehicleWidgetMetrics?: (next: VehicleMetricKey[]) => void;
 }
 
 const COL_START_CLASS: Record<1 | 2 | 3, string> = {
@@ -261,8 +269,10 @@ export const HomeView = React.memo<HomeViewProps>(({
   onToggleExpandWidget,
   onReplaceWidget,
   hardwareModules,
+  calendarReminders,
   onUpdatePinnedContacts,
   onUpdateAppsWidgetApps,
+  onUpdateVehicleWidgetMetrics,
 }) => {
   const [animateLaunchOnMount] = useState<boolean>(() => {
     if (!playLaunchAnimation || reduceMotion) return false;
@@ -381,6 +391,10 @@ export const HomeView = React.memo<HomeViewProps>(({
       weather: () => onToggleExpandWidget('weather'),
       contacts: () => onToggleExpandWidget('contacts'),
       eco: () => onToggleExpandWidget('eco'),
+      vehicle_metrics: () => onToggleExpandWidget('vehicle_metrics'),
+      calendar: () => onToggleExpandWidget('calendar'),
+      engine_warmup: () => onToggleExpandWidget('engine_warmup'),
+      maintenance: () => onToggleExpandWidget('maintenance'),
     }),
     [onToggleExpandWidget],
   );
@@ -556,6 +570,66 @@ export const HomeView = React.memo<HomeViewProps>(({
             reduceMotion={reduceMotion}
             onResetEco={onResetEco}
             onOpenDetails={onOpenRoadChecklist}
+            onCycleSize={onCycleSize}
+          />
+        );
+      case 'vehicle_metrics':
+        return (
+          <VehicleMetricsWidget
+            size={size}
+            widgetStyle={widgetStyle}
+            metrics={layout.vehicleWidgetMetrics}
+            telemetry={telemetry}
+            obdState={obdState}
+            vehicleSettings={vehicleSettings}
+            maintenanceSettings={maintenanceSettings}
+            safetySettings={safetySettings}
+            tempUnit={tempUnit}
+            language={language}
+            onUpdateMetrics={onUpdateVehicleWidgetMetrics}
+            onCycleSize={onCycleSize}
+          />
+        );
+      case 'calendar':
+        return (
+          <CalendarWidget
+            size={size}
+            widgetStyle={widgetStyle}
+            now={now}
+            language={language}
+            maintenanceSettings={maintenanceSettings}
+            firstAidSettings={firstAidSettings}
+            calendarReminders={calendarReminders}
+            onOpenCalendar={onOpenCalendar}
+            onCycleSize={onCycleSize}
+          />
+        );
+      case 'engine_warmup':
+        return (
+          <EngineWarmupCardWidget
+            size={size}
+            widgetStyle={widgetStyle}
+            telemetry={telemetry}
+            obdState={obdState}
+            tempUnit={tempUnit}
+            onCycleSize={onCycleSize}
+          />
+        );
+      case 'maintenance':
+        return (
+          <MaintenanceCardWidget
+            size={size}
+            widgetStyle={widgetStyle}
+            now={now}
+            telemetry={telemetry}
+            maintenanceSettings={maintenanceSettings}
+            firstAidSettings={firstAidSettings}
+            weather={weather}
+            distanceUnit={vehicleSettings.distanceUnit}
+            speedUnit={vehicleSettings.speedUnit}
+            language={language}
+            onOpenMaintenance={onOpenMaintenance}
+            onOpenTarget={onOpenMaintenanceTarget}
             onCycleSize={onCycleSize}
           />
         );

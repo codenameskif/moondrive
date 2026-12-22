@@ -259,10 +259,10 @@ export const SystemTab: React.FC<SystemTabProps> = ({
                   type="button"
                   onClick={() => selectResolution('auto')}
                   aria-pressed={settings.launcherLayout.resolutionPreset === 'auto'}
-                  className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 cursor-pointer car-transition ${
+                  className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer car-transition ${
                     settings.launcherLayout.resolutionPreset === 'auto'
-                      ? 'border-[var(--accent-color)] bg-[var(--accent-color)] text-[var(--accent-contrast)]'
-                      : 'border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-200 hover:border-zinc-400 dark:hover:border-zinc-500'
+                      ? 'bg-[var(--accent-color)] text-[var(--accent-contrast)]'
+                      : 'bg-zinc-100 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-white/[0.12]'
                   }`}
                 >
                   <span>{t('Авто (100%)')}</span>
@@ -293,10 +293,10 @@ export const SystemTab: React.FC<SystemTabProps> = ({
                             type="button"
                             onClick={() => selectResolution(preset.id)}
                             aria-pressed={active}
-                            className={`min-h-[50px] px-3 py-2 rounded-xl border flex items-center gap-2.5 text-left cursor-pointer car-transition ${
+                            className={`min-h-[50px] px-3 py-2 rounded-xl flex items-center gap-2.5 text-left cursor-pointer car-transition ${
                               active
-                                ? 'border-[var(--accent-color)] bg-[color-mix(in_srgb,var(--accent-color)_12%,transparent)] text-zinc-900 dark:text-white'
-                                : 'border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-200 hover:border-zinc-400 dark:hover:border-zinc-500'
+                                ? 'bg-[color-mix(in_srgb,var(--accent-color)_14%,transparent)] text-zinc-900 dark:text-white'
+                                : 'bg-zinc-100/80 dark:bg-white/[0.05] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-white/[0.1]'
                             }`}
                           >
                             <span
@@ -307,7 +307,7 @@ export const SystemTab: React.FC<SystemTabProps> = ({
                                 className={`block rounded-[3px] border-[1.5px] ${
                                   active
                                     ? 'border-[var(--accent-color)] bg-[color-mix(in_srgb,var(--accent-color)_22%,transparent)]'
-                                    : 'border-zinc-400 dark:border-zinc-500 bg-zinc-200/50 dark:bg-zinc-600/30'
+                                    : ' bg-zinc-200/50 dark:bg-zinc-600/30'
                                 }`}
                                 style={{ width: `${previewW}px`, height: `${previewH}px` }}
                               />
@@ -337,7 +337,7 @@ export const SystemTab: React.FC<SystemTabProps> = ({
               <button
                 type="button"
                 onClick={() => onRequestDefaultLauncher()}
-                className="w-full min-h-[56px] p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-3 text-left cursor-pointer"
+                className="w-full min-h-[56px] p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex items-center justify-between gap-3 text-left cursor-pointer"
               >
                 <div>
                   <div className="text-sm font-medium">{t('Лаунчер по умолчанию (HOME)')}</div>

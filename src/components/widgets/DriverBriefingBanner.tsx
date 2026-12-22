@@ -1,73 +1,73 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
-  BatteryWarning,
-  CheckCircle2,
-  CloudLightning,
-  CloudOff,
-  CloudRain,
-  Fuel,
-  Gauge,
-  HeartPulse,
-  ListTodo,
-  Moon,
-  Snowflake,
-  Sun,
-  Thermometer,
-  Wind,
+ AlertTriangle,
+ BatteryWarning,
+ CheckCircle2,
+ CloudLightning,
+ CloudOff,
+ CloudRain,
+ Fuel,
+ Gauge,
+ HeartPulse,
+ ListTodo,
+ Moon,
+ Snowflake,
+ Sun,
+ Thermometer,
+ Wind,
 } from 'lucide-react';
 import type { WeatherData } from '../../hooks/useWeather';
 import type {
-  CanBusStatus,
-  CarBrandLogoId,
-  CarTelemetry,
-  FatigueStatus,
-  FirstAidSettings,
-  MaintenanceSettings,
-  ObdAlertEvent,
-  ObdDiagnosticsState,
-  SafetySettings,
+ CanBusStatus,
+ CarBrandLogoId,
+ CarTelemetry,
+ FatigueStatus,
+ FirstAidSettings,
+ MaintenanceSettings,
+ ObdAlertEvent,
+ ObdDiagnosticsState,
+ SafetySettings,
 } from '../../types/launcher';
 import { CarBrandLogo } from '../CarBrandLogo';
 import {
-  BoundedLruSet,
-  type BriefingLevel,
-  type BriefingSlide,
-  buildGreetingSlide,
-  buildRoadSituationSlide,
-  buildSystemsCheckSlide,
-  buildWarningsBannerSlide,
-  collectDetectedProblems,
+ BoundedLruSet,
+ type BriefingLevel,
+ type BriefingSlide,
+ buildGreetingSlide,
+ buildRoadSituationSlide,
+ buildSystemsCheckSlide,
+ buildWarningsBannerSlide,
+ collectDetectedProblems,
 } from '../../utils/driverBriefing';
 
 import { t, useLang } from '../../utils/i18n';
 import {
-  evaluateTourniquetTimer,
-  formatTourniquetDuration,
-  summarizeFirstAid,
+ evaluateTourniquetTimer,
+ formatTourniquetDuration,
+ summarizeFirstAid,
 } from '../../utils/firstAid';
 
 interface DriverBriefingBannerProps {
-  now: Date;
-  driverName: string;
-  carBrandLogo?: CarBrandLogoId;
-  telemetry: CarTelemetry;
-  canStatus: CanBusStatus;
-  obdState?: ObdDiagnosticsState;
-  obdEvents: ObdAlertEvent[];
-  maintenanceSettings?: MaintenanceSettings;
-  firstAidSettings?: FirstAidSettings;
-  safetySettings?: SafetySettings;
-  fatigueStatus?: FatigueStatus;
-  weather: WeatherData | null;
-  weatherLoading: boolean;
-  weatherError: string | null;
-  reduceMotion: boolean;
-  startupDone?: boolean;
-  onStartupDone?: () => void;
-  warmupWidget?: React.ReactNode;
-  onRefreshWeather?: () => void;
-  onOpenWarnings?: () => void;
+ now: Date;
+ driverName: string;
+ carBrandLogo?: CarBrandLogoId;
+ telemetry: CarTelemetry;
+ canStatus: CanBusStatus;
+ obdState?: ObdDiagnosticsState;
+ obdEvents: ObdAlertEvent[];
+ maintenanceSettings?: MaintenanceSettings;
+ firstAidSettings?: FirstAidSettings;
+ safetySettings?: SafetySettings;
+ fatigueStatus?: FatigueStatus;
+ weather: WeatherData | null;
+ weatherLoading: boolean;
+ weatherError: string | null;
+ reduceMotion: boolean;
+ startupDone?: boolean;
+ onStartupDone?: () => void;
+ warmupWidget?: React.ReactNode;
+ onRefreshWeather?: () => void;
+ onOpenWarnings?: () => void;
 }
 
 const STEP_DURATIONS_MS = [4000, 3600, 3800] as const;
@@ -79,368 +79,368 @@ const MAX_SHOWN_ALERT_IDS = 100;
 const shownOneShotAlertIds = new BoundedLruSet<string>(MAX_SHOWN_ALERT_IDS);
 
 function renderSlideIcon(icon: BriefingSlide['icon'], level: BriefingLevel) {
-  const colorClass =
-    level === 'ok'
-      ? 'text-emerald-500'
-      : level === 'warn'
-        ? 'text-amber-500'
-        : level === 'crit'
-          ? 'text-red-500'
-          : '';
-  const style = level === 'info' ? { color: 'var(--accent-color)' } : undefined;
-  const cls = `w-8 h-8 sm:w-9 sm:h-9 shrink-0 ${colorClass}`;
+ const colorClass =
+ level === 'ok'
+ ? 'text-emerald-500'
+ : level === 'warn'
+ ? 'text-amber-500'
+ : level === 'crit'
+ ? 'text-red-500'
+ : '';
+ const style = level === 'info' ? { color: 'var(--accent-color)' } : undefined;
+ const cls = `w-8 h-8 sm:w-9 sm:h-9 shrink-0 ${colorClass}`;
 
-  switch (icon) {
-    case 'sun':
-      return <Sun className={cls} style={style} strokeWidth={1.85} />;
-    case 'moon':
-      return <Moon className={cls} style={style} strokeWidth={1.85} />;
-    case 'check':
-      return <CheckCircle2 className={cls} style={style} strokeWidth={1.85} />;
-    case 'list-todo':
-      return <ListTodo className={cls} style={style} strokeWidth={1.85} />;
-    case 'alert':
-      return <AlertTriangle className={cls} style={style} strokeWidth={1.85} />;
-    case 'battery':
-      return <BatteryWarning className={cls} style={style} strokeWidth={1.85} />;
-    case 'thermometer':
-      return <Thermometer className={cls} style={style} strokeWidth={1.85} />;
-    case 'fuel':
-      return <Fuel className={cls} style={style} strokeWidth={1.85} />;
-    case 'gauge':
-      return <Gauge className={cls} style={style} strokeWidth={1.85} />;
-    case 'snowflake':
-      return <Snowflake className={cls} style={style} strokeWidth={1.85} />;
-    case 'rain':
-      return <CloudRain className={cls} style={style} strokeWidth={1.85} />;
-    case 'lightning':
-      return <CloudLightning className={cls} style={style} strokeWidth={1.85} />;
-    case 'wind':
-      return <Wind className={cls} style={style} strokeWidth={1.85} />;
-    case 'cloud-off':
-      return <CloudOff className={cls} style={style} strokeWidth={1.85} />;
-    case 'heart-pulse':
-      return <HeartPulse className={cls} style={style} strokeWidth={1.85} />;
-  }
+ switch (icon) {
+ case 'sun':
+ return <Sun className={cls} style={style} strokeWidth={1.85} />;
+ case 'moon':
+ return <Moon className={cls} style={style} strokeWidth={1.85} />;
+ case 'check':
+ return <CheckCircle2 className={cls} style={style} strokeWidth={1.85} />;
+ case 'list-todo':
+ return <ListTodo className={cls} style={style} strokeWidth={1.85} />;
+ case 'alert':
+ return <AlertTriangle className={cls} style={style} strokeWidth={1.85} />;
+ case 'battery':
+ return <BatteryWarning className={cls} style={style} strokeWidth={1.85} />;
+ case 'thermometer':
+ return <Thermometer className={cls} style={style} strokeWidth={1.85} />;
+ case 'fuel':
+ return <Fuel className={cls} style={style} strokeWidth={1.85} />;
+ case 'gauge':
+ return <Gauge className={cls} style={style} strokeWidth={1.85} />;
+ case 'snowflake':
+ return <Snowflake className={cls} style={style} strokeWidth={1.85} />;
+ case 'rain':
+ return <CloudRain className={cls} style={style} strokeWidth={1.85} />;
+ case 'lightning':
+ return <CloudLightning className={cls} style={style} strokeWidth={1.85} />;
+ case 'wind':
+ return <Wind className={cls} style={style} strokeWidth={1.85} />;
+ case 'cloud-off':
+ return <CloudOff className={cls} style={style} strokeWidth={1.85} />;
+ case 'heart-pulse':
+ return <HeartPulse className={cls} style={style} strokeWidth={1.85} />;
+ }
 }
 
 function barColorClass(level: BriefingLevel): string {
-  switch (level) {
-    case 'ok':
-      return 'bg-emerald-500';
-    case 'warn':
-      return 'bg-amber-500';
-    case 'crit':
-      return 'bg-red-500';
-    default:
-      return '';
-  }
+ switch (level) {
+ case 'ok':
+ return 'bg-emerald-500';
+ case 'warn':
+ return 'bg-amber-500';
+ case 'crit':
+ return 'bg-red-500';
+ default:
+ return '';
+ }
 }
 
 export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
-  now,
-  driverName,
-  carBrandLogo = 'none',
-  telemetry,
-  canStatus,
-  obdState,
-  obdEvents,
-  maintenanceSettings,
-  firstAidSettings,
-  safetySettings,
-  fatigueStatus,
-  weather,
-  weatherLoading,
-  weatherError,
-  reduceMotion,
-  startupDone = false,
-  onStartupDone,
-  warmupWidget = null,
-  onRefreshWeather,
-  onOpenWarnings,
+ now,
+ driverName,
+ carBrandLogo = 'none',
+ telemetry,
+ canStatus,
+ obdState,
+ obdEvents,
+ maintenanceSettings,
+ firstAidSettings,
+ safetySettings,
+ fatigueStatus,
+ weather,
+ weatherLoading,
+ weatherError,
+ reduceMotion,
+ startupDone = false,
+ onStartupDone,
+ warmupWidget = null,
+ onRefreshWeather,
+ onOpenWarnings,
 }) => {
-  // 0 = Приветствие, 1 = Проверка систем, 2 = Предупреждения, 3 = Прогрев / Дорожная ситуация
-  const lang = useLang();
-  const [stepIndex, setStepIndex] = useState<number>(() => (startupDone ? 3 : 0));
-  const [oneShotAlert, setOneShotAlert] = useState<BriefingSlide | null>(null);
-  const [steadyView, setSteadyView] = useState<'road' | 'warnings'>('road');
+ // 0 = Приветствие, 1 = Проверка систем, 2 = Предупреждения, 3 = Прогрев / Дорожная ситуация
+ const lang = useLang();
+ const [stepIndex, setStepIndex] = useState<number>(() => (startupDone ? 3 : 0));
+ const [oneShotAlert, setOneShotAlert] = useState<BriefingSlide | null>(null);
+ const [steadyView, setSteadyView] = useState<'road' | 'warnings'>('road');
 
-  useEffect(() => {
-    if (startupDone && stepIndex < 3) {
-      setStepIndex(3);
-    }
-  }, [startupDone, stepIndex]);
+ useEffect(() => {
+ if (startupDone && stepIndex < 3) {
+ setStepIndex(3);
+ }
+ }, [startupDone, stepIndex]);
 
-  const { slides, hasVehicleWarnings, kitOneShotCandidate } = useMemo(() => {
-    const systems = buildSystemsCheckSlide({
-      now,
-      telemetry,
-      canStatus,
-      obdState,
-      maintenanceSettings,
-      firstAidSettings,
-      safetySettings,
-      fatigueStatus,
-    });
-    const problems = collectDetectedProblems({
-      now,
-      telemetry,
-      canStatus,
-      obdState,
-      obdEvents,
-      maintenanceSettings,
-      firstAidSettings,
-      safetySettings,
-      fatigueStatus,
-      weather,
-    });
-    const warnings = buildWarningsBannerSlide(problems);
-    const road = buildRoadSituationSlide(weather, weatherLoading, weatherError);
-    const greeting = buildGreetingSlide({
-      now,
-      driverName,
-      systems,
-      road,
-    });
-    const hasWarn = problems.some((p) => p.id !== 'road-hazard');
+ const { slides, hasVehicleWarnings, kitOneShotCandidate } = useMemo(() => {
+ const systems = buildSystemsCheckSlide({
+ now,
+ telemetry,
+ canStatus,
+ obdState,
+ maintenanceSettings,
+ firstAidSettings,
+ safetySettings,
+ fatigueStatus,
+ });
+ const problems = collectDetectedProblems({
+ now,
+ telemetry,
+ canStatus,
+ obdState,
+ obdEvents,
+ maintenanceSettings,
+ firstAidSettings,
+ safetySettings,
+ fatigueStatus,
+ weather,
+ });
+ const warnings = buildWarningsBannerSlide(problems);
+ const road = buildRoadSituationSlide(weather, weatherLoading, weatherError);
+ const greeting = buildGreetingSlide({
+ now,
+ driverName,
+ systems,
+ road,
+ });
+ const hasWarn = problems.some((p) => p.id !== 'road-hazard');
 
-    let kitCandidate: { key: string; slide: BriefingSlide } | null = null;
-    if (firstAidSettings) {
-      const tEval = evaluateTourniquetTimer(firstAidSettings.tourniquetTimer, now.getTime());
-      const kitSummary = summarizeFirstAid(firstAidSettings, now);
-      if (tEval.running && tEval.overLimit) {
-        kitCandidate = {
-          key: `kit-tourniquet:${firstAidSettings.tourniquetTimer.startedAt ?? 0}`,
-          slide: {
-            id: 'params',
-            categoryLabel: t('Предупреждения'),
-            level: 'crit',
-            icon: 'heart-pulse',
-            title: t('Превышено время наложения жгута ({})', formatTourniquetDuration(tEval.elapsedSec)),
-            subtitle: t('Лимит {} мин — проверьте раздел «Аптечка и ЧС»', tEval.limitMinutes),
-            slideKey: `one-shot-tourniquet:${firstAidSettings.tourniquetTimer.startedAt ?? 0}`,
-          },
-        };
-      } else if (kitSummary.critCount > 0) {
-        const worst = kitSummary.worstItem;
-        const key = `kit-crit:${kitSummary.critCount}:${worst?.id ?? ''}:${worst?.exp ?? ''}`;
-        kitCandidate = {
-          key,
-          slide: {
-            id: 'params',
-            categoryLabel: t('Предупреждения'),
-            level: 'crit',
-            icon: 'heart-pulse',
-            title:
-              kitSummary.critCount === 1 && worst
-                ? t('Просрочено в аптечке: {}', t(worst.name))
-                : t('Аптечка и ЧС: просрочено {}', kitSummary.critCount),
-            subtitle: worst
-              ? `${t(worst.name)} · ${worst.eval.label}`
-              : t('Откройте раздел «Аптечка и ЧС» для замены'),
-            slideKey: key,
-          },
-        };
-      } else if (kitSummary.warnCount > 0) {
-        const worst = kitSummary.worstItem;
-        const key = `kit-warn:${kitSummary.warnCount}:${worst?.id ?? ''}:${worst?.exp ?? ''}`;
-        kitCandidate = {
-          key,
-          slide: {
-            id: 'params',
-            categoryLabel: t('Предупреждения'),
-            level: 'warn',
-            icon: 'heart-pulse',
-            title:
-              kitSummary.warnCount === 1 && worst
-                ? t('Истекает срок в аптечке: {}', t(worst.name))
-                : t('Аптечка и ЧС: скоро истекает ({})', kitSummary.warnCount),
-            subtitle: worst
-              ? `${t(worst.name)} · ${worst.eval.label}`
-              : t('Запланируйте обновление в разделе «Аптечка и ЧС»'),
-            slideKey: key,
-          },
-        };
-      }
-    }
+ let kitCandidate: { key: string; slide: BriefingSlide } | null = null;
+ if (firstAidSettings) {
+ const tEval = evaluateTourniquetTimer(firstAidSettings.tourniquetTimer, now.getTime());
+ const kitSummary = summarizeFirstAid(firstAidSettings, now);
+ if (tEval.running && tEval.overLimit) {
+ kitCandidate = {
+ key: `kit-tourniquet:${firstAidSettings.tourniquetTimer.startedAt ?? 0}`,
+ slide: {
+ id: 'params',
+ categoryLabel: t('Предупреждения'),
+ level: 'crit',
+ icon: 'heart-pulse',
+ title: t('Превышено время наложения жгута ({})', formatTourniquetDuration(tEval.elapsedSec)),
+ subtitle: t('Лимит {} мин — проверьте раздел «Аптечка и ЧС»', tEval.limitMinutes),
+ slideKey: `one-shot-tourniquet:${firstAidSettings.tourniquetTimer.startedAt ?? 0}`,
+ },
+ };
+ } else if (kitSummary.critCount > 0) {
+ const worst = kitSummary.worstItem;
+ const key = `kit-crit:${kitSummary.critCount}:${worst?.id ?? ''}:${worst?.exp ?? ''}`;
+ kitCandidate = {
+ key,
+ slide: {
+ id: 'params',
+ categoryLabel: t('Предупреждения'),
+ level: 'crit',
+ icon: 'heart-pulse',
+ title:
+ kitSummary.critCount === 1 && worst
+ ? t('Просрочено в аптечке: {}', t(worst.name))
+ : t('Аптечка и ЧС: просрочено {}', kitSummary.critCount),
+ subtitle: worst
+ ? `${t(worst.name)} · ${worst.eval.label}`
+ : t('Откройте раздел «Аптечка и ЧС» для замены'),
+ slideKey: key,
+ },
+ };
+ } else if (kitSummary.warnCount > 0) {
+ const worst = kitSummary.worstItem;
+ const key = `kit-warn:${kitSummary.warnCount}:${worst?.id ?? ''}:${worst?.exp ?? ''}`;
+ kitCandidate = {
+ key,
+ slide: {
+ id: 'params',
+ categoryLabel: t('Предупреждения'),
+ level: 'warn',
+ icon: 'heart-pulse',
+ title:
+ kitSummary.warnCount === 1 && worst
+ ? t('Истекает срок в аптечке: {}', t(worst.name))
+ : t('Аптечка и ЧС: скоро истекает ({})', kitSummary.warnCount),
+ subtitle: worst
+ ? `${t(worst.name)} · ${worst.eval.label}`
+ : t('Запланируйте обновление в разделе «Аптечка и ЧС»'),
+ slideKey: key,
+ },
+ };
+ }
+ }
 
-    return {
-      slides: [greeting, systems, warnings, road] as BriefingSlide[],
-      hasVehicleWarnings: hasWarn,
-      kitOneShotCandidate: kitCandidate,
-    };
-  }, [
-    now,
-    driverName,
-    telemetry,
-    canStatus,
-    obdState,
-    obdEvents,
-    maintenanceSettings,
-    firstAidSettings,
-    safetySettings,
-    fatigueStatus,
-    weather,
-    weatherLoading,
-    weatherError,
-    lang,
-  ]);
+ return {
+ slides: [greeting, systems, warnings, road] as BriefingSlide[],
+ hasVehicleWarnings: hasWarn,
+ kitOneShotCandidate: kitCandidate,
+ };
+ }, [
+ now,
+ driverName,
+ telemetry,
+ canStatus,
+ obdState,
+ obdEvents,
+ maintenanceSettings,
+ firstAidSettings,
+ safetySettings,
+ fatigueStatus,
+ weather,
+ weatherLoading,
+ weatherError,
+ lang,
+ ]);
 
-  // One-shot startup flow: Приветствие -> Проверка систем -> Предупреждения -> (EngineWarmupWidget ->) Дорожная ситуация
-  useEffect(() => {
-    if (startupDone || stepIndex >= 3) {
-      onStartupDone?.();
-      return;
-    }
+ // One-shot startup flow: Приветствие -> Проверка систем -> Предупреждения -> (EngineWarmupWidget ->) Дорожная ситуация
+ useEffect(() => {
+ if (startupDone || stepIndex >= 3) {
+ onStartupDone?.();
+ return;
+ }
 
-    const delay = STEP_DURATIONS_MS[stepIndex] ?? 3800;
-    const timer = window.setTimeout(() => {
-      setStepIndex((prev) => {
-        const next = Math.min(prev + 1, 3);
-        if (next >= 3) {
-          onStartupDone?.();
-        }
-        return next;
-      });
-    }, delay);
+ const delay = STEP_DURATIONS_MS[stepIndex] ?? 3800;
+ const timer = window.setTimeout(() => {
+ setStepIndex((prev) => {
+ const next = Math.min(prev + 1, 3);
+ if (next >= 3) {
+ onStartupDone?.();
+ }
+ return next;
+ });
+ }, delay);
 
-    return () => window.clearTimeout(timer);
-  }, [startupDone, stepIndex, onStartupDone]);
+ return () => window.clearTimeout(timer);
+ }, [startupDone, stepIndex, onStartupDone]);
 
-  // After startup settles past step 2, announce any newly arrived OBD alert or kit expiry once
-  useEffect(() => {
-    if (stepIndex < 3) {
-      if (stepIndex >= 2) {
-        obdEvents.forEach((ev) => shownOneShotAlertIds.add(ev.id));
-        if (kitOneShotCandidate) {
-          shownOneShotAlertIds.add(kitOneShotCandidate.key);
-        }
-      }
-      return;
-    }
+ // After startup settles past step 2, announce any newly arrived OBD alert or kit expiry once
+ useEffect(() => {
+ if (stepIndex < 3) {
+ if (stepIndex >= 2) {
+ obdEvents.forEach((ev) => shownOneShotAlertIds.add(ev.id));
+ if (kitOneShotCandidate) {
+ shownOneShotAlertIds.add(kitOneShotCandidate.key);
+ }
+ }
+ return;
+ }
 
-    const unseenObd = obdEvents.find((ev) => !shownOneShotAlertIds.has(ev.id));
-    if (unseenObd) {
-      shownOneShotAlertIds.add(unseenObd.id);
-      setOneShotAlert({
-        id: `alert-${unseenObd.id}` as unknown as BriefingSlide['id'],
-        categoryLabel: t('Предупреждения'),
-        level: unseenObd.severity === 'crit' ? 'crit' : 'warn',
-        icon: 'alert',
-        title: unseenObd.title,
-        subtitle: unseenObd.detail,
-      });
-      return;
-    }
+ const unseenObd = obdEvents.find((ev) => !shownOneShotAlertIds.has(ev.id));
+ if (unseenObd) {
+ shownOneShotAlertIds.add(unseenObd.id);
+ setOneShotAlert({
+ id: `alert-${unseenObd.id}` as unknown as BriefingSlide['id'],
+ categoryLabel: t('Предупреждения'),
+ level: unseenObd.severity === 'crit' ? 'crit' : 'warn',
+ icon: 'alert',
+ title: unseenObd.title,
+ subtitle: unseenObd.detail,
+ });
+ return;
+ }
 
-    if (kitOneShotCandidate && !shownOneShotAlertIds.has(kitOneShotCandidate.key)) {
-      shownOneShotAlertIds.add(kitOneShotCandidate.key);
-      setOneShotAlert(kitOneShotCandidate.slide);
-    }
-  }, [stepIndex, obdEvents, kitOneShotCandidate]);
+ if (kitOneShotCandidate && !shownOneShotAlertIds.has(kitOneShotCandidate.key)) {
+ shownOneShotAlertIds.add(kitOneShotCandidate.key);
+ setOneShotAlert(kitOneShotCandidate.slide);
+ }
+ }, [stepIndex, obdEvents, kitOneShotCandidate]);
 
-  useEffect(() => {
-    if (!oneShotAlert) return;
-    const timer = window.setTimeout(() => {
-      setOneShotAlert(null);
-    }, ONE_SHOT_ALERT_MS);
-    return () => window.clearTimeout(timer);
-  }, [oneShotAlert]);
+ useEffect(() => {
+ if (!oneShotAlert) return;
+ const timer = window.setTimeout(() => {
+ setOneShotAlert(null);
+ }, ONE_SHOT_ALERT_MS);
+ return () => window.clearTimeout(timer);
+ }, [oneShotAlert]);
 
-  // In steady state, periodically alternate between road situation and active vehicle/kit warnings
-  useEffect(() => {
-    if (stepIndex < 3 || !hasVehicleWarnings || oneShotAlert || warmupWidget) {
-      setSteadyView('road');
-      return;
-    }
-    const delay = steadyView === 'road' ? STEADY_ROAD_MS : STEADY_WARN_MS;
-    const timer = window.setTimeout(() => {
-      setSteadyView((prev) => (prev === 'road' ? 'warnings' : 'road'));
-    }, delay);
-    return () => window.clearTimeout(timer);
-  }, [stepIndex, hasVehicleWarnings, steadyView, oneShotAlert, warmupWidget]);
+ // In steady state, periodically alternate between road situation and active vehicle/kit warnings
+ useEffect(() => {
+ if (stepIndex < 3 || !hasVehicleWarnings || oneShotAlert || warmupWidget) {
+ setSteadyView('road');
+ return;
+ }
+ const delay = steadyView === 'road' ? STEADY_ROAD_MS : STEADY_WARN_MS;
+ const timer = window.setTimeout(() => {
+ setSteadyView((prev) => (prev === 'road' ? 'warnings' : 'road'));
+ }, delay);
+ return () => window.clearTimeout(timer);
+ }, [stepIndex, hasVehicleWarnings, steadyView, oneShotAlert, warmupWidget]);
 
-  if (!oneShotAlert && stepIndex >= 3 && warmupWidget) {
-    return <>{warmupWidget}</>;
-  }
+ if (!oneShotAlert && stepIndex >= 3 && warmupWidget) {
+ return <>{warmupWidget}</>;
+ }
 
-  const steadySlide =
-    stepIndex >= 3 && hasVehicleWarnings && steadyView === 'warnings'
-      ? slides[2]
-      : slides[Math.min(stepIndex, slides.length - 1)];
+ const steadySlide =
+ stepIndex >= 3 && hasVehicleWarnings && steadyView === 'warnings'
+ ? slides[2]
+ : slides[Math.min(stepIndex, slides.length - 1)];
 
-  const current = oneShotAlert ?? steadySlide;
-  const showingSteadyWarnings = !oneShotAlert && stepIndex >= 3 && hasVehicleWarnings && steadyView === 'warnings';
+ const current = oneShotAlert ?? steadySlide;
+ const showingSteadyWarnings = !oneShotAlert && stepIndex >= 3 && hasVehicleWarnings && steadyView === 'warnings';
 
-  const handleBannerClick = () => {
-    if (oneShotAlert) {
-      if (onOpenWarnings) {
-        onOpenWarnings();
-      }
-      setOneShotAlert(null);
-      return;
-    }
-    if (stepIndex < 3) {
-      const next = stepIndex + 1;
-      setStepIndex(next);
-      if (next >= 3) {
-        onStartupDone?.();
-      }
-      return;
-    }
-    if (showingSteadyWarnings && onOpenWarnings) {
-      onOpenWarnings();
-      return;
-    }
-    onRefreshWeather?.();
-  };
+ const handleBannerClick = () => {
+ if (oneShotAlert) {
+ if (onOpenWarnings) {
+ onOpenWarnings();
+ }
+ setOneShotAlert(null);
+ return;
+ }
+ if (stepIndex < 3) {
+ const next = stepIndex + 1;
+ setStepIndex(next);
+ if (next >= 3) {
+ onStartupDone?.();
+ }
+ return;
+ }
+ if (showingSteadyWarnings && onOpenWarnings) {
+ onOpenWarnings();
+ return;
+ }
+ onRefreshWeather?.();
+ };
 
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={handleBannerClick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          handleBannerClick();
-        }
-      }}
-      aria-label={`${current.categoryLabel}: ${current.title}`}
-      className="group inline-flex items-center gap-3.5 sm:gap-4 max-w-4xl cursor-pointer select-none focus:outline-none py-1 pr-2"
-    >
-      {/* Left accent/status bar */}
-      <span
-        className={`w-[3px] self-stretch min-h-[42px] rounded-full shrink-0 transition-colors duration-300 ${barColorClass(current.level)}`}
-        style={current.level === 'info' ? { backgroundColor: 'var(--accent-color)' } : undefined}
-      />
+ return (
+ <div
+ role="button"
+ tabIndex={0}
+ onClick={handleBannerClick}
+ onKeyDown={(e) => {
+ if (e.key === 'Enter' || e.key === ' ') {
+ e.preventDefault();
+ handleBannerClick();
+ }
+ }}
+ aria-label={`${current.categoryLabel}: ${current.title}`}
+ className="group inline-flex items-center gap-3.5 sm:gap-4 max-w-4xl cursor-pointer select-none focus:outline-none py-1 pr-2"
+ >
+ {/* Left accent/status bar */}
+ <span
+ className={`w-[3px] self-stretch min-h-[42px] rounded-full shrink-0 transition-colors duration-300 ${barColorClass(current.level)}`}
+ style={current.level === 'info' ? { backgroundColor: 'var(--accent-color)' } : undefined}
+ />
 
-      {/* Status icon / startup brand emblem */}
-      <div className="flex items-center justify-center shrink-0">
-        {current.id === 'greeting' && carBrandLogo !== 'none' ? (
-          <CarBrandLogo
-            brand={carBrandLogo}
-            className={`w-10 h-10 sm:w-11 sm:h-11 text-zinc-900 dark:text-zinc-50 ${
-              reduceMotion ? '' : 'briefing-slide-in'
-            }`}
-          />
-        ) : (
-          renderSlideIcon(current.icon, current.level)
-        )}
-      </div>
+ {/* Status icon / startup brand emblem */}
+ <div className="flex items-center justify-center shrink-0">
+ {current.id === 'greeting' && carBrandLogo !== 'none' ? (
+ <CarBrandLogo
+ brand={carBrandLogo}
+ className={`w-10 h-10 sm:w-11 sm:h-11 text-zinc-900 dark:text-zinc-50 ${
+ reduceMotion ? '' : 'briefing-slide-in'
+ }`}
+ />
+ ) : (
+ renderSlideIcon(current.icon, current.level)
+ )}
+ </div>
 
-      {/* 2 text lines */}
-      <div
-        key={current.slideKey ?? `${current.categoryLabel}:${current.title}`}
-        className={`min-w-0 flex-1 ${reduceMotion ? '' : 'briefing-slide-in'}`}
-      >
-        <div className="text-sm sm:text-base font-semibold leading-snug text-zinc-900 dark:text-zinc-50 line-clamp-2">
-          {current.title}
-        </div>
-        <div className="text-xs sm:text-[13px] leading-snug text-zinc-600 dark:text-zinc-300 truncate mt-0.5">
-          {current.subtitle}
-        </div>
-      </div>
-    </div>
-  );
+ {/* 2 text lines */}
+ <div
+ key={current.slideKey ?? `${current.categoryLabel}:${current.title}`}
+ className={`min-w-0 flex-1 ${reduceMotion ? '' : 'briefing-slide-in'}`}
+ >
+ <div className="text-sm sm:text-base font-semibold leading-snug text-zinc-900 dark:text-zinc-50 line-clamp-2">
+ {current.title}
+ </div>
+ <div className="text-xs sm:text-[13px] leading-snug text-zinc-600 dark:text-zinc-300 truncate mt-0.5">
+ {current.subtitle}
+ </div>
+ </div>
+ </div>
+ );
 });

@@ -16,6 +16,7 @@ import { GestureOverlayHud } from './components/GestureOverlayHud';
 import { IncomingCallHud } from './components/IncomingCallHud';
 import { LauncherBackground } from './components/LauncherBackground';
 import { LauncherOverlayContext } from './components/LauncherOverlayContext';
+import { ResolutionSafetyOverlay } from './components/ResolutionSafetyOverlay';
 import { ScreenTransition } from './components/ScreenTransition';
 import { TopStatusBar } from './components/TopStatusBar';
 import { HomeView } from './components/views/HomeView';
@@ -72,6 +73,8 @@ import type {
   TouchSoundStyle,
   PinnedAndroidAppMeta,
   PinnedContactItem,
+  ResolutionPreset,
+  VehicleMetricKey,
   WidgetId,
 } from './types/launcher';
 
@@ -404,6 +407,7 @@ function MoonDriveAppShell() {
     effectiveBrightness,
     brightnessOverlayOpacity,
     handleVolumeDelta,
+    handleBrightnessDelta,
     handleToggleMute,
     handleAudioChange,
   } = useAudioBrightnessController({
@@ -664,6 +668,46 @@ function MoonDriveAppShell() {
     frameStyle: resolutionStyle,
     isConstrained: isResolutionConstrained,
   } = useScreenFormFactor(profile.launcherLayout.resolutionPreset);
+
+  const [pendingResolutionRevertFrom, setPendingResolutionRevertFrom] =
+    useState<ResolutionPreset | null>(null);
+  const prevResolutionPresetRef = useRef<ResolutionPreset>(profile.launcherLayout.resolutionPreset);
+  const ignoreNextResolutionChangeRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    const current = profile.launcherLayout.resolutionPreset;
+    const prev = prevResolutionPresetRef.current;
+    prevResolutionPresetRef.current = current;
+
+    if (ignoreNextResolutionChangeRef.current) {
+      ignoreNextResolutionChangeRef.current = false;
+      return;
+    }
+    if (prev === current) return;
+    if (current === 'auto') {
+      setPendingResolutionRevertFrom(null);
+      return;
+    }
+    if (activeScreen === 'settings') {
+      setPendingResolutionRevertFrom((existing) => existing ?? prev);
+    }
+  }, [activeScreen, profile.launcherLayout.resolutionPreset]);
+
+  const handleConfirmKeepResolution = useCallback(() => {
+    setPendingResolutionRevertFrom(null);
+  }, []);
+
+  const handleRevertResolution = useCallback(() => {
+    setPendingResolutionRevertFrom((prev) => {
+      const target = prev ?? 'auto';
+      ignoreNextResolutionChangeRef.current = true;
+      updateProfile((p) => ({
+        ...p,
+        launcherLayout: { ...p.launcherLayout, resolutionPreset: target },
+      }));
+      return null;
+    });
+  }, [updateProfile]);
 
   const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
   const tourniquetTick = profile.firstAidSettings.tourniquetTimer.running
@@ -927,6 +971,18 @@ function MoonDriveAppShell() {
     },
     [buildPinnedAndroidAppsMap, updateProfile],
   );
+  const handleUpdateVehicleWidgetMetrics = useCallback(
+    (next: VehicleMetricKey[]) => {
+      updateProfile((p) => ({
+        ...p,
+        launcherLayout: {
+          ...p.launcherLayout,
+          vehicleWidgetMetrics: next.slice(0, 4),
+        },
+      }));
+    },
+    [updateProfile],
+  );
   const handleOpenConnectivityFromWidget = useCallback(() => {
     openConnectionsModal('bluetooth');
   }, [openConnectionsModal]);
@@ -1101,7 +1157,7 @@ function MoonDriveAppShell() {
       blePickerOpen);
 
   const swipeEnabled =
-    (profile.audioSettings.swipeGesturesEnabled ?? true) &&
+    (profile.swipeGestures?.enabled ?? profile.audioSettings.swipeGesturesEnabled ?? true) &&
     !displayOff &&
     !rebooting &&
     !powerOff &&
@@ -1110,9 +1166,11 @@ function MoonDriveAppShell() {
   const gestureHudState = useSwipeGestures({
     enabled: swipeEnabled,
     containerEl: frameEl,
+    config: profile.swipeGestures,
     onNextTrack: handleSwipeNext,
     onPrevTrack: handleSwipePrev,
     onVolumeDelta: handleVolumeDelta,
+    onBrightnessDelta: handleBrightnessDelta,
   });
 
   const overlayContextValue = useMemo(
@@ -1356,8 +1414,10 @@ function MoonDriveAppShell() {
                   onToggleExpandWidget={handleToggleExpandWidget}
                   onReplaceWidget={handleReplaceWidget}
                   hardwareModules={profile.hardwareModules}
+                  calendarReminders={profile.calendarReminders}
                   onUpdatePinnedContacts={handleUpdatePinnedContacts}
                   onUpdateAppsWidgetApps={handleUpdateAppsWidgetApps}
+                  onUpdateVehicleWidgetMetrics={handleUpdateVehicleWidgetMetrics}
                 />
                   </div>
                 </div>
@@ -1793,6 +1853,7 @@ function MoonDriveAppShell() {
           <GestureOverlayHud
             hudState={gestureHudState}
             volume={audio.effectiveVolume}
+            brightness={effectiveBrightness}
             activeSource={audio.activeSource}
             currentTrack={audio.currentTrack}
             fmFrequency={audio.fmFrequency}
@@ -1823,6 +1884,12 @@ function MoonDriveAppShell() {
             onPowerOn={() => setPowerOff(false)}
           />
         </div>
+        <ResolutionSafetyOverlay
+          currentPreset={profile.launcherLayout.resolutionPreset}
+          pendingRevertFrom={pendingResolutionRevertFrom}
+          onConfirmKeep={handleConfirmKeepResolution}
+          onRevert={handleRevertResolution}
+        />
       </div>
     </LauncherOverlayContext.Provider>
   );

@@ -4,15 +4,19 @@ import {
   Car,
   CloudSun,
   Cpu,
+  Hand,
   Info,
   Music,
   Palette,
   PanelTop,
+  RotateCcw,
   Search,
   SlidersHorizontal,
   Wifi,
   X,
 } from 'lucide-react';
+import { DEFAULT_SETTINGS } from '../../data/defaults';
+import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 import { filterSettingsSearch, type SettingsSearchItem } from '../../utils/settingsSearchIndex';
 import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
 import { evaluateMaintenanceMileageReminders } from '../../utils/maintenance';
@@ -46,6 +50,7 @@ import type {
 import { t, useLang } from '../../utils/i18n';
 import { SegmentedSwitch } from '../SegmentedSwitch';
 import type { DevicePairingTab } from '../modals/DevicePairingModal';
+import { GesturesTab } from './settings/GesturesTab';
 import { SettingsPrimaryTabs } from './settings/SettingsPrimaryTabs';
 import { SettingsSecondaryTabs } from './settings/SettingsSecondaryTabs';
 
@@ -54,6 +59,7 @@ export type SettingsCategory =
   | 'bar'
   | 'wx'
   | 'media'
+  | 'gestures'
   | 'maint'
   | 'kit'
   | 'safe'
@@ -68,6 +74,7 @@ export type SettingsTopTab =
   | 'bar'
   | 'wx'
   | 'media'
+  | 'gestures'
   | 'maint'
   | 'system'
   | 'connections'
@@ -85,6 +92,8 @@ export function resolveSettingsTopTab(cat: SettingsCategory): SettingsTopTab {
       return 'wx';
     case 'media':
       return 'media';
+    case 'gestures':
+      return 'gestures';
     case 'maint':
     case 'kit':
     case 'safe':
@@ -108,6 +117,7 @@ export function getSettingsTopCats(): { id: SettingsTopTab; label: string; icon:
     { id: 'bar', label: t('Строка состояния'), icon: <PanelTop className="w-4 h-4 shrink-0" /> },
     { id: 'wx', label: t('Карта и погода'), icon: <CloudSun className="w-4 h-4 shrink-0" /> },
     { id: 'media', label: t('Музыка'), icon: <Music className="w-4 h-4 shrink-0" /> },
+    { id: 'gestures', label: t('Жесты'), icon: <Hand className="w-4 h-4 shrink-0" /> },
     { id: 'maint', label: t('Авто и безопасность'), icon: <Car className="w-4 h-4 shrink-0" /> },
     { id: 'system', label: t('Основное'), icon: <SlidersHorizontal className="w-4 h-4 shrink-0" /> },
     { id: 'connections', label: t('Связь и авто'), icon: <Wifi className="w-4 h-4 shrink-0" /> },
@@ -262,8 +272,116 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   const [internalTab, setInternalTab] = useState<SettingsCategory>('view');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [pendingScrollText, setPendingScrollText] = useState<string | null>(null);
+  const [confirmResetSection, setConfirmResetSection] = useTimedConfirm<SettingsCategory>();
   const activeTab = activeCategory ?? internalTab;
   const activeTopTab = resolveSettingsTopTab(activeTab);
+
+  const canResetActiveSection =
+    activeTab === 'view' ||
+    activeTab === 'bar' ||
+    activeTab === 'wx' ||
+    activeTab === 'media' ||
+    activeTab === 'gestures' ||
+    activeTab === 'safe' ||
+    activeTab === 'maint' ||
+    activeTab === 'kit' ||
+    activeTab === 'system';
+
+  const handleResetActiveSection = useCallback(() => {
+    if (confirmResetSection !== activeTab) {
+      setConfirmResetSection(activeTab);
+      return;
+    }
+    setConfirmResetSection(null);
+    onUpdateSettings((p) => {
+      switch (activeTab) {
+        case 'view':
+          return {
+            ...p,
+            carBrandLogo: DEFAULT_SETTINGS.carBrandLogo,
+            themeSettings: { ...DEFAULT_SETTINGS.themeSettings },
+            launcherLayout: {
+              ...p.launcherLayout,
+              homePreset: DEFAULT_SETTINGS.launcherLayout.homePreset,
+              homeWidgetStyle: DEFAULT_SETTINGS.launcherLayout.homeWidgetStyle,
+              resolutionPreset: DEFAULT_SETTINGS.launcherLayout.resolutionPreset,
+            },
+          };
+        case 'bar':
+          return {
+            ...p,
+            statusBarSettings: {
+              ...DEFAULT_SETTINGS.statusBarSettings,
+              iconOrder: [...DEFAULT_SETTINGS.statusBarSettings.iconOrder],
+              hiddenIcons: [...DEFAULT_SETTINGS.statusBarSettings.hiddenIcons],
+            },
+          };
+        case 'wx':
+          return {
+            ...p,
+            mapWeatherSettings: { ...DEFAULT_SETTINGS.mapWeatherSettings },
+          };
+        case 'media':
+          return {
+            ...p,
+            audioSettings: {
+              ...DEFAULT_SETTINGS.audioSettings,
+              eqBands: [...DEFAULT_SETTINGS.audioSettings.eqBands] as [number, number, number, number, number],
+            },
+            mediaSettings: { ...DEFAULT_SETTINGS.mediaSettings },
+          };
+        case 'gestures':
+          return {
+            ...p,
+            swipeGestures: DEFAULT_SETTINGS.swipeGestures
+              ? { ...DEFAULT_SETTINGS.swipeGestures }
+              : undefined,
+            audioSettings: {
+              ...p.audioSettings,
+              swipeGesturesEnabled: DEFAULT_SETTINGS.swipeGestures?.enabled ?? true,
+            },
+          };
+        case 'safe':
+          return {
+            ...p,
+            safetySettings: {
+              ...DEFAULT_SETTINGS.safetySettings,
+              obdThresholds: { ...DEFAULT_SETTINGS.safetySettings.obdThresholds },
+            },
+          };
+        case 'maint':
+          return {
+            ...p,
+            maintenanceSettings: {
+              ...DEFAULT_SETTINGS.maintenanceSettings,
+              currentOdoKm: p.maintenanceSettings.currentOdoKm,
+              customItems: [...p.maintenanceSettings.customItems],
+              log: [...p.maintenanceSettings.log],
+            },
+          };
+        case 'kit':
+          return {
+            ...p,
+            firstAidSettings: {
+              ...DEFAULT_SETTINGS.firstAidSettings,
+              kitItems: [...p.firstAidSettings.kitItems],
+              gearItems: [...p.firstAidSettings.gearItems],
+            },
+          };
+        case 'system':
+          return {
+            ...p,
+            systemSettings: { ...DEFAULT_SETTINGS.systemSettings },
+            launcherLayout: {
+              ...p.launcherLayout,
+              resolutionPreset: DEFAULT_SETTINGS.launcherLayout.resolutionPreset,
+            },
+          };
+        default:
+          return p;
+      }
+    });
+  }, [activeTab, confirmResetSection, onUpdateSettings, setConfirmResetSection]);
 
   const setActiveTab = useCallback(
     (cat: SettingsCategory) => {
@@ -444,7 +562,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('Поиск по настройкам…')}
               aria-label={t('Поиск по настройкам')}
-              className="w-full h-11 pl-10 pr-10 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[var(--accent-color)] [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:appearance-none [&::-ms-clear]:hidden"
+              className="w-full h-11 pl-10 pr-10 rounded-xl bg-zinc-50 dark:bg-[#333742] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[var(--accent-color)] [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:appearance-none [&::-ms-clear]:hidden"
             />
             {searchQuery.length > 0 && (
               <button
@@ -466,7 +584,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                     key={item.id}
                     type="button"
                     onClick={() => handleSelectSearchResult(item)}
-                    className="w-full min-h-[52px] px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-[var(--accent-color)] text-left flex items-center justify-between gap-3 cursor-pointer car-transition"
+                    className="w-full min-h-[52px] px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] hover:border-[var(--accent-color)] text-left flex items-center justify-between gap-3 cursor-pointer car-transition"
                   >
                     <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
                       {t(item.titleKey)}
@@ -477,7 +595,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                   </button>
                 ))
               ) : (
-                <div className="p-6 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                <div className="p-6 rounded-xl bg-zinc-50 dark:bg-[#333742] text-center text-sm text-zinc-500 dark:text-zinc-400">
                   {t('Ничего не найдено по запросу «{}»', trimmedQuery)}
                 </div>
               )}
@@ -503,7 +621,12 @@ export const SettingsView = React.memo<SettingsViewProps>(({
             key={`${activeTopTab}:${isPrimaryTab ? '' : activeTab}`}
             className="space-y-5 md-subpanel-spring-in"
           >
-          {isPrimaryTab ? (
+          {activeTab === 'gestures' ? (
+            <GesturesTab
+              settings={settings}
+              onUpdateSettings={onUpdateSettings}
+            />
+          ) : isPrimaryTab ? (
             <SettingsPrimaryTabs
               activeTab={activeTab}
               settings={settings}
@@ -584,6 +707,40 @@ export const SettingsView = React.memo<SettingsViewProps>(({
               onTestDrivingMode={onTestDrivingMode}
               githubUpdate={githubUpdate}
             />
+          )}
+          {canResetActiveSection && (
+            <div className="pt-4 border-t border-zinc-200/70 dark:border-zinc-700/60 flex items-center justify-between gap-3 flex-wrap">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                {t('Вернуть настройки только этого раздела к значениям по умолчанию')}
+              </span>
+              <div className="flex items-center gap-2 ml-auto">
+                {confirmResetSection === activeTab && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetSection(null)}
+                    className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-white/[0.06] text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                  >
+                    {t('Отмена')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleResetActiveSection}
+                  className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer car-transition ${
+                    confirmResetSection === activeTab
+                      ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                      : 'bg-zinc-100 dark:bg-white/[0.06] hover:bg-zinc-200 dark:hover:bg-white/[0.12] text-zinc-700 dark:text-zinc-200'
+                  }`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {confirmResetSection === activeTab
+                      ? t('Подтвердить сброс')
+                      : t('Сбросить раздел')}
+                  </span>
+                </button>
+              </div>
+            </div>
           )}
           </div>
             </>

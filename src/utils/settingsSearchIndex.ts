@@ -158,6 +158,29 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     keywords: 'music player spotify yandex vk eq volume speed звука эквалайзер плеер обложки',
   },
 
+  // Жесты (gestures)
+  {
+    id: 'gestures-main',
+    category: 'gestures',
+    categoryLabelKey: 'Жесты',
+    titleKey: 'Жесты свайпа по экрану',
+    keywords: 'gestures swipe brightness volume zones sensitivity invert жесты свайп яркость громкость зоны чувствительность инверсия',
+  },
+  {
+    id: 'gestures-zones',
+    category: 'gestures',
+    categoryLabelKey: 'Жесты',
+    titleKey: 'Назначение вертикальных зон',
+    keywords: 'left right zone split half thirds левая правая зона разделение пополам края',
+  },
+  {
+    id: 'gestures-sensitivity',
+    category: 'gestures',
+    categoryLabelKey: 'Жесты',
+    titleKey: 'Чувствительность свайпа',
+    keywords: 'sensitivity low medium high скорость точность чувствительность свайпа',
+  },
+
   // Обслуживание (maint)
   {
     id: 'maint-reminders',

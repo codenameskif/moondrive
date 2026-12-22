@@ -101,7 +101,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
           />
         </div>
 
-        <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-100/80 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
+        <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-100/80 dark:bg-[#333742] ">
           <div className="min-w-0">
             <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               {t('Проверка режима вождения')}
@@ -135,7 +135,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
         />
 
         <div
-          className={`p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3 car-transition ${
+          className={`p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3 car-transition ${
             safety.speedLimitAlert ? '' : 'opacity-50 pointer-events-none select-none'
           }`}
           aria-disabled={!safety.speedLimitAlert}
@@ -164,7 +164,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
                     },
                   }))
                 }
-                className="w-20 min-h-[38px] px-2.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs font-semibold text-center"
+                className="w-20 min-h-[38px] px-2.5 rounded-xl bg-white dark:bg-[#22252D] font-mono-tabular text-xs font-semibold text-center"
               />
               <span className="text-xs text-zinc-500">{t('км/ч')}</span>
             </div>
@@ -198,7 +198,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
               type="button"
               disabled={!safety.speedLimitAlert}
               onClick={playSpeedLimitBeep}
-              className="min-h-[36px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+              className="min-h-[36px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
             >
               <Volume2 className="w-3.5 h-3.5" />
               {t('Проверить сигнал')}
@@ -249,7 +249,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
               const roadLimitActive = roadAssistOn && (safety.osmUseRoadLimit ?? true);
               return (
                 <div
-                  className={`p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3 car-transition ${
+                  className={`p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3 car-transition ${
                     roadLimitActive ? '' : 'opacity-50 pointer-events-none select-none'
                   }`}
                   aria-disabled={!roadLimitActive}
@@ -285,7 +285,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
               const hazardAlertsOn = roadAssistOn && (safety.osmHazardAlertsEnabled ?? true);
               const hazardSoundActive = hazardAlertsOn && (safety.osmHazardSoundEnabled ?? true);
               return (
-                <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+                <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-sm font-medium">
@@ -348,7 +348,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
                         type="button"
                         disabled={!hazardSoundActive}
                         onClick={playHazardAlertBeep}
-                        className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
                         {t('Тон радара')}
@@ -357,7 +357,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
                     type="button"
                     disabled={!(safety.osmRoadAssistEnabled ?? true) || osmCacheStats.tileCount === 0}
                     onClick={clearOsmTileCache}
-                    className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                    className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     {t('Очистить')}
@@ -435,7 +435,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
             }`}
             aria-disabled={!(safety.fatigueAlertEnabled ?? true)}
           >
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-sm font-medium">{t('Интервал до отдыха')}</div>
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -460,7 +460,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
               />
             </div>
 
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-sm font-medium">{t('Сокращать интервал ночью')}</div>
@@ -487,7 +487,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
                 <button
                   type="button"
                   onClick={playFatigueReminderBeep}
-                  className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[34px] px-3 rounded-lg bg-white dark:bg-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                   {t('Тон отдыха')}
@@ -562,7 +562,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmAction(null)}
-                    className="min-h-[34px] px-2.5 rounded-lg bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                    className="min-h-[34px] px-2.5 rounded-lg bg-zinc-100 dark:bg-[#333742] text-xs font-medium cursor-pointer"
                   >
                     {t('Отмена')}
                   </button>
@@ -609,7 +609,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
                 return (
                   <div
                     key={item.key}
-                    className={`p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2 car-transition ${
+                    className={`p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2 car-transition ${
                       !safety.obdAlertsEnabled || cfg.enabled ? '' : 'opacity-60'
                     }`}
                   >
@@ -674,7 +674,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
                                 fallback={cfg.lowWarn ?? 12.6}
                                 value={cfg.lowWarn ?? 12.6}
                                 onChange={(nextVal) => updateThreshold({ lowWarn: nextVal })}
-                                className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                                className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] font-mono-tabular"
                               />
                             </label>
                             <label className="space-y-1">
@@ -685,7 +685,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
                                 fallback={cfg.lowCrit ?? 11.8}
                                 value={cfg.lowCrit ?? 11.8}
                                 onChange={(nextVal) => updateThreshold({ lowCrit: nextVal })}
-                                className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                                className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] font-mono-tabular"
                               />
                             </label>
                           </>
@@ -706,7 +706,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
                             fallback={cfg.warn}
                             value={cfg.warn}
                             onChange={(nextVal) => updateThreshold({ warn: nextVal })}
-                            className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                            className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] font-mono-tabular"
                           />
                         </label>
                         <label className="space-y-1">
@@ -725,7 +725,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
                             fallback={cfg.crit}
                             value={cfg.crit}
                             onChange={(nextVal) => updateThreshold({ crit: nextVal })}
-                            className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                            className="w-full min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] font-mono-tabular"
                           />
                         </label>
                       </div>
@@ -738,7 +738,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
         </div>
 
         {/* Журнал событий */}
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold">{t('Журнал событий ({})', obdEvents.length)}</span>
             {confirmAction === 'clear-obd-events' && obdEvents.length > 0 ? (
@@ -756,7 +756,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmAction(null)}
-                  className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                  className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] text-xs font-medium cursor-pointer"
                 >
                   {t('Отмена')}
                 </button>
@@ -783,7 +783,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
               {obdEvents.map((ev) => (
                 <div
                   key={ev.id}
-                  className="p-2.5 rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 flex items-start justify-between gap-2 text-xs"
+                  className="p-2.5 rounded-lg bg-white dark:bg-[#2A2D36] flex items-start justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
                     <div

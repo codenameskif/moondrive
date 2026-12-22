@@ -4,6 +4,8 @@ import {
   computeSwipeDragRatio,
   computeVolumeDeltaStep,
   resolveTrackSwipeDirection,
+  resolveVerticalSwipeAction,
+  sensitivityToPxPerPercent,
 } from './swipeGestures';
 
 describe('swipeGestures utilities', () => {
@@ -29,6 +31,37 @@ describe('swipeGestures utilities', () => {
     });
   });
 
+  describe('sensitivityToPxPerPercent', () => {
+    it('maps low, medium, and high presets to expected pixel thresholds', () => {
+      expect(sensitivityToPxPerPercent('low')).toBeGreaterThan(sensitivityToPxPerPercent('medium'));
+      expect(sensitivityToPxPerPercent('medium')).toBeGreaterThan(sensitivityToPxPerPercent('high'));
+    });
+  });
+
+  describe('resolveVerticalSwipeAction', () => {
+    it('splits screen into left and right halves in half mode', () => {
+      const cfg = {
+        leftZoneAction: 'brightness' as const,
+        rightZoneAction: 'volume' as const,
+        zoneSplit: 'half' as const,
+      };
+      expect(resolveVerticalSwipeAction(100, { left: 0, width: 1000 }, cfg)).toBe('brightness');
+      expect(resolveVerticalSwipeAction(500, { left: 0, width: 1000 }, cfg)).toBe('volume');
+      expect(resolveVerticalSwipeAction(900, { left: 0, width: 1000 }, cfg)).toBe('volume');
+    });
+
+    it('creates a center dead zone in thirds mode', () => {
+      const cfg = {
+        leftZoneAction: 'brightness' as const,
+        rightZoneAction: 'volume' as const,
+        zoneSplit: 'thirds' as const,
+      };
+      expect(resolveVerticalSwipeAction(150, { left: 0, width: 1000 }, cfg)).toBe('brightness');
+      expect(resolveVerticalSwipeAction(500, { left: 0, width: 1000 }, cfg)).toBe('none');
+      expect(resolveVerticalSwipeAction(850, { left: 0, width: 1000 }, cfg)).toBe('volume');
+    });
+  });
+
   describe('computeVolumeDeltaStep', () => {
     it('increases volume when dragging up (negative dy) and keeps remainder', () => {
       expect(computeVolumeDeltaStep(-14, 6)).toEqual({
@@ -41,6 +74,17 @@ describe('swipeGestures utilities', () => {
       expect(computeVolumeDeltaStep(20, 6)).toEqual({
         stepDelta: -3,
         remainderPx: 2,
+      });
+    });
+
+    it('inverts step sign when invert flag is enabled', () => {
+      expect(computeVolumeDeltaStep(14, 6, true)).toEqual({
+        stepDelta: 2,
+        remainderPx: 2,
+      });
+      expect(computeVolumeDeltaStep(-14, 6, true)).toEqual({
+        stepDelta: -2,
+        remainderPx: -2,
       });
     });
 

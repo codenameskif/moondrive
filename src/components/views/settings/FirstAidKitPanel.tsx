@@ -531,7 +531,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                   ? 'bg-amber-500/12 border-amber-500/30 text-amber-600 dark:text-amber-400'
                   : summary.badgeLevel === 'ok'
                     ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
-                    : 'bg-zinc-100 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300'
+                    : 'bg-zinc-100 dark:bg-[#333742] border-transparent text-zinc-600 dark:text-zinc-300'
             }`}
           >
             {summary.badgeText}
@@ -556,7 +556,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
             },
           }))
         }
-        className="w-full min-h-[56px] flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70 text-left cursor-pointer car-transition"
+        className="w-full min-h-[56px] flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70 text-left cursor-pointer car-transition"
       >
         <div className="min-w-0">
           <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
@@ -638,7 +638,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                   className={`min-h-[68px] p-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border text-center cursor-pointer car-transition ${
                     active
                       ? 'border-[var(--accent-color)] ring-1 ring-[var(--accent-color)]'
-                      : 'border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500'
+                      : 'border-transparent'
                   }`}
                 >
                   <span className={`block font-mono-tabular text-2xl font-bold leading-tight ${stat.colorClass}`}>
@@ -661,10 +661,10 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setFilterMode((prev) => (prev === 'none' ? 'all' : 'none'))}
-                className={`min-h-[32px] px-2.5 rounded-lg text-xs font-medium border cursor-pointer car-transition ${
+                className={`min-h-[32px] px-2.5 rounded-lg text-xs font-medium cursor-pointer car-transition ${
                   filterMode === 'none'
-                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                    : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
+                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                    : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300'
                 }`}
               >
                 {filterMode === 'none' ? t('Показать все') : t('Только без срока')}
@@ -688,7 +688,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => openRefPicker()}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
+                    className="min-h-[40px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
                   >
                     <ListChecks className="w-4 h-4 text-[var(--accent-color)]" />
                     {t('По стандарту')}
@@ -710,7 +710,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
             </div>
 
             {firstAid.kitItems.length === 0 ? (
-              <div className="p-6 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-center space-y-3.5">
+              <div className="p-6 rounded-2xl bg-zinc-50 dark:bg-[#333742] text-center space-y-3.5">
                 <div className="w-11 h-11 rounded-2xl bg-zinc-200/70 dark:bg-[#22252D] mx-auto grid place-items-center text-[var(--accent-color)]">
                   <HeartPulse className="w-6 h-6" />
                 </div>
@@ -751,7 +751,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                   <button
                     type="button"
                     onClick={openCreateKitEditor}
-                    className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
+                    className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#22252D] text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
                   >
                     <Plus className="w-4 h-4" />
                     {t('Добавить вручную')}
@@ -759,14 +759,14 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                 </div>
               </div>
             ) : filteredKitItems.length === 0 ? (
-              <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-3 text-xs">
+              <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] flex items-center justify-between gap-3 text-xs">
                 <span className="text-zinc-600 dark:text-zinc-300">
                   {t('В выбранном фильтре нет позиций.')}
                 </span>
                 <button
                   type="button"
                   onClick={() => setFilterMode('all')}
-                  className="min-h-[36px] px-3 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-semibold cursor-pointer"
+                  className="min-h-[36px] px-3 rounded-lg bg-white dark:bg-[#22252D] font-semibold cursor-pointer"
                 >
                   {t('Показать все')}
                 </button>
@@ -821,7 +821,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                             onClick={() => openEditKitEditor(item)}
                             title={t('Изменить или обновить срок')}
                             aria-label={t('Изменить {}', displayItemName)}
-                            className="min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-zinc-100/80 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 text-xs font-semibold text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
+                            className="min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-zinc-100/80 dark:bg-[#333742] text-xs font-semibold text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                             <span className="hidden sm:inline">
@@ -842,7 +842,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
                                 aria-label={t('Отменить удаление')}
-                                className="min-w-[36px] min-h-[40px] rounded-xl bg-zinc-100/80 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 grid place-items-center cursor-pointer"
+                                className="min-w-[36px] min-h-[40px] rounded-xl bg-zinc-100/80 dark:bg-[#333742] text-zinc-600 dark:text-zinc-300 grid place-items-center cursor-pointer"
                               >
                                 <X className="w-4 h-4" />
                               </button>
@@ -853,7 +853,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                               onClick={() => setConfirmDeleteId(item.id)}
                               title={t('Удалить позицию')}
                               aria-label={t('Удалить {}', displayItemName)}
-                              className="min-w-[40px] min-h-[40px] rounded-xl bg-zinc-100/80 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-red-400 text-zinc-500 hover:text-red-500 grid place-items-center cursor-pointer car-transition"
+                              className="min-w-[40px] min-h-[40px] rounded-xl bg-zinc-100/80 dark:bg-[#333742] hover:border-red-400 text-zinc-500 hover:text-red-500 grid place-items-center cursor-pointer car-transition"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -872,7 +872,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                               key={m}
                               type="button"
                               onClick={() => handleQuickSetKitExpiry(item.id, m)}
-                              className="min-h-[30px] px-2.5 rounded-lg bg-zinc-100/80 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-[var(--accent-color)] text-[11px] font-mono-tabular font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer car-transition"
+                              className="min-h-[30px] px-2.5 rounded-lg bg-zinc-100/80 dark:bg-[#333742] hover:border-[var(--accent-color)] text-[11px] font-mono-tabular font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer car-transition"
                             >
                               {tp(m / 12, ['+{} год', '+{} года', '+{} лет'])}
                             </button>
@@ -901,7 +901,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                 <button
                   type="button"
                   onClick={handleRestoreDefaultGear}
-                  className="min-h-[36px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                  className="min-h-[36px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] text-xs font-medium cursor-pointer"
                 >
                   {t('Восстановить список')}
                 </button>
@@ -964,7 +964,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => openEditGearEditor(gear)}
-                            className="min-h-[38px] px-3 rounded-xl bg-zinc-100/80 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 text-xs font-semibold text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
+                            className="min-h-[38px] px-3 rounded-xl bg-zinc-100/80 dark:bg-[#333742] text-xs font-semibold text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
                           >
                             <Calendar className="w-3.5 h-3.5" />
                             <span>{t('Срок')}</span>
@@ -978,7 +978,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                           className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer car-transition ${
                             gear.present
                               ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-zinc-100/80 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300'
+                              : 'bg-zinc-100/80 dark:bg-[#333742] border-transparent text-zinc-600 dark:text-zinc-300'
                           }`}
                         >
                           {gear.present ? (
@@ -1003,7 +1003,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                             key={m}
                             type="button"
                             onClick={() => handleQuickSetGearExpiry(gear.id, m)}
-                            className="min-h-[30px] px-2.5 rounded-lg bg-zinc-100/80 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-[var(--accent-color)] text-[11px] font-mono-tabular font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer car-transition"
+                            className="min-h-[30px] px-2.5 rounded-lg bg-zinc-100/80 dark:bg-[#333742] hover:border-[var(--accent-color)] text-[11px] font-mono-tabular font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer car-transition"
                           >
                             {tp(m / 12, ['+{} год', '+{} года', '+{} лет'])}
                           </button>
@@ -1028,7 +1028,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                   ? 'bg-amber-500/12 border-amber-500/40'
                   : timerEval.running
                     ? 'bg-zinc-50 dark:bg-[#333742] border-[var(--accent-color)]'
-                    : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
+                    : 'bg-zinc-50 dark:bg-[#333742] border-transparent'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -1124,7 +1124,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmResetTimer(null)}
-                      className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                      className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#22252D] text-xs font-medium cursor-pointer"
                     >
                       {t('Отмена')}
                     </button>
@@ -1133,7 +1133,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmResetTimer(true)}
-                    className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 hover:border-red-400 text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-2 cursor-pointer car-transition"
+                    className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#22252D] hover:border-red-400 text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-2 cursor-pointer car-transition"
                   >
                     <RotateCcw className="w-4 h-4" />
                     {t('Сбросить')}
@@ -1171,7 +1171,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                   className={`min-h-[68px] p-3 rounded-xl border flex flex-col items-center justify-center text-center car-transition ${
                     item.primary
                       ? 'bg-red-600 border-red-600 text-white hover:bg-red-700'
-                      : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 hover:border-zinc-400'
+                      : 'bg-zinc-50 dark:bg-[#333742] border-transparent text-zinc-900 dark:text-zinc-100 '
                   }`}
                 >
                   <span className="font-mono-tabular text-2xl font-bold leading-none flex items-center gap-1.5">
@@ -1211,10 +1211,10 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                     key={sec.id}
                     type="button"
                     onClick={() => setAidGuide(sec.id)}
-                    className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold cursor-pointer car-transition ${
+                    className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold cursor-pointer car-transition ${
                       active
-                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                        : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400'
+                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                        : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 '
                     }`}
                   >
                     {sec.label}
@@ -1225,10 +1225,10 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
 
             {aidGuide === 'alg' && (
               <div className="space-y-3">
-                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center gap-1.5 text-xs">
+                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center gap-1.5 text-xs">
                   {FIRST_AID_ALGORITHM_CHAIN.map((stepName, idx) => (
                     <React.Fragment key={stepName}>
-                      <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-semibold text-[var(--accent-color)]">
+                      <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#22252D] font-semibold text-[var(--accent-color)]">
                         {t(stepName)}
                       </span>
                       {idx < FIRST_AID_ALGORITHM_CHAIN.length - 1 && (
@@ -1242,9 +1242,9 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                   {FIRST_AID_10_STEPS.map((item) => (
                     <div
                       key={item.step}
-                      className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-start gap-3"
+                      className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] flex items-start gap-3"
                     >
-                      <span className="w-7 h-7 rounded-full bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs font-bold text-[var(--accent-color)] grid place-items-center shrink-0">
+                      <span className="w-7 h-7 rounded-full bg-white dark:bg-[#22252D] font-mono-tabular text-xs font-bold text-[var(--accent-color)] grid place-items-center shrink-0">
                         {item.step}
                       </span>
                       <div className="min-w-0">
@@ -1262,7 +1262,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
             )}
 
             {aidGuide === 'slr' && (
-              <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
+              <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
                 <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   {t('Сердечно-лёгочная реанимация (30 : 2)')}
                 </div>
@@ -1287,7 +1287,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
             )}
 
             {aidGuide === 'bleed' && (
-              <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
+              <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
                 <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   {t('Остановка кровотечения и жгут')}
                 </div>
@@ -1306,7 +1306,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
             )}
 
             {aidGuide === 'pos' && (
-              <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
+              <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
                 <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   {t('Устойчивое положение и осмотр')}
                 </div>
@@ -1332,7 +1332,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
             )}
 
             {aidGuide === 'hand' && (
-              <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
+              <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
                 <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   {t('Передача пострадавшего бригаде скорой помощи')}
                 </div>
@@ -1342,7 +1342,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                   <li>{t('Наложен ли жгут и точное время наложения.')}</li>
                   <li>{t('Какие медикаменты или перевязочные средства применялись.')}</li>
                 </ul>
-                <div className="p-2.5 rounded-lg bg-zinc-100 dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300">
+                <div className="p-2.5 rounded-lg bg-zinc-100 dark:bg-[#22252D] text-zinc-600 dark:text-zinc-300">
                   {t('После оказания помощи утилизируйте использованные перчатки, бинты и салфетки и сразу восполните состав аптечки.')}
                 </div>
               </div>
@@ -1367,7 +1367,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
             <form
               onSubmit={handleSaveEditor}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700/80 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 space-y-4 max-h-full overflow-y-auto car-scroll"
+              className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#22252D] p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 space-y-4 max-h-full overflow-y-auto car-scroll"
             >
               <div className="flex items-center justify-between gap-3">
                 <h3 className="font-display text-base sm:text-lg font-semibold truncate">
@@ -1401,12 +1401,12 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                     setEditorError(null);
                     setEditor({ ...editor, name: e.target.value });
                   }}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm font-semibold focus:outline-none focus:border-[var(--accent-color)]"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] text-sm font-semibold focus:outline-none focus:border-[var(--accent-color)]"
                 />
               </label>
 
               {editor.target === 'kit' && (
-                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] ">
                   <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
                     {t('Количество (шт.)')}
                   </span>
@@ -1417,7 +1417,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                         setEditor({ ...editor, qty: Math.max(1, editor.qty - 1) })
                       }
                       aria-label={t('Уменьшить количество')}
-                      className="w-10 h-10 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 grid place-items-center cursor-pointer"
+                      className="w-10 h-10 rounded-xl bg-white dark:bg-[#22252D] grid place-items-center cursor-pointer"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
@@ -1430,7 +1430,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                         setEditor({ ...editor, qty: Math.min(99, editor.qty + 1) })
                       }
                       aria-label={t('Увеличить количество')}
-                      className="w-10 h-10 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 grid place-items-center cursor-pointer"
+                      className="w-10 h-10 rounded-xl bg-white dark:bg-[#22252D] grid place-items-center cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -1486,7 +1486,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                           exp: computeExpiryFromMonths(months, now),
                         })
                       }
-                      className="min-h-[34px] px-3 rounded-lg bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:border-[var(--accent-color)] text-xs font-mono-tabular font-semibold cursor-pointer car-transition"
+                      className="min-h-[34px] px-3 rounded-lg bg-zinc-100 dark:bg-[#333742] hover:border-[var(--accent-color)] text-xs font-mono-tabular font-semibold cursor-pointer car-transition"
                     >
                       {months === 6
                         ? t('+6 мес')
@@ -1506,7 +1506,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                   placeholder={t('Назначение или где лежит в машине')}
                   value={editor.note}
                   onChange={(e) => setEditor({ ...editor, note: e.target.value })}
-                  className="w-full min-h-[42px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs focus:outline-none focus:border-[var(--accent-color)]"
+                  className="w-full min-h-[42px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] text-xs focus:outline-none focus:border-[var(--accent-color)]"
                 />
               </label>
 
@@ -1518,7 +1518,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditor(null)}
-                  className="min-h-[44px] px-4 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-semibold cursor-pointer"
                 >
                   {t('Отмена')}
                 </button>
@@ -1553,7 +1553,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-2xl rounded-3xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700/80 p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 flex flex-col max-h-full gap-3"
+              className="w-full max-w-2xl rounded-3xl bg-white dark:bg-[#22252D] p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100 flex flex-col max-h-full gap-3"
             >
               <div className="flex items-start justify-between gap-3 shrink-0">
                 <div>
@@ -1594,7 +1594,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                       setSelectedPresetKeys(new Set(availablePresets.map((p) => p.key)))
                     }
                     disabled={availablePresets.length === 0}
-                    className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer disabled:opacity-40"
+                    className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-semibold cursor-pointer disabled:opacity-40"
                   >
                     {t('Выбрать все ({})', availablePresets.length)}
                   </button>
@@ -1602,7 +1602,7 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                     type="button"
                     onClick={() => setSelectedPresetKeys(new Set())}
                     disabled={selectedPresetKeys.size === 0}
-                    className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer disabled:opacity-40"
+                    className="min-h-[36px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-semibold cursor-pointer disabled:opacity-40"
                   >
                     {t('Снять все')}
                   </button>
@@ -1626,12 +1626,12 @@ export const FirstAidKitPanel: React.FC<FirstAidKitPanelProps> = ({
                           return next;
                         });
                       }}
-                      className={`w-full p-3 rounded-xl border text-left flex items-start gap-3 car-transition ${
+                      className={`w-full p-3 rounded-xl text-left flex items-start gap-3 car-transition ${
                         alreadyHave
-                          ? 'bg-zinc-50/60 dark:bg-[#2A2D36] border-zinc-200/70 dark:border-zinc-700/60 opacity-65 cursor-default'
+                          ? 'bg-zinc-50/60 dark:bg-[#2A2D36] opacity-65 cursor-default'
                           : checked
-                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white cursor-pointer'
-                            : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 cursor-pointer'
+                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 cursor-pointer'
+                            : 'bg-zinc-50 dark:bg-[#333742] cursor-pointer'
                       }`}
                     >
                       <span

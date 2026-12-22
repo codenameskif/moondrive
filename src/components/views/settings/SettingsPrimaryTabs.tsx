@@ -144,7 +144,7 @@ const ToggleCard: React.FC<{
     } ${
       grouped
         ? `py-3.5 px-1 ${disabled ? '' : 'hover:bg-zinc-900/[0.03] dark:hover:bg-white/[0.03]'}`
-        : `p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 ${
+        : `p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] ${
             disabled ? '' : 'hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70'
           }`
     }`}
@@ -386,7 +386,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                 );
           return (
             <div className="space-y-3">
-              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
+              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5">
                 <div className="flex items-center justify-between text-sm font-medium">
                   <span>{t('Яркость экрана')}</span>
                   <span className="font-mono-tabular text-xs font-semibold">
@@ -471,10 +471,10 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                       launcherLayout: applyHomeLayoutPreset(p.launcherLayout, preset.id),
                     }))
                   }
-                  className={`p-3.5 rounded-xl border text-left cursor-pointer car-transition space-y-2.5 ${
+                  className={`p-3.5 rounded-xl text-left cursor-pointer car-transition space-y-2.5 ${
                     selected
-                      ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
-                      : 'bg-zinc-50/60 dark:bg-[#333742]/50 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500'
+                      ? 'bg-zinc-50 dark:bg-[#333742] '
+                      : 'bg-zinc-50/60 dark:bg-[#333742]/50 '
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -493,7 +493,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
                     {preset.desc}
                   </p>
-                  <div className="h-12 rounded-lg border border-zinc-200 dark:border-zinc-600 bg-white dark:bg-[#2A2D36] p-1.5 grid grid-cols-3 grid-rows-2 gap-1">
+                  <div className="h-12 rounded-lg bg-white dark:bg-[#2A2D36] p-1.5 grid grid-cols-3 grid-rows-2 gap-1">
                     {preset.id === 'bottom-row' ? (
                       <>
                         <div className="col-start-1 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
@@ -555,10 +555,10 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                         launcherLayout: { ...p.launcherLayout, homeWidgetStyle: styleOption.id },
                       }))
                     }
-                    className={`p-3.5 rounded-xl border text-left cursor-pointer car-transition space-y-2.5 ${
+                    className={`p-3.5 rounded-xl text-left cursor-pointer car-transition space-y-2.5 ${
                       selected
-                        ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-900/40 dark:border-zinc-400/50'
-                        : 'bg-zinc-50/60 dark:bg-[#333742]/50 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500'
+                        ? 'bg-zinc-50 dark:bg-[#333742] '
+                        : 'bg-zinc-50/60 dark:bg-[#333742]/50 '
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -570,7 +570,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
                       {styleOption.desc}
                     </p>
-                    <div className="h-12 rounded-lg border border-zinc-200 dark:border-zinc-600 bg-white dark:bg-[#2A2D36] p-1.5 flex items-end gap-1.5">
+                    <div className="h-12 rounded-lg bg-white dark:bg-[#2A2D36] p-1.5 flex items-end gap-1.5">
                       {styleOption.id === 'compact' ? (
                         <>
                           <div className="flex-1 h-5 rounded-md bg-zinc-200 dark:bg-zinc-600" />
@@ -579,9 +579,9 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                         </>
                       ) : (
                         <>
-                          <div className="flex-1 h-8 rounded-xl bg-zinc-200 dark:bg-zinc-600 border border-zinc-300/70 dark:border-zinc-500/60 shadow-xs" />
-                          <div className="flex-1 h-8 rounded-xl bg-zinc-200 dark:bg-zinc-600 border border-zinc-300/70 dark:border-zinc-500/60 shadow-xs" />
-                          <div className="flex-1 h-8 rounded-xl bg-zinc-200 dark:bg-zinc-600 border border-zinc-300/70 dark:border-zinc-500/60 shadow-xs" />
+                          <div className="flex-1 h-8 rounded-xl bg-zinc-200 dark:bg-zinc-600 shadow-xs" />
+                          <div className="flex-1 h-8 rounded-xl bg-zinc-200 dark:bg-zinc-600 shadow-xs" />
+                          <div className="flex-1 h-8 rounded-xl bg-zinc-200 dark:bg-zinc-600 shadow-xs" />
                         </>
                       )}
                     </div>
@@ -695,10 +695,10 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                           },
                         }))
                       }
-                      className={`p-2 rounded-xl border text-left flex flex-col gap-2 cursor-pointer car-transition ${
+                      className={`p-2 rounded-xl text-left flex flex-col gap-2 cursor-pointer car-transition ${
                         selected
-                          ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
-                          : 'bg-zinc-50/60 dark:bg-[#333742]/50 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500'
+                          ? 'bg-zinc-50 dark:bg-[#333742] '
+                          : 'bg-zinc-50/60 dark:bg-[#333742]/50 '
                       }`}
                     >
                       <div
@@ -779,10 +779,10 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                           },
                         }))
                       }
-                      className={`p-3.5 rounded-xl border text-left cursor-pointer car-transition space-y-2.5 ${
+                      className={`p-3.5 rounded-xl text-left cursor-pointer car-transition space-y-2.5 ${
                         selected
-                          ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
-                          : 'bg-zinc-50/60 dark:bg-[#333742]/50 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500'
+                          ? 'bg-zinc-50 dark:bg-[#333742] '
+                          : 'bg-zinc-50/60 dark:bg-[#333742]/50 '
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -801,14 +801,14 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
 
                       {/* Mini visual preview of the dock skin */}
                       <div
-                        className={`h-14 rounded-xl overflow-hidden relative flex flex-col justify-end border border-zinc-200/80 dark:border-zinc-700/70 ${
+                        className={`h-14 rounded-xl overflow-hidden relative flex flex-col justify-end ${
                           isDark ? 'bg-[#21232A]' : 'bg-[#F4F5F7]'
                         }`}
                       >
                         {skin.id === 'classic' ? (
                           <div className="h-7 w-full bg-white/95 dark:bg-[#2A2D36]/95 border-t border-zinc-200 dark:border-zinc-700 px-2 flex items-center justify-between">
                             <div className="flex items-center gap-1.5">
-                              <span className="w-3.5 h-3.5 rounded-full border-2 border-zinc-800 dark:border-zinc-100" />
+                              <span className="w-3.5 h-3.5 rounded-full border-2 border-zinc-400 dark:border-zinc-500" />
                               <span className="w-px h-3 bg-zinc-200 dark:bg-zinc-700" />
                               <span className="text-[9px] font-mono-tabular font-semibold text-zinc-500 dark:text-zinc-400">
                                 40
@@ -911,10 +911,10 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                           },
                         }))
                       }
-                      className={`p-3.5 rounded-xl border text-left cursor-pointer car-transition space-y-2.5 ${
+                      className={`p-3.5 rounded-xl text-left cursor-pointer car-transition space-y-2.5 ${
                         selected
-                          ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
-                          : 'bg-zinc-50/60 dark:bg-[#333742]/50 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500'
+                          ? 'bg-zinc-50 dark:bg-[#333742] '
+                          : 'bg-zinc-50/60 dark:bg-[#333742]/50 '
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -933,7 +933,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
 
                       {/* Mini schematic showing panel orientation */}
                       <div
-                        className={`h-14 rounded-xl overflow-hidden relative flex border border-zinc-200/80 dark:border-zinc-700/70 ${
+                        className={`h-14 rounded-xl overflow-hidden relative flex ${
                           isSidePos ? 'flex-row' : 'flex-col'
                         } ${isDark ? 'bg-[#21232A]' : 'bg-[#F4F5F7]'}`}
                       >
@@ -1054,7 +1054,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
             }));
           };
           return (
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] ">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
@@ -1093,7 +1093,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
         })()}
 
         {/* Имя водителя */}
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-4">
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex items-center justify-between gap-4">
           <label
             htmlFor="driver-name-input"
             className="text-sm font-medium text-zinc-900 dark:text-zinc-100 shrink-0"
@@ -1109,7 +1109,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
             onChange={(e) =>
               onUpdateSettings((p) => ({ ...p, driverName: e.target.value }))
             }
-            className="flex-1 min-w-0 h-10 px-3.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-600 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[var(--accent-color)]"
+            className="flex-1 min-w-0 h-10 px-3.5 rounded-xl bg-white dark:bg-[#22252D] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[var(--accent-color)]"
           />
         </div>
 
@@ -1118,7 +1118,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
           const selectedBrand = settings.carBrandLogo ?? 'none';
           const selectedLabel = getCarBrandLabel(selectedBrand);
           return (
-            <div className="rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 overflow-hidden">
+            <div className="rounded-xl bg-zinc-50 dark:bg-[#333742] overflow-hidden">
               <button
                 type="button"
                 aria-expanded={brandPickerOpen}
@@ -1126,7 +1126,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                 className="w-full min-h-[64px] p-3.5 flex items-center justify-between gap-3 text-left hover:bg-zinc-100/80 dark:hover:bg-white/[0.04] car-transition cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-11 h-11 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-600 flex items-center justify-center shrink-0 text-zinc-900 dark:text-zinc-50">
+                  <div className="w-11 h-11 rounded-xl bg-white dark:bg-[#22252D] flex items-center justify-center shrink-0 text-zinc-900 dark:text-zinc-50">
                     <CarBrandLogo brand={selectedBrand} className="w-7 h-7" />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -1175,7 +1175,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                           className={`min-h-[72px] px-2 py-2.5 rounded-xl border flex flex-col items-center justify-center gap-1.5 text-center car-transition cursor-pointer ${
                             active
                               ? 'border-[var(--accent-color)] bg-white dark:bg-[#22252D] text-zinc-950 dark:text-white shadow-sm ring-1 ring-[var(--accent-color)]/30'
-                              : 'border-zinc-200 dark:border-zinc-700 bg-white/70 dark:bg-[#262932] text-zinc-700 dark:text-zinc-200 hover:bg-white dark:hover:bg-[#2D313B]'
+                              : 'border-transparent bg-white/70 dark:bg-[#262932] text-zinc-700 dark:text-zinc-200 hover:bg-white dark:hover:bg-[#2D313B]'
                           }`}
                         >
                           <CarBrandLogo brand={item.id} className="w-8 h-8 shrink-0" />
@@ -1192,7 +1192,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                       <button
                         type="button"
                         onClick={onPreviewGreeting}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-600 hover:border-[var(--accent-color)] text-xs font-semibold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5 car-transition cursor-pointer"
+                        className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#22252D] hover:border-[var(--accent-color)] text-xs font-semibold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5 car-transition cursor-pointer"
                       >
                         <Play className="w-3.5 h-3.5 text-[var(--accent-color)]" />
                         <span>{t('Предпросмотр приветствия')}</span>
@@ -1306,10 +1306,10 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                       themeSettings: { ...p.themeSettings, accentColor: acc.id },
                     }))
                   }
-                  className={`min-h-[44px] px-3 rounded-xl border flex items-center justify-between gap-2 text-xs font-medium cursor-pointer car-transition ${
+                  className={`min-h-[44px] px-3 rounded-xl flex items-center justify-between gap-2 text-xs font-medium cursor-pointer car-transition ${
                     selected
-                      ? 'border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#333742]'
-                      : 'border-zinc-200 dark:border-zinc-700 bg-zinc-50/60 dark:bg-[#333742]/50 hover:border-zinc-400 dark:hover:border-zinc-500'
+                      ? ' bg-zinc-50 dark:bg-[#333742]'
+                      : ' bg-zinc-50/60 dark:bg-[#333742]/50 '
                   }`}
                 >
                   <span className="flex items-center gap-2 min-w-0">
@@ -1376,7 +1376,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
             {t('Производительность')}
           </div>
 
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-sm font-medium">{t('Эффекты')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -1406,7 +1406,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
             />
           </div>
 
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium">{t('Проверка скорости')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -1734,10 +1734,10 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                         type="button"
                         disabled={!barEnabled}
                         onClick={() => setIconEditMode((v) => !v)}
-                        className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                        className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
                           iconEditMode
-                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                            : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700'
+                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                            : 'bg-zinc-50 dark:bg-[#333742] '
                         }`}
                       >
                         {iconEditMode ? t('Готово') : t('Порядок')}
@@ -1770,7 +1770,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                             type="button"
                             disabled={!barEnabled}
                             onClick={() => setConfirmResetIcons(null)}
-                            className="min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                            className="min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] text-xs font-medium cursor-pointer"
                           >
                             {t('Отмена')}
                           </button>
@@ -1780,7 +1780,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                           type="button"
                           disabled={!barEnabled}
                           onClick={() => setConfirmResetIcons(true)}
-                          className="min-h-[38px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[38px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           {t('Сбросить')}
@@ -1815,7 +1815,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                                 if (el) iconTileRefs.current.set(id, el);
                                 else iconTileRefs.current.delete(id);
                               }}
-                              className={`min-h-[46px] rounded-xl border flex items-stretch justify-between car-transition ${
+                              className={`min-h-[46px] rounded-xl flex items-stretch justify-between car-transition ${
                                 iconEditMode ? 'touch-none ' : ''
                               }${
                                 isDragging
@@ -1823,8 +1823,8 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                                   : ''
                               }${
                                 enabled
-                                  ? 'bg-zinc-50 dark:bg-[#333742] border-zinc-300 dark:border-zinc-600 text-zinc-900 dark:text-zinc-100'
-                                  : 'bg-zinc-50/40 dark:bg-[#333742]/30 border-zinc-200/60 dark:border-zinc-700/50 text-zinc-400 dark:text-zinc-600'
+                                  ? 'bg-zinc-50 dark:bg-[#333742] text-zinc-900 dark:text-zinc-100'
+                                  : 'bg-zinc-50/40 dark:bg-[#333742]/30 text-zinc-400 dark:text-zinc-600'
                               }`}
                             >
                               <button
@@ -1931,7 +1931,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
         </div>
 
         {/* Единицы температуры */}
-        <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
+        <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] ">
           <div>
             <div className="text-sm font-medium">{t('Единицы температуры')}</div>
           </div>
@@ -1954,7 +1954,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
         </div>
 
         {/* Город для прогноза */}
-        <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3.5">
+        <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-sm font-medium flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100">
@@ -2000,7 +2000,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                     setCitySearchError(null);
                     setCityQuery('');
                   }}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-medium car-transition cursor-pointer whitespace-nowrap"
                 >
                   {gpsActive ? t('Сбросить на GPS') : t('Автоопределение')}
                 </button>
@@ -2009,7 +2009,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                 type="button"
                 onClick={onRefreshWeather}
                 disabled={weatherLoading}
-                className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium inline-flex items-center gap-1.5 hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer whitespace-nowrap disabled:opacity-60"
+                className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 car-transition cursor-pointer whitespace-nowrap disabled:opacity-60"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
                 {t('Обновить')}
@@ -2027,7 +2027,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                 if (citySearchError) setCitySearchError(null);
               }}
               placeholder={t('Поиск города (например: Алматы, Москва)...')}
-              className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-sm focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500"
+              className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#22252D] text-sm focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500"
             />
             <button
               type="submit"
@@ -2064,7 +2064,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                     setCitySearchError(null);
                     setCityQuery('');
                   }}
-                  className="min-h-[46px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 hover:border-[var(--accent-color)] text-left car-transition cursor-pointer"
+                  className="min-h-[46px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#22252D] hover:border-[var(--accent-color)] text-left car-transition cursor-pointer"
                 >
                   <div className="text-xs font-semibold truncate text-zinc-900 dark:text-zinc-100">
                     {c.name}
@@ -2168,7 +2168,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
           };
 
           return (
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5">
               <div className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
                 {t('Для перехвата музыки, радио и обложек в Android APK требуется системный доступ «Особые разрешения → Доступ к уведомлениям». В браузерной версии работают локальные аудиофайлы и встроенное радио.')}
               </div>
@@ -2181,7 +2181,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                   <button
                     type="button"
                     onClick={openNotifSettings}
-                    className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-500 car-transition cursor-pointer"
+                    className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-[#22252D] text-xs font-medium text-zinc-700 dark:text-zinc-300 car-transition cursor-pointer"
                   >
                     {t('Настройки доступа')}
                   </button>
@@ -2204,7 +2204,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
       {/* Громкость и компенсация от скорости */}
       <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
         <div className="text-sm font-semibold">{t('Громкость и аудио')}</div>
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-4">
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex items-center justify-between gap-4">
           <span className="text-sm font-medium">{t('Мастер-громкость')}</span>
           <div className="flex items-center gap-3 w-56">
             <ToggleSlider
@@ -2229,11 +2229,21 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
         <ToggleCard
           label={t('Жестовое управление свайпами')}
           hint={t('Свайп влево/вправо переключает трек, свайп вверх/вниз регулирует громкость')}
-          checked={settings.audioSettings.swipeGesturesEnabled ?? true}
+          checked={settings.swipeGestures?.enabled ?? settings.audioSettings.swipeGesturesEnabled ?? true}
           onChange={(v) =>
             onUpdateSettings((p) => ({
               ...p,
               audioSettings: { ...p.audioSettings, swipeGesturesEnabled: v },
+              swipeGestures: {
+                enabled: v,
+                leftZoneAction: p.swipeGestures?.leftZoneAction ?? 'brightness',
+                rightZoneAction: p.swipeGestures?.rightZoneAction ?? 'volume',
+                horizontalAction: p.swipeGestures?.horizontalAction ?? 'track',
+                zoneSplit: p.swipeGestures?.zoneSplit ?? 'half',
+                sensitivity: p.swipeGestures?.sensitivity ?? 'medium',
+                invertVertical: p.swipeGestures?.invertVertical ?? false,
+                showHud: p.swipeGestures?.showHud ?? true,
+              },
             }))
           }
         />
@@ -2282,7 +2292,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
           ];
 
           return (
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3.5">
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3.5">
               {/* Live status readout */}
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-zinc-200/80 dark:border-zinc-700">
                 <div className="min-w-0">
@@ -2376,10 +2386,10 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                             },
                           }))
                         }
-                        className={`min-h-[34px] px-2.5 rounded-lg border text-[11px] font-semibold cursor-pointer car-transition ${
+                        className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer car-transition ${
                           active
-                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                            : 'bg-white dark:bg-[#22252D] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400'
+                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                            : 'bg-white dark:bg-[#22252D] text-zinc-700 dark:text-zinc-300 '
                         }`}
                       >
                         {preset.label}
@@ -2443,10 +2453,10 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                   mediaSettings: { ...p.mediaSettings, quickMusicApp: opt.id },
                 }))
               }
-              className={`min-h-[42px] px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
+              className={`min-h-[42px] px-3 rounded-xl text-xs font-semibold cursor-pointer ${
                 settings.mediaSettings.quickMusicApp === opt.id
-                  ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                  : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
+                  ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                  : 'bg-zinc-50 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 '
               }`}
             >
               {t(opt.label)}
@@ -2470,7 +2480,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                   }))
                 }
                 placeholder={t('Название (например: Poweramp)')}
-                className="w-full min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs focus:outline-none"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] text-xs focus:outline-none"
               />
             </label>
             <label className="block space-y-1">
@@ -2485,7 +2495,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                   }))
                 }
                 placeholder={t('Пакет (com.maxmpz.audioplayer)')}
-                className="w-full min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs focus:outline-none"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] font-mono-tabular text-xs focus:outline-none"
               />
             </label>
           </div>

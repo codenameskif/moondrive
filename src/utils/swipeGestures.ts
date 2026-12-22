@@ -1,3 +1,9 @@
+import type {
+  SwipeGesturesSettings,
+  SwipeSensitivity,
+  VerticalSwipeAction,
+} from '../types/launcher';
+
 export type SwipeAxisLock = 'horizontal' | 'vertical';
 export type TrackSwipeDirection = 'next' | 'prev';
 
@@ -60,21 +66,52 @@ export function classifySwipeLock(
   return null;
 }
 
+export function sensitivityToPxPerPercent(sensitivity: SwipeSensitivity = 'medium'): number {
+  switch (sensitivity) {
+    case 'low':
+      return 9;
+    case 'high':
+      return 3.5;
+    case 'medium':
+    default:
+      return 6;
+  }
+}
+
+export function resolveVerticalSwipeAction(
+  clientX: number,
+  bounds: { left: number; width: number },
+  config: Pick<SwipeGesturesSettings, 'leftZoneAction' | 'rightZoneAction' | 'zoneSplit'>,
+): VerticalSwipeAction {
+  const width = Math.max(1, bounds.width);
+  const ratio = Math.min(1, Math.max(0, (clientX - bounds.left) / width));
+
+  if (config.zoneSplit === 'thirds') {
+    if (ratio < 0.3) return config.leftZoneAction;
+    if (ratio > 0.7) return config.rightZoneAction;
+    return 'none';
+  }
+
+  return ratio < 0.5 ? config.leftZoneAction : config.rightZoneAction;
+}
+
 /**
  * Converts accumulated vertical drag distance (down positive, up negative)
- * into whole volume percentage steps while preserving fractional pixel remainder.
+ * into whole percentage steps while preserving fractional pixel remainder.
  */
 export function computeVolumeDeltaStep(
   accumulatedDy: number,
   pxPerPercent = 6,
+  invert = false,
 ): { stepDelta: number; remainderPx: number } {
   const unit = Math.max(1, pxPerPercent);
-  // Dragging up (negative dy) increases volume; dragging down (positive dy) decreases volume.
-  const rawSteps = Math.trunc(-accumulatedDy / unit);
+  // By default, dragging up (negative dy) increases value; dragging down (positive dy) decreases it.
+  const signedDy = invert ? accumulatedDy : -accumulatedDy;
+  const rawSteps = Math.trunc(signedDy / unit);
   if (rawSteps === 0) {
     return { stepDelta: 0, remainderPx: accumulatedDy };
   }
-  const consumedPx = -rawSteps * unit;
+  const consumedPx = (invert ? rawSteps : -rawSteps) * unit;
   return {
     stepDelta: rawSteps,
     remainderPx: accumulatedDy - consumedPx,

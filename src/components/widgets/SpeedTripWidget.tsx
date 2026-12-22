@@ -3,743 +3,743 @@ import { AlertTriangle, Camera, Navigation } from 'lucide-react';
 import { DEFAULT_OBD_THRESHOLDS } from '../../data/defaults';
 import { CURRENCY_OPTIONS } from '../../data/settingsCatalog';
 import type {
-  CanBusStatus,
-  CarTelemetry,
-  DistanceUnitMode,
-  EcoScoreSummary,
-  FatigueStatus,
-  GpsReading,
-  HomeWidgetStyle,
-  LanguageCode,
-  MaintenanceSettings,
-  ObdDiagnosticsState,
-  OsmHazardAlert,
-  OsmRoadMatch,
-  SafetySettings,
-  SpeedUnitMode,
-  WidgetSize,
+ CanBusStatus,
+ CarTelemetry,
+ DistanceUnitMode,
+ EcoScoreSummary,
+ FatigueStatus,
+ GpsReading,
+ HomeWidgetStyle,
+ LanguageCode,
+ MaintenanceSettings,
+ ObdDiagnosticsState,
+ OsmHazardAlert,
+ OsmRoadMatch,
+ SafetySettings,
+ SpeedUnitMode,
+ WidgetSize,
 } from '../../types/launcher';
 import { formatDriveDurationShort, getEcoStyleLabel } from '../../utils/longTripAssistant';
 import { evaluateObdMetricLevel } from '../../utils/obdDiagnostics';
 import { formatNumber, t, useLang } from '../../utils/i18n';
 import {
-  convertDistanceValue,
-  convertSpeedValue,
-  distanceUnitLabel,
-  formatDistanceValue,
-  speedUnitLabel,
+ convertDistanceValue,
+ convertSpeedValue,
+ distanceUnitLabel,
+ formatDistanceValue,
+ speedUnitLabel,
 } from '../../utils/units';
 import { WidgetSizeButton } from './WidgetSizeButton';
 
 function formatHazardLabel(hz: OsmHazardAlert): string {
-  const distText =
-    hz.distanceM >= 1000
-      ? t('{} км', (hz.distanceM / 1000).toFixed(1))
-      : t('{} м', hz.distanceM);
-  if (hz.kind === 'camera') {
-    return hz.maxspeed
-      ? t('Камера {} · {}', hz.maxspeed, distText)
-      : t('Камера · {}', distText);
-  }
-  if (hz.kind === 'crossing') {
-    return t('Переезд · {}', distText);
-  }
-  return t('Тоннель · {}', distText);
+ const distText =
+ hz.distanceM >= 1000
+ ? t('{} км', (hz.distanceM / 1000).toFixed(1))
+ : t('{} м', hz.distanceM);
+ if (hz.kind === 'camera') {
+ return hz.maxspeed
+ ? t('Камера {} · {}', hz.maxspeed, distText)
+ : t('Камера · {}', distText);
+ }
+ if (hz.kind === 'crossing') {
+ return t('Переезд · {}', distText);
+ }
+ return t('Тоннель · {}', distText);
 }
 
 interface SpeedTripWidgetProps {
-  size: WidgetSize;
-  widgetStyle?: HomeWidgetStyle;
-  telemetry: CarTelemetry;
-  canStatus: CanBusStatus;
-  obdState?: ObdDiagnosticsState;
-  gps: GpsReading;
-  osmRoadInfo?: OsmRoadMatch;
-  maintenanceSettings?: MaintenanceSettings;
-  safetySettings?: SafetySettings;
-  ecoSummary?: EcoScoreSummary;
-  fatigueStatus?: FatigueStatus;
-  onMarkRested?: () => void;
-  speedUnit?: SpeedUnitMode;
-  distanceUnit?: DistanceUnitMode;
-  language?: LanguageCode;
-  onCycleSize: () => void;
+ size: WidgetSize;
+ widgetStyle?: HomeWidgetStyle;
+ telemetry: CarTelemetry;
+ canStatus: CanBusStatus;
+ obdState?: ObdDiagnosticsState;
+ gps: GpsReading;
+ osmRoadInfo?: OsmRoadMatch;
+ maintenanceSettings?: MaintenanceSettings;
+ safetySettings?: SafetySettings;
+ ecoSummary?: EcoScoreSummary;
+ fatigueStatus?: FatigueStatus;
+ onMarkRested?: () => void;
+ speedUnit?: SpeedUnitMode;
+ distanceUnit?: DistanceUnitMode;
+ language?: LanguageCode;
+ onCycleSize: () => void;
 }
 
 export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
-  size,
-  widgetStyle = 'compact',
-  telemetry,
-  canStatus,
-  obdState,
-  gps,
-  osmRoadInfo,
-  maintenanceSettings,
-  safetySettings,
-  ecoSummary,
-  fatigueStatus,
-  onMarkRested,
-  speedUnit = 'auto',
-  distanceUnit = 'same',
-  language = 'auto',
-  onCycleSize,
+ size,
+ widgetStyle = 'compact',
+ telemetry,
+ canStatus,
+ obdState,
+ gps,
+ osmRoadInfo,
+ maintenanceSettings,
+ safetySettings,
+ ecoSummary,
+ fatigueStatus,
+ onMarkRested,
+ speedUnit = 'auto',
+ distanceUnit = 'same',
+ language = 'auto',
+ onCycleSize,
 }) => {
-  useLang();
-  const isExpandedStyle = widgetStyle === 'expanded';
-  const rawSpeedKmh = telemetry.speedKmh ?? gps.speedKmh;
-  const speedValue = convertSpeedValue(rawSpeedKmh, speedUnit, language);
-  const speedLabel = speedUnitLabel(speedUnit, language);
-  const distLabel = distanceUnitLabel(distanceUnit, speedUnit, language);
-  const speedSourceLabel =
-    telemetry.speedKmh !== null ? 'OBD / CAN' : gps.speedKmh !== null ? 'GPS' : t('Нет связи');
-  const compactSpeedSource =
-    telemetry.speedKmh !== null ? 'OBD' : gps.speedKmh !== null ? 'GPS' : null;
+ useLang();
+ const isExpandedStyle = widgetStyle === 'expanded';
+ const rawSpeedKmh = telemetry.speedKmh ?? gps.speedKmh;
+ const speedValue = convertSpeedValue(rawSpeedKmh, speedUnit, language);
+ const speedLabel = speedUnitLabel(speedUnit, language);
+ const distLabel = distanceUnitLabel(distanceUnit, speedUnit, language);
+ const speedSourceLabel =
+ telemetry.speedKmh !== null ? 'OBD / CAN' : gps.speedKmh !== null ? 'GPS' : t('Нет связи');
+ const compactSpeedSource =
+ telemetry.speedKmh !== null ? 'OBD' : gps.speedKmh !== null ? 'GPS' : null;
 
-  const roadAssistEnabled = safetySettings?.osmRoadAssistEnabled ?? true;
-  const useRoadLimit = safetySettings?.osmUseRoadLimit ?? true;
-  const speedLimitAlert = safetySettings?.speedLimitAlert ?? true;
-  const liveRoadLimitKmh = roadAssistEnabled ? (osmRoadInfo?.speedLimitKmh ?? null) : null;
-  const lastKnownLimitKmh = roadAssistEnabled
-    ? (osmRoadInfo?.lastKnownSpeedLimitKmh ?? null)
-    : null;
-  const manualLimitKmh =
-    roadAssistEnabled && speedLimitAlert ? (safetySettings?.speedLimitKmh ?? null) : null;
+ const roadAssistEnabled = safetySettings?.osmRoadAssistEnabled ?? true;
+ const useRoadLimit = safetySettings?.osmUseRoadLimit ?? true;
+ const speedLimitAlert = safetySettings?.speedLimitAlert ?? true;
+ const liveRoadLimitKmh = roadAssistEnabled ? (osmRoadInfo?.speedLimitKmh ?? null) : null;
+ const lastKnownLimitKmh = roadAssistEnabled
+ ? (osmRoadInfo?.lastKnownSpeedLimitKmh ?? null)
+ : null;
+ const manualLimitKmh =
+ roadAssistEnabled && speedLimitAlert ? (safetySettings?.speedLimitKmh ?? null) : null;
 
-  const limitSource: 'osm' | 'last' | 'manual' | null =
-    liveRoadLimitKmh !== null
-      ? 'osm'
-      : lastKnownLimitKmh !== null
-        ? 'last'
-        : manualLimitKmh !== null
-          ? 'manual'
-          : null;
-  const activeRoadLimitKmh =
-    limitSource === 'osm'
-      ? liveRoadLimitKmh
-      : limitSource === 'last'
-        ? lastKnownLimitKmh
-        : manualLimitKmh;
-  const roadLimitDisplay =
-    activeRoadLimitKmh !== null ? convertSpeedValue(activeRoadLimitKmh, speedUnit, language) : null;
-  const roadLimitTitle =
-    roadLimitDisplay === null
-      ? undefined
-      : limitSource === 'osm'
-        ? t('Ограничение скорости: {}', roadLimitDisplay)
-        : limitSource === 'last'
-          ? t('Последний известный лимит: {}', roadLimitDisplay)
-          : t('Заданный вручную лимит: {}', roadLimitDisplay);
-  const roadLimitRingClass =
-    limitSource === 'osm'
-      ? 'border-red-600 bg-white text-zinc-900'
-      : limitSource === 'last'
-        ? 'border-red-500/75 bg-white/95 text-zinc-800'
+ const limitSource: 'osm' | 'last' | 'manual' | null =
+ liveRoadLimitKmh !== null
+ ? 'osm'
+ : lastKnownLimitKmh !== null
+ ? 'last'
+ : manualLimitKmh !== null
+ ? 'manual'
+ : null;
+ const activeRoadLimitKmh =
+ limitSource === 'osm'
+ ? liveRoadLimitKmh
+ : limitSource === 'last'
+ ? lastKnownLimitKmh
+ : manualLimitKmh;
+ const roadLimitDisplay =
+ activeRoadLimitKmh !== null ? convertSpeedValue(activeRoadLimitKmh, speedUnit, language) : null;
+ const roadLimitTitle =
+ roadLimitDisplay === null
+ ? undefined
+ : limitSource === 'osm'
+ ? t('Ограничение скорости: {}', roadLimitDisplay)
+ : limitSource === 'last'
+ ? t('Последний известный лимит: {}', roadLimitDisplay)
+ : t('Заданный вручную лимит: {}', roadLimitDisplay);
+ const roadLimitRingClass =
+ limitSource === 'osm'
+ ? 'border-red-600 bg-white text-zinc-900'
+ : limitSource === 'last'
+ ? 'border-red-500/75 bg-white/95 text-zinc-800'
         : 'border-red-500/60 border-dashed bg-white/90 text-zinc-700';
 
-  const roadStreetName = roadAssistEnabled ? (osmRoadInfo?.streetName ?? null) : null;
-  const roadInTunnel = roadAssistEnabled && Boolean(osmRoadInfo?.inTunnel);
-  const roadHazard =
-    roadAssistEnabled && (safetySettings?.osmHazardAlertsEnabled ?? true)
-      ? (osmRoadInfo?.upcomingHazard ?? null)
-      : null;
-  const speedTolerance = safetySettings?.osmSpeedToleranceKmh ?? 10;
-  const effectiveThresholdKmh =
-    roadAssistEnabled && useRoadLimit && (liveRoadLimitKmh ?? lastKnownLimitKmh) !== null
-      ? (liveRoadLimitKmh ?? lastKnownLimitKmh)! + speedTolerance
-      : speedLimitAlert && safetySettings?.speedLimitKmh
-        ? safetySettings.speedLimitKmh
-        : null;
-  const isOverRoadLimit =
-    effectiveThresholdKmh !== null &&
-    rawSpeedKmh !== null &&
-    rawSpeedKmh > effectiveThresholdKmh;
+ const roadStreetName = roadAssistEnabled ? (osmRoadInfo?.streetName ?? null) : null;
+ const roadInTunnel = roadAssistEnabled && Boolean(osmRoadInfo?.inTunnel);
+ const roadHazard =
+ roadAssistEnabled && (safetySettings?.osmHazardAlertsEnabled ?? true)
+ ? (osmRoadInfo?.upcomingHazard ?? null)
+ : null;
+ const speedTolerance = safetySettings?.osmSpeedToleranceKmh ?? 10;
+ const effectiveThresholdKmh =
+ roadAssistEnabled && useRoadLimit && (liveRoadLimitKmh ?? lastKnownLimitKmh) !== null
+ ? (liveRoadLimitKmh ?? lastKnownLimitKmh)! + speedTolerance
+ : speedLimitAlert && safetySettings?.speedLimitKmh
+ ? safetySettings.speedLimitKmh
+ : null;
+ const isOverRoadLimit =
+ effectiveThresholdKmh !== null &&
+ rawSpeedKmh !== null &&
+ rawSpeedKmh > effectiveThresholdKmh;
 
-  const rpmValue =
-    telemetry.rpm ??
-    (typeof obdState?.values.rpm === 'number' && Number.isFinite(obdState.values.rpm)
-      ? Math.round(obdState.values.rpm)
-      : null);
+ const rpmValue =
+ telemetry.rpm ??
+ (typeof obdState?.values.rpm === 'number' && Number.isFinite(obdState.values.rpm)
+ ? Math.round(obdState.values.rpm)
+ : null);
 
-  const fuelPct =
-    telemetry.fuelLevelPct ??
-    (typeof obdState?.values.fuel === 'number' && Number.isFinite(obdState.values.fuel)
-      ? Math.round(obdState.values.fuel)
-      : null);
+ const fuelPct =
+ telemetry.fuelLevelPct ??
+ (typeof obdState?.values.fuel === 'number' && Number.isFinite(obdState.values.fuel)
+ ? Math.round(obdState.values.fuel)
+ : null);
 
-  const consL100 =
-    typeof obdState?.values.cons === 'number' && Number.isFinite(obdState.values.cons)
-      ? obdState.values.cons
-      : null;
+ const consL100 =
+ typeof obdState?.values.cons === 'number' && Number.isFinite(obdState.values.cons)
+ ? obdState.values.cons
+ : null;
 
-  const fuelPrice = maintenanceSettings?.fuelPrice ?? 205;
-  const currencySymbol = t(
-    CURRENCY_OPTIONS.find((c) => c.code === maintenanceSettings?.currency)?.symbol ?? '₸',
-  );
+ const fuelPrice = maintenanceSettings?.fuelPrice ?? 205;
+ const currencySymbol = t(
+ CURRENCY_OPTIONS.find((c) => c.code === maintenanceSettings?.currency)?.symbol ?? '₸',
+ );
 
-  const fuelSpentCost =
-    telemetry.tripFuelLiters !== null && Number.isFinite(telemetry.tripFuelLiters)
-      ? telemetry.tripFuelLiters * fuelPrice
-      : null;
+ const fuelSpentCost =
+ telemetry.tripFuelLiters !== null && Number.isFinite(telemetry.tripFuelLiters)
+ ? telemetry.tripFuelLiters * fuelPrice
+ : null;
 
-  const fuelCostText =
-    fuelSpentCost === null
-      ? '—'
-      : fuelSpentCost < 100
-        ? `${fuelSpentCost.toFixed(1)} ${currencySymbol}`
-        : `${formatNumber(Math.round(fuelSpentCost))} ${currencySymbol}`;
+ const fuelCostText =
+ fuelSpentCost === null
+ ? '—'
+ : fuelSpentCost < 100
+ ? `${fuelSpentCost.toFixed(1)} ${currencySymbol}`
+ : `${formatNumber(Math.round(fuelSpentCost))} ${currencySymbol}`;
 
-  const fuelPctText = fuelPct !== null ? `${Math.round(fuelPct)}%` : '—';
-  const tripKmText =
-    telemetry.tripKm !== null
-      ? formatDistanceValue(telemetry.tripKm, distanceUnit, speedUnit, language, 1)
-      : '—';
-  const odoConverted = convertDistanceValue(telemetry.odometerKm, distanceUnit, speedUnit, language);
-  const avgSpeedConverted = convertSpeedValue(telemetry.avgSpeedKmh, speedUnit, language);
+ const fuelPctText = fuelPct !== null ? `${Math.round(fuelPct)}%` : '—';
+ const tripKmText =
+ telemetry.tripKm !== null
+ ? formatDistanceValue(telemetry.tripKm, distanceUnit, speedUnit, language, 1)
+ : '—';
+ const odoConverted = convertDistanceValue(telemetry.odometerKm, distanceUnit, speedUnit, language);
+ const avgSpeedConverted = convertSpeedValue(telemetry.avgSpeedKmh, speedUnit, language);
 
-  const alertsEnabled = safetySettings?.obdAlertsEnabled ?? true;
-  const thresholds = safetySettings?.obdThresholds ?? DEFAULT_OBD_THRESHOLDS;
-  const voltVal = telemetry.voltage12v ?? obdState?.values.volt ?? null;
-  const rpmLevel = evaluateObdMetricLevel('rpm', rpmValue, thresholds, alertsEnabled);
-  const fuelLevel = evaluateObdMetricLevel('fuel', fuelPct, thresholds, alertsEnabled);
-  const voltLevel = evaluateObdMetricLevel('voltage', voltVal, thresholds, alertsEnabled);
-  const textTone = (lvl: 'ok' | 'warn' | 'bad') =>
-    lvl === 'bad'
-      ? 'text-red-500'
-      : lvl === 'warn'
-        ? 'text-amber-500'
-        : 'text-zinc-900 dark:text-zinc-100';
+ const alertsEnabled = safetySettings?.obdAlertsEnabled ?? true;
+ const thresholds = safetySettings?.obdThresholds ?? DEFAULT_OBD_THRESHOLDS;
+ const voltVal = telemetry.voltage12v ?? obdState?.values.volt ?? null;
+ const rpmLevel = evaluateObdMetricLevel('rpm', rpmValue, thresholds, alertsEnabled);
+ const fuelLevel = evaluateObdMetricLevel('fuel', fuelPct, thresholds, alertsEnabled);
+ const voltLevel = evaluateObdMetricLevel('voltage', voltVal, thresholds, alertsEnabled);
+ const textTone = (lvl: 'ok' | 'warn' | 'bad') =>
+ lvl === 'bad'
+ ? 'text-red-500'
+ : lvl === 'warn'
+ ? 'text-amber-500'
+ : 'text-zinc-900 dark:text-zinc-100';
 
-  const ecoEnabled = safetySettings?.ecoScoreEnabled ?? true;
-  const ecoToneClass =
-    !ecoSummary || ecoSummary.sampleCount === 0
-      ? 'text-zinc-500 dark:text-zinc-400'
-      : ecoSummary.style === 'smooth'
-        ? 'text-emerald-600 dark:text-emerald-400'
-        : ecoSummary.style === 'moderate'
-          ? 'text-amber-600 dark:text-amber-400'
-          : 'text-red-600 dark:text-red-400';
-  const ecoLabelText =
-    ecoSummary && ecoSummary.sampleCount > 0
-      ? getEcoStyleLabel(ecoSummary.style)
-      : t('Ожидание');
-  const fatigueActive = Boolean(fatigueStatus?.enabled);
-  const fatigueLabelText = fatigueStatus?.due
-    ? t('Пора отдохнуть')
-    : fatigueStatus && fatigueStatus.drivingMinutes > 0
-      ? t('Отдых через {}', formatDriveDurationShort(fatigueStatus.remainingMinutes))
-      : t('Отдых через {}', formatDriveDurationShort(fatigueStatus?.limitMinutes ?? 120));
+ const ecoEnabled = safetySettings?.ecoScoreEnabled ?? true;
+ const ecoToneClass =
+ !ecoSummary || ecoSummary.sampleCount === 0
+ ? 'text-zinc-500 dark:text-zinc-400'
+ : ecoSummary.style === 'smooth'
+ ? 'text-emerald-600 dark:text-emerald-400'
+ : ecoSummary.style === 'moderate'
+ ? 'text-amber-600 dark:text-amber-400'
+ : 'text-red-600 dark:text-red-400';
+ const ecoLabelText =
+ ecoSummary && ecoSummary.sampleCount > 0
+ ? getEcoStyleLabel(ecoSummary.style)
+ : t('Ожидание');
+ const fatigueActive = Boolean(fatigueStatus?.enabled);
+ const fatigueLabelText = fatigueStatus?.due
+ ? t('Пора отдохнуть')
+ : fatigueStatus && fatigueStatus.drivingMinutes > 0
+ ? t('Отдых через {}', formatDriveDurationShort(fatigueStatus.remainingMinutes))
+ : t('Отдых через {}', formatDriveDurationShort(fatigueStatus?.limitMinutes ?? 120));
 
-  return (
-    <section
-      className={`md-card flex flex-col justify-between h-full min-h-0 overflow-hidden ${
-        isExpandedStyle ? 'gap-2' : 'gap-1'
-      } ${
-        size === 'full'
-          ? 'p-4 sm:p-6'
-          : size === 'compact'
-            ? isExpandedStyle
-              ? 'p-3.5'
-              : 'p-2.5'
-            : isExpandedStyle
-              ? 'p-4'
-              : 'p-3'
-      }`}
-    >
-      {/* COMPACT (1/6): Big Speedometer (no header) + Expand & RPM on right + 3 bottom metrics */}
-      {size === 'compact' && (
-        <>
-          <div className="flex-1 min-h-0 flex items-stretch justify-between gap-2">
-            <div className="flex-1 min-w-0 flex items-center overflow-hidden">
-              <div className="flex items-end gap-1.5 min-w-0">
-                <span
-                  className={`font-mono-tabular font-bold leading-[0.82] tracking-tighter ${
-                    isOverRoadLimit
-                      ? 'text-red-500 dark:text-red-400'
-                      : 'text-zinc-900 dark:text-zinc-100'
-                  } ${
-                    speedValue !== null && String(speedValue).length >= 3
-                      ? 'text-[56px] sm:text-[64px] lg:text-[70px] xl:text-[80px]'
-                      : 'text-[64px] sm:text-[72px] lg:text-[78px] xl:text-[86px]'
-                  }`}
-                >
-                  {speedValue !== null ? speedValue : '—'}
-                </span>
-                <div className="flex flex-col items-start justify-end leading-none pb-0.5 shrink-0">
-                  {compactSpeedSource && (
-                    <span className="font-mono-tabular text-[10px] font-semibold tracking-wider text-zinc-400 dark:text-zinc-400 leading-none mb-1">
-                      {compactSpeedSource}
-                    </span>
-                  )}
-                  <span className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400 leading-none">
-                    {speedLabel}
-                  </span>
-                </div>
-              </div>
-            </div>
+ return (
+ <section
+ className={`md-card flex flex-col justify-between h-full min-h-0 overflow-hidden ${
+ isExpandedStyle ? 'gap-2' : 'gap-1'
+ } ${
+ size === 'full'
+ ? 'p-4 sm:p-6'
+ : size === 'compact'
+ ? isExpandedStyle
+ ? 'p-3.5'
+ : 'p-2.5'
+ : isExpandedStyle
+ ? 'p-4'
+ : 'p-3'
+ }`}
+ >
+ {/* COMPACT (1/6): Big Speedometer (no header) + Expand & RPM on right + 3 bottom metrics */}
+ {size === 'compact' && (
+ <>
+ <div className="flex-1 min-h-0 flex items-stretch justify-between gap-2">
+ <div className="flex-1 min-w-0 flex items-center overflow-hidden">
+ <div className="flex items-end gap-1.5 min-w-0">
+ <span
+ className={`font-mono-tabular font-bold leading-[0.82] tracking-tighter ${
+ isOverRoadLimit
+ ? 'text-red-500 dark:text-red-400'
+ : 'text-zinc-900 dark:text-zinc-100'
+ } ${
+ speedValue !== null && String(speedValue).length >= 3
+ ? 'text-[56px] sm:text-[64px] lg:text-[70px] xl:text-[80px]'
+ : 'text-[64px] sm:text-[72px] lg:text-[78px] xl:text-[86px]'
+ }`}
+ >
+ {speedValue !== null ? speedValue : '—'}
+ </span>
+ <div className="flex flex-col items-start justify-end leading-none pb-0.5 shrink-0">
+ {compactSpeedSource && (
+ <span className="font-mono-tabular text-[10px] font-semibold tracking-wider text-zinc-400 dark:text-zinc-400 leading-none mb-1">
+ {compactSpeedSource}
+ </span>
+ )}
+ <span className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400 leading-none">
+ {speedLabel}
+ </span>
+ </div>
+ </div>
+ </div>
 
-            <div className="flex flex-col items-end justify-between shrink-0">
-              <div className="flex items-center gap-1.5">
-                {roadLimitDisplay !== null && (
-                  <span
-                    title={roadLimitTitle}
-                    className={`w-7 h-7 rounded-full border-[2.5px] font-mono-tabular text-[11px] font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
-                  >
-                    {roadLimitDisplay}
-                  </span>
-                )}
-                <WidgetSizeButton size={size} onCycle={onCycleSize} />
-              </div>
+ <div className="flex flex-col items-end justify-between shrink-0">
+ <div className="flex items-center gap-1.5">
+ {roadLimitDisplay !== null && (
+ <span
+ title={roadLimitTitle}
+ className={`w-7 h-7 rounded-full border-[2.5px] font-mono-tabular text-[11px] font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
+ >
+ {roadLimitDisplay}
+ </span>
+ )}
+ <WidgetSizeButton size={size} onCycle={onCycleSize} />
+ </div>
 
-              <div className="text-right">
-                <div className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-none">
-                  {t('Обороты')}
-                </div>
-                <div className={`font-mono-tabular text-xs sm:text-sm font-bold leading-none whitespace-nowrap mt-0.5 ${textTone(rpmLevel)}`}>
-                  {rpmValue !== null ? (
-                    <>
-                      {rpmValue}{' '}
-                      <span className="text-[10px] font-normal text-zinc-500 dark:text-zinc-400">
-                        rpm
-                      </span>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </div>
-                {ecoEnabled && ecoSummary && ecoSummary.sampleCount > 0 && (
-                  <div className={`font-mono-tabular text-[10px] font-semibold leading-none mt-1 whitespace-nowrap ${ecoToneClass}`}>
-                    {t('Eco {}', ecoSummary.score)}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+ <div className="text-right">
+ <div className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-none">
+ {t('Обороты')}
+ </div>
+ <div className={`font-mono-tabular text-xs sm:text-sm font-bold leading-none whitespace-nowrap mt-0.5 ${textTone(rpmLevel)}`}>
+ {rpmValue !== null ? (
+ <>
+ {rpmValue}{' '}
+ <span className="text-[10px] font-normal text-zinc-500 dark:text-zinc-400">
+ rpm
+ </span>
+ </>
+ ) : (
+ '—'
+ )}
+ </div>
+ {ecoEnabled && ecoSummary && ecoSummary.sampleCount > 0 && (
+ <div className={`font-mono-tabular text-[10px] font-semibold leading-none mt-1 whitespace-nowrap ${ecoToneClass}`}>
+ {t('Eco {}', ecoSummary.score)}
+ </div>
+ )}
+ </div>
+ </div>
+ </div>
 
-          {(roadHazard || roadInTunnel || roadStreetName || fatigueStatus?.due) && (
-            <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] leading-none py-0.5 min-w-0 shrink-0">
-              {roadHazard ? (
-                <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
-                  {roadHazard.kind === 'camera' ? (
-                    <Camera className="w-3 h-3 shrink-0" />
-                  ) : (
-                    <AlertTriangle className="w-3 h-3 shrink-0" />
-                  )}
-                  <span className="truncate">{formatHazardLabel(roadHazard)}</span>
-                </span>
-              ) : fatigueStatus?.due ? (
-                <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
-                  <AlertTriangle className="w-3 h-3 shrink-0" />
-                  <span className="truncate">{t('Пора отдохнуть · {}', formatDriveDurationShort(fatigueStatus.drivingMinutes))}</span>
-                </span>
-              ) : roadInTunnel ? (
-                <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
-                  <AlertTriangle className="w-3 h-3 shrink-0" />
-                  <span className="truncate">{t('В тоннеле')}</span>
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 truncate">
-                  <Navigation className="w-2.5 h-2.5 shrink-0 opacity-70" />
-                  <span className="truncate">{roadStreetName}</span>
-                </span>
-              )}
-              {(roadHazard || roadInTunnel || fatigueStatus?.due) && roadStreetName && (
-                <span className="text-zinc-400 dark:text-zinc-500 truncate max-w-[45%]">
-                  {roadStreetName}
-                </span>
-              )}
-            </div>
-          )}
+ {(roadHazard || roadInTunnel || roadStreetName || fatigueStatus?.due) && (
+ <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] leading-none py-0.5 min-w-0 shrink-0">
+ {roadHazard ? (
+ <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
+ {roadHazard.kind === 'camera' ? (
+ <Camera className="w-3 h-3 shrink-0"/>
+ ) : (
+ <AlertTriangle className="w-3 h-3 shrink-0"/>
+ )}
+ <span className="truncate">{formatHazardLabel(roadHazard)}</span>
+ </span>
+ ) : fatigueStatus?.due ? (
+ <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
+ <AlertTriangle className="w-3 h-3 shrink-0"/>
+ <span className="truncate">{t('Пора отдохнуть · {}', formatDriveDurationShort(fatigueStatus.drivingMinutes))}</span>
+ </span>
+ ) : roadInTunnel ? (
+ <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
+ <AlertTriangle className="w-3 h-3 shrink-0"/>
+ <span className="truncate">{t('В тоннеле')}</span>
+ </span>
+ ) : (
+ <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 truncate">
+ <Navigation className="w-2.5 h-2.5 shrink-0 opacity-70"/>
+ <span className="truncate">{roadStreetName}</span>
+ </span>
+ )}
+ {(roadHazard || roadInTunnel || fatigueStatus?.due) && roadStreetName && (
+ <span className="text-zinc-400 dark:text-zinc-500 truncate max-w-[45%]">
+ {roadStreetName}
+ </span>
+ )}
+ </div>
+ )}
 
-          <div
+ <div
             className={`grid gap-2 border-t border-zinc-100 dark:border-zinc-700/80 shrink-0 ${
-              isExpandedStyle ? 'grid-cols-4 pt-2' : 'grid-cols-3 pt-1'
-            }`}
-          >
-            <div className="min-w-0">
-              <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
-                {t('Топливо')}
-              </div>
-              <div className={`font-mono-tabular text-xs sm:text-sm font-bold leading-tight mt-0.5 truncate ${textTone(fuelLevel)}`}>
-                {fuelPctText}
-              </div>
-            </div>
-            <div className="min-w-0 text-center">
-              <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
-                {t('Проехал')}
-              </div>
-              <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
-                {tripKmText}
-              </div>
-            </div>
-            {isExpandedStyle && (
-              <div className="min-w-0 text-center">
-                <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
-                  {t('Средняя')}
-                </div>
-                <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
-                  {avgSpeedConverted !== null ? `${avgSpeedConverted} ${speedLabel}` : '—'}
-                </div>
-              </div>
-            )}
-            <div className="min-w-0 text-right">
-              <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
-                {t('Потрачено')}
-              </div>
-              <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
-                {fuelCostText}
-              </div>
-            </div>
-          </div>
-        </>
-      )}
+ isExpandedStyle ? 'grid-cols-4 pt-2' : 'grid-cols-3 pt-1'
+ }`}
+ >
+ <div className="min-w-0">
+ <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
+ {t('Топливо')}
+ </div>
+ <div className={`font-mono-tabular text-xs sm:text-sm font-bold leading-tight mt-0.5 truncate ${textTone(fuelLevel)}`}>
+ {fuelPctText}
+ </div>
+ </div>
+ <div className="min-w-0 text-center">
+ <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
+ {t('Проехал')}
+ </div>
+ <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
+ {tripKmText}
+ </div>
+ </div>
+ {isExpandedStyle && (
+ <div className="min-w-0 text-center">
+ <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
+ {t('Средняя')}
+ </div>
+ <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
+ {avgSpeedConverted !== null ? `${avgSpeedConverted} ${speedLabel}` : '—'}
+ </div>
+ </div>
+ )}
+ <div className="min-w-0 text-right">
+ <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
+ {t('Потрачено')}
+ </div>
+ <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
+ {fuelCostText}
+ </div>
+ </div>
+ </div>
+ </>
+ )}
 
-      {/* COLUMN (1/3): Big Speed + RPM, Odometer, 12V + 3-col bottom summary */}
-      {size === 'column' && (
-        <>
-          <div className="flex items-start justify-between gap-2 shrink-0">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-baseline gap-2">
-                <span
-                  className={`font-mono-tabular text-7xl font-bold leading-[0.85] tracking-tighter ${
-                    isOverRoadLimit
-                      ? 'text-red-500 dark:text-red-400'
-                      : 'text-zinc-900 dark:text-zinc-100'
-                  }`}
-                >
-                  {speedValue !== null ? speedValue : '—'}
-                </span>
-                <span className="text-xs sm:text-sm font-medium text-zinc-500 dark:text-zinc-400">
-                  {speedLabel}
-                </span>
-              </div>
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 truncate">
-                {speedSourceLabel}
-                {roadStreetName ? ` · ${roadStreetName}` : ''}
-              </div>
-              {(roadHazard || roadInTunnel) && (
-                <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 truncate max-w-full">
-                  {roadHazard?.kind === 'camera' ? (
-                    <Camera className="w-3.5 h-3.5 shrink-0" />
-                  ) : (
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  )}
-                  <span className="truncate">
-                    {roadHazard ? formatHazardLabel(roadHazard) : t('В тоннеле')}
-                  </span>
-                </div>
-              )}
-            </div>
+ {/* COLUMN (1/3): Big Speed + RPM, Odometer, 12V + 3-col bottom summary */}
+ {size === 'column' && (
+ <>
+ <div className="flex items-start justify-between gap-2 shrink-0">
+ <div className="flex-1 min-w-0">
+ <div className="flex items-baseline gap-2">
+ <span
+ className={`font-mono-tabular text-7xl font-bold leading-[0.85] tracking-tighter ${
+ isOverRoadLimit
+ ? 'text-red-500 dark:text-red-400'
+ : 'text-zinc-900 dark:text-zinc-100'
+ }`}
+ >
+ {speedValue !== null ? speedValue : '—'}
+ </span>
+ <span className="text-xs sm:text-sm font-medium text-zinc-500 dark:text-zinc-400">
+ {speedLabel}
+ </span>
+ </div>
+ <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 truncate">
+ {speedSourceLabel}
+ {roadStreetName ? ` · ${roadStreetName}` : ''}
+ </div>
+ {(roadHazard || roadInTunnel) && (
+ <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 truncate max-w-full">
+ {roadHazard?.kind === 'camera' ? (
+ <Camera className="w-3.5 h-3.5 shrink-0"/>
+ ) : (
+ <AlertTriangle className="w-3.5 h-3.5 shrink-0"/>
+ )}
+ <span className="truncate">
+ {roadHazard ? formatHazardLabel(roadHazard) : t('В тоннеле')}
+ </span>
+ </div>
+ )}
+ </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              {roadLimitDisplay !== null && (
-                <span
-                  title={roadLimitTitle}
-                  className={`w-9 h-9 rounded-full border-[3px] font-mono-tabular text-sm font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
-                >
-                  {roadLimitDisplay}
-                </span>
-              )}
-              <WidgetSizeButton size={size} onCycle={onCycleSize} />
-            </div>
-          </div>
+ <div className="flex items-center gap-2 shrink-0">
+ {roadLimitDisplay !== null && (
+ <span
+ title={roadLimitTitle}
+ className={`w-9 h-9 rounded-full border-[3px] font-mono-tabular text-sm font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
+ >
+ {roadLimitDisplay}
+ </span>
+ )}
+ <WidgetSizeButton size={size} onCycle={onCycleSize} />
+ </div>
+ </div>
 
-          <div className="flex-1 min-h-0 flex items-center">
-            <div className="w-full grid grid-cols-2 gap-0">
+ <div className="flex-1 min-h-0 flex items-center">
+ <div className="w-full grid grid-cols-2 gap-0">
               <div className="px-3 py-3 sm:px-3.5 sm:py-3.5 border-b border-r border-zinc-200/80 dark:border-zinc-700/80 min-w-0">
-                <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                  {t('Обороты')}
-                </div>
-                <div className={`font-mono-tabular text-lg sm:text-xl font-bold mt-0.5 truncate ${textTone(rpmLevel)}`}>
-                  {rpmValue !== null ? rpmValue : '—'}
-                </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">rpm</div>
-              </div>
+ <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
+ {t('Обороты')}
+ </div>
+ <div className={`font-mono-tabular text-lg sm:text-xl font-bold mt-0.5 truncate ${textTone(rpmLevel)}`}>
+ {rpmValue !== null ? rpmValue : '—'}
+ </div>
+ <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">rpm</div>
+ </div>
 
               <div className="px-3 py-3 sm:px-3.5 sm:py-3.5 border-b border-zinc-200/80 dark:border-zinc-700/80 min-w-0">
-                <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                  {t('Расход / Заряд')}
-                </div>
-                <div className="font-mono-tabular text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-0.5 truncate">
-                  {consL100 !== null
-                    ? consL100.toFixed(1)
-                    : telemetry.batterySoc !== null
-                      ? `${telemetry.batterySoc}%`
-                      : '—'}
-                </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                  {consL100 !== null
-                    ? t('л/100 км')
-                    : telemetry.batterySoc !== null
-                      ? t('заряд (SOC)')
-                      : t('л/100 · SOC')}
-                </div>
-              </div>
+ <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
+ {t('Расход / Заряд')}
+ </div>
+ <div className="font-mono-tabular text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-0.5 truncate">
+ {consL100 !== null
+ ? consL100.toFixed(1)
+ : telemetry.batterySoc !== null
+ ? `${telemetry.batterySoc}%`
+ : '—'}
+ </div>
+ <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+ {consL100 !== null
+ ? t('л/100 км')
+ : telemetry.batterySoc !== null
+ ? t('заряд (SOC)')
+ : t('л/100 · SOC')}
+ </div>
+ </div>
 
               <div className="px-3 py-3 sm:px-3.5 sm:py-3.5 border-r border-zinc-200/80 dark:border-zinc-700/80 min-w-0">
-                <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                  {t('Одометр OBD/CAN')}
-                </div>
-                <div className="font-mono-tabular text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-0.5 truncate">
-                  {odoConverted !== null ? formatNumber(Math.round(odoConverted)) : '—'}
-                </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                  {t('Пробег, {}', distLabel)}
-                </div>
-              </div>
+ <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
+ {t('Одометр OBD/CAN')}
+ </div>
+ <div className="font-mono-tabular text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-0.5 truncate">
+ {odoConverted !== null ? formatNumber(Math.round(odoConverted)) : '—'}
+ </div>
+ <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+ {t('Пробег, {}', distLabel)}
+ </div>
+ </div>
 
-              <div className="px-3 py-3 sm:px-3.5 sm:py-3.5 min-w-0">
-                <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                  {t('Бортсеть 12V')}
-                </div>
-                <div className={`font-mono-tabular text-lg sm:text-xl font-bold mt-0.5 truncate ${textTone(voltLevel)}`}>
-                  {voltVal !== null ? t('{} В', voltVal.toFixed(1)) : '—'}
-                </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                  {t('Напряжение')}
-                </div>
-              </div>
-            </div>
-          </div>
+ <div className="px-3 py-3 sm:px-3.5 sm:py-3.5 min-w-0">
+ <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
+ {t('Бортсеть 12V')}
+ </div>
+ <div className={`font-mono-tabular text-lg sm:text-xl font-bold mt-0.5 truncate ${textTone(voltLevel)}`}>
+ {voltVal !== null ? t('{} В', voltVal.toFixed(1)) : '—'}
+ </div>
+ <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+ {t('Напряжение')}
+ </div>
+ </div>
+ </div>
+ </div>
 
-          {(ecoEnabled || fatigueActive) && (
+ {(ecoEnabled || fatigueActive) && (
             <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-zinc-100 dark:border-zinc-700/80 text-[11px] shrink-0 min-w-0">
-              {ecoEnabled && ecoSummary ? (
-                <span className="truncate min-w-0">
-                  <span className="text-zinc-500 dark:text-zinc-400">{t('Eco-стиль')}: </span>
-                  <span className={`font-mono-tabular font-bold ${ecoToneClass}`}>
-                    {ecoSummary.sampleCount > 0 ? `${ecoSummary.score} · ${ecoLabelText}` : ecoLabelText}
-                  </span>
-                </span>
-              ) : (
-                <span />
-              )}
-              {fatigueActive && fatigueStatus && (
-                <span
-                  className={`font-mono-tabular truncate shrink-0 ${
-                    fatigueStatus.due
-                      ? 'font-bold text-amber-600 dark:text-amber-400'
-                      : 'text-zinc-500 dark:text-zinc-400'
-                  }`}
-                >
-                  {fatigueStatus.drivingMinutes > 0 ? (
-                    <>
-                      {t('За рулём {}', formatDriveDurationShort(fatigueStatus.drivingMinutes))}
-                      {' · '}
-                      {fatigueLabelText}
-                    </>
-                  ) : (
-                    fatigueLabelText
-                  )}
-                </span>
-              )}
-            </div>
-          )}
+ {ecoEnabled && ecoSummary ? (
+ <span className="truncate min-w-0">
+ <span className="text-zinc-500 dark:text-zinc-400">{t('Eco-стиль')}: </span>
+ <span className={`font-mono-tabular font-bold ${ecoToneClass}`}>
+ {ecoSummary.sampleCount > 0 ? `${ecoSummary.score} · ${ecoLabelText}` : ecoLabelText}
+ </span>
+ </span>
+ ) : (
+ <span />
+ )}
+ {fatigueActive && fatigueStatus && (
+ <span
+ className={`font-mono-tabular truncate shrink-0 ${
+ fatigueStatus.due
+ ? 'font-bold text-amber-600 dark:text-amber-400'
+ : 'text-zinc-500 dark:text-zinc-400'
+ }`}
+ >
+ {fatigueStatus.drivingMinutes > 0 ? (
+ <>
+ {t('За рулём {}', formatDriveDurationShort(fatigueStatus.drivingMinutes))}
+ {' · '}
+ {fatigueLabelText}
+ </>
+ ) : (
+ fatigueLabelText
+ )}
+ </span>
+ )}
+ </div>
+ )}
 
           <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-zinc-100 dark:border-zinc-700/80 shrink-0">
-            <div className="min-w-0">
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{t('Топливо')}</div>
-              <div className={`font-mono-tabular text-xs sm:text-sm font-bold truncate ${textTone(fuelLevel)}`}>
-                {fuelPctText}
-              </div>
-            </div>
-            <div className="min-w-0 text-center">
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{t('Проехал')}</div>
-              <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                {tripKmText}
-              </div>
-            </div>
-            <div className="min-w-0 text-right">
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{t('Потрачено')}</div>
-              <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                {fuelCostText}
-              </div>
-            </div>
-          </div>
-        </>
-      )}
+ <div className="min-w-0">
+ <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{t('Топливо')}</div>
+ <div className={`font-mono-tabular text-xs sm:text-sm font-bold truncate ${textTone(fuelLevel)}`}>
+ {fuelPctText}
+ </div>
+ </div>
+ <div className="min-w-0 text-center">
+ <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{t('Проехал')}</div>
+ <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
+ {tripKmText}
+ </div>
+ </div>
+ <div className="min-w-0 text-right">
+ <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{t('Потрачено')}</div>
+ <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
+ {fuelCostText}
+ </div>
+ </div>
+ </div>
+ </>
+ )}
 
-      {/* FULL (6/6): Maximum trip & OBD/CAN telemetry */}
-      {size === 'full' && (
-        <>
-          <div className="flex items-center justify-end gap-1.5 shrink-0">
-            <WidgetSizeButton size={size} onCycle={onCycleSize} />
-          </div>
+ {/* FULL (6/6): Maximum trip & OBD/CAN telemetry */}
+ {size === 'full' && (
+ <>
+ <div className="flex items-center justify-end gap-1.5 shrink-0">
+ <WidgetSizeButton size={size} onCycle={onCycleSize} />
+ </div>
 
-          <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[0.85fr_1.35fr] gap-6 items-center">
-            <div className="flex flex-col items-center justify-center text-center py-3">
-              <div
-                className={`font-mono-tabular text-7xl sm:text-8xl font-bold leading-none tracking-tight ${
-                  isOverRoadLimit
-                    ? 'text-red-500 dark:text-red-400'
-                    : 'text-zinc-900 dark:text-zinc-100'
-                }`}
-              >
-                {speedValue !== null ? speedValue : '—'}
-              </div>
-              <div className="text-sm font-normal text-zinc-600 dark:text-zinc-400 mt-2">
-                {speedLabel} · {speedSourceLabel}
-              </div>
-              {(roadLimitDisplay !== null || roadStreetName || roadHazard || roadInTunnel) && (
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-2 max-w-full">
-                  {roadLimitDisplay !== null && (
-                    <span
-                      title={roadLimitTitle}
-                      className={`w-9 h-9 rounded-full border-[3px] font-mono-tabular text-sm font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
-                    >
-                      {roadLimitDisplay}
-                    </span>
-                  )}
-                  {roadStreetName && (
-                    <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300 truncate max-w-[220px]">
-                      {roadStreetName}
-                    </span>
-                  )}
-                  {(roadHazard || roadInTunnel) && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 text-xs font-semibold">
-                      {roadHazard?.kind === 'camera' ? (
-                        <Camera className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span>{roadHazard ? formatHazardLabel(roadHazard) : t('В тоннеле')}</span>
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
+ <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[0.85fr_1.35fr] gap-6 items-center">
+ <div className="flex flex-col items-center justify-center text-center py-3">
+ <div
+ className={`font-mono-tabular text-7xl sm:text-8xl font-bold leading-none tracking-tight ${
+ isOverRoadLimit
+ ? 'text-red-500 dark:text-red-400'
+ : 'text-zinc-900 dark:text-zinc-100'
+ }`}
+ >
+ {speedValue !== null ? speedValue : '—'}
+ </div>
+ <div className="text-sm font-normal text-zinc-600 dark:text-zinc-400 mt-2">
+ {speedLabel} · {speedSourceLabel}
+ </div>
+ {(roadLimitDisplay !== null || roadStreetName || roadHazard || roadInTunnel) && (
+ <div className="mt-3 flex flex-wrap items-center justify-center gap-2 max-w-full">
+ {roadLimitDisplay !== null && (
+ <span
+ title={roadLimitTitle}
+ className={`w-9 h-9 rounded-full border-[3px] font-mono-tabular text-sm font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
+ >
+ {roadLimitDisplay}
+ </span>
+ )}
+ {roadStreetName && (
+ <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300 truncate max-w-[220px]">
+ {roadStreetName}
+ </span>
+ )}
+ {(roadHazard || roadInTunnel) && (
+ <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 text-xs font-semibold">
+ {roadHazard?.kind === 'camera' ? (
+ <Camera className="w-3.5 h-3.5 shrink-0"/>
+ ) : (
+ <AlertTriangle className="w-3.5 h-3.5 shrink-0"/>
+ )}
+ <span>{roadHazard ? formatHazardLabel(roadHazard) : t('В тоннеле')}</span>
+ </span>
+ )}
+ </div>
+ )}
+ </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-0">
+ <div className="grid grid-cols-2 sm:grid-cols-3 gap-0">
               <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-r border-zinc-200/80 dark:border-zinc-700/80">
-                <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Обороты (RPM)')}</div>
-                <div className={`font-mono-tabular text-2xl font-bold mt-1 ${textTone(rpmLevel)}`}>
-                  {rpmValue !== null ? `${rpmValue}` : '—'}
-                </div>
-                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">rpm</div>
-              </div>
+ <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Обороты (RPM)')}</div>
+ <div className={`font-mono-tabular text-2xl font-bold mt-1 ${textTone(rpmLevel)}`}>
+ {rpmValue !== null ? `${rpmValue}` : '—'}
+ </div>
+ <div className="text-[11px] text-zinc-600 dark:text-zinc-400">rpm</div>
+ </div>
 
               <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b sm:border-r border-zinc-200/80 dark:border-zinc-700/80">
-                <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Расход / Топливо')}</div>
-                <div className={`font-mono-tabular text-2xl font-bold mt-1 ${consL100 !== null ? 'text-zinc-900 dark:text-zinc-100' : textTone(fuelLevel)}`}>
-                  {consL100 !== null ? `${consL100.toFixed(1)}` : fuelPctText}
-                </div>
-                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                  {consL100 !== null ? t('л/100 км') : t('Уровень бака')}
-                </div>
-              </div>
+ <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Расход / Топливо')}</div>
+ <div className={`font-mono-tabular text-2xl font-bold mt-1 ${consL100 !== null ? 'text-zinc-900 dark:text-zinc-100' : textTone(fuelLevel)}`}>
+ {consL100 !== null ? `${consL100.toFixed(1)}` : fuelPctText}
+ </div>
+ <div className="text-[11px] text-zinc-600 dark:text-zinc-400">
+ {consL100 !== null ? t('л/100 км') : t('Уровень бака')}
+ </div>
+ </div>
 
               <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-r sm:border-r-0 border-zinc-200/80 dark:border-zinc-700/80">
-                <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Одометр')}</div>
-                <div className="font-mono-tabular text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
-                  {odoConverted !== null ? formatNumber(Math.round(odoConverted)) : '—'}
-                </div>
-                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Пробег, {}', distLabel)}</div>
-              </div>
+ <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Одометр')}</div>
+ <div className="font-mono-tabular text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
+ {odoConverted !== null ? formatNumber(Math.round(odoConverted)) : '—'}
+ </div>
+ <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Пробег, {}', distLabel)}</div>
+ </div>
 
               <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b sm:border-b-0 sm:border-r border-zinc-200/80 dark:border-zinc-700/80">
-                <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Бортсеть 12V')}</div>
-                <div className={`font-mono-tabular text-xl font-bold mt-1 ${textTone(voltLevel)}`}>
-                  {voltVal !== null ? t('{} В', voltVal.toFixed(1)) : '—'}
-                </div>
-                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Напряжение')}</div>
-              </div>
+ <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Бортсеть 12V')}</div>
+ <div className={`font-mono-tabular text-xl font-bold mt-1 ${textTone(voltLevel)}`}>
+ {voltVal !== null ? t('{} В', voltVal.toFixed(1)) : '—'}
+ </div>
+ <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Напряжение')}</div>
+ </div>
 
               <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-r border-zinc-200/80 dark:border-zinc-700/80">
-                <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Ср. скорость / В пути')}</div>
-                <div className="font-mono-tabular text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
-                  {avgSpeedConverted !== null ? `${avgSpeedConverted}` : '—'} /{' '}
-                  {telemetry.driveMinutes !== null ? t('{}м', telemetry.driveMinutes) : '—'}
-                </div>
-                <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('{} · время', speedLabel)}</div>
-              </div>
+ <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Ср. скорость / В пути')}</div>
+ <div className="font-mono-tabular text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
+ {avgSpeedConverted !== null ? `${avgSpeedConverted}` : '—'} /{' '}
+ {telemetry.driveMinutes !== null ? t('{}м', telemetry.driveMinutes) : '—'}
+ </div>
+ <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('{} · время', speedLabel)}</div>
+ </div>
 
-              <div className="px-4 py-3.5 sm:px-5 sm:py-4">
-                <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Шина CAN / DTC')}</div>
-                <div className="font-mono-tabular text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1 truncate">
-                  {canStatus.dtcCount === null
-                    ? '—'
-                    : canStatus.dtcCount === 0
-                      ? t('0 кодов')
-                      : canStatus.dtcCodes.join(', ')}
-                </div>
-                <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
-                  {canStatus.protocol || t('Не подключено')}
-                </div>
-              </div>
-            </div>
-          </div>
+ <div className="px-4 py-3.5 sm:px-5 sm:py-4">
+ <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Шина CAN / DTC')}</div>
+ <div className="font-mono-tabular text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1 truncate">
+ {canStatus.dtcCount === null
+ ? '—'
+ : canStatus.dtcCount === 0
+ ? t('0 кодов')
+ : canStatus.dtcCodes.join(', ')}
+ </div>
+ <div className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
+ {canStatus.protocol || t('Не подключено')}
+ </div>
+ </div>
+ </div>
+ </div>
 
-          {(ecoEnabled || fatigueActive) && (
+ {(ecoEnabled || fatigueActive) && (
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-100 dark:border-zinc-700/80 text-xs shrink-0">
-              {ecoEnabled && ecoSummary && (
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-zinc-500 dark:text-zinc-400">{t('Плавность (Eco-score)')}:</span>
-                  <span className={`font-mono-tabular font-bold ${ecoToneClass}`}>
-                    {ecoSummary.sampleCount > 0 ? `${ecoSummary.score} / 100 · ${ecoLabelText}` : ecoLabelText}
-                  </span>
-                </div>
-              )}
-              {fatigueActive && fatigueStatus && (
-                <div className="flex items-center gap-2.5 ml-auto">
-                  <span
-                    className={`font-mono-tabular ${
-                      fatigueStatus.due
-                        ? 'font-bold text-amber-600 dark:text-amber-400'
-                        : 'text-zinc-600 dark:text-zinc-300'
-                    }`}
-                  >
-                    {fatigueStatus.drivingMinutes > 0 ? (
-                      <>
-                        {t('За рулём {}', formatDriveDurationShort(fatigueStatus.drivingMinutes))}
-                        {' · '}
-                        {fatigueLabelText}
-                      </>
-                    ) : (
-                      fatigueLabelText
-                    )}
-                  </span>
-                  {fatigueStatus.drivingMinutes > 0 && onMarkRested && (
-                    <button
-                      type="button"
-                      onClick={onMarkRested}
-                      className="min-h-[30px] px-2.5 rounded-lg bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 cursor-pointer"
-                    >
-                      {t('Я отдохнул')}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+ {ecoEnabled && ecoSummary && (
+ <div className="flex items-center gap-2 min-w-0">
+ <span className="text-zinc-500 dark:text-zinc-400">{t('Плавность (Eco-score)')}:</span>
+ <span className={`font-mono-tabular font-bold ${ecoToneClass}`}>
+ {ecoSummary.sampleCount > 0 ? `${ecoSummary.score} / 100 · ${ecoLabelText}` : ecoLabelText}
+ </span>
+ </div>
+ )}
+ {fatigueActive && fatigueStatus && (
+ <div className="flex items-center gap-2.5 ml-auto">
+ <span
+ className={`font-mono-tabular ${
+ fatigueStatus.due
+ ? 'font-bold text-amber-600 dark:text-amber-400'
+ : 'text-zinc-600 dark:text-zinc-300'
+ }`}
+ >
+ {fatigueStatus.drivingMinutes > 0 ? (
+ <>
+ {t('За рулём {}', formatDriveDurationShort(fatigueStatus.drivingMinutes))}
+ {' · '}
+ {fatigueLabelText}
+ </>
+ ) : (
+ fatigueLabelText
+ )}
+ </span>
+ {fatigueStatus.drivingMinutes > 0 && onMarkRested && (
+ <button
+ type="button"
+ onClick={onMarkRested}
+ className="min-h-[30px] px-2.5 rounded-lg bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 cursor-pointer"
+ >
+ {t('Я отдохнул')}
+ </button>
+ )}
+ </div>
+ )}
+ </div>
+ )}
 
           <div className="grid grid-cols-3 gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-700/80 shrink-0">
-            <div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">{t('Топливо')}</div>
-              <div className={`font-mono-tabular text-lg font-bold ${textTone(fuelLevel)}`}>
-                {fuelPctText}
-              </div>
-            </div>
-            <div className="text-center">
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">{t('Проехал')}</div>
-              <div className="font-mono-tabular text-lg font-bold text-zinc-900 dark:text-zinc-100">
-                {tripKmText}
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                {t('Потрачено')}
-                {telemetry.tripFuelLiters !== null && (
-                  <span className="ml-1 text-[11px] text-zinc-400 dark:text-zinc-400">
-                    {t('({} л)', telemetry.tripFuelLiters.toFixed(2))}
-                  </span>
-                )}
-              </div>
-              <div className="font-mono-tabular text-lg font-bold text-zinc-900 dark:text-zinc-100">
-                {fuelCostText}
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-    </section>
-  );
+ <div>
+ <div className="text-xs text-zinc-500 dark:text-zinc-400">{t('Топливо')}</div>
+ <div className={`font-mono-tabular text-lg font-bold ${textTone(fuelLevel)}`}>
+ {fuelPctText}
+ </div>
+ </div>
+ <div className="text-center">
+ <div className="text-xs text-zinc-500 dark:text-zinc-400">{t('Проехал')}</div>
+ <div className="font-mono-tabular text-lg font-bold text-zinc-900 dark:text-zinc-100">
+ {tripKmText}
+ </div>
+ </div>
+ <div className="text-right">
+ <div className="text-xs text-zinc-500 dark:text-zinc-400">
+ {t('Потрачено')}
+ {telemetry.tripFuelLiters !== null && (
+ <span className="ml-1 text-[11px] text-zinc-400 dark:text-zinc-400">
+ {t('({} л)', telemetry.tripFuelLiters.toFixed(2))}
+ </span>
+ )}
+ </div>
+ <div className="font-mono-tabular text-lg font-bold text-zinc-900 dark:text-zinc-100">
+ {fuelCostText}
+ </div>
+ </div>
+ </div>
+ </>
+ )}
+ </section>
+ );
 });

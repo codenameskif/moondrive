@@ -7,9 +7,17 @@ import type {
   ObdThresholdKey,
   StatusBarIconId,
   TpmsBridgeStatus,
+  VehicleMetricKey,
   WidgetId,
 } from '../types/launcher';
 import { DEFAULT_MANDATORY_GEAR_ITEMS } from './firstAidCatalog';
+
+export const DEFAULT_VEHICLE_WIDGET_METRICS: VehicleMetricKey[] = [
+  'range',
+  'fuelLiters',
+  'cabinTemp',
+  'voltage',
+];
 
 export const DEFAULT_STATUS_BAR_ICON_ORDER: StatusBarIconId[] = [
   'fuel',
@@ -140,6 +148,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     appsWidgetApps: [],
     pinnedAndroidApps: {},
     pinnedContacts: [],
+    vehicleWidgetMetrics: [...DEFAULT_VEHICLE_WIDGET_METRICS],
     homePreset: 'bottom-row',
     homeWidgetStyle: 'compact',
     homeWidgets: ['media', 'clock_weather', 'speed_trip'],
@@ -153,6 +162,10 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
       weather: 'compact',
       contacts: 'compact',
       eco: 'compact',
+      vehicle_metrics: 'compact',
+      calendar: 'compact',
+      engine_warmup: 'compact',
+      maintenance: 'compact',
     },
     showMapTile: false,
     showHomeCompass: false,
@@ -260,6 +273,16 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     touchSoundStyle: 'ios',
     autoCheckUpdates: true,
   },
+  swipeGestures: {
+    enabled: true,
+    leftZoneAction: 'brightness',
+    rightZoneAction: 'volume',
+    horizontalAction: 'track',
+    zoneSplit: 'half',
+    sensitivity: 'medium',
+    invertVertical: false,
+    showHud: true,
+  },
   customPids: [],
   calendarReminders: [],
 };
@@ -341,6 +364,10 @@ export const WIDGET_CATALOG: Record<WidgetId, { title: string; subtitle: string 
   weather: { title: 'Погода', subtitle: 'Температура, ветер, влажность и прогноз на 3 шага' },
   contacts: { title: 'Контакты', subtitle: 'Быстрый вызов до 3 закреплённых контактов' },
   eco: { title: 'Эко-рейтинг', subtitle: 'Плавность вождения, разгона, торможения и расхода' },
+  vehicle_metrics: { title: 'Показатели авто', subtitle: '4 настраиваемые плитки: топливо, запас хода, АКБ, масло и др.' },
+  calendar: { title: 'Календарь', subtitle: 'Месячная сетка с событиями ТО, резины и напоминаниями' },
+  engine_warmup: { title: 'Прогрев двигателя', subtitle: 'Температура ОЖ, шкала прогрева и готовность к поездке' },
+  maintenance: { title: 'Ближайшее ТО', subtitle: 'Контроль масла, резины, сервиса и напоминаний по пробегу' },
 };
 
 export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: string }> = {

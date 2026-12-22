@@ -49,7 +49,28 @@ export type WidgetId =
   | 'clock'
   | 'weather'
   | 'contacts'
-  | 'eco';
+  | 'eco'
+  | 'vehicle_metrics'
+  | 'calendar'
+  | 'engine_warmup'
+  | 'maintenance';
+
+export type VehicleMetricKey =
+  | 'range'
+  | 'fuelLiters'
+  | 'fuelPct'
+  | 'voltage'
+  | 'oilTemp'
+  | 'oilPressure'
+  | 'coolant'
+  | 'cabinTemp'
+  | 'outsideTemp'
+  | 'rpm'
+  | 'cons'
+  | 'load'
+  | 'iat'
+  | 'throttle'
+  | 'batterySoc';
 
 export type WidgetSize = 'compact' | 'column' | 'full';
 export type HomeLayoutPreset = 'bottom-row' | 'three-columns';
@@ -441,6 +462,22 @@ export interface HardwareModules {
   gpsEnabled: boolean;
 }
 
+export type VerticalSwipeAction = 'volume' | 'brightness' | 'none';
+export type HorizontalSwipeAction = 'track' | 'none';
+export type SwipeSensitivity = 'low' | 'medium' | 'high';
+export type SwipeZoneSplit = 'half' | 'thirds';
+
+export interface SwipeGesturesSettings {
+  enabled: boolean;
+  leftZoneAction: VerticalSwipeAction;
+  rightZoneAction: VerticalSwipeAction;
+  horizontalAction: HorizontalSwipeAction;
+  zoneSplit: SwipeZoneSplit;
+  sensitivity: SwipeSensitivity;
+  invertVertical: boolean;
+  showHud: boolean;
+}
+
 export interface AudioSettings {
   volume: number;
   brightness: number;
@@ -483,6 +520,7 @@ export interface LauncherLayout {
   appsWidgetApps?: DockItemId[];
   pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>;
   pinnedContacts?: PinnedContactItem[];
+  vehicleWidgetMetrics?: VehicleMetricKey[];
   homePreset: HomeLayoutPreset;
   homeWidgetStyle?: HomeWidgetStyle;
   homeWidgets: WidgetId[];
@@ -547,6 +585,7 @@ export interface LauncherSettings {
   safetySettings: SafetySettings;
   firstAidSettings: FirstAidSettings;
   systemSettings: SystemSettings;
+  swipeGestures?: SwipeGesturesSettings;
   customPids: CustomPidDef[];
   calendarReminders: CalendarReminder[];
 }

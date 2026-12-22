@@ -188,7 +188,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             language: lang,
           });
           return (
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-300">
                   {t('Напоминания по пробегу')}
@@ -217,7 +217,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                   return (
                     <div
                       key={item.id}
-                      className="p-2.5 rounded-lg bg-white/80 dark:bg-[#2A2D36]/80 border border-zinc-200/80 dark:border-zinc-700/70 space-y-1.5"
+                      className="p-2.5 rounded-lg bg-white/80 dark:bg-[#2A2D36]/80 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
@@ -265,7 +265,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
 
         {/* Модель авто и пробег / интервалы */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               {t('Модель автомобиля (отображается на виджете)')}
             </span>
@@ -294,7 +294,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               {t('Текущий пробег ({})', distLabel)}
             </span>
@@ -317,7 +317,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
               <span>{t('Последняя замена масла ({})', distLabel)}</span>
               <span
@@ -353,7 +353,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               {t('Интервал масла ({})', distLabel)}
             </span>
@@ -379,7 +379,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
               <span>{t('Последнее ТО ({})', distLabel)}</span>
               <span
@@ -415,7 +415,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               {t('Интервал ТО ({})', distLabel)}
             </span>
@@ -441,7 +441,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">{t('Объём бака (литры)')}</span>
             <NumericInput
               min={10}
@@ -462,7 +462,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 block">
+          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               {t('Цена топлива за 1 л ({})', currencySymbol)}
             </span>
@@ -489,7 +489,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <div className="text-sm font-semibold">{t('Единицы измерения')}</div>
 
-          <div className="rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 divide-y divide-zinc-200 dark:divide-zinc-700/80 overflow-hidden">
+          <div className="rounded-xl bg-zinc-50 dark:bg-[#333742] divide-y divide-zinc-200 dark:divide-zinc-700/80 overflow-hidden">
             {/* Скорость */}
             <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
               <div className="min-w-0">
@@ -618,7 +618,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                           },
                         }))
                       }
-                      className="w-9 h-9 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 grid place-items-center text-zinc-700 dark:text-zinc-200 hover:border-zinc-400 dark:hover:border-zinc-500 cursor-pointer"
+                      className="w-9 h-9 rounded-lg bg-white dark:bg-[#22252D] grid place-items-center text-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
                       <Minus className="w-3.5 h-3.5" />
                     </button>
@@ -637,7 +637,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                           },
                         }))
                       }
-                      className="w-16 min-h-[36px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs font-semibold text-center focus:outline-none"
+                      className="w-16 min-h-[36px] px-2 rounded-lg bg-white dark:bg-[#22252D] font-mono-tabular text-xs font-semibold text-center focus:outline-none"
                     />
                     <button
                       type="button"
@@ -651,7 +651,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                           },
                         }))
                       }
-                      className="w-9 h-9 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 grid place-items-center text-zinc-700 dark:text-zinc-200 hover:border-zinc-400 dark:hover:border-zinc-500 cursor-pointer"
+                      className="w-9 h-9 rounded-lg bg-white dark:bg-[#22252D] grid place-items-center text-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -674,10 +674,10 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                               },
                             }))
                           }
-                          className={`min-h-[32px] px-2.5 rounded-lg text-xs font-mono-tabular font-semibold border cursor-pointer car-transition ${
+                          className={`min-h-[32px] px-2.5 rounded-lg text-xs font-mono-tabular font-semibold cursor-pointer car-transition ${
                             active
-                              ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                              : 'bg-white dark:bg-[#22252D] text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400'
+                              ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                              : 'bg-white dark:bg-[#22252D] text-zinc-600 dark:text-zinc-300 '
                           }`}
                         >
                           {preset === 0 ? '0' : preset > 0 ? `+${preset}` : preset}
@@ -695,7 +695,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <div className="text-sm font-semibold">{t('Сезонная резина')}</div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] ">
             <div>
               <div className="text-sm font-medium">{t('Установленная резина')}</div>
             </div>
@@ -717,7 +717,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
           </div>
 
           {/* Настройка дат смены резины */}
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-sm font-medium">{t('Настройка дат смены резины')}</div>
@@ -746,7 +746,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
 
             {maint.tireRuleMode === 'custom' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
-                <div className="p-3 rounded-xl bg-white/70 dark:bg-[#22252D]/60 border border-zinc-200/80 dark:border-zinc-700/80 space-y-2">
+                <div className="p-3 rounded-xl bg-white/70 dark:bg-[#22252D]/60 space-y-2">
                   <div className="font-semibold">{t('Переход на зимнюю')}</div>
                   <div className="flex items-center gap-2">
                     <NumericInput
@@ -764,7 +764,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                           },
                         }))
                       }
-                      className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                      className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] font-mono-tabular"
                     />
                     <div className="flex-1 min-w-0">
                       <CustomSelect<number>
@@ -788,7 +788,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                     </div>
                   </div>
                 </div>
-                <div className="p-3 rounded-xl bg-white/70 dark:bg-[#22252D]/60 border border-zinc-200/80 dark:border-zinc-700/80 space-y-2">
+                <div className="p-3 rounded-xl bg-white/70 dark:bg-[#22252D]/60 space-y-2">
                   <div className="font-semibold">{t('Переход на летнюю')}</div>
                   <div className="flex items-center gap-2">
                     <NumericInput
@@ -806,7 +806,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                           },
                         }))
                       }
-                      className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 font-mono-tabular"
+                      className="w-16 min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#22252D] font-mono-tabular"
                     />
                     <div className="flex-1 min-w-0">
                       <CustomSelect<number>
@@ -855,7 +855,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
               {t('Добавить обслуживание: масло, ТО, фильтры, свечи, тормоза, страховка...')}
             </div>
           </div>
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
               {t('Отслеживаемые пункты')}
               {maint.customItems.length > 0 && (
@@ -867,7 +867,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             <button
               type="button"
               onClick={() => setMaintPickerOpen(true)}
-              className="min-h-[38px] px-4 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer car-transition"
+              className="min-h-[38px] px-4 rounded-xl bg-white dark:bg-[#22252D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer car-transition"
             >
               <Plus className="w-3.5 h-3.5 text-[var(--accent-color)]" />
               {t('Выбрать из списка')}
@@ -937,7 +937,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5 text-xs"
+                    className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -981,7 +981,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmAction(null)}
-                            className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                            className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] text-xs font-medium cursor-pointer"
                           >
                             {t('Отмена')}
                           </button>
@@ -1007,7 +1007,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                     >
                       {useKm && (
                         <>
-                          <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 block">
+                          <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] block">
                             <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
                               {t('Меняли на ({})', distLabel)}
                             </span>
@@ -1031,7 +1031,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                             />
                           </label>
 
-                          <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 block">
+                          <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] block">
                             <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
                               {t('Интервал ({})', distLabel)}
                             </span>
@@ -1056,7 +1056,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                       )}
 
                       {useDays && !useKm && (
-                        <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 block">
+                        <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] block">
                           <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
                             {t('Интервал (дн.)')}
                           </span>
@@ -1075,7 +1075,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                       )}
 
                       {useDays && (
-                        <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 block">
+                        <label className="px-2.5 py-2 rounded-lg bg-white dark:bg-[#22252D] block">
                           <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
                             {t('Дата замены')}
                           </span>
@@ -1109,14 +1109,14 @@ export const MaintTab: React.FC<MaintTabProps> = ({
               value={logTitle}
               onChange={(e) => setLogTitle(e.target.value)}
               placeholder={t('Работа (напр. Замена свечей и фильтров)')}
-              className="min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs focus:outline-none"
+              className="min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] text-xs focus:outline-none"
             />
             <input
               type="text"
               value={logNote}
               onChange={(e) => setLogNote(e.target.value)}
               placeholder={t('Масло/детали/стоимость (необяз.)')}
-              className="min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs focus:outline-none"
+              className="min-h-[40px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] text-xs focus:outline-none"
             />
           </div>
           <button
@@ -1153,7 +1153,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
               {maint.log.map((entry) => (
                 <div
                   key={entry.id}
-                  className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-2 text-xs"
+                  className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex items-center justify-between gap-2 text-xs"
                 >
                   <div>
                     <div className="font-semibold">{entry.title}</div>
@@ -1184,7 +1184,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                       <button
                         type="button"
                         onClick={() => setConfirmAction(null)}
-                        className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                        className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] text-xs font-medium cursor-pointer"
                       >
                         {t('Отмена')}
                       </button>
@@ -1204,7 +1204,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             </div>
           )}
 
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-sm font-medium">{t('Резервная копия настроек и истории ТО')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -1215,7 +1215,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
               <button
                 type="button"
                 onClick={exportSettingsJson}
-                className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 {t('Экспорт')}
@@ -1223,7 +1223,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
               <button
                 type="button"
                 onClick={() => importInputRef.current?.click()}
-                className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
                 {t('Импорт')}

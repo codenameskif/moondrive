@@ -21,6 +21,7 @@ import type {
   FontScaleIdx,
   HomeLayoutPreset,
   HomeWidgetStyle,
+  HorizontalSwipeAction,
   LanguageCode,
   LauncherSettings,
   MapColorMode,
@@ -36,12 +37,16 @@ import type {
   SpeedUnitMode,
   SpeedVolumeSourceMode,
   StatusBarIconId,
+  SwipeSensitivity,
+  SwipeZoneSplit,
   TempUnit,
   ThemeMode,
   TimeFormatMode,
   TireCountryCode,
   TouchSoundStyle,
   TpmsUnit,
+  VehicleMetricKey,
+  VerticalSwipeAction,
   WidgetId,
   WidgetSize,
 } from '../types/launcher';
@@ -133,6 +138,10 @@ const VALID_TPMS: TpmsUnit[] = ['bar', 'psi'];
 const VALID_SPEED_UNITS: SpeedUnitMode[] = ['auto', 'kmh', 'mph'];
 const VALID_DISTANCE_UNITS: DistanceUnitMode[] = ['same', 'km', 'mi'];
 const VALID_SPEED_VOLUME_SOURCES: SpeedVolumeSourceMode[] = ['auto', 'obd', 'gps'];
+const VALID_VERTICAL_SWIPE_ACTIONS: VerticalSwipeAction[] = ['volume', 'brightness', 'none'];
+const VALID_HORIZONTAL_SWIPE_ACTIONS: HorizontalSwipeAction[] = ['track', 'none'];
+const VALID_SWIPE_SENSITIVITIES: SwipeSensitivity[] = ['low', 'medium', 'high'];
+const VALID_SWIPE_ZONE_SPLITS: SwipeZoneSplit[] = ['half', 'thirds'];
 const VALID_RESOLUTIONS: ResolutionPreset[] = [
   'auto',
   '1024x600',
@@ -206,7 +215,24 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'moon',
   'sun',
 ];
-const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather', 'contacts', 'eco'];
+const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather', 'contacts', 'eco', 'vehicle_metrics', 'calendar', 'engine_warmup', 'maintenance'];
+const VALID_VEHICLE_METRIC_KEYS: VehicleMetricKey[] = [
+  'range',
+  'fuelLiters',
+  'fuelPct',
+  'voltage',
+  'oilTemp',
+  'oilPressure',
+  'coolant',
+  'cabinTemp',
+  'outsideTemp',
+  'rpm',
+  'cons',
+  'load',
+  'iat',
+  'throttle',
+  'batterySoc',
+];
 const VALID_WIDGET_SIZES: WidgetSize[] = ['compact', 'column', 'full'];
 const VALID_HOME_PRESETS: HomeLayoutPreset[] = ['bottom-row', 'three-columns'];
 const VALID_HOME_WIDGET_STYLES: HomeWidgetStyle[] = ['compact', 'expanded'];
@@ -580,6 +606,29 @@ export function sanitizeLauncherSettings(
       appsWidgetApps,
       pinnedAndroidApps,
       pinnedContacts,
+      vehicleWidgetMetrics: (() => {
+        const defaultMetrics = defaults.launcherLayout.vehicleWidgetMetrics ?? [
+          'range',
+          'fuelLiters',
+          'cabinTemp',
+          'voltage',
+        ];
+        const raw = Array.isArray(input.launcherLayout?.vehicleWidgetMetrics)
+          ? input.launcherLayout.vehicleWidgetMetrics
+          : defaultMetrics;
+        const valid = Array.from(
+          new Set(
+            raw.filter((m): m is VehicleMetricKey =>
+              VALID_VEHICLE_METRIC_KEYS.includes(m as VehicleMetricKey),
+            ),
+          ),
+        );
+        for (const fallback of [...defaultMetrics, ...VALID_VEHICLE_METRIC_KEYS]) {
+          if (valid.length >= 4) break;
+          if (!valid.includes(fallback)) valid.push(fallback);
+        }
+        return valid.slice(0, 4);
+      })(),
       homePreset:
         input.launcherLayout?.homePreset &&
         VALID_HOME_PRESETS.includes(input.launcherLayout.homePreset)
@@ -1052,6 +1101,45 @@ export function sanitizeLauncherSettings(
           : defaults.systemSettings.touchSoundStyle ?? 'ios',
       autoCheckUpdates: Boolean(
         input.systemSettings?.autoCheckUpdates ?? defaults.systemSettings.autoCheckUpdates ?? true,
+      ),
+    },
+    swipeGestures: {
+      enabled: Boolean(
+        input.swipeGestures?.enabled ??
+          input.audioSettings?.swipeGesturesEnabled ??
+          defaults.swipeGestures?.enabled ??
+          true,
+      ),
+      leftZoneAction:
+        input.swipeGestures?.leftZoneAction &&
+        VALID_VERTICAL_SWIPE_ACTIONS.includes(input.swipeGestures.leftZoneAction)
+          ? input.swipeGestures.leftZoneAction
+          : (defaults.swipeGestures?.leftZoneAction ?? 'brightness'),
+      rightZoneAction:
+        input.swipeGestures?.rightZoneAction &&
+        VALID_VERTICAL_SWIPE_ACTIONS.includes(input.swipeGestures.rightZoneAction)
+          ? input.swipeGestures.rightZoneAction
+          : (defaults.swipeGestures?.rightZoneAction ?? 'volume'),
+      horizontalAction:
+        input.swipeGestures?.horizontalAction &&
+        VALID_HORIZONTAL_SWIPE_ACTIONS.includes(input.swipeGestures.horizontalAction)
+          ? input.swipeGestures.horizontalAction
+          : (defaults.swipeGestures?.horizontalAction ?? 'track'),
+      zoneSplit:
+        input.swipeGestures?.zoneSplit &&
+        VALID_SWIPE_ZONE_SPLITS.includes(input.swipeGestures.zoneSplit)
+          ? input.swipeGestures.zoneSplit
+          : (defaults.swipeGestures?.zoneSplit ?? 'half'),
+      sensitivity:
+        input.swipeGestures?.sensitivity &&
+        VALID_SWIPE_SENSITIVITIES.includes(input.swipeGestures.sensitivity)
+          ? input.swipeGestures.sensitivity
+          : (defaults.swipeGestures?.sensitivity ?? 'medium'),
+      invertVertical: Boolean(
+        input.swipeGestures?.invertVertical ?? defaults.swipeGestures?.invertVertical ?? false,
+      ),
+      showHud: Boolean(
+        input.swipeGestures?.showHud ?? defaults.swipeGestures?.showHud ?? true,
       ),
     },
     customPids: Array.isArray(input.customPids)

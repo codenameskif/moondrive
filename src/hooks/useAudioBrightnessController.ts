@@ -234,6 +234,19 @@ export function useAudioBrightnessController({
     [updateProfile],
   );
 
+  const handleBrightnessDelta = useCallback(
+    (delta: number) => {
+      updateProfile((p) => ({
+        ...p,
+        audioSettings: {
+          ...p.audioSettings,
+          brightness: Math.min(100, Math.max(5, p.audioSettings.brightness + delta)),
+        },
+      }));
+    },
+    [updateProfile],
+  );
+
   const handleToggleMute = useCallback(() => {
     const current = audioSettings.volume;
     const nextMuted = current > 0;
@@ -289,6 +302,7 @@ export function useAudioBrightnessController({
     effectiveBrightness,
     brightnessOverlayOpacity,
     handleVolumeDelta,
+    handleBrightnessDelta,
     handleToggleMute,
     handleAudioChange,
   };
