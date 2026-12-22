@@ -648,7 +648,7 @@ class NativeMediaController(
         val actions = playbackState?.actions ?: 0L
         val canSeek = (actions and PlaybackState.ACTION_SEEK_TO) != 0L
         val artworkDataUrl = encodeMetadataArtwork(metadata)
-        val activeQueueItemId = playbackState?.activeQueueItemId ?: MediaSession.QueueItem.UNKNOWN_ID
+        val activeQueueItemId: Long = playbackState?.activeQueueItemId ?: -1L
         val queueTitle = controller.queueTitle?.toString()?.trim().orEmpty()
         val queueArray = serializeQueue(controller.queue, activeQueueItemId)
 
