@@ -1494,6 +1494,8 @@ function MoonDriveAppShell() {
                       gps={correctedGps}
                       telemetry={telemetry}
                       osmRoadInfo={osmRoadInfo}
+                      weather={weatherState.weather}
+                      tempUnit={profile.mapWeatherSettings.tempUnit}
                       quickMapApp={profile.mapWeatherSettings.quickMapApp}
                       speedUnit={profile.vehicleSettings.speedUnit}
                       language={profile.systemSettings.language}

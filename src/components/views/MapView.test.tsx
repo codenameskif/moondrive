@@ -170,10 +170,10 @@ describe('MapView', () => {
 
     fireEvent.click(screen.getByText('Эконом'));
     expect(screen.getByText('Эконом-режим')).toBeTruthy();
-    expect((screen.getByText('3D-здания') as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByText('Анимации') as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByText('Свечение') as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByText('Луч фар') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('switch', { name: '3D-здания' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('switch', { name: 'Анимации' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('switch', { name: 'Свечение' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('switch', { name: 'Луч фар' }) as HTMLButtonElement).disabled).toBe(true);
 
     const saved = JSON.parse(window.localStorage.getItem('moondrive:map-prefs:v1') || '{}');
     expect(saved.markerStyle).toBe('arrow');
@@ -185,5 +185,45 @@ describe('MapView', () => {
     const reset = JSON.parse(window.localStorage.getItem('moondrive:map-prefs:v1') || '{}');
     expect(reset.markerStyle).toBe('prism');
     expect(reset.perfMode).toBe('auto');
+  });
+
+  it('shows dismissible road weather alert and toggles radar preference', () => {
+    window.localStorage.removeItem('moondrive:map-prefs:v1');
+    render(
+      <MapView
+        isDark
+        gps={baseGps}
+        telemetry={{ ...baseTelemetry, outsideTempC: 0 }}
+        osmRoadInfo={baseOsm}
+        weather={{
+          temperatureC: 1,
+          apparentTempC: -2,
+          humidityPct: 92,
+          windKmh: 15,
+          precipitationMm: 0.8,
+          weatherCode: 61,
+          isDay: true,
+          locationLabel: 'Москва',
+          updatedAt: Date.now(),
+          hourly3h: [],
+          hourly12h: [],
+          daily5d: [],
+        }}
+        quickMapApp="yandex"
+        language="ru"
+      />,
+    );
+
+    expect(screen.getByText('Возможен гололёд')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Скрыть предупреждение'));
+    expect(screen.queryByText('Возможен гололёд')).toBeNull();
+
+    const radarBtn = screen.getByLabelText('Радар осадков');
+    expect(radarBtn.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(radarBtn);
+    expect(radarBtn.getAttribute('aria-pressed')).toBe('false');
+
+    const saved = JSON.parse(window.localStorage.getItem('moondrive:map-prefs:v1') || '{}');
+    expect(saved.showWeatherRadar).toBe(false);
   });
 });

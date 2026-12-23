@@ -12,6 +12,16 @@ export interface MapPreferences {
   show3dBuildings: boolean;
   smoothAnimations: boolean;
   headlightBeam: boolean;
+  headlightBeamNightOnly: boolean;
+  showHillshade: boolean;
+  showHazards: boolean;
+  showSharpBends: boolean;
+  autoReroute: boolean;
+  autoZoom: boolean;
+  flattenAtTurns: boolean;
+  showWeatherRadar: boolean;
+  showWeatherAlerts: boolean;
+  soundAlerts: boolean;
 }
 
 export const MAP_PREFS_STORAGE_KEY = 'moondrive:map-prefs:v1';
@@ -25,6 +35,16 @@ export const DEFAULT_MAP_PREFERENCES: MapPreferences = {
   show3dBuildings: true,
   smoothAnimations: true,
   headlightBeam: true,
+  headlightBeamNightOnly: true,
+  showHillshade: false,
+  showHazards: true,
+  showSharpBends: true,
+  autoReroute: true,
+  autoZoom: true,
+  flattenAtTurns: true,
+  showWeatherRadar: true,
+  showWeatherAlerts: true,
+  soundAlerts: true,
 };
 
 const VALID_STYLES: ReadonlySet<string> = new Set(['prism', 'arrow', 'car', 'dot']);
@@ -77,6 +97,46 @@ export function loadMapPreferences(): MapPreferences {
         typeof parsed.headlightBeam === 'boolean'
           ? parsed.headlightBeam
           : DEFAULT_MAP_PREFERENCES.headlightBeam,
+      headlightBeamNightOnly:
+        typeof parsed.headlightBeamNightOnly === 'boolean'
+          ? parsed.headlightBeamNightOnly
+          : DEFAULT_MAP_PREFERENCES.headlightBeamNightOnly,
+      showHillshade:
+        typeof parsed.showHillshade === 'boolean'
+          ? parsed.showHillshade
+          : DEFAULT_MAP_PREFERENCES.showHillshade,
+      showHazards:
+        typeof parsed.showHazards === 'boolean'
+          ? parsed.showHazards
+          : DEFAULT_MAP_PREFERENCES.showHazards,
+      showSharpBends:
+        typeof parsed.showSharpBends === 'boolean'
+          ? parsed.showSharpBends
+          : DEFAULT_MAP_PREFERENCES.showSharpBends,
+      autoReroute:
+        typeof parsed.autoReroute === 'boolean'
+          ? parsed.autoReroute
+          : DEFAULT_MAP_PREFERENCES.autoReroute,
+      autoZoom:
+        typeof parsed.autoZoom === 'boolean'
+          ? parsed.autoZoom
+          : DEFAULT_MAP_PREFERENCES.autoZoom,
+      flattenAtTurns:
+        typeof parsed.flattenAtTurns === 'boolean'
+          ? parsed.flattenAtTurns
+          : DEFAULT_MAP_PREFERENCES.flattenAtTurns,
+      showWeatherRadar:
+        typeof parsed.showWeatherRadar === 'boolean'
+          ? parsed.showWeatherRadar
+          : DEFAULT_MAP_PREFERENCES.showWeatherRadar,
+      showWeatherAlerts:
+        typeof parsed.showWeatherAlerts === 'boolean'
+          ? parsed.showWeatherAlerts
+          : DEFAULT_MAP_PREFERENCES.showWeatherAlerts,
+      soundAlerts:
+        typeof parsed.soundAlerts === 'boolean'
+          ? parsed.soundAlerts
+          : DEFAULT_MAP_PREFERENCES.soundAlerts,
     };
   } catch {
     return DEFAULT_MAP_PREFERENCES;

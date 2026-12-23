@@ -8,6 +8,7 @@ import {
   Cpu,
   Download,
   ExternalLink,
+  FileText,
   Loader2,
   ShieldAlert,
   ShieldCheck,
@@ -78,6 +79,126 @@ function formatLastChecked(ts: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+interface LicenseItem {
+  name: string;
+  license: string;
+  url: string;
+  note: () => string;
+}
+
+interface LicenseGroup {
+  title: () => string;
+  items: LicenseItem[];
+}
+
+const LICENSE_GROUPS: LicenseGroup[] = [
+  {
+    title: () => t('Карты и геоданные'),
+    items: [
+      {
+        name: 'OpenStreetMap & Overpass API',
+        license: 'ODbL 1.0',
+        url: 'https://www.openstreetmap.org/copyright',
+        note: () => t('Картографические данные, камеры, знаки и лимиты скорости'),
+      },
+      {
+        name: 'OpenFreeMap',
+        license: 'OpenMapTiles / ODbL',
+        url: 'https://openfreemap.org/',
+        note: () => t('Векторные тайлы и шрифты'),
+      },
+      {
+        name: 'MapLibre GL JS',
+        license: 'BSD-3-Clause',
+        url: 'https://maplibre.org/',
+        note: () => t('Движок 2D/3D-карты'),
+      },
+      {
+        name: 'PMTiles',
+        license: 'BSD-3-Clause',
+        url: 'https://github.com/protomaps/PMTiles',
+        note: () => t('Офлайн-архивы карт'),
+      },
+      {
+        name: 'OSRM',
+        license: 'BSD-2-Clause',
+        url: 'https://project-osrm.org/',
+        note: () => t('Построение и альтернативы маршрутов'),
+      },
+      {
+        name: 'Photon & Nominatim',
+        license: 'Apache 2.0 / ODbL',
+        url: 'https://photon.komoot.io/',
+        note: () => t('Поиск адресов и мест'),
+      },
+      {
+        name: 'AWS Terrain Tiles (Terrarium)',
+        license: 'Public / CC',
+        url: 'https://registry.opendata.aws/terrain-tiles/',
+        note: () => t('Отмывка рельефа'),
+      },
+    ],
+  },
+  {
+    title: () => t('Погода и данные'),
+    items: [
+      {
+        name: 'RainViewer',
+        license: 'Public API',
+        url: 'https://www.rainviewer.com/',
+        note: () => t('Радар осадков на карте'),
+      },
+      {
+        name: 'Open-Meteo',
+        license: 'CC BY 4.0',
+        url: 'https://open-meteo.com/',
+        note: () => t('Прогноз погоды и предупреждения'),
+      },
+      {
+        name: 'BigDataCloud & GeoJS',
+        license: 'Free API',
+        url: 'https://www.bigdatacloud.com/',
+        note: () => t('Определение города и региона'),
+      },
+      {
+        name: 'MusicBrainz / Cover Art Archive / iTunes',
+        license: 'CC0 / Public API',
+        url: 'https://musicbrainz.org/',
+        note: () => t('Обложки и метаданные треков'),
+      },
+    ],
+  },
+  {
+    title: () => t('Библиотеки интерфейса'),
+    items: [
+      {
+        name: 'React',
+        license: 'MIT',
+        url: 'https://react.dev/',
+        note: () => t('Библиотека интерфейса'),
+      },
+      {
+        name: 'Lucide',
+        license: 'ISC',
+        url: 'https://lucide.dev/',
+        note: () => t('Набор иконок'),
+      },
+      {
+        name: 'Tailwind CSS',
+        license: 'MIT',
+        url: 'https://tailwindcss.com/',
+        note: () => t('Стилизация интерфейса'),
+      },
+      {
+        name: 'Vite',
+        license: 'MIT',
+        url: 'https://vite.dev/',
+        note: () => t('Сборщик приложения'),
+      },
+    ],
+  },
+];
+
 export const AboutTab: React.FC<AboutTabProps> = ({
   lang,
   platformVendorBadge,
@@ -96,6 +217,7 @@ export const AboutTab: React.FC<AboutTabProps> = ({
 }) => {
   const [androidDetailsOpen, setAndroidDetailsOpen] = useState(false);
   const [notesExpanded, setNotesExpanded] = useState(false);
+  const [licensesOpen, setLicensesOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const permSummary = permissionsState?.summary;
   const permPercent = permSummary && permSummary.total > 0
@@ -664,6 +786,75 @@ export const AboutTab: React.FC<AboutTabProps> = ({
             </div>
             <Sliders className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
           </button>
+        </div>
+      </div>
+
+      {/* Section: ЛИЦЕНЗИИ */}
+      <div className="space-y-2">
+        <div className="px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          {t('ЛИЦЕНЗИИ')}
+        </div>
+
+        <div className="rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setLicensesOpen((prev) => !prev)}
+            aria-expanded={licensesOpen}
+            className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-4 text-left hover:bg-zinc-100/80 dark:hover:bg-white/[0.04] car-transition cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <FileText className="w-4 h-4 text-zinc-500 dark:text-zinc-400 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  {t('Лицензии и благодарности')}
+                </div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+                  {t('Сторонние библиотеки, карты и сервисы данных')}
+                </div>
+              </div>
+            </div>
+            {licensesOpen ? (
+              <ChevronDown className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+            ) : (
+              <ChevronRight className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+            )}
+          </button>
+
+          {licensesOpen && (
+            <div className="px-4 pb-4 pt-2 border-t border-zinc-200/80 dark:border-zinc-700/70 space-y-4">
+              {LICENSE_GROUPS.map((group) => (
+                <div key={group.title()} className="space-y-1.5">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    {group.title()}
+                  </div>
+                  <div className="rounded-xl bg-zinc-100/80 dark:bg-black/20 divide-y divide-zinc-200/70 dark:divide-zinc-700/60 overflow-hidden">
+                    {group.items.map((item) => (
+                      <a
+                        key={item.name}
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-2.5 flex items-start justify-between gap-3 hover:bg-zinc-200/60 dark:hover:bg-white/[0.04] car-transition"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                            <span className="truncate">{item.name}</span>
+                            <ExternalLink className="w-3 h-3 text-zinc-400 shrink-0" />
+                          </div>
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-snug">
+                            {item.note()}
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-mono-tabular font-semibold text-zinc-600 dark:text-zinc-300 px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-white/10 shrink-0">
+                          {item.license}
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

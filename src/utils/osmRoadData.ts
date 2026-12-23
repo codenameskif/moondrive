@@ -4,8 +4,10 @@ export const OSM_TILE_STEP_DEG = 0.02;
 export const OSM_TILE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const OSM_MAX_CACHED_TILES = 28;
 const OSM_MAX_CACHE_BYTES = 1_600_000;
-const OSM_TILE_KEY_PREFIX = 'moondrive_osm_tile_v1:';
-const OSM_INDEX_STORAGE_KEY = 'moondrive_osm_index_v1';
+const OSM_TILE_KEY_PREFIX = 'moondrive_osm_tile_v2:';
+const OSM_INDEX_STORAGE_KEY = 'moondrive_osm_index_v2';
+const LEGACY_OSM_TILE_KEY_PREFIX = 'moondrive_osm_tile_v1:';
+const LEGACY_OSM_INDEX_STORAGE_KEY = 'moondrive_osm_index_v1';
 
 export const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -257,6 +259,9 @@ export function buildOverpassQuery(key: string): string | null {
     `node["highway"="speed_camera"](${bbox});`,
     `node["enforcement"="maxspeed"](${bbox});`,
     `node["railway"="level_crossing"](${bbox});`,
+    `node["highway"="stop"](${bbox});`,
+    `node["highway"="traffic_signals"](${bbox});`,
+    `node["highway"="crossing"](${bbox});`,
     ');',
     'out tags geom;',
   ].join('');
@@ -285,9 +290,20 @@ export function parseOverpassResponseToTile(
     ) {
       const isCamera = tags.highway === 'speed_camera' || tags.enforcement === 'maxspeed';
       const isCrossing = tags.railway === 'level_crossing';
-      if (!isCamera && !isCrossing) continue;
+      const isStop = tags.highway === 'stop';
+      const isSignal = tags.highway === 'traffic_signals';
+      const isPedCrossing = tags.highway === 'crossing';
+      if (!isCamera && !isCrossing && !isStop && !isSignal && !isPedCrossing) continue;
 
-      const kind: OsmHazardKind = isCamera ? 'camera' : 'crossing';
+      const kind: OsmHazardKind = isCamera
+        ? 'camera'
+        : isCrossing
+          ? 'crossing'
+          : isStop
+            ? 'stop'
+            : isSignal
+              ? 'traffic_signal'
+              : 'crossing_ped';
       const id = `${kind}:${el.id ?? `${roundCoord5(el.lat)},${roundCoord5(el.lon)}`}`;
       if (seenHazardKeys.has(id)) continue;
       seenHazardKeys.add(id);
@@ -542,7 +558,7 @@ export function clearOsmTileCache(): void {
       const toRemove: string[] = [];
       for (let i = 0; i < storage.length; i++) {
         const k = storage.key(i);
-        if (k && k.startsWith(OSM_TILE_KEY_PREFIX)) {
+        if (k && (k.startsWith(OSM_TILE_KEY_PREFIX) || k.startsWith(LEGACY_OSM_TILE_KEY_PREFIX))) {
           toRemove.push(k);
         }
       }
@@ -550,6 +566,7 @@ export function clearOsmTileCache(): void {
         storage.removeItem(k);
       }
       storage.removeItem(OSM_INDEX_STORAGE_KEY);
+      storage.removeItem(LEGACY_OSM_INDEX_STORAGE_KEY);
     } catch {
       // Ignore
     }
@@ -699,12 +716,16 @@ export function matchRoadAndHazards(
 
   let bestWay: OsmRoadSegment | null = null;
   let bestWayReverse = false;
+  let bestWayDistM = Infinity;
+  let bestWayDiffFwd = 0;
   let bestScore = Infinity;
 
   for (const tile of tiles) {
     for (const way of tile.ways) {
       const pts = way.pts;
       let bestSegScore = Infinity;
+      let bestSegDist = Infinity;
+      let bestSegDiffFwd = 0;
       let bestSegReverse = false;
 
       for (let i = 0; i <= pts.length - 4; i += 2) {
@@ -720,8 +741,9 @@ export function matchRoadAndHazards(
 
         let segHeadingPenalty = 0;
         let segReverse = false;
+        let diffFwd = 0;
         if (hasReliableHeading && headingDeg !== null) {
-          const diffFwd = normalizeAngleDiff(headingDeg, res.bearingDeg);
+          diffFwd = normalizeAngleDiff(headingDeg, res.bearingDeg);
           const diffRev = way.oneway
             ? diffFwd
             : normalizeAngleDiff(headingDeg, (res.bearingDeg + 180) % 360);
@@ -740,6 +762,8 @@ export function matchRoadAndHazards(
         const segScore = res.distM + segHeadingPenalty;
         if (segScore < bestSegScore) {
           bestSegScore = segScore;
+          bestSegDist = res.distM;
+          bestSegDiffFwd = diffFwd;
           bestSegReverse = segReverse;
         }
       }
@@ -753,12 +777,21 @@ export function matchRoadAndHazards(
       if (score < bestScore) {
         bestScore = score;
         bestWay = way;
+        bestWayDistM = bestSegDist;
+        bestWayDiffFwd = bestSegDiffFwd;
         bestWayReverse = bestSegReverse;
       }
     }
   }
 
   const inTunnel = Boolean(bestWay?.tunnel);
+  const wrongWay = Boolean(
+    hasReliableHeading &&
+      bestWay?.oneway &&
+      (forceHeadingReliable || speedKmh === null || speedKmh >= 8) &&
+      bestWayDistM <= 20 &&
+      bestWayDiffFwd > 135,
+  );
   const resolvedSpeedLimit = bestWay
     ? bestWayReverse && bestWay.maxspeedBackward != null
       ? bestWay.maxspeedBackward
@@ -774,6 +807,7 @@ export function matchRoadAndHazards(
       if (seenHazards.has(hz.id)) continue;
       seenHazards.add(hz.id);
 
+      if (hz.kind !== 'camera' && hz.kind !== 'crossing' && hz.kind !== 'tunnel') continue;
       if (hz.kind === 'tunnel' && inTunnel) continue;
       const maxRangeM = hz.kind === 'tunnel' ? 320 : 520;
       const distM = haversineDistanceMeters(lat, lon, hz.lat, hz.lon);
@@ -809,6 +843,71 @@ export function matchRoadAndHazards(
     highwayClass: bestWay?.highway ?? null,
     inTunnel,
     upcomingHazard,
+    wrongWay,
     tileCached: true,
   };
+}
+
+/**
+ * Matches only the posted speed limit at a route sample coordinate and bearing
+ * against pre-loaded OSM tiles (used by RouteLimitsAhead scanning).
+ */
+export function matchSpeedLimitAtPoint(
+  lat: number,
+  lon: number,
+  bearingDeg: number,
+  tiles: OsmRoadTile[],
+): number | null {
+  if (tiles.length === 0) return null;
+  let bestLimit: number | null = null;
+  let bestScore = Infinity;
+
+  for (const tile of tiles) {
+    for (const way of tile.ways) {
+      if (way.maxspeed === null && way.maxspeedBackward == null) continue;
+      const pts = way.pts;
+      let bestSegScore = Infinity;
+      let bestReverse = false;
+
+      for (let i = 0; i <= pts.length - 4; i += 2) {
+        const res = pointToSegmentDistanceMeters(
+          lat,
+          lon,
+          pts[i],
+          pts[i + 1],
+          pts[i + 2],
+          pts[i + 3],
+        );
+        if (res.distM > 28) continue;
+
+        const diffFwd = normalizeAngleDiff(bearingDeg, res.bearingDeg);
+        const diffRev = way.oneway
+          ? diffFwd
+          : normalizeAngleDiff(bearingDeg, (res.bearingDeg + 180) % 360);
+        const reverse = !way.oneway && diffRev < diffFwd;
+        const minAngle = Math.min(diffFwd, diffRev);
+
+        if (minAngle > 55) continue;
+        const headingPenalty = way.oneway && diffFwd > 55 ? 60 : minAngle * 0.6;
+        const score = res.distM + headingPenalty;
+        if (score < bestSegScore) {
+          bestSegScore = score;
+          bestReverse = reverse;
+        }
+      }
+
+      if (!Number.isFinite(bestSegScore)) continue;
+      const priorityBonus = (HIGHWAY_PRIORITY[way.highway] ?? 0) * 1.1;
+      const totalScore = bestSegScore - priorityBonus;
+      if (totalScore < bestScore) {
+        bestScore = totalScore;
+        bestLimit =
+          bestReverse && way.maxspeedBackward != null
+            ? way.maxspeedBackward
+            : way.maxspeed;
+      }
+    }
+  }
+
+  return bestLimit;
 }

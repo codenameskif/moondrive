@@ -676,7 +676,13 @@ export interface GpsReading {
   error: string | null;
 }
 
-export type OsmHazardKind = 'camera' | 'crossing' | 'tunnel';
+export type OsmHazardKind =
+  | 'camera'
+  | 'crossing'
+  | 'tunnel'
+  | 'traffic_signal'
+  | 'crossing_ped'
+  | 'stop';
 
 export interface OsmHazardAlert {
   id: string;
@@ -693,6 +699,7 @@ export interface OsmRoadMatch {
   highwayClass: string | null;
   inTunnel: boolean;
   upcomingHazard: OsmHazardAlert | null;
+  wrongWay?: boolean;
   tileCached: boolean;
 }
 

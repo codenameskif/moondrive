@@ -268,7 +268,7 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
           onPointerMove={handlePadPointerMove}
           onPointerUp={handlePadPointerEnd}
           onPointerCancel={handlePadPointerEnd}
-          className="relative h-36 sm:h-40 rounded-2xl bg-zinc-100/80 dark:bg-[#191C22] p-2 flex flex-col gap-2 select-none touch-none overflow-hidden cursor-ns-resize"
+          className="relative h-44 sm:h-48 rounded-2xl bg-zinc-100/80 dark:bg-[#191C22] p-2 flex flex-col gap-2 select-none touch-none overflow-hidden cursor-ns-resize"
         >
           <div className="flex-1 min-h-0 flex gap-2">
             {bothDisabled ? (
@@ -374,27 +374,27 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
 
           {/* Horizontal swipe hint bar */}
           <div
-            className={`h-7 rounded-lg px-3 flex items-center justify-between text-[11px] font-medium car-transition ${
+            className={`h-11 shrink-0 rounded-xl px-4 flex items-center justify-between text-xs font-semibold car-transition ${
               gestures.horizontalAction === 'track'
                 ? 'bg-zinc-200/75 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-200'
                 : 'bg-zinc-200/40 dark:bg-white/[0.02] text-zinc-400 dark:text-zinc-500'
             } ${padActiveZone === 'horiz' ? 'brightness-110' : ''}`}
           >
-            <span className="inline-flex items-center gap-1">
-              <ArrowLeft className="w-3 h-3" />
+            <span className="inline-flex items-center gap-1.5 shrink-0">
+              <ArrowLeft className="w-3.5 h-3.5" />
               <span>{t('Пред.')}</span>
             </span>
             <span className="inline-flex items-center gap-1.5 truncate px-2">
-              <Music className="w-3 h-3 shrink-0" />
+              <Music className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">
                 {gestures.horizontalAction === 'track'
                   ? t('Свайп влево / вправо — треки')
                   : t('Горизонтальный свайп отключён')}
               </span>
             </span>
-            <span className="inline-flex items-center gap-1">
+            <span className="inline-flex items-center gap-1.5 shrink-0">
               <span>{t('След.')}</span>
-              <ArrowRight className="w-3 h-3" />
+              <ArrowRight className="w-3.5 h-3.5" />
             </span>
           </div>
         </div>

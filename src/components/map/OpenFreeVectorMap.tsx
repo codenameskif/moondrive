@@ -3,6 +3,7 @@ import {
   LngLatBounds,
   Map as MapLibreMap,
   Marker,
+  type GeoJSONSource,
   type LayerSpecification,
   type MapMouseEvent,
   type StyleSpecification,
@@ -11,10 +12,34 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapPinOff } from 'lucide-react';
 import { ensureMapLibreWorkerUrl } from '../../utils/maplibreWorker';
 import {
-  computeMapRoute,
   shortestAngleDelta,
   type MapRouteResult,
 } from '../../utils/mapRouting';
+import {
+  buildRouteCumulativeDistances,
+  collectVisibleOsmHazards,
+  getRouteCorridorTileKeys,
+  getSurroundingTileKeys,
+  isHazardNearRoute,
+  type DynamicCameraTarget,
+  type NextTurnArrow,
+  type SharpBend,
+  type UpcomingSpeedLimitChange,
+} from '../../utils/mapNavigation';
+import {
+  fetchAndCacheOsmTile,
+  getCachedOsmTile,
+} from '../../utils/osmRoadData';
+import {
+  CAMERA_ICON_ID,
+  CROSSING_ICON_ID,
+  PED_CROSSING_ICON_ID,
+  ROUTE_CHEVRON_ICON_ID,
+  STOP_SIGN_ICON_ID,
+  TRAFFIC_SIGNAL_ICON_ID,
+  TURN_ARROW_ICON_ID,
+  registerMapHazardIcons,
+} from '../../utils/mapHazardIcons';
 import {
   DEFAULT_MAP_PREFERENCES,
   buildCarMarkerMarkup,
@@ -23,6 +48,16 @@ import {
   resolveMapRenderConfig,
   type MapPreferences,
 } from '../../utils/mapPreferences';
+import {
+  fetchLatestRadarFrame,
+} from '../../utils/mapWeather';
+import {
+  OPENFREEMAP_GLYPHS_URL,
+  OPENFREEMAP_TILEJSON_URL,
+  ensureOfflineMapProtocols,
+  wrapMdCacheUrl,
+  type ActivePmtilesArchive,
+} from '../../utils/offlineMapCache';
 import { t } from '../../utils/i18n';
 
 export interface VectorRouteTarget {
@@ -32,8 +67,10 @@ export interface VectorRouteTarget {
   lng: number;
 }
 
-const OPENFREEMAP_TILEJSON = 'https://tiles.openfreemap.org/planet';
-const OPENFREEMAP_GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+const OPENFREEMAP_TILEJSON = OPENFREEMAP_TILEJSON_URL;
+const OPENFREEMAP_GLYPHS = OPENFREEMAP_GLYPHS_URL;
+const TERRARIUM_DEM_TILES =
+  'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 
 function getThemePalette(theme: 'dark' | 'light') {
   const isDark = theme === 'dark';
@@ -342,10 +379,10 @@ function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecification {
     sources: {
       ofm: {
         type: 'vector',
-        url: OPENFREEMAP_TILEJSON,
+        url: wrapMdCacheUrl(OPENFREEMAP_TILEJSON),
       },
     },
-    glyphs: OPENFREEMAP_GLYPHS,
+    glyphs: wrapMdCacheUrl(OPENFREEMAP_GLYPHS),
     layers,
   };
 }
@@ -384,6 +421,89 @@ function applyVectorThemeColors(map: MapLibreMap, theme: 'dark' | 'light'): void
   set('place-suburb', 'text-halo-color', p.cHalo);
   set('place-city', 'text-color', p.cText);
   set('place-city', 'text-halo-color', p.cHalo);
+}
+
+function applyAtmosphereAndLight(
+  map: MapLibreMap,
+  theme: 'dark' | 'light',
+  isEco: boolean,
+): void {
+  const isDark = theme === 'dark';
+  try {
+    map.setLight({
+      anchor: 'viewport',
+      color: isDark ? '#c7d2fe' : '#ffffff',
+      intensity: isEco ? 0.25 : isDark ? 0.42 : 0.56,
+      position: [1.25, 210, 34],
+    });
+  } catch {
+    // Ignore on unsupported backends
+  }
+  try {
+    if (isEco) {
+      map.setSky({});
+    } else {
+      map.setSky({
+        'sky-color': isDark ? '#0f172a' : '#93c5fd',
+        'sky-horizon-blend': isDark ? 0.6 : 0.5,
+        'horizon-color': isDark ? '#1e293b' : '#dbeafe',
+        'horizon-fog-blend': isDark ? 0.72 : 0.6,
+        'fog-color': isDark ? '#181b22' : '#eef1f6',
+        'fog-ground-blend': isDark ? 0.55 : 0.45,
+      });
+    }
+  } catch {
+    // Ignore on unsupported MapLibre backends
+  }
+}
+
+function ensureHillshadeLayer(
+  map: MapLibreMap,
+  showHillshade: boolean,
+  theme: 'dark' | 'light',
+): void {
+  const beforeRoadsId = map.getLayer('roads-minor-casing')
+    ? 'roads-minor-casing'
+    : map.getLayer('roads-major-casing')
+      ? 'roads-major-casing'
+      : undefined;
+
+  if (showHillshade) {
+    if (!map.getSource('ofm-hillshade')) {
+      map.addSource('ofm-hillshade', {
+        type: 'raster-dem',
+        tiles: [TERRARIUM_DEM_TILES],
+        encoding: 'terrarium',
+        tileSize: 256,
+        maxzoom: 12,
+      });
+    }
+    if (!map.getLayer('ofm-hillshade-layer')) {
+      map.addLayer(
+        {
+          id: 'ofm-hillshade-layer',
+          type: 'hillshade',
+          source: 'ofm-hillshade',
+          paint: {
+            'hillshade-exaggeration': theme === 'dark' ? 0.36 : 0.42,
+            'hillshade-shadow-color': theme === 'dark' ? '#020617' : '#334155',
+            'hillshade-highlight-color': theme === 'dark' ? '#475569' : '#ffffff',
+            'hillshade-accent-color': theme === 'dark' ? '#1e293b' : '#94a3b8',
+          },
+        },
+        beforeRoadsId,
+      );
+    } else {
+      map.setLayoutProperty('ofm-hillshade-layer', 'visibility', 'visible');
+      map.setPaintProperty(
+        'ofm-hillshade-layer',
+        'hillshade-exaggeration',
+        theme === 'dark' ? 0.36 : 0.42,
+      );
+    }
+  } else if (map.getLayer('ofm-hillshade-layer')) {
+    map.setLayoutProperty('ofm-hillshade-layer', 'visibility', 'none');
+  }
 }
 
 function applyBuildingExtrusionMode(
@@ -428,11 +548,23 @@ export interface OpenFreeVectorMapProps {
   recenterSignal: number;
   zoomRequest?: { seq: number; delta: 1 | -1 } | null;
   destination: VectorRouteTarget | null;
+  routes?: MapRouteResult[];
+  selectedRouteIndex?: number;
+  onSelectRouteIndex?: (idx: number) => void;
+  sharpBends?: SharpBend[];
+  nextTurnArrow?: NextTurnArrow | null;
+  upcomingLimitSign?: UpcomingSpeedLimitChange | null;
+  dynamicCameraTarget?: DynamicCameraTarget | null;
+  snappedPoint?: [number, number] | null; // [lat, lng]
+  snappedHeading?: number | null;
+  splitSegmentIndex?: number;
+  fitRouteSignal?: number;
+  routeFallbackLine?: boolean;
   pickMode: boolean;
   preferences?: MapPreferences;
+  activePmtiles?: ActivePmtilesArchive | null;
+  flyToBoundsRequest?: { seq: number; bbox: [number, number, number, number] } | null;
   onPickLocation?: (lat: number, lng: number) => void;
-  onRouteResult?: (route: MapRouteResult | null) => void;
-  onRouteError?: (err: string | null) => void;
 }
 
 export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
@@ -448,17 +580,30 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   recenterSignal,
   zoomRequest,
   destination,
+  routes = [],
+  selectedRouteIndex = 0,
+  onSelectRouteIndex,
+  sharpBends = [],
+  nextTurnArrow = null,
+  upcomingLimitSign = null,
+  dynamicCameraTarget = null,
+  snappedPoint = null,
+  snappedHeading = null,
+  splitSegmentIndex = 0,
+  fitRouteSignal = 0,
+  routeFallbackLine = false,
   pickMode,
   preferences = DEFAULT_MAP_PREFERENCES,
+  activePmtiles = null,
+  flyToBoundsRequest = null,
   onPickLocation,
-  onRouteResult,
-  onRouteError,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const carMarkerRef = useRef<Marker | null>(null);
   const carMarkerElRef = useRef<HTMLDivElement | null>(null);
   const destMarkerRef = useRef<Marker | null>(null);
+  const limitMarkerRef = useRef<Marker | null>(null);
   const themeRef = useRef(theme);
   const view3DRef = useRef(view3D);
   const prefsRef = useRef(preferences);
@@ -466,6 +611,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   const firstViewRenderRef = useRef(true);
   const firstOffsetRenderRef = useRef(true);
   const viewTransitionUntilRef = useRef(0);
+  const manualZoomUntilRef = useRef(0);
   const carHeadingCurRef = useRef(heading);
   const carHeadingTargetRef = useRef(heading);
   const carHeadingRafRef = useRef<number | null>(null);
@@ -473,12 +619,28 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   const styleReadyRef = useRef(false);
   const pickRef = useRef({ pickMode, onPickLocation });
   const userDragRef = useRef(onUserDrag);
-  const routeCbRef = useRef({ onRouteResult, onRouteError });
+  const selectRouteRef = useRef(onSelectRouteIndex);
+  const hazardTileKeyRef = useRef('');
+  const routeHazardTileKeyRef = useRef('');
+  const activeRouteCoordsRef = useRef<[number, number][]>([]);
+  const activePmtilesRef = useRef<ActivePmtilesArchive | null>(null);
+  const pmtilesAppliedKeyRef = useRef<string | null>(null);
+  const radarTileUrlRef = useRef<string | null>(null);
+  const radarUrlRef = useRef<string | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [hazardTick, setHazardTick] = useState(0);
+  const [radarUrl, setRadarUrl] = useState<string | null>(null);
+
+  radarUrlRef.current = radarUrl;
+  activePmtilesRef.current = activePmtiles;
+  activeRouteCoordsRef.current =
+    destination && routes.length > 0
+      ? (routes[selectedRouteIndex] ?? routes[0])?.coords ?? []
+      : [];
 
   pickRef.current = { pickMode, onPickLocation };
   userDragRef.current = onUserDrag;
-  routeCbRef.current = { onRouteResult, onRouteError };
+  selectRouteRef.current = onSelectRouteIndex;
   view3DRef.current = view3D;
   themeRef.current = theme;
   prefsRef.current = preferences;
@@ -493,40 +655,693 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     );
   };
 
-  const applyRouteLayers = (map: MapLibreMap, coords: [number, number][], dashed: boolean) => {
-    if (map.getLayer('ofm-route-core')) map.removeLayer('ofm-route-core');
-    if (map.getLayer('ofm-route-casing')) map.removeLayer('ofm-route-casing');
-    if (map.getSource('ofm-route')) map.removeSource('ofm-route');
-    map.addSource('ofm-route', {
-      type: 'geojson',
-      data: {
+  const effectiveLat = snappedPoint ? snappedPoint[0] : activeLat;
+  const effectiveLon = snappedPoint ? snappedPoint[1] : activeLon;
+  const effectiveHeading =
+    snappedHeading !== null && Number.isFinite(snappedHeading) ? snappedHeading : heading;
+
+  const removeRouteLayers = (map: MapLibreMap) => {
+    for (const layerId of [
+      'ofm-next-turn-arrow',
+      'ofm-sharp-bends-core',
+      'ofm-sharp-bends-casing',
+      'ofm-route-chevrons',
+      'ofm-route-core',
+      'ofm-route-casing',
+      'ofm-route-glow',
+      'ofm-route-shadow',
+      'ofm-route-done-core',
+      'ofm-alt-routes-core',
+      'ofm-alt-routes-casing',
+    ]) {
+      if (map.getLayer(layerId)) map.removeLayer(layerId);
+    }
+    for (const srcId of [
+      'ofm-next-turn-arrow',
+      'ofm-sharp-bends',
+      'ofm-route',
+      'ofm-route-done',
+      'ofm-alt-routes',
+    ]) {
+      if (map.getSource(srcId)) map.removeSource(srcId);
+    }
+  };
+
+  const removeRadarLayer = (map: MapLibreMap) => {
+    if (map.getLayer('ofm-radar-layer')) map.removeLayer('ofm-radar-layer');
+    if (map.getSource('ofm-radar')) map.removeSource('ofm-radar');
+    radarTileUrlRef.current = null;
+  };
+
+  const removePmtilesLayers = (map: MapLibreMap) => {
+    for (const id of [
+      'ofm-pmtiles-places',
+      'ofm-pmtiles-roads',
+      'ofm-pmtiles-roads-casing',
+      'ofm-pmtiles-buildings',
+      'ofm-pmtiles-water',
+      'ofm-pmtiles-park',
+      'ofm-pmtiles-earth',
+      'ofm-pmtiles-raster',
+    ]) {
+      if (map.getLayer(id)) map.removeLayer(id);
+    }
+    if (map.getSource('ofm-pmtiles')) map.removeSource('ofm-pmtiles');
+    pmtilesAppliedKeyRef.current = null;
+  };
+
+  const syncActivePmtilesOverlay = (map: MapLibreMap, archive: ActivePmtilesArchive | null) => {
+    if (!styleReadyRef.current) return;
+    if (!archive) {
+      if (pmtilesAppliedKeyRef.current !== null) removePmtilesLayers(map);
+      return;
+    }
+
+    const p = getThemePalette(themeRef.current);
+    const cacheKey = `${archive.key}:${themeRef.current}`;
+    if (pmtilesAppliedKeyRef.current === cacheKey && map.getSource('ofm-pmtiles')) {
+      return;
+    }
+    removePmtilesLayers(map);
+
+    const beforeId = findRadarBeforeLayerId(map);
+    const pmtilesUrl = `pmtiles://${archive.url}`;
+
+    if (archive.schema === 'raster') {
+      map.addSource('ofm-pmtiles', {
+        type: 'raster',
+        url: pmtilesUrl,
+        tileSize: 256,
+      });
+      map.addLayer(
+        {
+          id: 'ofm-pmtiles-raster',
+          type: 'raster',
+          source: 'ofm-pmtiles',
+          paint: { 'raster-opacity': 1 },
+        },
+        beforeId,
+      );
+      pmtilesAppliedKeyRef.current = cacheKey;
+      return;
+    }
+
+    map.addSource('ofm-pmtiles', {
+      type: 'vector',
+      url: pmtilesUrl,
+      minzoom: archive.minZoom,
+      maxzoom: archive.maxZoom,
+    });
+
+    const isProtomaps = archive.schema === 'protomaps';
+    const roadLayer = isProtomaps ? 'roads' : 'transportation';
+    const waterLayer = 'water';
+    const buildingLayer = isProtomaps ? 'buildings' : 'building';
+    const landLayer = isProtomaps ? 'earth' : 'landuse';
+    const parkLayer = isProtomaps ? 'landuse' : 'park';
+    const placeLayer = isProtomaps ? 'places' : 'place';
+
+    map.addLayer(
+      {
+        id: 'ofm-pmtiles-earth',
+        type: 'fill',
+        source: 'ofm-pmtiles',
+        'source-layer': landLayer,
+        paint: { 'fill-color': p.cLand },
+      },
+      beforeId,
+    );
+    map.addLayer(
+      {
+        id: 'ofm-pmtiles-park',
+        type: 'fill',
+        source: 'ofm-pmtiles',
+        'source-layer': parkLayer,
+        ...(isProtomaps
+          ? { filter: ['in', ['get', 'kind'], ['literal', ['park', 'forest', 'nature_reserve', 'grass']]] }
+          : {}),
+        paint: { 'fill-color': p.cPark, 'fill-opacity': 0.72 },
+      },
+      beforeId,
+    );
+    map.addLayer(
+      {
+        id: 'ofm-pmtiles-water',
+        type: 'fill',
+        source: 'ofm-pmtiles',
+        'source-layer': waterLayer,
+        paint: { 'fill-color': p.cWater },
+      },
+      beforeId,
+    );
+    map.addLayer(
+      {
+        id: 'ofm-pmtiles-buildings',
+        type: 'fill',
+        source: 'ofm-pmtiles',
+        'source-layer': buildingLayer,
+        minzoom: 13,
+        paint: { 'fill-color': p.cBuilding, 'fill-opacity': 0.72 },
+      },
+      beforeId,
+    );
+    map.addLayer(
+      {
+        id: 'ofm-pmtiles-roads-casing',
+        type: 'line',
+        source: 'ofm-pmtiles',
+        'source-layer': roadLayer,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': p.cCasing,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.8, 12, 5, 16, 12],
+        },
+      },
+      beforeId,
+    );
+    map.addLayer(
+      {
+        id: 'ofm-pmtiles-roads',
+        type: 'line',
+        source: 'ofm-pmtiles',
+        'source-layer': roadLayer,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': p.cMajor,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1, 12, 3.2, 16, 8.5],
+        },
+      },
+      beforeId,
+    );
+    map.addLayer(
+      {
+        id: 'ofm-pmtiles-places',
+        type: 'symbol',
+        source: 'ofm-pmtiles',
+        'source-layer': placeLayer,
+        layout: {
+          'text-field': ['coalesce', ['get', 'name:ru'], ['get', 'name']],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 6, 11, 13, 14.5],
+        },
+        paint: {
+          'text-color': p.cText,
+          'text-halo-color': p.cHalo,
+          'text-halo-width': 1.5,
+        },
+      },
+      beforeId,
+    );
+    pmtilesAppliedKeyRef.current = cacheKey;
+  };
+
+  const findRadarBeforeLayerId = (map: MapLibreMap): string | undefined => {
+    const candidates = [
+      'ofm-alt-routes-casing',
+      'ofm-route-done-core',
+      'ofm-route-casing',
+      'ofm-sharp-bends-casing',
+      'ofm-hazards-layer',
+      'road-labels',
+      'place-suburb',
+      'place-city',
+    ];
+    for (const id of candidates) {
+      if (map.getLayer(id)) return id;
+    }
+    return undefined;
+  };
+
+  const syncRadarLayer = (map: MapLibreMap, url: string | null) => {
+    if (!styleReadyRef.current) return;
+    if (!url || !prefsRef.current.showWeatherRadar) {
+      removeRadarLayer(map);
+      return;
+    }
+    if (radarTileUrlRef.current === url && map.getLayer('ofm-radar-layer')) {
+      map.setPaintProperty(
+        'ofm-radar-layer',
+        'raster-opacity',
+        themeRef.current === 'dark' ? 0.56 : 0.44,
+      );
+      return;
+    }
+    removeRadarLayer(map);
+    const beforeId = findRadarBeforeLayerId(map);
+    map.addSource('ofm-radar', {
+      type: 'raster',
+      tiles: [url],
+      tileSize: 256,
+      maxzoom: 7,
+    });
+    map.addLayer(
+      {
+        id: 'ofm-radar-layer',
+        type: 'raster',
+        source: 'ofm-radar',
+        paint: {
+          'raster-opacity': themeRef.current === 'dark' ? 0.56 : 0.44,
+          'raster-fade-duration': 300,
+          'raster-resampling': 'linear',
+        },
+      },
+      beforeId,
+    );
+    radarTileUrlRef.current = url;
+  };
+
+  const syncRouteOverlay = (map: MapLibreMap) => {
+    if (!styleReadyRef.current) return;
+    if (!destination) {
+      removeRouteLayers(map);
+      return;
+    }
+
+    const activeRoute = routes[selectedRouteIndex] ?? routes[0] ?? null;
+
+    // 1. Alternative routes (drawn underneath active route, clickable!)
+    const altFeatures = routes
+      .map((r, idx) => ({ r, idx }))
+      .filter(({ idx }) => idx !== selectedRouteIndex && routes.length > 1)
+      .map(({ r, idx }) => ({
+        type: 'Feature' as const,
+        properties: { routeIndex: idx },
+        geometry: {
+          type: 'LineString' as const,
+          coordinates: r.coords.map(([la, lo]) => [lo, la] as [number, number]),
+        },
+      }));
+
+    if (!map.getSource('ofm-alt-routes')) {
+      map.addSource('ofm-alt-routes', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: altFeatures },
+      });
+      map.addLayer({
+        id: 'ofm-alt-routes-casing',
+        type: 'line',
+        source: 'ofm-alt-routes',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': themeRef.current === 'dark' ? '#0f172a' : '#94a3b8',
+          'line-width': 9,
+          'line-opacity': 0.55,
+        },
+      });
+      map.addLayer({
+        id: 'ofm-alt-routes-core',
+        type: 'line',
+        source: 'ofm-alt-routes',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': themeRef.current === 'dark' ? '#64748b' : '#cbd5e1',
+          'line-width': 5.5,
+          'line-opacity': 0.85,
+        },
+      });
+    } else {
+      const src = map.getSource('ofm-alt-routes') as GeoJSONSource | undefined;
+      src?.setData({ type: 'FeatureCollection', features: altFeatures });
+    }
+
+    // 2. Active route (split into traveled vs remaining when snapped)
+    let remainingCoords: [number, number][];
+    let doneCoords: [number, number][] = [];
+    let isDashed = false;
+
+    if (activeRoute && activeRoute.coords.length >= 2) {
+      const idx = Math.max(0, Math.min(activeRoute.coords.length - 2, splitSegmentIndex));
+      if (snappedPoint && idx > 0) {
+        doneCoords = [
+          ...activeRoute.coords.slice(0, idx + 1).map(([la, lo]): [number, number] => [lo, la]),
+          [snappedPoint[1], snappedPoint[0]],
+        ];
+        remainingCoords = [
+          [snappedPoint[1], snappedPoint[0]],
+          ...activeRoute.coords.slice(idx + 1).map(([la, lo]): [number, number] => [lo, la]),
+        ];
+      } else {
+        remainingCoords = activeRoute.coords.map(([la, lo]): [number, number] => [lo, la]);
+      }
+    } else {
+      remainingCoords = [
+        [effectiveLon, effectiveLat],
+        [destination.lng, destination.lat],
+      ];
+      isDashed = true || routeFallbackLine;
+    }
+
+    if (!map.getSource('ofm-route-done')) {
+      map.addSource('ofm-route-done', {
+        type: 'geojson',
+        data: {
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'LineString', coordinates: doneCoords },
+        },
+      });
+      map.addLayer({
+        id: 'ofm-route-done-core',
+        type: 'line',
+        source: 'ofm-route-done',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': themeRef.current === 'dark' ? '#475569' : '#94a3b8',
+          'line-width': 5.2,
+          'line-opacity': 0.65,
+        },
+      });
+    } else {
+      const src = map.getSource('ofm-route-done') as GeoJSONSource | undefined;
+      src?.setData({
         type: 'Feature',
         properties: {},
-        geometry: { type: 'LineString', coordinates: coords },
+        geometry: { type: 'LineString', coordinates: doneCoords },
+      });
+    }
+
+    if (!map.getSource('ofm-route')) {
+      map.addSource('ofm-route', {
+        type: 'geojson',
+        data: {
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'LineString', coordinates: remainingCoords },
+        },
+      });
+      map.addLayer({
+        id: 'ofm-route-shadow',
+        type: 'line',
+        source: 'ofm-route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#020617',
+          'line-width': 15,
+          'line-blur': 7,
+          'line-opacity': isDashed ? 0.16 : 0.34,
+          'line-translate': [0, 3],
+        },
+      });
+      map.addLayer({
+        id: 'ofm-route-glow',
+        type: 'line',
+        source: 'ofm-route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#60a5fa',
+          'line-width': 14,
+          'line-blur': 6,
+          'line-opacity': isDashed ? 0.12 : themeRef.current === 'dark' ? 0.38 : 0.22,
+        },
+      });
+      map.addLayer({
+        id: 'ofm-route-casing',
+        type: 'line',
+        source: 'ofm-route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#102b6b',
+          'line-width': 10,
+          'line-opacity': isDashed ? 0.42 : 0.9,
+        },
+      });
+      map.addLayer({
+        id: 'ofm-route-core',
+        type: 'line',
+        source: 'ofm-route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#3b82f6',
+          'line-width': 6,
+          ...(isDashed ? { 'line-dasharray': [2, 1.5] } : {}),
+        },
+      });
+      registerMapHazardIcons(map);
+      map.addLayer({
+        id: 'ofm-route-chevrons',
+        type: 'symbol',
+        source: 'ofm-route',
+        minzoom: 12,
+        layout: {
+          'symbol-placement': 'line',
+          'symbol-spacing': 92,
+          'icon-image': ROUTE_CHEVRON_ICON_ID,
+          'icon-size': 0.56,
+          'icon-rotation-alignment': 'map',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+        paint: {
+          'icon-opacity': isDashed ? 0 : 0.85,
+        },
+      });
+    } else {
+      const src = map.getSource('ofm-route') as GeoJSONSource | undefined;
+      src?.setData({
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'LineString', coordinates: remainingCoords },
+      });
+      if (map.getLayer('ofm-route-shadow')) {
+        map.setPaintProperty('ofm-route-shadow', 'line-opacity', isDashed ? 0.16 : 0.34);
+      }
+      if (map.getLayer('ofm-route-glow')) {
+        map.setPaintProperty(
+          'ofm-route-glow',
+          'line-opacity',
+          isDashed ? 0.12 : themeRef.current === 'dark' ? 0.38 : 0.22,
+        );
+      }
+      if (map.getLayer('ofm-route-casing')) {
+        map.setPaintProperty('ofm-route-casing', 'line-opacity', isDashed ? 0.42 : 0.9);
+      }
+      if (map.getLayer('ofm-route-core')) {
+        map.setPaintProperty('ofm-route-core', 'line-dasharray', isDashed ? [2, 1.5] : undefined);
+      }
+      if (map.getLayer('ofm-route-chevrons')) {
+        map.setPaintProperty('ofm-route-chevrons', 'icon-opacity', isDashed ? 0 : 0.85);
+      }
+    }
+
+    // 3. Sharp bends warning segments along active route
+    const bendFeatures =
+      prefsRef.current.showSharpBends && activeRoute && sharpBends.length > 0
+        ? sharpBends.map((b) => ({
+            type: 'Feature' as const,
+            properties: { speed: b.comfortSpeedKmh, right: b.right },
+            geometry: {
+              type: 'LineString' as const,
+              coordinates: b.coords.map(([la, lo]) => [lo, la] as [number, number]),
+            },
+          }))
+        : [];
+
+    if (!map.getSource('ofm-sharp-bends')) {
+      map.addSource('ofm-sharp-bends', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: bendFeatures },
+      });
+      map.addLayer({
+        id: 'ofm-sharp-bends-casing',
+        type: 'line',
+        source: 'ofm-sharp-bends',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#78350f',
+          'line-width': 10,
+          'line-opacity': 0.85,
+        },
+      });
+      map.addLayer({
+        id: 'ofm-sharp-bends-core',
+        type: 'line',
+        source: 'ofm-sharp-bends',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#f59e0b',
+          'line-width': 5.8,
+          'line-dasharray': [1.6, 0.9],
+        },
+      });
+    } else {
+      const src = map.getSource('ofm-sharp-bends') as GeoJSONSource | undefined;
+      src?.setData({ type: 'FeatureCollection', features: bendFeatures });
+    }
+
+    // 4. Crisp white arrow placed right on the upcoming turn junction
+    const arrowFeatures = nextTurnArrow
+      ? [
+          {
+            type: 'Feature' as const,
+            properties: { bearing: nextTurnArrow.bearingDeg },
+            geometry: {
+              type: 'Point' as const,
+              coordinates: [nextTurnArrow.lng, nextTurnArrow.lat] as [number, number],
+            },
+          },
+        ]
+      : [];
+
+    if (!map.getSource('ofm-next-turn-arrow')) {
+      registerMapHazardIcons(map);
+      map.addSource('ofm-next-turn-arrow', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: arrowFeatures },
+      });
+      map.addLayer({
+        id: 'ofm-next-turn-arrow',
+        type: 'symbol',
+        source: 'ofm-next-turn-arrow',
+        minzoom: 12.5,
+        layout: {
+          'icon-image': TURN_ARROW_ICON_ID,
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, 0.65, 16, 0.95],
+          'icon-rotate': ['get', 'bearing'],
+          'icon-rotation-alignment': 'map',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      });
+    } else {
+      const src = map.getSource('ofm-next-turn-arrow') as GeoJSONSource | undefined;
+      src?.setData({ type: 'FeatureCollection', features: arrowFeatures });
+    }
+
+    for (const id of [
+      'ofm-hazards-road-offroute',
+      'ofm-hazards-road-onroute',
+      'ofm-hazards-layer',
+    ]) {
+      if (map.getLayer(id)) map.moveLayer(id);
+    }
+  };
+
+  const syncHazardLayer = (map: MapLibreMap, centerLat: number, centerLng: number) => {
+    if (!styleReadyRef.current) return;
+    registerMapHazardIcons(map);
+    const enabled = prefsRef.current.showHazards;
+    const activeCoords = activeRouteCoordsRef.current;
+    const corridorKeys =
+      enabled && activeCoords.length >= 2
+        ? getRouteCorridorTileKeys(
+            activeCoords,
+            buildRouteCumulativeDistances(activeCoords),
+            0,
+            3500,
+          )
+        : [];
+    const hazards = enabled
+      ? collectVisibleOsmHazards(centerLat, centerLng, 260, corridorKeys)
+      : [];
+    const features = hazards.map((hz) => ({
+      type: 'Feature' as const,
+      properties: {
+        kind: hz.kind,
+        tier: hz.kind === 'camera' || hz.kind === 'crossing' ? 'primary' : 'road',
+        onRoute:
+          activeCoords.length >= 2
+            ? isHazardNearRoute(hz.lat, hz.lon, activeCoords, 28)
+            : false,
+        icon:
+          hz.kind === 'camera'
+            ? CAMERA_ICON_ID
+            : hz.kind === 'crossing'
+              ? CROSSING_ICON_ID
+              : hz.kind === 'stop'
+                ? STOP_SIGN_ICON_ID
+                : hz.kind === 'traffic_signal'
+                  ? TRAFFIC_SIGNAL_ICON_ID
+                  : PED_CROSSING_ICON_ID,
+        label: hz.kind === 'camera' && hz.maxspeed ? `${hz.maxspeed}` : '',
       },
-    });
-    map.addLayer({
-      id: 'ofm-route-casing',
-      type: 'line',
-      source: 'ofm-route',
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': '#102b6b',
-        'line-width': 9,
-        'line-opacity': dashed ? 0.45 : 0.85,
+      geometry: {
+        type: 'Point' as const,
+        coordinates: [hz.lon, hz.lat] as [number, number],
       },
-    });
-    map.addLayer({
-      id: 'ofm-route-core',
-      type: 'line',
-      source: 'ofm-route',
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': '#3b82f6',
-        'line-width': 5.2,
-        ...(dashed ? { 'line-dasharray': [2, 1.5] } : {}),
-      },
-    });
+    }));
+
+    if (!map.getSource('ofm-hazards')) {
+      map.addSource('ofm-hazards', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features },
+      });
+      map.addLayer({
+        id: 'ofm-hazards-road-offroute',
+        type: 'symbol',
+        source: 'ofm-hazards',
+        filter: ['all', ['==', ['get', 'tier'], 'road'], ['!=', ['get', 'onRoute'], true]],
+        minzoom: 14.0,
+        layout: {
+          'icon-image': ['get', 'icon'],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.54, 17, 0.74],
+          'icon-allow-overlap': false,
+        },
+        paint: {
+          'icon-opacity': 0.72,
+        },
+      });
+      map.addLayer({
+        id: 'ofm-hazards-road-onroute',
+        type: 'symbol',
+        source: 'ofm-hazards',
+        filter: ['all', ['==', ['get', 'tier'], 'road'], ['==', ['get', 'onRoute'], true]],
+        minzoom: 12.2,
+        layout: {
+          'icon-image': ['get', 'icon'],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 12.2, 0.68, 17, 0.94],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+        paint: {
+          'icon-opacity': 1,
+        },
+      });
+      map.addLayer({
+        id: 'ofm-hazards-layer',
+        type: 'symbol',
+        source: 'ofm-hazards',
+        filter: ['==', ['get', 'tier'], 'primary'],
+        minzoom: 11.5,
+        layout: {
+          'icon-image': ['get', 'icon'],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 11.5, 0.65, 14, 0.85, 17, 1.0],
+          'icon-allow-overlap': true,
+          'text-field': ['get', 'label'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 10,
+          'text-offset': [0, 1.85],
+          'text-allow-overlap': false,
+        },
+        paint: {
+          'text-color': themeRef.current === 'dark' ? '#fecaca' : '#991b1b',
+          'text-halo-color': themeRef.current === 'dark' ? '#14171e' : '#ffffff',
+          'text-halo-width': 1.8,
+        },
+      });
+    } else {
+      const src = map.getSource('ofm-hazards') as GeoJSONSource | undefined;
+      src?.setData({ type: 'FeatureCollection', features });
+      if (map.getLayer('ofm-hazards-layer')) {
+        map.setPaintProperty(
+          'ofm-hazards-layer',
+          'text-color',
+          themeRef.current === 'dark' ? '#fecaca' : '#991b1b',
+        );
+        map.setPaintProperty(
+          'ofm-hazards-layer',
+          'text-halo-color',
+          themeRef.current === 'dark' ? '#14171e' : '#ffffff',
+        );
+      }
+    }
+
+    for (const id of [
+      'ofm-hazards-road-offroute',
+      'ofm-hazards-road-onroute',
+      'ofm-hazards-layer',
+    ]) {
+      if (map.getLayer(id)) map.moveLayer(id);
+    }
   };
 
   useEffect(() => {
@@ -536,6 +1351,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     let map: MapLibreMap;
     try {
       ensureMapLibreWorkerUrl();
+      ensureOfflineMapProtocols();
       const initialBearing = view3DRef.current && gpsLive && speedKmh > 3 ? heading : 0;
       const isCoarsePointer =
         typeof window !== 'undefined' &&
@@ -584,7 +1400,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       prefsRef.current.markerStyle,
       initialPx,
       initialCfg.effectiveGlow,
-      initialCfg.effectiveBeam,
+      initialCfg.effectiveBeam &&
+        (!prefsRef.current.headlightBeamNightOnly || themeRef.current === 'dark'),
       themeRef.current === 'dark',
     );
     carMarkerElRef.current = carEl;
@@ -603,18 +1420,44 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       styleReadyRef.current = true;
       const cfg = resolveMapRenderConfig(prefsRef.current, isCoarsePointerRef.current);
       applyVectorThemeColors(map, themeRef.current);
+      applyAtmosphereAndLight(map, themeRef.current, cfg.isEco);
+      ensureHillshadeLayer(map, prefsRef.current.showHillshade, themeRef.current);
       applyBuildingExtrusionMode(map, view3DRef.current, cfg.effective3dBuildings);
+      registerMapHazardIcons(map);
+      const c = map.getCenter();
+      syncHazardLayer(map, c.lat, c.lng);
+      syncRouteOverlay(map);
+      syncRadarLayer(map, radarUrlRef.current);
+      syncActivePmtilesOverlay(map, activePmtilesRef.current);
     };
     const onDragStart = () => userDragRef.current();
+    const onMoveEnd = () => {
+      if (!styleReadyRef.current || !prefsRef.current.showHazards) return;
+      const c = map.getCenter();
+      syncHazardLayer(map, c.lat, c.lng);
+    };
     const onClick = (e: MapMouseEvent) => {
       if (pickRef.current.pickMode && pickRef.current.onPickLocation) {
         pickRef.current.onPickLocation(e.lngLat.lat, e.lngLat.lng);
+        return;
+      }
+      if (selectRouteRef.current && map.getLayer('ofm-alt-routes-core')) {
+        const hits = map.queryRenderedFeatures(e.point, {
+          layers: ['ofm-alt-routes-core'],
+        });
+        const idx = hits?.[0]?.properties?.routeIndex;
+        if (typeof idx === 'number' && Number.isFinite(idx)) {
+          selectRouteRef.current(idx);
+        }
       }
     };
+    const onCacheUpdated = () => setHazardTick((v) => v + 1);
 
     map.on('style.load', onStyleLoad);
     map.on('dragstart', onDragStart);
+    map.on('moveend', onMoveEnd);
     map.on('click', onClick);
+    window.addEventListener('moondrive:osm-cache-updated', onCacheUpdated);
 
     const ro =
       typeof ResizeObserver !== 'undefined'
@@ -623,6 +1466,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     ro?.observe(el);
 
     return () => {
+      window.removeEventListener('moondrive:osm-cache-updated', onCacheUpdated);
       ro?.disconnect();
       if (carHeadingRafRef.current !== null) {
         cancelAnimationFrame(carHeadingRafRef.current);
@@ -630,6 +1474,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       }
       carHeadingLastTsRef.current = null;
       styleReadyRef.current = false;
+      limitMarkerRef.current?.remove();
       destMarkerRef.current?.remove();
       carMarkerRef.current?.remove();
       map.remove();
@@ -637,6 +1482,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       carMarkerRef.current = null;
       carMarkerElRef.current = null;
       destMarkerRef.current = null;
+      limitMarkerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -646,40 +1492,74 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     const map = mapRef.current;
     if (!map || !styleReadyRef.current) return;
     applyVectorThemeColors(map, theme);
+    applyAtmosphereAndLight(map, theme, renderCfg.isEco);
+    ensureHillshadeLayer(map, preferences.showHillshade, theme);
+    const c = map.getCenter();
+    syncHazardLayer(map, c.lat, c.lng);
+    if (map.getLayer('ofm-alt-routes-casing')) {
+      map.setPaintProperty('ofm-alt-routes-casing', 'line-color', theme === 'dark' ? '#0f172a' : '#94a3b8');
+    }
+    if (map.getLayer('ofm-alt-routes-core')) {
+      map.setPaintProperty('ofm-alt-routes-core', 'line-color', theme === 'dark' ? '#64748b' : '#cbd5e1');
+    }
+    if (map.getLayer('ofm-route-done-core')) {
+      map.setPaintProperty('ofm-route-done-core', 'line-color', theme === 'dark' ? '#475569' : '#94a3b8');
+    }
+    if (map.getLayer('ofm-route-glow')) {
+      map.setPaintProperty('ofm-route-glow', 'line-opacity', theme === 'dark' ? 0.38 : 0.22);
+    }
+    if (map.getLayer('ofm-radar-layer')) {
+      map.setPaintProperty('ofm-radar-layer', 'raster-opacity', theme === 'dark' ? 0.56 : 0.44);
+    }
+    if (activePmtilesRef.current) {
+      syncActivePmtilesOverlay(map, activePmtilesRef.current);
+    }
   }, [theme]);
 
-  // Live car marker customization (style, size, glow, beam, theme)
+  // Live car marker customization (style, size, glow, beam, night-only beam, theme)
   useEffect(() => {
     const el = carMarkerElRef.current;
     if (!el) return;
     const px = getMarkerPixelSize(preferences.markerSize);
     el.style.width = `${px}px`;
     el.style.height = `${px}px`;
+    const showBeamNow =
+      renderCfg.effectiveBeam && (!preferences.headlightBeamNightOnly || theme === 'dark');
     el.innerHTML = buildCarMarkerMarkup(
       preferences.markerStyle,
       px,
       renderCfg.effectiveGlow,
-      renderCfg.effectiveBeam,
+      showBeamNow,
       theme === 'dark',
     );
   }, [
     preferences.markerStyle,
     preferences.markerSize,
+    preferences.headlightBeamNightOnly,
     renderCfg.effectiveGlow,
     renderCfg.effectiveBeam,
     theme,
   ]);
 
-  // Live performance mode & 3D buildings update
+  // Live performance mode, hillshade, atmosphere & 3D buildings update
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     const cap = Math.min(window.devicePixelRatio || 1, renderCfg.pixelRatioCap);
     map.setPixelRatio(cap);
     if (styleReadyRef.current) {
+      applyAtmosphereAndLight(map, theme, renderCfg.isEco);
+      ensureHillshadeLayer(map, preferences.showHillshade, theme);
       applyBuildingExtrusionMode(map, view3D, renderCfg.effective3dBuildings);
     }
-  }, [renderCfg.effective3dBuildings, renderCfg.pixelRatioCap, view3D]);
+  }, [
+    renderCfg.effective3dBuildings,
+    renderCfg.pixelRatioCap,
+    renderCfg.isEco,
+    preferences.showHillshade,
+    theme,
+    view3D,
+  ]);
 
   // Live camera marker offset padding
   useEffect(() => {
@@ -690,13 +1570,13 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       return;
     }
     const pad = getFollowPadding();
-    if (!followCar || destination) {
+    if (!followCar) {
       map.setPadding(pad);
       return;
     }
     const duration = renderCfg.effectiveAnimations ? 320 : 0;
     map.easeTo({
-      center: [activeLon, activeLat],
+      center: [effectiveLon, effectiveLat],
       padding: pad,
       duration,
     });
@@ -716,10 +1596,10 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     }
     const duration = renderCfg.effectiveAnimations ? 450 : 0;
     viewTransitionUntilRef.current = Date.now() + (duration ? 500 : 0);
-    const nextBearing = view3D && gpsLive && speedKmh > 3 ? heading : 0;
+    const nextBearing = view3D && (snappedHeading !== null || (gpsLive && speedKmh > 3)) ? effectiveHeading : 0;
     map.stop();
     map.easeTo({
-      ...(followCar && !destination ? { center: [activeLon, activeLat], padding: getFollowPadding() } : {}),
+      ...(followCar ? { center: [effectiveLon, effectiveLat], padding: getFollowPadding() } : {}),
       pitch: view3D ? 52 : 0,
       bearing: nextBearing,
       zoom: view3D ? Math.max(map.getZoom(), 15.4) : Math.min(map.getZoom(), 14.5),
@@ -728,15 +1608,15 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view3D]);
 
-  // Smooth car marker position & heading interpolation
+  // Smooth car marker position & heading interpolation (supports snap-to-route)
   useEffect(() => {
     const marker = carMarkerRef.current;
     const map = mapRef.current;
     if (!marker || !map) return;
 
-    marker.setLngLat([activeLon, activeLat]);
+    marker.setLngLat([effectiveLon, effectiveLat]);
 
-    const delta = shortestAngleDelta(carHeadingCurRef.current, heading);
+    const delta = shortestAngleDelta(carHeadingCurRef.current, effectiveHeading);
     carHeadingTargetRef.current = carHeadingCurRef.current + delta;
     if (!renderCfg.effectiveAnimations || Math.abs(delta) <= 0.25) {
       if (carHeadingRafRef.current !== null) {
@@ -773,143 +1653,308 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       carHeadingRafRef.current = requestAnimationFrame(animateHeading);
     }
 
-    if (followCar && !destination && Date.now() >= viewTransitionUntilRef.current) {
+    if (followCar && Date.now() >= viewTransitionUntilRef.current) {
       const is3D = view3DRef.current;
       const curCenter = map.getCenter();
-      const targetBearing = is3D && gpsLive && speedKmh > 3 ? heading : map.getBearing();
+      const shouldRotate = is3D && (snappedHeading !== null || (gpsLive && speedKmh > 3));
+      const targetBearing = shouldRotate ? effectiveHeading : map.getBearing();
       const posDeadzone = speedKmh < 2 ? 0.000045 : 0.000018;
       const posMoved =
-        Math.abs(curCenter.lat - activeLat) > posDeadzone ||
-        Math.abs(curCenter.lng - activeLon) > posDeadzone;
+        Math.abs(curCenter.lat - effectiveLat) > posDeadzone ||
+        Math.abs(curCenter.lng - effectiveLon) > posDeadzone;
       const bearingMoved = Math.abs(shortestAngleDelta(map.getBearing(), targetBearing)) > 1.2;
-      if (posMoved || bearingMoved) {
+
+      const allowAutoZoom =
+        Boolean(dynamicCameraTarget) &&
+        prefsRef.current.autoZoom &&
+        Date.now() >= manualZoomUntilRef.current;
+      const targetPitch = dynamicCameraTarget ? dynamicCameraTarget.pitch : is3D ? 52 : 0;
+      const pitchMoved = Math.abs(map.getPitch() - targetPitch) > 1.8;
+      const zoomMoved =
+        allowAutoZoom &&
+        dynamicCameraTarget !== null &&
+        Math.abs(map.getZoom() - dynamicCameraTarget.zoom) > 0.28;
+
+      if (posMoved || bearingMoved || pitchMoved || zoomMoved) {
         map.easeTo({
-          center: [activeLon, activeLat],
+          center: [effectiveLon, effectiveLat],
           padding: getFollowPadding(),
-          pitch: is3D ? 52 : 0,
-          ...(is3D && gpsLive && speedKmh > 3 ? { bearing: heading } : {}),
-          duration: renderCfg.effectiveAnimations ? 380 : 0,
+          pitch: targetPitch,
+          ...(zoomMoved && dynamicCameraTarget ? { zoom: dynamicCameraTarget.zoom } : {}),
+          ...(shouldRotate ? { bearing: effectiveHeading } : {}),
+          duration: renderCfg.effectiveAnimations ? 480 : 0,
         });
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLat, activeLon, heading, speedKmh, gpsLive, followCar, destination, renderCfg.effectiveAnimations]);
+  }, [
+    effectiveLat,
+    effectiveLon,
+    effectiveHeading,
+    speedKmh,
+    gpsLive,
+    followCar,
+    dynamicCameraTarget?.pitch,
+    dynamicCameraTarget?.zoom,
+    renderCfg.effectiveAnimations,
+  ]);
 
-  // Recenter trigger
+  // Recenter trigger (returns cleanly into live driving follow)
   useEffect(() => {
     if (recenterSignal > 0 && mapRef.current) {
+      manualZoomUntilRef.current = 0;
+      const shouldRotate = view3D && (snappedHeading !== null || (gpsLive && speedKmh > 3));
+      const targetPitch = dynamicCameraTarget ? dynamicCameraTarget.pitch : view3D ? 52 : 0;
+      const targetZoom =
+        dynamicCameraTarget && prefsRef.current.autoZoom
+          ? dynamicCameraTarget.zoom
+          : destination
+            ? view3D ? 16.0 : 15.0
+            : view3D ? 15.6 : 14.5;
       mapRef.current.easeTo({
-        center: [activeLon, activeLat],
+        center: [effectiveLon, effectiveLat],
         padding: getFollowPadding(),
-        zoom: view3D ? 15.6 : 14.5,
-        pitch: view3D ? 52 : 0,
-        bearing: view3D && gpsLive && speedKmh > 3 ? heading : 0,
+        zoom: targetZoom,
+        pitch: targetPitch,
+        bearing: shouldRotate ? effectiveHeading : 0,
         duration: renderCfg.effectiveAnimations ? 420 : 0,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recenterSignal]);
 
-  // Explicit +/- zoom buttons
+  // Explicit +/- zoom buttons (pause auto-zoom temporarily so camera never fights driver)
   useEffect(() => {
     if (!zoomRequest || !mapRef.current) return;
     const duration = renderCfg.effectiveAnimations ? 240 : 0;
     viewTransitionUntilRef.current = Date.now() + (duration ? 280 : 0);
+    manualZoomUntilRef.current = Date.now() + 12_000;
     const map = mapRef.current;
     const nextZoom = Math.max(2, Math.min(19.5, map.getZoom() + zoomRequest.delta));
     map.easeTo({ zoom: nextZoom, duration });
   }, [renderCfg.effectiveAnimations, zoomRequest]);
 
-  // Destination marker & OSRM route
+  // Render upcoming posted speed limit change sign directly on the route line
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
-    const cleanupRoute = () => {
-      destMarkerRef.current?.remove();
-      destMarkerRef.current = null;
-      if (map.getLayer('ofm-route-core')) map.removeLayer('ofm-route-core');
-      if (map.getLayer('ofm-route-casing')) map.removeLayer('ofm-route-casing');
-      if (map.getSource('ofm-route')) map.removeSource('ofm-route');
-    };
-
-    if (!destination) {
-      cleanupRoute();
-      routeCbRef.current.onRouteResult?.(null);
-      routeCbRef.current.onRouteError?.(null);
+    if (!upcomingLimitSign || !destination) {
+      limitMarkerRef.current?.remove();
+      limitMarkerRef.current = null;
       return;
     }
 
-    routeCbRef.current.onRouteError?.(null);
-    cleanupRoute();
+    const signHtml = `<div style="width:30px;height:30px;border-radius:9999px;background:#ffffff;border:3.2px solid #e53935;color:#111827;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,0.42);">${upcomingLimitSign.limitKmh}</div>`;
+    if (!limitMarkerRef.current) {
+      const el = document.createElement('div');
+      el.style.pointerEvents = 'none';
+      el.innerHTML = signHtml;
+      limitMarkerRef.current = new Marker({ element: el })
+        .setLngLat([upcomingLimitSign.point[1], upcomingLimitSign.point[0]])
+        .addTo(map);
+    } else {
+      limitMarkerRef.current.getElement().innerHTML = signHtml;
+      limitMarkerRef.current.setLngLat([upcomingLimitSign.point[1], upcomingLimitSign.point[0]]);
+    }
+  }, [upcomingLimitSign, destination]);
 
-    const pinEl = document.createElement('div');
-    pinEl.style.width = '24px';
-    pinEl.style.height = '24px';
-    pinEl.style.borderRadius = '9999px';
-    pinEl.style.background = '#ef4444';
-    pinEl.style.border = '2.5px solid #ffffff';
-    pinEl.style.boxShadow = '0 4px 12px rgba(0,0,0,0.42)';
-    destMarkerRef.current = new Marker({ element: pinEl })
-      .setLngLat([destination.lng, destination.lat])
-      .addTo(map);
+  // Background lazy fetch for nearby OSM speed camera & level crossing tiles
+  useEffect(() => {
+    if (!preferences.showHazards || !gpsLive) return;
+    const keys = getSurroundingTileKeys(effectiveLat, effectiveLon);
+    const sig = keys.join('|');
+    if (sig === hazardTileKeyRef.current) return;
+    hazardTileKeyRef.current = sig;
 
-    const setRouteLine = (coords: [number, number][], dashed: boolean) => {
-      const draw = () => {
-        if (!mapRef.current) return;
-        applyRouteLayers(mapRef.current, coords, dashed);
-      };
-      if (styleReadyRef.current) draw();
-      else map.once('style.load', draw);
+    const missing = keys.filter((k) => !getCachedOsmTile(k)).slice(0, 4);
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    void Promise.all(missing.map((k) => fetchAndCacheOsmTile(k))).then((res) => {
+      if (!cancelled && res.some(Boolean)) {
+        setHazardTick((v) => v + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveLat, effectiveLon, gpsLive, preferences.showHazards]);
+
+  // Prefetch OSM tiles along the active route corridor ahead
+  useEffect(() => {
+    if (!preferences.showHazards || !destination) {
+      routeHazardTileKeyRef.current = '';
+      return;
+    }
+    const activeRoute = routes[selectedRouteIndex] ?? routes[0] ?? null;
+    if (!activeRoute || activeRoute.coords.length < 2) return;
+    const cum = buildRouteCumulativeDistances(activeRoute.coords);
+    const keys = getRouteCorridorTileKeys(activeRoute.coords, cum, 0, 3500);
+    const sig = keys.join('|');
+    if (!sig || sig === routeHazardTileKeyRef.current) return;
+    routeHazardTileKeyRef.current = sig;
+
+    const missing = keys.filter((k) => !getCachedOsmTile(k)).slice(0, 6);
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    void Promise.all(missing.map((k) => fetchAndCacheOsmTile(k))).then((res) => {
+      if (!cancelled && res.some(Boolean)) {
+        setHazardTick((v) => v + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [destination, routes, selectedRouteIndex, preferences.showHazards]);
+
+  // Keep hazard icons in sync with preference toggle, active route, and cache updates
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReadyRef.current) return;
+    const c = map.getCenter();
+    syncHazardLayer(map, c.lat, c.lng);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preferences.showHazards, hazardTick, destination, routes, selectedRouteIndex]);
+
+  // Fetch & refresh RainViewer precipitation radar tiles (every 5 min while enabled)
+  useEffect(() => {
+    if (!preferences.showWeatherRadar) {
+      setRadarUrl(null);
+      const map = mapRef.current;
+      if (map && styleReadyRef.current) {
+        removeRadarLayer(map);
+      }
+      return;
+    }
+
+    let cancelled = false;
+    const loadFrame = (force: boolean) => {
+      void fetchLatestRadarFrame(force).then((frame) => {
+        if (cancelled) return;
+        setRadarUrl(frame?.tileUrlTemplate ?? null);
+      });
     };
 
-    setRouteLine(
-      [
-        [activeLon, activeLat],
-        [destination.lng, destination.lat],
-      ],
-      true,
-    );
+    loadFrame(false);
+    const interval = setInterval(() => loadFrame(true), 5 * 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [preferences.showWeatherRadar]);
+
+  // Sync RainViewer radar raster layer strictly underneath route & label layers
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReadyRef.current) return;
+    syncRadarLayer(map, radarUrl);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [radarUrl, preferences.showWeatherRadar]);
+
+  // Destination marker & route layers
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!destination) {
+      destMarkerRef.current?.remove();
+      destMarkerRef.current = null;
+      removeRouteLayers(map);
+      return;
+    }
+
+    if (!destMarkerRef.current) {
+      const pinEl = document.createElement('div');
+      pinEl.style.width = '24px';
+      pinEl.style.height = '24px';
+      pinEl.style.borderRadius = '9999px';
+      pinEl.style.background = '#ef4444';
+      pinEl.style.border = '2.5px solid #ffffff';
+      pinEl.style.boxShadow = '0 4px 12px rgba(0,0,0,0.42)';
+      destMarkerRef.current = new Marker({ element: pinEl })
+        .setLngLat([destination.lng, destination.lat])
+        .addTo(map);
+    } else {
+      destMarkerRef.current.setLngLat([destination.lng, destination.lat]);
+    }
+
+    if (styleReadyRef.current) {
+      syncRouteOverlay(map);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    destination,
+    routes,
+    selectedRouteIndex,
+    sharpBends,
+    nextTurnArrow?.lat,
+    nextTurnArrow?.lng,
+    nextTurnArrow?.bearingDeg,
+    splitSegmentIndex,
+    snappedPoint,
+    preferences.showSharpBends,
+    routeFallbackLine,
+  ]);
+
+  // Sync active PMTiles offline archive overlay
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReadyRef.current) return;
+    syncActivePmtilesOverlay(map, activePmtiles);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePmtiles]);
+
+  // Fly to a saved offline region pack / PMTiles bounding box
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !flyToBoundsRequest) return;
+    const [minLon, minLat, maxLon, maxLat] = flyToBoundsRequest.bbox;
+    if (
+      !Number.isFinite(minLon) ||
+      !Number.isFinite(minLat) ||
+      !Number.isFinite(maxLon) ||
+      !Number.isFinite(maxLat)
+    ) {
+      return;
+    }
+    const bounds = new LngLatBounds([minLon, minLat], [maxLon, maxLat]);
+    map.fitBounds(bounds, {
+      padding: 64,
+      pitch: view3DRef.current ? 20 : 0,
+      bearing: 0,
+      duration: resolveMapRenderConfig(prefsRef.current, isCoarsePointerRef.current)
+        .effectiveAnimations
+        ? 460
+        : 0,
+    });
+  }, [flyToBoundsRequest]);
+
+  // Fit map bounds around active route (initial load, alternative switch, or Overview button)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !destination || fitRouteSignal === 0) return;
 
     const getFitDuration = (ms: number) =>
       resolveMapRenderConfig(prefsRef.current, isCoarsePointerRef.current).effectiveAnimations
         ? ms
         : 0;
-    const bounds = new LngLatBounds([activeLon, activeLat], [activeLon, activeLat]);
+
+    const activeRoute = routes[selectedRouteIndex] ?? routes[0];
+    const bounds = new LngLatBounds([effectiveLon, effectiveLat], [effectiveLon, effectiveLat]);
     bounds.extend([destination.lng, destination.lat]);
+    if (activeRoute && activeRoute.coords.length >= 2) {
+      for (const [la, lo] of activeRoute.coords) bounds.extend([lo, la]);
+    }
     map.fitBounds(bounds, {
-      padding: 84,
-      pitch: view3DRef.current ? 34 : 0,
-      duration: getFitDuration(420),
+      padding: 88,
+      pitch: view3DRef.current ? 28 : 0,
+      bearing: 0,
+      duration: getFitDuration(440),
     });
-
-    let cancelled = false;
-    computeMapRoute(activeLat, activeLon, destination.lat, destination.lng).then((res) => {
-      if (cancelled) return;
-      if (!res) {
-        routeCbRef.current.onRouteError?.(t('Маршрут по прямой (нет связи с сервером)'));
-        return;
-      }
-      routeCbRef.current.onRouteError?.(null);
-      const routeCoords = res.coords.map(([la, lo]): [number, number] => [lo, la]);
-      setRouteLine(routeCoords, false);
-      const routeBounds = new LngLatBounds(routeCoords[0], routeCoords[0]);
-      for (const pt of routeCoords) routeBounds.extend(pt);
-      mapRef.current?.fitBounds(routeBounds, {
-        padding: 84,
-        pitch: view3DRef.current ? 34 : 0,
-        duration: getFitDuration(450),
-      });
-      routeCbRef.current.onRouteResult?.(res);
-    });
-
-    return () => {
-      cancelled = true;
-      cleanupRoute();
-      routeCbRef.current.onRouteError?.(null);
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [destination]);
+  }, [fitRouteSignal]);
 
   if (webglUnavailable) {
     return (
@@ -930,7 +1975,12 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         className={`w-full h-full ${pickMode ? 'cursor-crosshair' : ''}`}
       />
       <span className="pointer-events-none absolute bottom-[68px] right-3 z-[1] text-[10px] font-medium text-zinc-700/80 dark:text-zinc-300/70 bg-white/65 dark:bg-[#181b22]/60 backdrop-blur-sm px-2 py-0.5 rounded-lg">
-        © OpenFreeMap · OSM
+        {[
+          activePmtiles ? 'PMTiles' : '© OpenFreeMap',
+          'OSM',
+          ...(preferences.showWeatherRadar && radarUrl ? ['RainViewer'] : []),
+          ...(preferences.showHillshade ? ['AWS Terrain'] : []),
+        ].join(' · ')}
       </span>
     </div>
   );

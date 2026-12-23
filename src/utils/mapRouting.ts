@@ -12,6 +12,8 @@ export interface RouteManeuver {
   modifier?: string;
   streetName: string;
   distanceMeters: number;
+  cumDistanceM?: number;
+  location?: [number, number]; // [lat, lng]
   label: string;
 }
 
@@ -166,16 +168,16 @@ export async function searchMapPlaces(
   }
 }
 
-export async function computeMapRoute(
+export async function computeMapRoutes(
   originLat: number,
   originLng: number,
   destLat: number,
   destLng: number,
-): Promise<MapRouteResult | null> {
+): Promise<MapRouteResult[]> {
   try {
-    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destLng},${destLat}?overview=full&geometries=geojson&steps=true`;
+    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destLng},${destLat}?overview=full&geometries=geojson&steps=true&alternatives=true`;
     const res = await fetch(osrmUrl, { signal: AbortSignal.timeout(9000) });
-    if (!res.ok) return null;
+    if (!res.ok) return [];
     const data = (await res.json()) as {
       routes?: Array<{
         distance?: number;
@@ -185,48 +187,75 @@ export async function computeMapRoute(
           steps?: Array<{
             distance?: number;
             name?: string;
-            maneuver?: { type?: string; modifier?: string };
+            maneuver?: { type?: string; modifier?: string; location?: [number, number] };
           }>;
         }>;
       }>;
     };
-    const route = data.routes?.[0];
-    const rawCoords = route?.geometry?.coordinates;
-    if (!rawCoords || rawCoords.length < 2) return null;
 
-    const rawSteps = route?.legs?.[0]?.steps ?? [];
-    const steps: RouteManeuver[] = rawSteps
-      .map((s) => {
+    const rawRoutes = data.routes ?? [];
+    const results: MapRouteResult[] = [];
+
+    for (const route of rawRoutes.slice(0, 3)) {
+      const rawCoords = route?.geometry?.coordinates;
+      if (!rawCoords || rawCoords.length < 2) continue;
+
+      const rawSteps = route?.legs?.[0]?.steps ?? [];
+      let cumDist = 0;
+      const steps: RouteManeuver[] = [];
+      for (let idx = 0; idx < rawSteps.length; idx++) {
+        const s = rawSteps[idx];
         const type = s.maneuver?.type ?? 'continue';
         const modifier = s.maneuver?.modifier;
         const streetName = (s.name ?? '').trim();
         const distanceMeters = s.distance ?? 0;
-        return {
+        const stepCum = cumDist;
+        cumDist += distanceMeters;
+
+        if (idx > 0 && type === 'depart') continue;
+
+        const loc = s.maneuver?.location;
+        steps.push({
           type,
           modifier,
           streetName,
           distanceMeters,
+          cumDistanceM: stepCum,
+          ...(loc && loc.length === 2 ? { location: [loc[1], loc[0]] as [number, number] } : {}),
           label: formatManeuverLabel(type, modifier, streetName),
-        };
-      })
-      .filter((s, idx) => idx === 0 || s.type !== 'depart');
+        });
+      }
 
-    const nextManeuver =
-      steps.find((s) => s.type !== 'depart' && s.distanceMeters >= 15) ??
-      steps[1] ??
-      steps[0] ??
-      null;
+      const nextManeuver =
+        steps.find((s) => s.type !== 'depart' && s.distanceMeters >= 15) ??
+        steps[1] ??
+        steps[0] ??
+        null;
 
-    return {
-      coords: rawCoords.map(([lng, lat]) => [lat, lng]),
-      distanceMeters: route.distance ?? 0,
-      durationMillis: (route.duration ?? 0) * 1000,
-      nextManeuver,
-      steps,
-    };
+      results.push({
+        coords: rawCoords.map(([lng, lat]) => [lat, lng]),
+        distanceMeters: route.distance ?? 0,
+        durationMillis: (route.duration ?? 0) * 1000,
+        nextManeuver,
+        steps,
+      });
+    }
+
+    results.sort((a, b) => a.durationMillis - b.durationMillis);
+    return results;
   } catch {
-    return null;
+    return [];
   }
+}
+
+export async function computeMapRoute(
+  originLat: number,
+  originLng: number,
+  destLat: number,
+  destLng: number,
+): Promise<MapRouteResult | null> {
+  const routes = await computeMapRoutes(originLat, originLng, destLat, destLng);
+  return routes[0] ?? null;
 }
 
 export const MAP_SHORTCUTS_STORAGE_KEY = 'moondrive:map-shortcuts:v1';

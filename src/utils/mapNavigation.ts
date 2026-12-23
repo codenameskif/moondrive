@@ -1,0 +1,939 @@
+import { shortestAngleDelta, type MapRouteResult, type RouteManeuver } from './mapRouting';
+import {
+  getCachedOsmTile,
+  getOsmTileKey,
+  haversineDistanceMeters,
+  matchSpeedLimitAtPoint,
+  type OsmHazardPoint,
+  type OsmRoadTile,
+} from './osmRoadData';
+
+export interface RouteSnap {
+  distanceM: number;
+  segmentIndex: number;
+  progressM: number;
+  point: [number, number]; // [lat, lng]
+  bearingDeg: number;
+}
+
+export interface SharpBend {
+  startM: number;
+  endM: number;
+  apexM: number;
+  comfortSpeedKmh: number;
+  right: boolean;
+  coords: [number, number][]; // [lat, lng]
+}
+
+export interface UpcomingBendAlert {
+  distanceM: number;
+  comfortSpeedKmh: number;
+  right: boolean;
+}
+
+export interface ActiveRouteGuidance {
+  nextManeuver: RouteManeuver | null;
+  distanceToNextTurnM: number | null;
+  remainingDistanceM: number;
+  remainingDurationMs: number;
+  progressPct: number;
+  arrived: boolean;
+  upcomingBend: UpcomingBendAlert | null;
+}
+
+export interface OffRouteState {
+  strikes: number;
+  lastRerouteAt: number;
+}
+
+export const INITIAL_OFF_ROUTE_STATE: OffRouteState = {
+  strikes: 0,
+  lastRerouteAt: 0,
+};
+
+function normalizeBearingDeg(deg: number): number {
+  return ((deg % 360) + 360) % 360;
+}
+
+function signedAngleDeltaDeg(fromDeg: number, toDeg: number): number {
+  return ((((toDeg - fromDeg) % 360) + 540) % 360) - 180;
+}
+
+function computeSegmentBearingDeg(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+): number {
+  const cosLat = Math.max(0.1, Math.cos((lat1 * Math.PI) / 180));
+  const dx = (lng2 - lng1) * 111_320 * cosLat;
+  const dy = (lat2 - lat1) * 110_574;
+  return normalizeBearingDeg((Math.atan2(dx, dy) * 180) / Math.PI);
+}
+
+/**
+ * Builds cumulative distance array (meters) along a [lat, lng] route polyline.
+ */
+export function buildRouteCumulativeDistances(coords: [number, number][]): number[] {
+  const cum: number[] = new Array(coords.length).fill(0);
+  for (let i = 1; i < coords.length; i++) {
+    cum[i] =
+      cum[i - 1] +
+      haversineDistanceMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]);
+  }
+  return cum;
+}
+
+/**
+ * Interpolates a [lat, lng] point at `offsetM` meters along the route polyline.
+ */
+export function interpolatePointOnRoute(
+  coords: [number, number][],
+  cumDist: number[],
+  offsetM: number,
+): [number, number] {
+  if (coords.length === 0) return [0, 0];
+  if (coords.length === 1 || cumDist.length < coords.length) return coords[0];
+  const total = cumDist[cumDist.length - 1];
+  const clamped = Math.max(0, Math.min(total, offsetM));
+  let lo = 0;
+  let hi = cumDist.length - 1;
+  while (lo < hi - 1) {
+    const mid = (lo + hi) >>> 1;
+    if (cumDist[mid] <= clamped) lo = mid;
+    else hi = mid;
+  }
+  const segLen = cumDist[hi] - cumDist[lo];
+  const frac = segLen > 0 ? Math.max(0, Math.min(1, (clamped - cumDist[lo]) / segLen)) : 0;
+  const a = coords[lo];
+  const b = coords[hi];
+  return [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
+}
+
+/**
+ * Projects a GPS position onto the nearest segment of a route polyline.
+ * Uses a local scan window around `previousIndex` first, falling back to the
+ * full route only when further than 60 m away, with a heading penalty to avoid
+ * snapping onto opposite carriageways or return legs (ported from Horizon Maps).
+ */
+export function snapPositionToRoute(
+  coords: [number, number][],
+  cumDist: number[],
+  lat: number,
+  lng: number,
+  previousIndex: number = 0,
+  headingDeg: number | null = null,
+  maxProgressMeters: number | null = null,
+): RouteSnap | null {
+  if (coords.length < 2 || cumDist.length < coords.length) return null;
+
+  let bestDistance = Number.POSITIVE_INFINITY;
+  let bestScore = Number.POSITIVE_INFINITY;
+  let bestIndex = 0;
+  let bestFrac = 0;
+  let bestBearing = 0;
+
+  const lonScale = Math.max(0.1, Math.cos((lat * Math.PI) / 180)) * 111_320;
+  const latScale = 110_574;
+  const hasHeading = headingDeg !== null && Number.isFinite(headingDeg);
+
+  const scan = (from: number, until: number) => {
+    const end = Math.min(until, coords.length - 1);
+    for (let i = Math.max(0, from); i < end; i++) {
+      if (maxProgressMeters !== null && cumDist[i] > maxProgressMeters) break;
+
+      const ax = (coords[i][1] - lng) * lonScale;
+      const ay = (coords[i][0] - lat) * latScale;
+      const bx = (coords[i + 1][1] - lng) * lonScale;
+      const by = (coords[i + 1][0] - lat) * latScale;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const lenSq = dx * dx + dy * dy;
+
+      const frac = lenSq > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lenSq)) : 0;
+      const dist = Math.hypot(ax + dx * frac, ay + dy * frac);
+      const bearing = lenSq > 0.01 ? normalizeBearingDeg((Math.atan2(dx, dy) * 180) / Math.PI) : bestBearing;
+
+      let headingPenalty = 0;
+      if (hasHeading && lenSq > 4) {
+        const delta = Math.abs(signedAngleDeltaDeg(headingDeg as number, bearing));
+        if (delta > 135) headingPenalty = 100;
+        else if (delta > 90) headingPenalty = 35;
+      }
+
+      const score = dist + headingPenalty;
+      if (score < bestScore) {
+        bestScore = score;
+        bestDistance = dist;
+        bestIndex = i;
+        bestFrac = frac;
+        bestBearing = bearing;
+      }
+    }
+  };
+
+  scan(previousIndex - 20, previousIndex + 500);
+  if (bestDistance > 60 && maxProgressMeters === null) {
+    scan(0, coords.length - 1);
+  }
+
+  const a = coords[bestIndex];
+  const b = coords[bestIndex + 1];
+  const segLen = cumDist[bestIndex + 1] - cumDist[bestIndex];
+
+  return {
+    distanceM: bestDistance,
+    segmentIndex: bestIndex,
+    progressM: cumDist[bestIndex] + bestFrac * segLen,
+    point: [a[0] + (b[0] - a[0]) * bestFrac, a[1] + (b[1] - a[1]) * bestFrac],
+    bearingDeg: bestBearing,
+  };
+}
+
+/**
+ * Evaluates whether the driver has gone off-route and a reroute should fire.
+ * Requires 3 consecutive off-route readings (> 65 m) or an immediate severe
+ * deviation (> 140 m), respecting a 12-second cooldown between requests.
+ */
+export function evaluateOffRoute(
+  state: OffRouteState,
+  snapDistanceM: number,
+  speedKmh: number | null,
+  nowMs: number,
+  options?: { thresholdM?: number; severeM?: number; requiredStrikes?: number; cooldownMs?: number },
+): { nextState: OffRouteState; shouldReroute: boolean } {
+  const thresholdM = options?.thresholdM ?? 65;
+  const severeM = options?.severeM ?? 140;
+  const requiredStrikes = options?.requiredStrikes ?? 3;
+  const cooldownMs = options?.cooldownMs ?? 12_000;
+
+  if (!Number.isFinite(snapDistanceM)) {
+    return { nextState: state, shouldReroute: false };
+  }
+
+  if (snapDistanceM <= thresholdM) {
+    return {
+      nextState: { ...state, strikes: 0 },
+      shouldReroute: false,
+    };
+  }
+
+  // Don't churn reroutes while stationary unless very far away
+  const isSlow = speedKmh !== null && Number.isFinite(speedKmh) && speedKmh < 4;
+  if (isSlow && snapDistanceM < severeM) {
+    return { nextState: state, shouldReroute: false };
+  }
+
+  const nextStrikes = state.strikes + 1;
+  const cooldownElapsed = nowMs - state.lastRerouteAt >= cooldownMs;
+  const triggered = cooldownElapsed && (nextStrikes >= requiredStrikes || snapDistanceM >= severeM);
+
+  if (triggered) {
+    return {
+      nextState: { strikes: 0, lastRerouteAt: nowMs },
+      shouldReroute: true,
+    };
+  }
+
+  return {
+    nextState: { ...state, strikes: nextStrikes },
+    shouldReroute: false,
+  };
+}
+
+const BEND_STEP_M = 8;
+const BEND_WIN_M = 60;
+const BEND_MAX_RADIUS_M = 150;
+const BEND_MIN_TURN_DEG = 40;
+const BEND_LAT_ACC_MS2 = 3.0;
+
+/**
+ * Detects sharp bends along a route polyline by estimating curvature radius
+ * over a 60 m sliding window (ported from Horizon Maps Bends.kt).
+ * Excludes junction turns where turn-by-turn guidance already warns the driver.
+ */
+export function detectSharpBends(route: MapRouteResult): SharpBend[] {
+  const coords = route.coords;
+  if (coords.length < 3) return [];
+
+  const cumDist = buildRouteCumulativeDistances(coords);
+  const totalLen = cumDist[cumDist.length - 1];
+  if (!Number.isFinite(totalLen) || totalLen < 200) return [];
+
+  const n = Math.floor(totalLen / BEND_STEP_M);
+  if (n < 10 || n > 40_000) return [];
+
+  const headings = new Float64Array(n + 1);
+  for (let i = 0; i <= n; i++) {
+    const d = i * BEND_STEP_M;
+    const p1 = interpolatePointOnRoute(coords, cumDist, Math.max(0, d - 10));
+    const p2 = interpolatePointOnRoute(coords, cumDist, Math.min(totalLen, d + 10));
+    headings[i] = computeSegmentBearingDeg(p1[0], p1[1], p2[0], p2[1]);
+  }
+
+  const half = Math.floor(BEND_WIN_M / 2 / BEND_STEP_M);
+  const turns = new Float64Array(n + 1);
+  const radii = new Float64Array(n + 1).fill(1e9);
+  for (let i = half; i <= n - half; i++) {
+    const delta = signedAngleDeltaDeg(headings[i - half], headings[i + half]);
+    turns[i] = delta;
+    if (Math.abs(delta) > 1) {
+      radii[i] = (2 * half * BEND_STEP_M) / ((Math.abs(delta) * Math.PI) / 180);
+    }
+  }
+
+  // Exclude bends located directly at junction turns
+  const junctionOffsets: number[] = [];
+  let runningOffset = 0;
+  for (const step of route.steps) {
+    const off = step.cumDistanceM ?? runningOffset;
+    const isJunction =
+      step.type !== 'depart' &&
+      step.type !== 'continue' &&
+      step.type !== 'new name' &&
+      step.modifier !== 'straight';
+    if (isJunction) {
+      junctionOffsets.push(off);
+    }
+    runningOffset += step.distanceMeters || 0;
+  }
+
+  const out: SharpBend[] = [];
+  let i = 0;
+  while (i <= n) {
+    if (radii[i] >= BEND_MAX_RADIUS_M) {
+      i++;
+      continue;
+    }
+    const sign = turns[i] >= 0 ? 1 : -1;
+    let j = i;
+    let minR = radii[i];
+    let apexIdx = i;
+    while (
+      j + 1 <= n &&
+      radii[j + 1] < BEND_MAX_RADIUS_M &&
+      (turns[j + 1] >= 0 ? 1 : -1) === sign
+    ) {
+      j++;
+      if (radii[j] < minR) {
+        minR = radii[j];
+        apexIdx = j;
+      }
+    }
+
+    const startM = Math.max(0, (i - half) * BEND_STEP_M + (BEND_STEP_M * half) / 2);
+    const endM = Math.min(totalLen, (j + half) * BEND_STEP_M - (BEND_STEP_M * half) / 2);
+    const totalTurn = Math.abs(
+      signedAngleDeltaDeg(
+        headings[Math.max(0, i - half)],
+        headings[Math.min(n, j + half)],
+      ),
+    );
+    const nearJunction = junctionOffsets.some((off) => off > startM - 35 && off < endM + 35);
+
+    if (totalTurn >= BEND_MIN_TURN_DEG && !nearJunction && endM - startM >= 15) {
+      const comfortMps = Math.sqrt(BEND_LAT_ACC_MS2 * minR);
+      const comfortSpeedKmh = Math.max(20, Math.round((comfortMps * 3.6) / 5) * 5);
+      const bendCoords: [number, number][] = [];
+      for (let d = startM; d < endM; d += 6) {
+        bendCoords.push(interpolatePointOnRoute(coords, cumDist, d));
+      }
+      bendCoords.push(interpolatePointOnRoute(coords, cumDist, endM));
+      out.push({
+        startM,
+        endM,
+        apexM: apexIdx * BEND_STEP_M,
+        comfortSpeedKmh,
+        right: sign > 0,
+        coords: bendCoords,
+      });
+    }
+
+    i = j + 1;
+  }
+
+  return out;
+}
+
+/**
+ * Computes live guidance telemetry from the current snapped route progress.
+ */
+export function computeActiveGuidance(
+  route: MapRouteResult,
+  snap: RouteSnap | null,
+  totalPolylineDistM: number,
+  bends: SharpBend[],
+): ActiveRouteGuidance {
+  const totalRouteDist = Math.max(1, route.distanceMeters || totalPolylineDistM);
+  if (!snap) {
+    return {
+      nextManeuver: route.nextManeuver,
+      distanceToNextTurnM: route.nextManeuver ? Math.max(0, route.nextManeuver.distanceMeters) : null,
+      remainingDistanceM: route.distanceMeters,
+      remainingDurationMs: route.durationMillis,
+      progressPct: 0,
+      arrived: false,
+      upcomingBend: null,
+    };
+  }
+
+  const ratio =
+    totalPolylineDistM > 0
+      ? Math.max(0, Math.min(1, snap.progressM / totalPolylineDistM))
+      : 0;
+  const scaledProgressM = ratio * totalRouteDist;
+  const remainingDistanceM = Math.max(0, totalRouteDist - scaledProgressM);
+  const remainingDurationMs = Math.max(0, route.durationMillis * (1 - ratio));
+  const progressPct = Math.round(ratio * 1000) / 10;
+  const arrived = remainingDistanceM <= 35;
+
+  let nextManeuver: RouteManeuver | null = null;
+  let distanceToNextTurnM: number | null = null;
+
+  if (arrived) {
+    nextManeuver = route.steps[route.steps.length - 1] ?? route.nextManeuver;
+    distanceToNextTurnM = 0;
+  } else if (route.steps.length > 0) {
+    let runningOffset = 0;
+    for (let i = 0; i < route.steps.length; i++) {
+      const step = route.steps[i];
+      const stepOffset = step.cumDistanceM ?? runningOffset;
+      runningOffset += step.distanceMeters || 0;
+      if (i === 0 && step.type === 'depart') continue;
+      if (stepOffset > scaledProgressM + 8) {
+        nextManeuver = step;
+        distanceToNextTurnM = Math.max(0, Math.round(stepOffset - scaledProgressM));
+        break;
+      }
+    }
+    if (!nextManeuver) {
+      nextManeuver = route.steps[route.steps.length - 1] ?? route.nextManeuver;
+      distanceToNextTurnM = Math.round(remainingDistanceM);
+    }
+  } else {
+    nextManeuver = route.nextManeuver;
+    distanceToNextTurnM = Math.round(remainingDistanceM);
+  }
+
+  let upcomingBend: UpcomingBendAlert | null = null;
+  for (const bend of bends) {
+    const distToBend = bend.startM - snap.progressM;
+    if (distToBend >= -15 && distToBend <= 500) {
+      upcomingBend = {
+        distanceM: Math.max(0, Math.round(distToBend / 10) * 10),
+        comfortSpeedKmh: bend.comfortSpeedKmh,
+        right: bend.right,
+      };
+      break;
+    }
+  }
+
+  return {
+    nextManeuver,
+    distanceToNextTurnM,
+    remainingDistanceM,
+    remainingDurationMs,
+    progressPct,
+    arrived,
+    upcomingBend,
+  };
+}
+
+/**
+ * Returns the 3x3 OSM tile keys surrounding `centerLat, centerLng` (~6.6 x 4.4 km).
+ */
+export function getSurroundingTileKeys(centerLat: number, centerLng: number): string[] {
+  const step = 0.02;
+  const keys: string[] = [];
+  for (let dLat = -1; dLat <= 1; dLat++) {
+    for (let dLng = -1; dLng <= 1; dLng++) {
+      keys.push(getOsmTileKey(centerLat + dLat * step, centerLng + dLng * step));
+    }
+  }
+  return Array.from(new Set(keys));
+}
+
+/**
+ * Returns deduplicated OSM tile keys covering the upcoming corridor along an
+ * active route polyline so road signs/cameras/crossings load ahead of arrival.
+ */
+export function getRouteCorridorTileKeys(
+  coords: [number, number][],
+  cumDist: number[],
+  fromM = 0,
+  lookaheadM = 3500,
+): string[] {
+  if (coords.length < 2 || cumDist.length < coords.length) return [];
+  const totalLen = cumDist[cumDist.length - 1];
+  const start = Math.max(0, fromM);
+  const end = Math.min(totalLen, start + lookaheadM);
+  if (end <= start) return [];
+
+  const keys = new Set<string>();
+  const stepM = 650;
+  for (let d = start; d <= end; d += stepM) {
+    const pt = interpolatePointOnRoute(coords, cumDist, d);
+    keys.add(getOsmTileKey(pt[0], pt[1]));
+  }
+  const endPt = interpolatePointOnRoute(coords, cumDist, end);
+  keys.add(getOsmTileKey(endPt[0], endPt[1]));
+  return Array.from(keys);
+}
+
+/**
+ * Checks whether a point lies within thresholdM of a route polyline (using
+ * downsampled segment checks for speed).
+ */
+export function isHazardNearRoute(
+  lat: number,
+  lon: number,
+  routeCoords: [number, number][],
+  thresholdM = 28,
+): boolean {
+  if (routeCoords.length < 2) return false;
+  const cosLat = Math.cos((lat * Math.PI) / 180);
+  const latScale = 111_320;
+  const lonScale = 111_320 * cosLat;
+  const threshSq = thresholdM * thresholdM;
+  // Coarse bounding reject (~0.0005 deg padding ~ 55 m)
+  const degPad = Math.max(0.0005, thresholdM / 90_000);
+
+  for (let i = 0; i < routeCoords.length - 1; i++) {
+    const aLat = routeCoords[i][0];
+    const aLon = routeCoords[i][1];
+    const bLat = routeCoords[i + 1][0];
+    const bLon = routeCoords[i + 1][1];
+    const minLa = aLat < bLat ? aLat : bLat;
+    const maxLa = aLat > bLat ? aLat : bLat;
+    const minLo = aLon < bLon ? aLon : bLon;
+    const maxLo = aLon > bLon ? aLon : bLon;
+    if (lat < minLa - degPad || lat > maxLa + degPad || lon < minLo - degPad || lon > maxLo + degPad) {
+      continue;
+    }
+
+    const ax = (aLon - lon) * lonScale;
+    const ay = (aLat - lat) * latScale;
+    const bx = (bLon - lon) * lonScale;
+    const by = (bLat - lat) * latScale;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    let t = 0;
+    if (lenSq > 0.001) {
+      t = -(ax * dx + ay * dy) / lenSq;
+      if (t < 0) t = 0;
+      else if (t > 1) t = 1;
+    }
+    const px = ax + t * dx;
+    const py = ay + t * dy;
+    if (px * px + py * py <= threshSq) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Collects deduplicated road hazard & sign points (cameras, level crossings,
+ * STOP signs, traffic signals, pedestrian crossings) from cached OSM tiles
+ * surrounding the given coordinate, keeping high-priority points first.
+ */
+export function collectVisibleOsmHazards(
+  centerLat: number,
+  centerLng: number,
+  maxCount = 260,
+  extraTileKeys: string[] = [],
+): OsmHazardPoint[] {
+  const keys = Array.from(new Set([...getSurroundingTileKeys(centerLat, centerLng), ...extraTileKeys]));
+  const seen = new Set<string>();
+  const highPriority: OsmHazardPoint[] = [];
+  const secondary: OsmHazardPoint[] = [];
+
+  for (const key of keys) {
+    const tile = getCachedOsmTile(key);
+    if (!tile) continue;
+    for (const hz of tile.hazards) {
+      if (hz.kind === 'tunnel') continue;
+      if (seen.has(hz.id)) continue;
+      seen.add(hz.id);
+      if (hz.kind === 'camera' || hz.kind === 'crossing' || hz.kind === 'stop') {
+        highPriority.push(hz);
+      } else {
+        secondary.push(hz);
+      }
+    }
+  }
+
+  const remaining = Math.max(0, maxCount - highPriority.length);
+  return [...highPriority, ...secondary.slice(0, remaining)];
+}
+
+export function formatEtaTime(durationMs: number, nowMs: number = Date.now()): string {
+  if (!Number.isFinite(durationMs) || durationMs <= 0) return '';
+  const arrival = new Date(nowMs + durationMs);
+  const hh = String(arrival.getHours()).padStart(2, '0');
+  const mm = String(arrival.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export interface UpcomingSpeedLimitChange {
+  limitKmh: number;
+  distanceM: number;
+  point: [number, number]; // [lat, lng]
+}
+
+/**
+ * Scans the active route ahead (20..900 m) against cached OSM road tiles to
+ * find the next posted speed limit change, ignoring short (<45 m) junction blips
+ * (ported from Horizon Maps RouteLimitsAhead.kt).
+ */
+export function findUpcomingSpeedLimitChange(
+  coords: [number, number][],
+  cumDist: number[],
+  progressM: number,
+  currentLimitKmh: number | null,
+  explicitTiles?: OsmRoadTile[],
+): UpcomingSpeedLimitChange | null {
+  if (coords.length < 2 || cumDist.length < coords.length) return null;
+  const totalLen = cumDist[cumDist.length - 1];
+  const fromM = Math.max(0, progressM + 20);
+  const toM = Math.min(totalLen, progressM + 900);
+  if (toM <= fromM + 40) return null;
+
+  const tilesMap = new Map<string, OsmRoadTile>();
+  if (explicitTiles) {
+    for (const tile of explicitTiles) {
+      tilesMap.set(tile.key, tile);
+    }
+  } else {
+    for (let d = fromM; d <= toM; d += 180) {
+      const pt = interpolatePointOnRoute(coords, cumDist, d);
+      const key = getOsmTileKey(pt[0], pt[1]);
+      if (!tilesMap.has(key)) {
+        const cached = getCachedOsmTile(key);
+        if (cached) tilesMap.set(key, cached);
+      }
+    }
+  }
+  const tiles = Array.from(tilesMap.values());
+  if (tiles.length === 0) return null;
+
+  const stepM = 25;
+  const sections: Array<{ startM: number; endM: number; limitKmh: number; point: [number, number] }> = [];
+
+  for (let d = fromM; d <= toM; d += stepM) {
+    const pt = interpolatePointOnRoute(coords, cumDist, d);
+    const prev = interpolatePointOnRoute(coords, cumDist, Math.max(0, d - 12));
+    const next = interpolatePointOnRoute(coords, cumDist, Math.min(totalLen, d + 12));
+    const bearing = computeSegmentBearingDeg(prev[0], prev[1], next[0], next[1]);
+    const limit = matchSpeedLimitAtPoint(pt[0], pt[1], bearing, tiles);
+    if (limit === null) continue;
+
+    const last = sections[sections.length - 1];
+    if (last && last.limitKmh === limit && d - last.endM <= stepM + 10) {
+      last.endM = d;
+    } else {
+      sections.push({ startM: d, endM: d + stepM, limitKmh: limit, point: pt });
+    }
+  }
+
+  for (const sec of sections) {
+    if (sec.endM - sec.startM < 45) continue;
+    if (currentLimitKmh !== null && sec.limitKmh === currentLimitKmh) continue;
+    return {
+      limitKmh: sec.limitKmh,
+      distanceM: Math.max(10, Math.round((sec.startM - progressM) / 10) * 10),
+      point: sec.point,
+    };
+  }
+
+  return null;
+}
+
+export interface DynamicCameraTarget {
+  zoom: number;
+  pitch: number;
+  flatteningForTurn: boolean;
+}
+
+/**
+ * Computes dynamic camera zoom (based on speed) and pitch (flattens gently
+ * toward 2D before complex turns/roundabouts so junction geometry is clear).
+ */
+export function computeDynamicCameraTarget(
+  view3D: boolean,
+  speedKmh: number,
+  guidance: ActiveRouteGuidance | null,
+  autoZoom: boolean,
+  flattenAtTurns: boolean,
+  fallbackZoom: number,
+): DynamicCameraTarget {
+  const safeSpeed = Number.isFinite(speedKmh) ? Math.max(0, speedKmh) : 0;
+
+  let zoom = fallbackZoom;
+  if (autoZoom) {
+    if (safeSpeed < 35) zoom = view3D ? 16.4 : 15.5;
+    else if (safeSpeed < 65) zoom = view3D ? 15.8 : 14.9;
+    else if (safeSpeed < 95) zoom = view3D ? 15.0 : 14.2;
+    else zoom = view3D ? 14.1 : 13.3;
+  }
+
+  const maneuverType = guidance?.nextManeuver?.type ?? '';
+  const isTurnManeuver =
+    maneuverType !== '' &&
+    maneuverType !== 'depart' &&
+    maneuverType !== 'continue' &&
+    maneuverType !== 'new name' &&
+    maneuverType !== 'arrive';
+  const distToTurn = guidance?.distanceToNextTurnM ?? null;
+  const flatteningForTurn = Boolean(
+    view3D &&
+      flattenAtTurns &&
+      isTurnManeuver &&
+      distToTurn !== null &&
+      distToTurn <= 140 &&
+      distToTurn >= 0,
+  );
+
+  const pitch = view3D
+    ? flatteningForTurn
+      ? 10
+      : Math.round(Math.max(42, Math.min(62, 42 + (Math.min(110, safeSpeed) / 110) * 20)))
+    : 0;
+  if (flatteningForTurn && autoZoom) {
+    zoom = Math.min(17.0, zoom + 0.5);
+  }
+
+  return { zoom, pitch, flatteningForTurn };
+}
+
+export interface NextTurnArrow {
+  lat: number;
+  lng: number;
+  bearingDeg: number;
+}
+
+/**
+ * Computes the placement & outgoing road bearing for the bold white arrow
+ * rendered directly on the upcoming turn/roundabout junction along the route.
+ */
+export function computeNextTurnArrow(
+  route: MapRouteResult | null,
+  cumDist: number[],
+  guidance: ActiveRouteGuidance | null,
+): NextTurnArrow | null {
+  if (!route || route.coords.length < 2 || cumDist.length < route.coords.length || !guidance) {
+    return null;
+  }
+  const m = guidance.nextManeuver;
+  if (
+    !m ||
+    m.type === 'depart' ||
+    m.type === 'arrive' ||
+    m.type === 'continue' ||
+    m.type === 'new name' ||
+    typeof m.cumDistanceM !== 'number'
+  ) {
+    return null;
+  }
+  if (guidance.distanceToNextTurnM !== null && guidance.distanceToNextTurnM > 1200) {
+    return null;
+  }
+
+  const totalLen = cumDist[cumDist.length - 1];
+  const at = m.location ?? interpolatePointOnRoute(route.coords, cumDist, m.cumDistanceM);
+  const ahead = interpolatePointOnRoute(
+    route.coords,
+    cumDist,
+    Math.min(totalLen, m.cumDistanceM + 26),
+  );
+  const behind = interpolatePointOnRoute(
+    route.coords,
+    cumDist,
+    Math.max(0, m.cumDistanceM - 10),
+  );
+  const useAhead =
+    Math.abs(ahead[0] - at[0]) > 1e-6 || Math.abs(ahead[1] - at[1]) > 1e-6;
+  const bearingDeg = useAhead
+    ? computeSegmentBearingDeg(at[0], at[1], ahead[0], ahead[1])
+    : computeSegmentBearingDeg(behind[0], behind[1], at[0], at[1]);
+
+  return { lat: at[0], lng: at[1], bearingDeg };
+}
+
+export interface PersistedRouteTarget {
+  destination: { name: string; address?: string; lat: number; lng: number };
+  selectedRouteIndex: number;
+  savedAt: number;
+}
+
+export const ACTIVE_ROUTE_STORAGE_KEY = 'moondrive:active-route:v1';
+const ACTIVE_ROUTE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+export function saveActiveRouteDestination(
+  destination: { name: string; address?: string; lat: number; lng: number },
+  selectedRouteIndex = 0,
+): void {
+  try {
+    const payload: PersistedRouteTarget = {
+      destination,
+      selectedRouteIndex,
+      savedAt: Date.now(),
+    };
+    localStorage.setItem(ACTIVE_ROUTE_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota / privacy errors
+  }
+}
+
+export function loadActiveRouteDestination(nowMs: number = Date.now()): PersistedRouteTarget | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_ROUTE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedRouteTarget>;
+    const dest = parsed?.destination;
+    if (
+      !dest ||
+      typeof dest.name !== 'string' ||
+      typeof dest.lat !== 'number' ||
+      typeof dest.lng !== 'number' ||
+      !Number.isFinite(dest.lat) ||
+      !Number.isFinite(dest.lng)
+    ) {
+      return null;
+    }
+    const savedAt = typeof parsed.savedAt === 'number' ? parsed.savedAt : 0;
+    if (!savedAt || nowMs - savedAt > ACTIVE_ROUTE_MAX_AGE_MS) {
+      localStorage.removeItem(ACTIVE_ROUTE_STORAGE_KEY);
+      return null;
+    }
+    return {
+      destination: {
+        name: dest.name,
+        ...(typeof dest.address === 'string' ? { address: dest.address } : {}),
+        lat: dest.lat,
+        lng: dest.lng,
+      },
+      selectedRouteIndex:
+        typeof parsed.selectedRouteIndex === 'number' && parsed.selectedRouteIndex >= 0
+          ? Math.floor(parsed.selectedRouteIndex)
+          : 0,
+      savedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearActiveRouteDestination(): void {
+  try {
+    localStorage.removeItem(ACTIVE_ROUTE_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
+/**
+ * Finds the nearest upcoming road sign (stop, traffic_signal, crossing_ped)
+ * strictly ahead of the vehicle within maxRangeM for gentle chime feedback.
+ */
+export function findClosestAheadRoadSign(
+  lat: number,
+  lon: number,
+  headingDeg: number,
+  maxRangeM = 140,
+  explicitTiles?: OsmRoadTile[],
+): OsmHazardPoint | null {
+  const hazards = explicitTiles
+    ? explicitTiles.flatMap((tile) => tile.hazards)
+    : collectVisibleOsmHazards(lat, lon, 260);
+  let best: OsmHazardPoint | null = null;
+  let bestDist = Infinity;
+
+  for (const hz of hazards) {
+    if (hz.kind !== 'stop' && hz.kind !== 'traffic_signal' && hz.kind !== 'crossing_ped') {
+      continue;
+    }
+    const dist = haversineDistanceMeters(lat, lon, hz.lat, hz.lon);
+    if (dist > maxRangeM || dist < 12) continue;
+    const bearing = computeSegmentBearingDeg(lat, lon, hz.lat, hz.lon);
+    const angleDiff = Math.abs(shortestAngleDelta(headingDeg, bearing));
+    if (angleDiff > 35) continue;
+    const lateral = dist * Math.sin((angleDiff * Math.PI) / 180);
+    if (lateral > 22) continue;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = hz;
+    }
+  }
+  return best;
+}
+
+export interface UpcomingRouteSignMatch {
+  hazard: OsmHazardPoint;
+  distanceM: number;
+}
+
+/**
+ * Finds the nearest upcoming STOP sign, traffic signal, or pedestrian crossing
+ * strictly along the active route polyline ahead of the vehicle's progress.
+ */
+export function findClosestAheadRouteSign(
+  coords: [number, number][],
+  cumDist: number[],
+  progressM: number,
+  segmentIndex = 0,
+  maxRangeM = 175,
+  explicitTiles?: OsmRoadTile[],
+): UpcomingRouteSignMatch | null {
+  if (coords.length < 2 || cumDist.length < coords.length) return null;
+  const totalLen = cumDist[cumDist.length - 1];
+  const fromM = Math.max(0, progressM + 10);
+  const toM = Math.min(totalLen, progressM + maxRangeM);
+  if (toM <= fromM) return null;
+
+  const corridorKeys = getRouteCorridorTileKeys(coords, cumDist, progressM, maxRangeM + 200);
+  const hazards: OsmHazardPoint[] = explicitTiles
+    ? explicitTiles.flatMap((tile) => tile.hazards)
+    : (() => {
+        const seen = new Set<string>();
+        const out: OsmHazardPoint[] = [];
+        for (const k of corridorKeys) {
+          const tile = getCachedOsmTile(k);
+          if (!tile) continue;
+          for (const hz of tile.hazards) {
+            if (hz.kind !== 'stop' && hz.kind !== 'traffic_signal' && hz.kind !== 'crossing_ped') {
+              continue;
+            }
+            if (seen.has(hz.id)) continue;
+            seen.add(hz.id);
+            out.push(hz);
+          }
+        }
+        return out;
+      })();
+
+  let best: OsmHazardPoint | null = null;
+  let bestAhead = Infinity;
+  const searchStart = Math.max(0, segmentIndex - 1);
+
+  for (const hz of hazards) {
+    if (hz.kind !== 'stop' && hz.kind !== 'traffic_signal' && hz.kind !== 'crossing_ped') {
+      continue;
+    }
+    const snap = snapPositionToRoute(coords, cumDist, hz.lat, hz.lon, searchStart, null);
+    if (!snap || snap.distanceM > 26) continue;
+    const aheadM = snap.progressM - progressM;
+    if (aheadM < 10 || aheadM > maxRangeM) continue;
+    if (aheadM < bestAhead) {
+      bestAhead = aheadM;
+      best = hz;
+    }
+  }
+
+  if (!best) return null;
+  return {
+    hazard: best,
+    distanceM: Math.max(10, Math.round(bestAhead / 10) * 10),
+  };
+}
