@@ -58,7 +58,6 @@ export const MaintTab: React.FC<MaintTabProps> = ({
   settings,
   maint,
   currencySymbol,
-  hasTpmsData,
   logTitle,
   setLogTitle,
   logNote,
@@ -118,40 +117,12 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             {t('Обслуживание')}
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            {t('Компас и TPMS на главном экране, пробег, интервалы ТО, единицы измерения, топливо, сезонная резина и журнал обслуживания')}
+            {t('Пробег, интервалы ТО, единицы измерения, топливо, сезонная резина и журнал обслуживания')}
           </p>
         </div>
 
         {/* Виджеты главного экрана */}
         <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
-          <ToggleCard
-            grouped
-            label={t('Компас на главном экране')}
-            hint={t('Всегда показывает стороны света и курс в левом верхнем углу')}
-            checked={settings.launcherLayout.showHomeCompass}
-            onChange={(showHomeCompass) =>
-              onUpdateSettings((p) => ({
-                ...p,
-                launcherLayout: { ...p.launcherLayout, showHomeCompass },
-              }))
-            }
-          />
-          <ToggleCard
-            grouped
-            label={t('Давление в шинах (TPMS)')}
-            hint={
-              hasTpmsData
-                ? t('Данные TPMS поступают — виджет отображается на главном экране')
-                : t('Отображается автоматически на главном экране, когда поступают данные из OBD-II или Bluetooth')
-            }
-            checked={settings.launcherLayout.showHomeTpms}
-            onChange={(showHomeTpms) =>
-              onUpdateSettings((p) => ({
-                ...p,
-                launcherLayout: { ...p.launcherLayout, showHomeTpms },
-              }))
-            }
-          />
           <ToggleCard
             grouped
             label={t('Обслуживание на главном экране')}

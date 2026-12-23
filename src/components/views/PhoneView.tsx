@@ -410,7 +410,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
           <button
             type="button"
             onClick={requestPhonePermission}
-            className="min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[42px] px-4 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
           >
             {t('Разрешить доступ')}
@@ -429,7 +429,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
           <button
             type="button"
             onClick={onEnableBluetooth}
-            className="min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[42px] px-4 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
           >
             {t('Включить Bluetooth')}
@@ -613,7 +613,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
               })}
             </div>
 
-            <div className="flex items-center gap-1 pb-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 pb-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -622,7 +622,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                 }}
                 title={t('Поиск')}
                 aria-label={t('Поиск')}
-                className={`w-9 h-9 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
+                className={`w-11 h-11 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
                   searchOpen
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
                     : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-700'
@@ -636,7 +636,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                 onClick={() => void syncFromHeadUnitOrBrowser()}
                 title={t('Синхронизировать с телефоном')}
                 aria-label={t('Синхронизировать с телефоном')}
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-700 car-transition cursor-pointer"
+                className="w-11 h-11 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-700 car-transition cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
               </button>
@@ -649,7 +649,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                     title={t('Очистить недавние')}
                     aria-label={t('Очистить недавние')}
                     aria-expanded={Boolean(confirmClearLogs)}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
+                    className={`w-11 h-11 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
                       confirmClearLogs
                         ? 'bg-red-500/15 text-red-600 dark:text-red-400'
                         : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-700'
@@ -664,7 +664,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                   onClick={() => setAddFormOpen((v) => !v)}
                   title={t('Добавить контакт')}
                   aria-label={t('Добавить контакт')}
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
+                  className={`w-11 h-11 rounded-xl flex items-center justify-center car-transition cursor-pointer ${
                     addFormOpen
                       ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
                       : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-700'
@@ -713,7 +713,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t('Поиск по имени или номеру...')}
-                className="w-full h-10 pl-10 pr-9 rounded-xl bg-zinc-100/80 dark:bg-white/[0.06] text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none"
+                className="w-full h-11 pl-10 pr-10 rounded-xl bg-zinc-100/80 dark:bg-white/[0.06] text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none"
               />
               {search && (
                 <button
@@ -732,26 +732,26 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
           {addFormOpen && activeTab !== 'recent' && (
             <form
               onSubmit={handleAddContact}
-              className="shrink-0 p-3 md-card flex flex-wrap items-center gap-2"
+              className="shrink-0 p-3.5 md-card flex flex-wrap items-center gap-2.5"
             >
               <input
                 type="text"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder={t('Имя контакта')}
-                className="flex-1 min-w-[130px] h-9 px-3 rounded-xl bg-zinc-100/80 dark:bg-white/[0.06] text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none"
+                className="flex-1 min-w-[130px] h-11 px-3.5 rounded-xl bg-zinc-100/80 dark:bg-white/[0.06] text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none"
               />
               <input
                 type="tel"
                 value={newNumber}
                 onChange={(e) => setNewNumber(e.target.value)}
                 placeholder={t('Номер телефона')}
-                className="flex-1 min-w-[130px] h-9 px-3 rounded-xl bg-zinc-100/80 dark:bg-white/[0.06] text-xs font-mono-tabular text-zinc-900 dark:text-zinc-100 focus:outline-none"
+                className="flex-1 min-w-[130px] h-11 px-3.5 rounded-xl bg-zinc-100/80 dark:bg-white/[0.06] text-sm font-mono-tabular text-zinc-900 dark:text-zinc-100 focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={!newNumber.trim()}
-                className="h-9 px-3.5 rounded-xl text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                className="h-11 px-4 rounded-xl text-xs font-semibold disabled:opacity-40 cursor-pointer"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
               >
                 {t('Сохранить')}
@@ -774,7 +774,8 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
           )}
 
           {/* Rows */}
-          <div ref={listScrollRef} className="flex-1 min-h-0 overflow-y-auto car-scroll space-y-2 pr-0.5">
+          <div ref={listScrollRef} className="flex-1 min-h-0 overflow-y-auto car-scroll pr-0.5">
+            <div key={activeTab} className="min-h-full space-y-2 md-subpanel-spring-in">
             {activeTab === 'recent' ? (
               filteredLogs.length === 0 ? (
                 <div className="h-full min-h-[120px] sm:min-h-[160px] flex flex-col items-start justify-center text-left gap-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400 px-3 max-w-sm mx-auto">
@@ -790,9 +791,9 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                       type="button"
                       disabled={!canDial}
                       onClick={() => startCall(log.name, log.number)}
-                      className="w-full px-4 py-3 md-card hover:bg-zinc-50/80 dark:hover:bg-[#333742]/80 disabled:opacity-50 flex items-center gap-3.5 text-left car-transition cursor-pointer"
+                      className="w-full min-h-[60px] px-4 py-3 md-card hover:bg-zinc-50/80 dark:hover:bg-[#333742]/80 disabled:opacity-50 flex items-center gap-3.5 text-left car-transition cursor-pointer"
                     >
-                      <span className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-white/[0.08] flex items-center justify-center text-xs font-semibold text-zinc-700 dark:text-zinc-300 shrink-0">
+                      <span className="w-10 h-10 rounded-full bg-zinc-100 dark:bg-white/[0.08] flex items-center justify-center text-sm font-semibold text-zinc-700 dark:text-zinc-300 shrink-0">
                         {getInitial(log.name)}
                       </span>
 
@@ -846,15 +847,15 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
               filteredContacts.map((contact) => (
                 <div
                   key={contact.id}
-                  className="w-full px-4 py-3 md-card flex items-center gap-3.5"
+                  className="w-full min-h-[60px] px-4 py-3 md-card flex items-center gap-3.5"
                 >
                   <button
                     type="button"
                     disabled={!canDial}
                     onClick={() => startCall(contact.name, contact.number)}
-                    className="flex-1 min-w-0 flex items-center gap-3.5 text-left disabled:opacity-50 cursor-pointer"
+                    className="flex-1 min-w-0 min-h-[44px] flex items-center gap-3.5 text-left disabled:opacity-50 cursor-pointer"
                   >
-                    <span className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-white/[0.08] flex items-center justify-center text-xs font-semibold text-zinc-700 dark:text-zinc-300 shrink-0">
+                    <span className="w-10 h-10 rounded-full bg-zinc-100 dark:bg-white/[0.08] flex items-center justify-center text-sm font-semibold text-zinc-700 dark:text-zinc-300 shrink-0">
                       {getInitial(contact.name)}
                     </span>
 
@@ -871,7 +872,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                     type="button"
                     onClick={() => toggleFavoriteContact(contact.id)}
                     aria-label={contact.favorite ? t('Убрать из избранного') : t('В избранное')}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer shrink-0 ${
+                    className={`w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer shrink-0 ${
                       contact.favorite
                         ? 'text-[var(--accent-color)]'
                         : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'
@@ -888,14 +889,14 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                           removeContact(contact.id);
                           setConfirmDeleteContactId(null);
                         }}
-                        className="min-h-[40px] px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                        className="min-h-[42px] px-3.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
                       >
                         {t('Удалить')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteContactId(null)}
-                        className="min-h-[40px] px-2.5 rounded-xl bg-zinc-100 dark:bg-white/[0.08] text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                        className="min-h-[42px] px-3 rounded-xl bg-zinc-100 dark:bg-white/[0.08] text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
                       >
                         {t('Отмена')}
                       </button>
@@ -906,7 +907,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                         type="button"
                         onClick={() => setConfirmDeleteContactId(contact.id)}
                         aria-label={t('Удалить контакт {}', contact.name)}
-                        className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-400 hover:text-red-500 cursor-pointer shrink-0"
+                        className="w-11 h-11 rounded-xl flex items-center justify-center text-zinc-400 hover:text-red-500 cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -916,7 +917,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                         disabled={!canDial}
                         onClick={() => startCall(contact.name, contact.number)}
                         aria-label={t('Позвонить {}', contact.name)}
-                        className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-40 cursor-pointer shrink-0"
+                        className="w-11 h-11 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-40 cursor-pointer shrink-0"
                       >
                         <Phone className="w-4 h-4" />
                       </button>
@@ -925,6 +926,7 @@ export const PhoneView: React.FC<PhoneViewProps> = ({ hardware, onEnableBluetoot
                 </div>
               ))
             )}
+            </div>
           </div>
         </section>
       </div>

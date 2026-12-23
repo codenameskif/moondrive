@@ -147,115 +147,176 @@ export const EngineWarmupCardWidget = React.memo<EngineWarmupCardWidgetProps>(({
  </div>
  </div>
 
- {/* Main readout */}
- <div className="flex-1 min-h-0 flex flex-col justify-center gap-2.5">
- <div className="flex items-baseline justify-between gap-2">
- <div className="flex items-baseline gap-1 min-w-0">
- <span
- className={`font-mono-tabular font-bold leading-none text-zinc-900 dark:text-zinc-100 ${
- isFull
- ? 'text-5xl sm:text-6xl'
- : isColumn || isExpandedStyle
- ? 'text-4xl'
- : 'text-3xl'
- }`}
- >
- {displayTemp !== null ? displayTemp : '—'}
- </span>
- <span
- className={`font-medium text-zinc-500 dark:text-zinc-400 ${
- isFull ? 'text-xl' : 'text-sm'
- }`}
- >
- {unit}
- </span>
- <span
- className={`font-mono-tabular text-zinc-400 dark:text-zinc-500 ml-1 ${
- isFull ? 'text-base' : 'text-xs'
- }`}
- >
- / {displayTarget}
- {unit}
- </span>
- </div>
- <span
- className={`font-mono-tabular font-bold leading-none ${
- isReady
- ? 'text-emerald-600 dark:text-emerald-400'
- : 'text-zinc-700 dark:text-zinc-200'
- } ${isFull ? 'text-2xl' : 'text-sm'}`}
- >
- {hasTemp ? `${pct}%` : '—'}
- </span>
- </div>
+      {/* Main readout & horizontal layout in full mode */}
+      {isFull ? (
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[minmax(0,1.25fr)_minmax(240px,0.9fr)] items-center gap-5 sm:gap-6">
+          <div className="flex flex-col justify-center gap-3.5 min-w-0">
+            <div className="flex items-baseline justify-between gap-3">
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                <span className="font-mono-tabular font-bold leading-none text-zinc-900 dark:text-zinc-100 text-6xl sm:text-7xl">
+                  {displayTemp !== null ? displayTemp : '—'}
+                </span>
+                <span className="font-medium text-zinc-500 dark:text-zinc-400 text-2xl">
+                  {unit}
+                </span>
+                <span className="font-mono-tabular text-zinc-400 dark:text-zinc-500 ml-1.5 text-lg">
+                  / {displayTarget}
+                  {unit}
+                </span>
+              </div>
+              <span
+                className={`font-mono-tabular font-bold leading-none text-3xl sm:text-4xl ${
+                  isReady
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-zinc-800 dark:text-zinc-100'
+                }`}
+              >
+                {hasTemp ? `${pct}%` : '—'}
+              </span>
+            </div>
 
- {/* Segmented thermal progress bar */}
- <div
- className={`relative w-full rounded-full overflow-hidden bg-zinc-200/80 dark:bg-white/[0.08] ${
- isFull ? 'h-3.5' : 'h-2.5'
- }`}
- role="progressbar"
- aria-valuenow={pct}
- aria-valuemin={0}
- aria-valuemax={100}
- >
- <div
- className={`h-full rounded-full car-transition ${toneBar}`}
- style={{ width: `${pct}%` }}
- />
- {SEGMENT_DIVIDERS.map((pos) => (
- <span
- key={pos}
- aria-hidden="true"
- className="absolute inset-y-0 w-[2px] bg-white/80 dark:bg-[#1B1E24]/80"
- style={{ left: `${pos}%` }}
- />
- ))}
- </div>
- </div>
+            <div
+              className="relative w-full h-4 rounded-full overflow-hidden bg-zinc-200/80 dark:bg-white/[0.08]"
+              role="progressbar"
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className={`h-full rounded-full car-transition ${toneBar}`}
+                style={{ width: `${pct}%` }}
+              />
+              {SEGMENT_DIVIDERS.map((pos) => (
+                <span
+                  key={pos}
+                  aria-hidden="true"
+                  className="absolute inset-y-0 w-[2px] bg-white/80 dark:bg-[#1B1E24]/80"
+                  style={{ left: `${pos}%` }}
+                />
+              ))}
+            </div>
+          </div>
 
- {/* Extra readouts in column / full */}
- {(isColumn || isFull) && (
- <div className={`grid ${isFull ? 'grid-cols-3' : 'grid-cols-2'} gap-2 shrink-0`}>
- <div className="rounded-2xl bg-amber-500/[0.11] dark:bg-orange-400/[0.12] px-3 py-2 flex items-center gap-2.5 min-w-0">
- <Flame className="w-4 h-4 text-amber-600 dark:text-orange-400 shrink-0"/>
- <div className="min-w-0">
- <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 dark:text-zinc-400 truncate">
- {t('Масло')}
- </div>
- <div className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100">
- {displayOil !== null ? `${displayOil} ${unit}` : '—'}
- </div>
- </div>
- </div>
+          <div className="grid grid-cols-3 md:grid-cols-1 gap-2.5">
+            <div className="rounded-2xl bg-amber-500/[0.12] dark:bg-orange-400/[0.13] px-4 py-3 flex items-center gap-3 min-w-0">
+              <Flame className="w-5 h-5 text-amber-600 dark:text-orange-400 shrink-0" />
+              <div className="min-w-0 flex-1 flex md:flex-row flex-col md:items-baseline md:justify-between gap-0.5">
+                <div className="text-[11px] uppercase tracking-wider font-semibold text-zinc-600 dark:text-zinc-400 truncate">
+                  {t('Масло')}
+                </div>
+                <div className="font-mono-tabular text-lg sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100 shrink-0">
+                  {displayOil !== null ? `${displayOil} ${unit}` : '—'}
+                </div>
+              </div>
+            </div>
 
- <div className="rounded-2xl bg-blue-500/[0.11] dark:bg-sky-400/[0.12] px-3 py-2 flex items-center gap-2.5 min-w-0">
- <Wind className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0"/>
- <div className="min-w-0">
- <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 dark:text-zinc-400 truncate">
- {t('Улица')}
- </div>
- <div className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100">
- {displayOut !== null ? `${displayOut} ${unit}` : '—'}
- </div>
- </div>
- </div>
+            <div className="rounded-2xl bg-blue-500/[0.12] dark:bg-sky-400/[0.13] px-4 py-3 flex items-center gap-3 min-w-0">
+              <Wind className="w-5 h-5 text-blue-600 dark:text-sky-400 shrink-0" />
+              <div className="min-w-0 flex-1 flex md:flex-row flex-col md:items-baseline md:justify-between gap-0.5">
+                <div className="text-[11px] uppercase tracking-wider font-semibold text-zinc-600 dark:text-zinc-400 truncate">
+                  {t('Улица')}
+                </div>
+                <div className="font-mono-tabular text-lg sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100 shrink-0">
+                  {displayOut !== null ? `${displayOut} ${unit}` : '—'}
+                </div>
+              </div>
+            </div>
 
- {isFull && (
- <div className="rounded-2xl bg-cyan-500/[0.11] dark:bg-cyan-400/[0.12] px-3 py-2 flex items-center gap-2.5 min-w-0">
- <Droplets className="w-4 h-4 text-cyan-600 dark:text-cyan-300 shrink-0"/>
- <div className="min-w-0">
- <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 dark:text-zinc-400 truncate">
- {t('ОЖ')}
- </div>
- <div className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100">
- {displayTarget} {unit}
- </div>
- </div>
- </div>
- )}
- </div>
- )}
- </section>
+            <div className="rounded-2xl bg-cyan-500/[0.12] dark:bg-cyan-400/[0.13] px-4 py-3 flex items-center gap-3 min-w-0">
+              <Droplets className="w-5 h-5 text-cyan-600 dark:text-cyan-300 shrink-0" />
+              <div className="min-w-0 flex-1 flex md:flex-row flex-col md:items-baseline md:justify-between gap-0.5">
+                <div className="text-[11px] uppercase tracking-wider font-semibold text-zinc-600 dark:text-zinc-400 truncate">
+                  {t('ОЖ')}
+                </div>
+                <div className="font-mono-tabular text-lg sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100 shrink-0">
+                  {displayTarget} {unit}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="flex-1 min-h-0 flex flex-col justify-center gap-2.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="flex items-baseline gap-1 min-w-0">
+                <span
+                  className={`font-mono-tabular font-bold leading-none text-zinc-900 dark:text-zinc-100 ${
+                    isColumn || isExpandedStyle ? 'text-[42px] sm:text-5xl' : 'text-4xl'
+                  }`}
+                >
+                  {displayTemp !== null ? displayTemp : '—'}
+                </span>
+                <span className="font-medium text-zinc-500 dark:text-zinc-400 text-base">
+                  {unit}
+                </span>
+                <span className="font-mono-tabular text-zinc-400 dark:text-zinc-500 ml-1 text-xs">
+                  / {displayTarget}
+                  {unit}
+                </span>
+              </div>
+              <span
+                className={`font-mono-tabular font-bold leading-none text-base sm:text-lg ${
+                  isReady
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-zinc-800 dark:text-zinc-100'
+                }`}
+              >
+                {hasTemp ? `${pct}%` : '—'}
+              </span>
+            </div>
+
+            <div
+              className="relative w-full h-2.5 rounded-full overflow-hidden bg-zinc-200/80 dark:bg-white/[0.08]"
+              role="progressbar"
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className={`h-full rounded-full car-transition ${toneBar}`}
+                style={{ width: `${pct}%` }}
+              />
+              {SEGMENT_DIVIDERS.map((pos) => (
+                <span
+                  key={pos}
+                  aria-hidden="true"
+                  className="absolute inset-y-0 w-[2px] bg-white/80 dark:bg-[#1B1E24]/80"
+                  style={{ left: `${pos}%` }}
+                />
+              ))}
+            </div>
+          </div>
+
+          {isColumn && (
+            <div className="grid grid-cols-2 gap-2 shrink-0">
+              <div className="rounded-2xl bg-amber-500/[0.12] dark:bg-orange-400/[0.13] px-3 py-2 flex items-center gap-2.5 min-w-0">
+                <Flame className="w-4 h-4 text-amber-600 dark:text-orange-400 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-600 dark:text-zinc-400 truncate">
+                    {t('Масло')}
+                  </div>
+                  <div className="font-mono-tabular text-base font-bold text-zinc-900 dark:text-zinc-100">
+                    {displayOil !== null ? `${displayOil} ${unit}` : '—'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-blue-500/[0.12] dark:bg-sky-400/[0.13] px-3 py-2 flex items-center gap-2.5 min-w-0">
+                <Wind className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-600 dark:text-zinc-400 truncate">
+                    {t('Улица')}
+                  </div>
+                  <div className="font-mono-tabular text-base font-bold text-zinc-900 dark:text-zinc-100">
+                    {displayOut !== null ? `${displayOut} ${unit}` : '—'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </section>
  );
 });

@@ -5,6 +5,8 @@ export type ScreenTransitionDirection = 'forward' | 'backward' | 'lift';
 
 interface ScreenTransitionProps {
   activeScreen: ActiveScreen;
+  /** Optional sub-view key (e.g. apps:obd) to also animate switches within a dock slot */
+  transitionKey?: string;
   /** Canonical order of screens (derived from dock order) for directional slide */
   screenOrder: readonly ActiveScreen[];
   reduceMotion: boolean;
@@ -20,6 +22,7 @@ interface ScreenSlot {
 
 interface TransitionState {
   currentScreen: ActiveScreen;
+  currentTransitionKey: string;
   currentKey: string;
   seq: number;
   entering: boolean;
@@ -27,14 +30,20 @@ interface TransitionState {
   exiting: ScreenSlot | null;
 }
 
-const EXIT_CLEANUP_MS = 250;
-const ENTER_CLEANUP_MS = 520;
+const EXIT_CLEANUP_MS = 320;
+const ENTER_CLEANUP_MS = 500;
 
 function resolveDirection(
   from: ActiveScreen,
   to: ActiveScreen,
   order: readonly ActiveScreen[],
+  fromTransitionKey?: string,
+  toTransitionKey?: string,
 ): ScreenTransitionDirection {
+  if (from === to && fromTransitionKey && toTransitionKey && fromTransitionKey !== toTransitionKey) {
+    if (toTransitionKey.endsWith(':none')) return 'backward';
+    return 'forward';
+  }
   if (from === 'home' && (to === 'weather' || to === 'checklist')) {
     return 'lift';
   }
@@ -62,26 +71,30 @@ function isReducedMotionPreferred(reduceMotion: boolean): boolean {
 
 export const ScreenTransition: React.FC<ScreenTransitionProps> = ({
   activeScreen,
+  transitionKey,
   screenOrder,
   reduceMotion,
   children,
 }) => {
+  const effectiveKey = transitionKey ?? activeScreen;
   const committedNodeRef = useRef<React.ReactNode>(children);
   const [state, setState] = useState<TransitionState>(() => ({
     currentScreen: activeScreen,
-    currentKey: `${activeScreen}-0`,
+    currentTransitionKey: effectiveKey,
+    currentKey: `${effectiveKey}-0`,
     seq: 0,
     entering: false,
     direction: 'forward',
     exiting: null,
   }));
 
-  if (state.currentScreen !== activeScreen) {
+  if (state.currentScreen !== activeScreen || state.currentTransitionKey !== effectiveKey) {
     const nextSeq = state.seq + 1;
-    const nextKey = `${activeScreen}-${nextSeq}`;
+    const nextKey = `${effectiveKey}-${nextSeq}`;
     if (isReducedMotionPreferred(reduceMotion)) {
       setState({
         currentScreen: activeScreen,
+        currentTransitionKey: effectiveKey,
         currentKey: nextKey,
         seq: nextSeq,
         entering: false,
@@ -89,9 +102,16 @@ export const ScreenTransition: React.FC<ScreenTransitionProps> = ({
         exiting: null,
       });
     } else {
-      const direction = resolveDirection(state.currentScreen, activeScreen, screenOrder);
+      const direction = resolveDirection(
+        state.currentScreen,
+        activeScreen,
+        screenOrder,
+        state.currentTransitionKey,
+        effectiveKey,
+      );
       setState({
         currentScreen: activeScreen,
+        currentTransitionKey: effectiveKey,
         currentKey: nextKey,
         seq: nextSeq,
         entering: true,

@@ -188,7 +188,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
               onClick={onBack}
               aria-label={t('Назад')}
               title={t('Назад')}
-              className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-[#3d424f] car-transition cursor-pointer shrink-0"
+              className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-[#3d424f] car-transition cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
@@ -237,7 +237,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
               onClick={onOpenWeatherSettings}
               title={t('Настройки погоды и города')}
               aria-label={t('Настройки погоды и города')}
-              className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/80 dark:hover:bg-[#3d424f] car-transition cursor-pointer"
+              className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/80 dark:hover:bg-[#3d424f] car-transition cursor-pointer"
             >
               <SlidersHorizontal className="w-4 h-4" />
             </button>
@@ -248,7 +248,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
             onClick={onRefreshWeather}
             title={t('Обновить погоду')}
             aria-label={t('Обновить погоду')}
-            className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/80 dark:hover:bg-[#3d424f] car-transition cursor-pointer"
+            className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/80 dark:hover:bg-[#3d424f] car-transition cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${weatherLoading ? 'animate-spin' : ''}`} />
           </button>
@@ -262,34 +262,34 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
       {/* Main 2-Column Content */}
       <div
         key={weatherAnimKey}
-        className={`grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.18fr)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1.35fr)] md:flex-1 gap-2 sm:gap-2.5 items-stretch min-w-0 transition-opacity duration-200 ${loadingFadeClass}`}
+        className={`grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.18fr)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1.35fr)] md:flex-1 md:min-h-0 gap-2 sm:gap-2.5 items-stretch min-w-0 transition-opacity duration-200 ${loadingFadeClass}`}
       >
         {/* LEFT COLUMN: Hero Temp + 24h Curve + Daily Range/Walk Window */}
         <div className="flex flex-col gap-2 sm:gap-2.5 min-h-0 min-w-0">
           {/* Hero Thermal Shift Card */}
           <div
-            className="shrink-0 bg-zinc-50 dark:bg-[#333742]/80 rounded-2xl p-3 flex flex-col justify-between gap-2 weather-item-in"
+            className="shrink-0 bg-zinc-100/85 dark:bg-[#333742]/90 rounded-2xl p-3 flex flex-col justify-between gap-2 weather-item-in"
             style={{ animationDelay: '25ms' }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
                 <span>{t('Сейчас')}</span>
               </div>
 
               {/* Compare Day: Yesterday vs Tomorrow */}
-              <div className="inline-flex items-center gap-2 text-[11px] font-medium">
+              <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-white/95 dark:bg-[#22252D]/80 text-xs font-medium">
                 <button
                   type="button"
                   onClick={() => setCompareDay('yesterday')}
-                  className={`inline-flex items-center gap-1 cursor-pointer car-transition ${
+                  className={`min-h-[34px] px-2.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer car-transition ${
                     compareDay === 'yesterday'
-                      ? 'text-zinc-900 dark:text-white font-semibold'
-                      : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
+                      ? 'bg-zinc-200/85 dark:bg-[#3a3f4c] text-zinc-900 dark:text-white font-semibold'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      compareDay === 'yesterday' ? 'bg-[var(--accent-color)]' : 'bg-zinc-400/50'
+                      compareDay === 'yesterday' ? 'bg-[var(--accent-color)]' : 'bg-zinc-400/60'
                     }`}
                   />
                   {t('Вчера')}
@@ -297,15 +297,15 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setCompareDay('tomorrow')}
-                  className={`inline-flex items-center gap-1 cursor-pointer car-transition ${
+                  className={`min-h-[34px] px-2.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer car-transition ${
                     compareDay === 'tomorrow'
-                      ? 'text-zinc-900 dark:text-white font-semibold'
-                      : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
+                      ? 'bg-zinc-200/85 dark:bg-[#3a3f4c] text-zinc-900 dark:text-white font-semibold'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      compareDay === 'tomorrow' ? 'bg-[var(--accent-color)]' : 'bg-zinc-400/50'
+                      compareDay === 'tomorrow' ? 'bg-[var(--accent-color)]' : 'bg-zinc-400/60'
                     }`}
                   />
                   {t('Завтра')}
@@ -366,7 +366,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
           {/* 2 Insight Cards: Daily Range / Warm Clothing + Best Time for Walk */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 shrink-0">
             <div
-              className="bg-zinc-50 dark:bg-[#333742]/80 rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between gap-0.5 weather-item-in"
+              className="bg-zinc-100/85 dark:bg-[#333742]/90 rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between gap-0.5 weather-item-in"
               style={{ animationDelay: '75ms' }}
             >
               <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
@@ -403,7 +403,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
             </div>
 
             <div
-              className="bg-zinc-50 dark:bg-[#333742]/80 rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between gap-0.5 weather-item-in"
+              className="bg-zinc-100/85 dark:bg-[#333742]/90 rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between gap-0.5 weather-item-in"
               style={{ animationDelay: '115ms' }}
             >
               <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
@@ -430,7 +430,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
         {/* RIGHT COLUMN: 5-Day Forecast + Conditions */}
         <div className="flex flex-col gap-2 sm:gap-2.5 min-h-0 min-w-0">
           <div
-            className="flex-1 bg-zinc-50 dark:bg-[#333742]/80 rounded-2xl p-3 flex flex-col gap-2.5 weather-item-in"
+            className="flex-1 bg-zinc-100/85 dark:bg-[#333742]/90 rounded-2xl p-3 flex flex-col gap-2.5 weather-item-in"
             style={{ animationDelay: '55ms' }}
           >
             {/* 5-Day Forecast */}
@@ -455,7 +455,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                     return (
                       <div
                         key={`${day.dayLabel}-${i}`}
-                        className="flex-1 min-h-[28px] flex items-center gap-2 py-1 px-2.5 rounded-xl bg-white/70 dark:bg-[#22252D]/65 weather-item-in"
+                        className="flex-1 min-h-[38px] flex items-center gap-2.5 py-1.5 px-3 rounded-xl bg-white/95 dark:bg-[#22252D]/80 weather-item-in"
                         style={{ animationDelay: `${90 + i * 35}ms` }}
                       >
                         <span className="w-16 sm:w-20 text-xs sm:text-sm font-semibold text-zinc-800 dark:text-zinc-200 truncate">
@@ -507,9 +507,9 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <div
-                  className="rounded-xl bg-white/70 dark:bg-[#22252D]/65 p-2 space-y-0.5 weather-item-in"
+                  className="rounded-xl bg-white/95 dark:bg-[#22252D]/80 p-2.5 sm:p-3 space-y-0.5 weather-item-in"
                   style={{ animationDelay: '160ms' }}
                 >
                   <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
@@ -529,7 +529,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                 </div>
 
                 <div
-                  className="rounded-xl bg-white/70 dark:bg-[#22252D]/65 p-2 space-y-0.5 weather-item-in"
+                  className="rounded-xl bg-white/95 dark:bg-[#22252D]/80 p-2.5 sm:p-3 space-y-0.5 weather-item-in"
                   style={{ animationDelay: '185ms' }}
                 >
                   <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
@@ -548,7 +548,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                 </div>
 
                 <div
-                  className="rounded-xl bg-white/70 dark:bg-[#22252D]/65 p-2 space-y-0.5 weather-item-in"
+                  className="rounded-xl bg-white/95 dark:bg-[#22252D]/80 p-2.5 sm:p-3 space-y-0.5 weather-item-in"
                   style={{ animationDelay: '210ms' }}
                 >
                   <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
@@ -567,7 +567,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                 </div>
 
                 <div
-                  className="rounded-xl bg-white/70 dark:bg-[#22252D]/65 p-2 space-y-0.5 weather-item-in"
+                  className="rounded-xl bg-white/95 dark:bg-[#22252D]/80 p-2.5 sm:p-3 space-y-0.5 weather-item-in"
                   style={{ animationDelay: '235ms' }}
                 >
                   <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
@@ -580,7 +580,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                 </div>
 
                 <div
-                  className="rounded-xl bg-white/70 dark:bg-[#22252D]/65 p-2 space-y-0.5 weather-item-in"
+                  className="rounded-xl bg-white/95 dark:bg-[#22252D]/80 p-2.5 sm:p-3 space-y-0.5 weather-item-in"
                   style={{ animationDelay: '260ms' }}
                 >
                   <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
@@ -595,7 +595,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                 </div>
 
                 <div
-                  className="rounded-xl bg-white/70 dark:bg-[#22252D]/65 p-2 space-y-0.5 weather-item-in"
+                  className="rounded-xl bg-white/95 dark:bg-[#22252D]/80 p-2.5 sm:p-3 space-y-0.5 weather-item-in"
                   style={{ animationDelay: '285ms' }}
                 >
                   <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate">

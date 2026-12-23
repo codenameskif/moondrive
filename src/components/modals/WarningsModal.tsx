@@ -179,11 +179,11 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
  const isClickable = Boolean(problem.actionTarget);
  const baseTone = isCrit
  ? isClickable
- ? 'bg-red-500/8 hover:bg-red-500/14 border-red-500/30 hover:border-red-500/45'
- : 'bg-red-500/8 border-red-500/30'
+ ? 'bg-red-500/10 hover:bg-red-500/15'
+ : 'bg-red-500/10'
  : isClickable
- ? 'bg-amber-500/8 hover:bg-amber-500/14 border-amber-500/25 hover:border-amber-500/40'
- : 'bg-amber-500/8 border-amber-500/25';
+ ? 'bg-amber-500/10 hover:bg-amber-500/15'
+ : 'bg-amber-500/10';
 
  const content = (
  <>
@@ -383,14 +383,14 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
  }
  title={actionText || undefined}
  aria-label={actionText ? `${problem.title} — ${actionText}` : problem.title}
- className={`group w-full text-left rounded-xl border p-3 flex items-start gap-3 car-transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)] ${baseTone}`}
+ className={`group w-full text-left rounded-xl p-3 flex items-start gap-3 car-transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)] ${baseTone}`}
  >
  {content}
  </button>
  ) : (
  <div
  key={problem.id}
- className={`rounded-xl border p-3 flex items-start gap-3 ${baseTone}`}
+ className={`rounded-xl p-3 flex items-start gap-3 ${baseTone}`}
  >
  {content}
  </div>
@@ -401,7 +401,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
 
  {hasObdEvents &&
  (confirmClear ? (
- <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 flex flex-wrap items-center justify-between gap-2">
+ <div className="p-3 rounded-xl bg-red-500/10 flex flex-wrap items-center justify-between gap-2">
  <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
  {t('Очистить журнал событий OBD-II?')}
  </span>

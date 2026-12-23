@@ -382,7 +382,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  </div>
 
  {isNativeAndroid && canAccessBluetooth === false && (
- <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-300">
+ <div className="p-3.5 rounded-2xl bg-amber-500/12 flex items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-300">
  <span>{t('Для поиска и сопряжения Bluetooth нужно разрешение Android')}</span>
  <button
  type="button"
@@ -723,7 +723,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  {t('Найденные адаптеры OBD-II ({})', sortedObdDevices.length)}
  </div>
  {bleScanState.error && (
- <div className="p-3 rounded-xl border border-amber-500/35 bg-amber-500/10 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+ <div className="p-3 rounded-xl bg-amber-500/12 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
  <AlertCircle className="w-4 h-4 shrink-0"/>
  <span>{bleScanState.error}</span>
  </div>
@@ -888,7 +888,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  </div>
 
  {isNativeAndroid && tpmsScanState.error && (
- <div className="p-3 rounded-xl border border-amber-500/35 bg-amber-500/10 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+ <div className="p-3 rounded-xl bg-amber-500/12 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
  <AlertCircle className="w-4 h-4 shrink-0"/>
  <span>{tpmsScanState.error}</span>
  </div>

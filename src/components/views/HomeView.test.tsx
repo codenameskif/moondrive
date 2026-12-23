@@ -222,6 +222,40 @@ describe('HomeView widget switching UI', () => {
     expect(screen.getByText('Средняя')).toBeInTheDocument();
     expect(screen.getByText(/Ощущ\./)).toBeInTheDocument();
   });
+
+  it('adapts horizontal bottom-row grid cleanly for 2 widgets vs 3 widgets and ultrawide', () => {
+    const twoWidgetProps = makeHomeProps({
+      homePreset: 'bottom-row',
+      homeWidgets: ['media', 'speed_trip'],
+    });
+    const { container, rerender } = render(
+      <HomeView {...twoWidgetProps} expandedWidget={null} onToggleExpandWidget={vi.fn()} />,
+    );
+    const gridTwo = container.querySelector('.grid') as HTMLElement;
+    expect(gridTwo.className).toContain('md:grid-cols-2');
+    expect(gridTwo.className).toContain('lg:grid-rows-[minmax(0,1fr)_184px]');
+
+    const threeWidgetProps = makeHomeProps({
+      homePreset: 'bottom-row',
+      homeWidgets: ['media', 'clock_weather', 'speed_trip'],
+    });
+    rerender(
+      <HomeView {...threeWidgetProps} expandedWidget={null} onToggleExpandWidget={vi.fn()} />,
+    );
+    const gridThree = container.querySelector('.grid') as HTMLElement;
+    expect(gridThree.className).toContain('md:grid-cols-3');
+
+    rerender(
+      <HomeView
+        {...threeWidgetProps}
+        formFactor="ultrawide"
+        expandedWidget={null}
+        onToggleExpandWidget={vi.fn()}
+      />,
+    );
+    const gridWide = container.querySelector('.grid') as HTMLElement;
+    expect(gridWide.className).toContain('grid-rows-[auto_minmax(160px,1fr)]');
+  });
 });
 
 describe('HomeView long-tap widget picker and AppsWidget', () => {
@@ -310,6 +344,10 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     expect(tpmsOption).toBeInTheDocument();
     expect(contactsOption).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Отмена' })).toBeNull();
+
+    const moveBackBtn = within(dialog).getByRole('button', { name: 'Переместить назад' });
+    fireEvent.click(moveBackBtn);
+    expect(onReplaceWidget).toHaveBeenCalledWith('speed_trip', 'clock_weather');
 
     fireEvent.click(appsOption);
     expect(onReplaceWidget).toHaveBeenCalledWith('speed_trip', 'apps');

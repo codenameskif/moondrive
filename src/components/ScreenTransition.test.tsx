@@ -57,13 +57,13 @@ describe('ScreenTransition', () => {
     expect(screen.getByText('Settings screen')).toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(260);
+      vi.advanceTimersByTime(330);
     });
     expect(container.querySelector('.md-screen-exit-forward')).toBeNull();
     expect(container.querySelector('.md-screen-enter-forward')).not.toBeNull();
 
     act(() => {
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(190);
     });
     expect(container.querySelector('.md-screen-enter-forward')).toBeNull();
   });
@@ -147,5 +147,45 @@ describe('ScreenTransition', () => {
     expect(screen.getByText('Apps')).toBeInTheDocument();
     expect(screen.getByText('Settings')).toBeInTheDocument();
     expect(screen.queryByText('Home')).toBeNull();
+  });
+
+  it('animates sub-view switches when transitionKey changes within the same screen', () => {
+    const { container, rerender } = render(
+      <ScreenTransition
+        activeScreen="apps"
+        transitionKey="apps:none"
+        screenOrder={ORDER}
+        reduceMotion={false}
+      >
+        <div>Apps grid</div>
+      </ScreenTransition>,
+    );
+
+    rerender(
+      <ScreenTransition
+        activeScreen="apps"
+        transitionKey="apps:obd"
+        screenOrder={ORDER}
+        reduceMotion={false}
+      >
+        <div>OBD console</div>
+      </ScreenTransition>,
+    );
+    expect(container.querySelector('.md-screen-enter-forward')).not.toBeNull();
+    expect(container.querySelector('.md-screen-exit-forward')).not.toBeNull();
+    expect(screen.getByText('OBD console')).toBeInTheDocument();
+
+    rerender(
+      <ScreenTransition
+        activeScreen="apps"
+        transitionKey="apps:none"
+        screenOrder={ORDER}
+        reduceMotion={false}
+      >
+        <div>Apps grid</div>
+      </ScreenTransition>,
+    );
+    expect(container.querySelector('.md-screen-enter-backward')).not.toBeNull();
+    expect(container.querySelector('.md-screen-exit-backward')).not.toBeNull();
   });
 });

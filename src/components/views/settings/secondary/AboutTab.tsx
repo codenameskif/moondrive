@@ -453,7 +453,7 @@ export const AboutTab: React.FC<AboutTabProps> = ({
         )}
 
         {release && (updater.hasUpdate || isDownloading || isReadyApk || needsInstallPerm) && (
-          <div className="p-4 rounded-2xl bg-emerald-500/[0.08] dark:bg-emerald-500/10 border border-emerald-500/30 space-y-3">
+          <div className="p-4 rounded-2xl bg-emerald-500/[0.08] dark:bg-emerald-500/12 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">

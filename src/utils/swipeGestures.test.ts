@@ -39,7 +39,7 @@ describe('swipeGestures utilities', () => {
   });
 
   describe('resolveVerticalSwipeAction', () => {
-    it('splits screen into left and right halves in half mode', () => {
+    it('splits screen 50/50 into left and right halves when both zones are enabled', () => {
       const cfg = {
         leftZoneAction: 'brightness' as const,
         rightZoneAction: 'volume' as const,
@@ -50,15 +50,46 @@ describe('swipeGestures utilities', () => {
       expect(resolveVerticalSwipeAction(900, { left: 0, width: 1000 }, cfg)).toBe('volume');
     });
 
-    it('creates a center dead zone in thirds mode', () => {
+    it('uses 50/50 split even when legacy thirds value is passed', () => {
       const cfg = {
         leftZoneAction: 'brightness' as const,
         rightZoneAction: 'volume' as const,
         zoneSplit: 'thirds' as const,
       };
       expect(resolveVerticalSwipeAction(150, { left: 0, width: 1000 }, cfg)).toBe('brightness');
-      expect(resolveVerticalSwipeAction(500, { left: 0, width: 1000 }, cfg)).toBe('none');
+      expect(resolveVerticalSwipeAction(490, { left: 0, width: 1000 }, cfg)).toBe('brightness');
+      expect(resolveVerticalSwipeAction(500, { left: 0, width: 1000 }, cfg)).toBe('volume');
       expect(resolveVerticalSwipeAction(850, { left: 0, width: 1000 }, cfg)).toBe('volume');
+    });
+
+    it('expands the active zone to 100% of screen when the other zone is disabled', () => {
+      const leftOnly = {
+        leftZoneAction: 'volume' as const,
+        rightZoneAction: 'none' as const,
+        zoneSplit: 'half' as const,
+      };
+      expect(resolveVerticalSwipeAction(100, { left: 0, width: 1000 }, leftOnly)).toBe('volume');
+      expect(resolveVerticalSwipeAction(500, { left: 0, width: 1000 }, leftOnly)).toBe('volume');
+      expect(resolveVerticalSwipeAction(900, { left: 0, width: 1000 }, leftOnly)).toBe('volume');
+
+      const rightOnly = {
+        leftZoneAction: 'none' as const,
+        rightZoneAction: 'brightness' as const,
+        zoneSplit: 'half' as const,
+      };
+      expect(resolveVerticalSwipeAction(100, { left: 0, width: 1000 }, rightOnly)).toBe('brightness');
+      expect(resolveVerticalSwipeAction(500, { left: 0, width: 1000 }, rightOnly)).toBe('brightness');
+      expect(resolveVerticalSwipeAction(900, { left: 0, width: 1000 }, rightOnly)).toBe('brightness');
+    });
+
+    it('returns none when both zones are disabled', () => {
+      const cfg = {
+        leftZoneAction: 'none' as const,
+        rightZoneAction: 'none' as const,
+        zoneSplit: 'half' as const,
+      };
+      expect(resolveVerticalSwipeAction(100, { left: 0, width: 1000 }, cfg)).toBe('none');
+      expect(resolveVerticalSwipeAction(900, { left: 0, width: 1000 }, cfg)).toBe('none');
     });
   });
 

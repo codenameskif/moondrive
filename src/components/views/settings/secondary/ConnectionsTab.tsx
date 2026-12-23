@@ -161,16 +161,16 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                 )}
               </div>
               {isNativeAndroid && !capabilities.canToggleWifi && (
-                <div className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
+                <div className="text-xs text-amber-600 dark:text-amber-400 bg-amber-500/10 rounded-xl px-3.5 py-2.5">
                   {t('В Android 10+ переключение Wi-Fi выполняется через системную панель или с привилегиями системного приложения.')}
                 </div>
               )}
               {hardwareFeedback && hardwareFeedback.outcome !== 'success' && (
                 <div
-                  className={`text-xs rounded-xl px-3 py-2 border ${
+                  className={`text-xs rounded-xl px-3.5 py-2.5 ${
                     hardwareFeedback.outcome === 'unavailable'
-                      ? 'bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-300'
-                      : 'bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300'
+                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                      : 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
                   }`}
                 >
                   {hardwareFeedback.message}
@@ -321,7 +321,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                   connectedBtDevices.map((dev) => (
                     <div
                       key={dev.id}
-                      className="min-h-[52px] px-3.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2 text-xs"
+                      className="min-h-[56px] px-4 py-2.5 rounded-xl bg-emerald-500/10 flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0">
                         <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">

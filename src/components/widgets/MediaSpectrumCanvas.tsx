@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Grip, Layers, Maximize2, Orbit } from 'lucide-react';
+import { Activity, Grip, Layers, Maximize2 } from 'lucide-react';
 import type { MediaSource } from '../../types/launcher';
 import { t, useLang } from '../../utils/i18n';
 import { BACKUP_RESTORED_EVENT } from '../../utils/backup';
@@ -140,6 +140,44 @@ function traceSmoothCurve(
  ctx.quadraticCurveTo(xs[i], ys[i], midX, midY);
  }
  ctx.lineTo(xs[count - 1], ys[count - 1]);
+}
+
+const SPECTRUM_STOPS: ReadonlyArray<readonly [number, number, number, number]> = [
+ [0.0, 244, 63, 94],
+ [0.18, 249, 115, 22],
+ [0.36, 132, 204, 22],
+ [0.54, 6, 182, 212],
+ [0.78, 99, 102, 241],
+ [1.0, 192, 132, 252],
+];
+
+function sampleSpectrumRgb(u: number, alpha: number, brighten = 0): string {
+ const t = Math.max(0, Math.min(1, u));
+ let a = SPECTRUM_STOPS[0];
+ let b = SPECTRUM_STOPS[SPECTRUM_STOPS.length - 1];
+ for (let i = 0; i < SPECTRUM_STOPS.length - 1; i++) {
+ if (t >= SPECTRUM_STOPS[i][0] && t <= SPECTRUM_STOPS[i + 1][0]) {
+ a = SPECTRUM_STOPS[i];
+ b = SPECTRUM_STOPS[i + 1];
+ break;
+ }
+ }
+ const span = Math.max(0.0001, b[0] - a[0]);
+ const f = (t - a[0]) / span;
+ const r = Math.round(a[1] + (b[1] - a[1]) * f + (255 - (a[1] + (b[1] - a[1]) * f)) * brighten);
+ const g = Math.round(a[2] + (b[2] - a[2]) * f + (255 - (a[2] + (b[2] - a[2]) * f)) * brighten);
+ const bl = Math.round(a[3] + (b[3] - a[3]) * f + (255 - (a[3] + (b[3] - a[3]) * f)) * brighten);
+ return `rgba(${r}, ${g}, ${bl}, ${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
+}
+
+function addSpectrumGradientStops(
+ grad: CanvasGradient,
+ alpha: number,
+ brighten = 0,
+) {
+ for (const [stop] of SPECTRUM_STOPS) {
+ grad.addColorStop(stop, sampleSpectrumRgb(stop, alpha, brighten));
+ }
 }
 
 interface ThemeTokens {
@@ -313,29 +351,24 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  const labelColor = isDark ? 'rgba(255,255,255,0.42)' : 'rgba(24,24,27,0.46)';
 
  if (modeNow === 'orbit') {
- const cx = width / 2;
- const cy = padTop + usableH / 2;
- const maxR = Math.min(usableW, usableH) * 0.46;
-
- bctx.strokeStyle = isDark ? 'rgba(255,255,255,0.055)' : 'rgba(24,24,27,0.065)';
- bctx.lineWidth = 1;
- for (const mult of [0.34, 0.52, 0.62, 0.96]) {
- bctx.beginPath();
- bctx.arc(cx, cy, maxR * mult, 0, Math.PI * 2);
- bctx.stroke();
+ const edgePos = fullscreenNow && padX === 0 ? 0.06 : 0.04;
+ const freqMarks = [
+ { label: t('60 Гц'), pos: edgePos },
+ { label: t('250 Гц'), pos: 0.25 },
+ { label: t('1 кГц'), pos: 0.5 },
+ { label: t('4 кГц'), pos: 0.75 },
+ { label: t('14 кГц'), pos: 1 - edgePos },
+ ];
+ bctx.fillStyle = labelColor;
+ bctx.font = fullscreenNow
+ ? '500 11px ui-monospace, SFMono-Regular, Menlo, monospace'
+ : '500 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+ bctx.textAlign = 'center';
+ bctx.textBaseline = 'bottom';
+ for (const mark of freqMarks) {
+ const mx = padX + mark.pos * usableW;
+ bctx.fillText(mark.label, mx, height - (fullscreenNow ? 8 : 4));
  }
-
- // Orthogonal reticle ticks
- bctx.beginPath();
- bctx.moveTo(cx - maxR * 1.04, cy);
- bctx.lineTo(cx - maxR * 0.94, cy);
- bctx.moveTo(cx + maxR * 0.94, cy);
- bctx.lineTo(cx + maxR * 1.04, cy);
- bctx.moveTo(cx, cy - maxR * 1.04);
- bctx.lineTo(cx, cy - maxR * 0.94);
- bctx.moveTo(cx, cy + maxR * 0.94);
- bctx.lineTo(cx, cy + maxR * 1.04);
- bctx.stroke();
  } else {
  if (modeNow === 'matrix') {
  bctx.fillStyle = gridColor;
@@ -464,14 +497,10 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
 
  const isExternalFlow =
  st.usingExternalMedia || st.activeSource === 'fm' || st.activeSource === 'bluetooth';
- let hasWaveData = false;
 
  if (st.isPlaying && !st.reduceMotion) {
  if (!isExternalFlow && st.readSpectrum && st.readSpectrum(freqBins)) {
  sampleLogBands(freqBins, bandCount, targets);
- if (variant === 'panel' && st.panelMode === 'orbit' && st.readWaveform) {
- hasWaveData = st.readWaveform(waveBins);
- }
  } else if (isExternalFlow || st.hasTrack) {
  sampleExternalStreamBands(nowMs * 0.001, bandCount, targets, st.activeSource === 'fm');
  } else {
@@ -741,245 +770,169 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  }
  ctx.globalAlpha = 1;
  } else if (st.panelMode === 'orbit') {
- // TRON Identity Disc / Orbital Reactor
- const cx = width / 2;
- const cy = padTop + usableH / 2;
- const maxR = Math.min(usableW, usableH) * 0.46;
+ // Rainbow Filled Spectrum ('Спектр') with vertical peak-hold stems, floating dots & reflection
+ const baseY = padTop + usableH * (st.isFullscreen ? 0.88 : 0.86);
+ const bottomY = padTop + usableH;
+ const reflH = Math.max(8, bottomY - baseY);
+ const maxCurveH = Math.max(24, (baseY - padTop) * 0.86);
+ const xs = curveXRef.current;
+ const ys = curveYRef.current;
+ const eys = echoYRef.current; // stores smoothed normalized curve values [0..1]
+ const pys = peakYRef.current; // stores smoothed normalized peak values [0..1]
+ const sampleCount = Math.min(xs.length, Math.max(28, bandCount));
 
- // 1. Soft Reactor Ambient Glow
- const coreGlow = ctx.createRadialGradient(cx, cy, maxR * 0.08, cx, cy, maxR * 0.96);
- coreGlow.addColorStop(0, colorWithAlpha(accent, st.isPlaying ? 0.16 + bass * 0.24 : 0.06));
- coreGlow.addColorStop(0.55, colorWithAlpha(accent, st.isPlaying ? 0.06 + mid * 0.08 : 0.02));
- coreGlow.addColorStop(1, colorWithAlpha(accent, 0));
- ctx.fillStyle = coreGlow;
- ctx.beginPath();
- ctx.arc(cx, cy, maxR * 0.98, 0, Math.PI * 2);
- ctx.fill();
+ for (let i = 0; i < sampleCount; i++) {
+ const u = i / Math.max(1, sampleCount - 1);
+ xs[i] = padX + u * usableW;
+ const bIdx = Math.min(bandCount - 1, Math.round(u * (bandCount - 1)));
+ const bPrev = Math.max(0, bIdx - 1);
+ const bNext = Math.min(bandCount - 1, bIdx + 1);
+ const rawSmooth =
+ (levels[bPrev] ?? 0) * 0.22 +
+ (levels[bIdx] ?? 0) * 0.56 +
+ (levels[bNext] ?? 0) * 0.22;
+ const peakSmooth =
+ (peaks[bPrev] ?? 0) * 0.2 +
+ (peaks[bIdx] ?? 0) * 0.6 +
+ (peaks[bNext] ?? 0) * 0.2;
 
- // 2. Radial Symmetric Spectrum Crown
- const spokeCount = st.isFullscreen ? 64 : 48;
- const halfSpokes = spokeCount / 2;
- const crownInnerR = maxR * 0.62;
- const crownMaxLen = maxR * 0.34;
+ let curveNorm: number;
+ let peakNorm: number;
+ if (st.isPlaying || rawSmooth > 0.02) {
+ const slopeLift = (1 - u * 0.32) * 0.06;
+ curveNorm = Math.min(0.95, Math.max(0.08, rawSmooth * 0.88 + slopeLift));
+ peakNorm = Math.min(1.0, Math.max(curveNorm + 0.04, peakSmooth * 0.94 + slopeLift + 0.05));
+ } else {
+ // Tasteful low resting contour so the spectrum looks alive even when paused
+ const restingWave =
+ 0.22 +
+ 0.045 * Math.sin(u * Math.PI * 5.6 + 0.5) +
+ 0.025 * Math.cos(u * Math.PI * 10.2);
+ const trebleTaper = 1 - u * 0.48;
+ curveNorm = Math.max(0.08, restingWave * trebleTaper);
+ peakNorm = Math.min(0.96, curveNorm + 0.095 + 0.02 * Math.sin(u * Math.PI * 7.0));
+ }
+
+ eys[i] = curveNorm;
+ pys[i] = peakNorm;
+ ys[i] = baseY - curveNorm * maxCurveH;
+ }
+
+ // 1. Vertical peak-hold stems + floating dots evenly spaced along the curve
+ const stemCount = st.isFullscreen ? 26 : 19;
+ const dotR = st.isFullscreen ? 2.5 : 2.0;
  ctx.lineCap = 'round';
+ for (let s = 0; s < stemCount; s++) {
+ const u = (s + 0.5) / stemCount;
+ const fIdx = u * (sampleCount - 1);
+ const i0 = Math.floor(fIdx);
+ const i1 = Math.min(sampleCount - 1, i0 + 1);
+ const frac = fIdx - i0;
+ const sx = padX + u * usableW;
+ const curveY = ys[i0] + (ys[i1] - ys[i0]) * frac;
+ const curveNorm = eys[i0] + (eys[i1] - eys[i0]) * frac;
+ const peakNorm = pys[i0] + (pys[i1] - pys[i0]) * frac;
 
- // Idle radial spokes
+ const stemTopY = Math.max(padTop + 2, baseY - Math.min(1.0, peakNorm + 0.075) * maxCurveH);
+ const dotY = Math.max(padTop + 4, baseY - Math.min(0.98, Math.max(curveNorm + 0.03, peakNorm)) * maxCurveH);
+
+ if (stemTopY < curveY - 1) {
+ ctx.strokeStyle = sampleSpectrumRgb(u, st.isPlaying ? 0.62 : 0.42, 0.28);
+ ctx.lineWidth = st.isFullscreen ? 1.3 : 1.05;
  ctx.beginPath();
- let hasIdleSpokes = false;
- for (let i = 0; i < spokeCount; i++) {
- const symIdx = i < halfSpokes ? i : spokeCount - 1 - i;
- const bandIdx = Math.min(bandCount - 1, Math.floor((symIdx / halfSpokes) * (bandCount - 1)));
- const val = levels[bandIdx] ?? 0;
- if (val > 0.04) continue;
- const angle = -Math.PI / 2 + (i / spokeCount) * Math.PI * 2;
- const cos = Math.cos(angle);
- const sin = Math.sin(angle);
- const len = 3 + val * crownMaxLen;
- ctx.moveTo(cx + cos * crownInnerR, cy + sin * crownInnerR);
- ctx.lineTo(cx + cos * (crownInnerR + len), cy + sin * (crownInnerR + len));
- hasIdleSpokes = true;
- }
- if (hasIdleSpokes) {
- ctx.strokeStyle = idleColor;
- ctx.lineWidth = st.isFullscreen ? 2.0 : 1.6;
- ctx.globalAlpha = 0.7;
- ctx.stroke();
- }
-
- // Active radial spokes in 3 intensity tiers
- const tiers = [
- { min: 0.04, max: 0.32, alpha: 0.48, lw: st.isFullscreen ? 2.2 : 1.8 },
- { min: 0.32, max: 0.62, alpha: 0.74, lw: st.isFullscreen ? 2.6 : 2.1 },
- { min: 0.62, max: 2.0, alpha: 0.96, lw: st.isFullscreen ? 3.1 : 2.4 },
- ];
- ctx.strokeStyle = accent;
- for (const tier of tiers) {
- ctx.beginPath();
- let hasTier = false;
- for (let i = 0; i < spokeCount; i++) {
- const symIdx = i < halfSpokes ? i : spokeCount - 1 - i;
- const bandIdx = Math.min(bandCount - 1, Math.floor((symIdx / halfSpokes) * (bandCount - 1)));
- const val = levels[bandIdx] ?? 0;
- if (val <= tier.min || val > tier.max) continue;
- const angle = -Math.PI / 2 + (i / spokeCount) * Math.PI * 2;
- const cos = Math.cos(angle);
- const sin = Math.sin(angle);
- const len = 3 + val * crownMaxLen;
- ctx.moveTo(cx + cos * crownInnerR, cy + sin * crownInnerR);
- ctx.lineTo(cx + cos * (crownInnerR + len), cy + sin * (crownInnerR + len));
- hasTier = true;
- }
- if (hasTier) {
- ctx.globalAlpha = tier.alpha;
- ctx.lineWidth = tier.lw;
- ctx.stroke();
- }
- }
-
- // Floating outward peak ticks
- ctx.beginPath();
- let hasOrbitPeaks = false;
- for (let i = 0; i < spokeCount; i++) {
- const symIdx = i < halfSpokes ? i : spokeCount - 1 - i;
- const bandIdx = Math.min(bandCount - 1, Math.floor((symIdx / halfSpokes) * (bandCount - 1)));
- const peak = peaks[bandIdx] ?? 0;
- if (peak <= 0.08) continue;
- const angle = -Math.PI / 2 + (i / spokeCount) * Math.PI * 2;
- const cos = Math.cos(angle);
- const sin = Math.sin(angle);
- const pr = crownInnerR + 5 + peak * crownMaxLen;
- ctx.moveTo(cx + cos * pr, cy + sin * pr);
- ctx.lineTo(cx + cos * (pr + 2.5), cy + sin * (pr + 2.5));
- hasOrbitPeaks = true;
- }
- if (hasOrbitPeaks) {
- ctx.strokeStyle = accent;
- ctx.globalAlpha = 0.88;
- ctx.lineWidth = st.isFullscreen ? 2.2 : 1.7;
- ctx.stroke();
- }
-
- // 3. Counter-Rotating TRON Identity Disc Arcs
- const outerArcR = maxR * 0.52;
- const innerArcR = maxR * 0.42;
- ctx.lineCap = 'butt';
-
- // Outer 3 rotating arcs
- for (let pass = 0; pass < 2; pass++) {
- ctx.beginPath();
- for (let a = 0; a < 3; a++) {
- const startA = orbitPhaseA + a * ((Math.PI * 2) / 3);
- ctx.moveTo(
- cx + Math.cos(startA) * outerArcR,
- cy + Math.sin(startA) * outerArcR,
- );
- ctx.arc(cx, cy, outerArcR, startA, startA + Math.PI * 0.42);
- }
- ctx.strokeStyle = accent;
- ctx.globalAlpha = pass === 0 ? 0.22 : st.isPlaying ? 0.85 + bass * 0.15 : 0.45;
- ctx.lineWidth = pass === 0 ? (st.isFullscreen ? 6 : 4.5) : st.isFullscreen ? 2.6 : 2.0;
- ctx.stroke();
- }
-
- // Inner 4 counter-rotating telemetry arcs
- ctx.beginPath();
- for (let a = 0; a < 4; a++) {
- const startB = orbitPhaseB + a * (Math.PI / 2);
- ctx.moveTo(
- cx + Math.cos(startB) * innerArcR,
- cy + Math.sin(startB) * innerArcR,
- );
- ctx.arc(cx, cy, innerArcR, startB, startB + Math.PI * 0.28);
- }
- ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.58)' : 'rgba(24,24,27,0.48)';
- ctx.globalAlpha = st.isPlaying ? 0.72 : 0.35;
- ctx.lineWidth = st.isFullscreen ? 1.8 : 1.4;
+ ctx.moveTo(sx, curveY);
+ ctx.lineTo(sx, stemTopY);
  ctx.stroke();
 
- // 4. Inner Polar Oscilloscope Ring & Reactor Core
- const polarPoints = 64;
- const polarBaseR = maxR * (0.24 + bass * 0.045);
- const polarAmp = maxR * 0.11;
+ ctx.fillStyle = sampleSpectrumRgb(u, st.isPlaying ? 0.94 : 0.72, 0.52);
  ctx.beginPath();
- for (let i = 0; i <= polarPoints; i++) {
- const idx = i % polarPoints;
- const angle = (idx / polarPoints) * Math.PI * 2 + orbitPhaseA * 0.35;
- let disp = 0;
- if (hasWaveData && st.isPlaying) {
- const wIdx = Math.floor((idx / polarPoints) * waveBins.length);
- disp = ((waveBins[wIdx] - 128) / 128) * polarAmp * 1.1;
- } else if (st.isPlaying) {
- const bIdx = Math.min(bandCount - 1, Math.floor((idx / polarPoints) * bandCount));
- const lvl = levels[bIdx] ?? 0;
- disp =
- Math.sin(idx * 0.45 + nowMs * 0.008) * polarAmp * (0.25 + lvl * 0.9);
+ ctx.arc(sx, dotY, dotR, 0, Math.PI * 2);
+ ctx.fill();
  }
- const r = Math.max(4, polarBaseR + disp);
- const px = cx + Math.cos(angle) * r;
- const py = cy + Math.sin(angle) * r;
- if (i === 0) ctx.moveTo(px, py);
- else ctx.lineTo(px, py);
  }
+
+ // 2. Main smooth filled rainbow mountain
+ ctx.beginPath();
+ ctx.moveTo(xs[0], baseY);
+ ctx.lineTo(xs[0], ys[0]);
+ for (let i = 0; i < sampleCount - 1; i++) {
+ const mx = (xs[i] + xs[i + 1]) * 0.5;
+ const my = (ys[i] + ys[i + 1]) * 0.5;
+ ctx.quadraticCurveTo(xs[i], ys[i], mx, my);
+ }
+ ctx.lineTo(xs[sampleCount - 1], ys[sampleCount - 1]);
+ ctx.lineTo(xs[sampleCount - 1], baseY);
  ctx.closePath();
- ctx.fillStyle = colorWithAlpha(accent, st.isPlaying ? 0.12 + bass * 0.1 : 0.04);
+
+ const fillGrad = ctx.createLinearGradient(padX, 0, padX + usableW, 0);
+ addSpectrumGradientStops(fillGrad, isDark ? 0.66 : 0.52);
+ ctx.fillStyle = fillGrad;
  ctx.globalAlpha = 1;
  ctx.fill();
- ctx.strokeStyle = accent;
- ctx.globalAlpha = st.isPlaying ? 0.92 : 0.4;
- ctx.lineWidth = st.isFullscreen ? 2.0 : 1.5;
+
+ // Subtle vertical shading so the bottom settles smoothly toward the baseline
+ const shadeGrad = ctx.createLinearGradient(0, padTop, 0, baseY);
+ if (isDark) {
+ shadeGrad.addColorStop(0, 'rgba(15, 23, 42, 0.0)');
+ shadeGrad.addColorStop(1, 'rgba(15, 23, 42, 0.34)');
+ } else {
+ shadeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.0)');
+ shadeGrad.addColorStop(1, 'rgba(255, 255, 255, 0.36)');
+ }
+ ctx.fillStyle = shadeGrad;
+ ctx.fill();
+
+ // 3. Mirror reflection band beneath baseline
+ ctx.save();
+ ctx.beginPath();
+ ctx.rect(padX, baseY, usableW, reflH);
+ ctx.clip();
+
+ const reflGrad = ctx.createLinearGradient(padX, 0, padX + usableW, 0);
+ addSpectrumGradientStops(reflGrad, isDark ? 0.24 : 0.18);
+ ctx.fillStyle = reflGrad;
+ ctx.fillRect(padX, baseY, usableW, reflH);
+
+ const reflFade = ctx.createLinearGradient(0, baseY, 0, bottomY);
+ if (isDark) {
+ reflFade.addColorStop(0, 'rgba(15, 23, 42, 0.12)');
+ reflFade.addColorStop(1, 'rgba(15, 23, 42, 0.62)');
+ } else {
+ reflFade.addColorStop(0, 'rgba(255, 255, 255, 0.15)');
+ reflFade.addColorStop(1, 'rgba(255, 255, 255, 0.72)');
+ }
+ ctx.fillStyle = reflFade;
+ ctx.fillRect(padX, baseY, usableW, reflH);
+ ctx.restore();
+
+ // 4. Glowing bright top crest stroke (soft halo + crisp line)
+ const crestGlow = ctx.createLinearGradient(padX, 0, padX + usableW, 0);
+ addSpectrumGradientStops(crestGlow, st.isPlaying ? 0.3 : 0.16, 0.18);
+ ctx.beginPath();
+ traceSmoothCurve(ctx, xs, ys, sampleCount);
+ ctx.strokeStyle = crestGlow;
+ ctx.lineWidth = st.isFullscreen ? 6 : 4.5;
+ ctx.lineCap = 'round';
+ ctx.lineJoin = 'round';
  ctx.stroke();
 
- // Center Reactor Core Dot
- const coreR = Math.max(3, maxR * (0.055 + bass * 0.035));
+ const crestLine = ctx.createLinearGradient(padX, 0, padX + usableW, 0);
+ addSpectrumGradientStops(crestLine, st.isPlaying ? 0.98 : 0.76, 0.32);
  ctx.beginPath();
- ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
- ctx.fillStyle = accent;
- ctx.globalAlpha = st.isPlaying ? 0.9 : 0.42;
- ctx.fill();
+ traceSmoothCurve(ctx, xs, ys, sampleCount);
+ ctx.strokeStyle = crestLine;
+ ctx.lineWidth = st.isFullscreen ? 2.5 : 2.0;
+ ctx.stroke();
 
- // 5. Widescreen Side Telemetry Wings (when horizontal space allows)
- if (usableW > usableH * 1.48) {
- const wingGap = maxR * 1.12;
- const flankInset = isFullBleed ? 20 : 10;
- const leftSpace = cx - padX - wingGap;
- const rightSpace = padX + usableW - (cx + wingGap);
- const barMaxW = Math.min(
- st.isFullscreen ? 116 : 72,
- Math.min(leftSpace, rightSpace) - flankInset,
- );
- if (barMaxW >= 28) {
- const meters = [
- { label: t('60 Гц'), val: Math.min(1, bass * 1.2) },
- { label: t('1 кГц'), val: Math.min(1, mid * 1.2) },
- { label: t('14 кГц'), val: Math.min(1, high * 1.35) },
- ];
- const rowGap = st.isFullscreen ? 18 : 13;
- const startY = cy - rowGap;
- const labelColor = isDark ? 'rgba(255,255,255,0.48)' : 'rgba(24,24,27,0.52)';
- const trackColor = isDark ? 'rgba(255,255,255,0.09)' : 'rgba(24,24,27,0.09)';
-
- ctx.font = st.isFullscreen
- ? '600 10px ui-monospace, SFMono-Regular, Menlo, monospace'
- : '600 9px ui-monospace, SFMono-Regular, Menlo, monospace';
- ctx.textBaseline = 'middle';
-
- for (let m = 0; m < meters.length; m++) {
- const y = startY + m * rowGap;
- const val = meters[m].val;
-
- // Left flank (aligned right toward disc)
- const lx = cx - wingGap - barMaxW;
- ctx.fillStyle = trackColor;
- ctx.globalAlpha = 1;
- ctx.fillRect(lx, y + 4, barMaxW, 2.5);
- if (val > 0.02) {
- const fillW = barMaxW * val;
- ctx.fillStyle = accent;
- ctx.globalAlpha = 0.85;
- ctx.fillRect(lx + barMaxW - fillW, y + 4, fillW, 2.5);
- }
- ctx.fillStyle = labelColor;
- ctx.globalAlpha = 1;
- ctx.textAlign = 'right';
- ctx.fillText(meters[m].label, cx - wingGap, y - 3);
-
- // Right flank (aligned left away from disc)
- const rx = cx + wingGap;
- ctx.fillStyle = trackColor;
- ctx.fillRect(rx, y + 4, barMaxW, 2.5);
- if (val > 0.02) {
- const fillW = barMaxW * val;
- ctx.fillStyle = accent;
- ctx.globalAlpha = 0.85;
- ctx.fillRect(rx, y + 4, fillW, 2.5);
- }
- ctx.fillStyle = labelColor;
- ctx.globalAlpha = 1;
- ctx.textAlign = 'left';
- ctx.fillText(meters[m].label, rx, y - 3);
- }
- }
- }
+ // 5. Crisp baseline divider
+ const baseGrad = ctx.createLinearGradient(padX, 0, padX + usableW, 0);
+ addSpectrumGradientStops(baseGrad, isDark ? 0.42 : 0.35, 0.25);
+ ctx.beginPath();
+ ctx.moveTo(padX, Math.round(baseY) + 0.5);
+ ctx.lineTo(padX + usableW, Math.round(baseY) + 0.5);
+ ctx.strokeStyle = baseGrad;
+ ctx.lineWidth = 1.25;
+ ctx.stroke();
 
  ctx.globalAlpha = 1;
  } else {
@@ -1239,7 +1192,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  onClick={onCanvasClick}
  aria-label={t('Открыть визуализатор спектра на весь экран')}
  title={t('Нажмите для полноэкранного визуализатора')}
- className={`w-full overflow-hidden rounded-lg hover:bg-zinc-100/70 dark:hover:bg-zinc-700/40 car-transition cursor-pointer block ${className}`}
+          className={`w-full overflow-hidden rounded-lg hover:bg-white/10 car-transition cursor-pointer block ${className}`}
  >
  <div ref={containerRef} className="w-full h-full">
  <canvas ref={canvasRef} className="w-full h-full block"/>
@@ -1292,7 +1245,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  options={[
  { value: 'horizon', label: t('Горизонт'), icon: <Layers className="w-3.5 h-3.5"/> },
  { value: 'matrix', label: t('Матрица'), icon: <Grip className="w-3.5 h-3.5"/> },
- { value: 'orbit', label: t('Орбита'), icon: <Orbit className="w-3.5 h-3.5"/> },
+ { value: 'orbit', label: t('Спектр'), icon: <Activity className="w-3.5 h-3.5"/> },
  ]}
  onChange={handleModeChange}
  size="xs"
@@ -1322,11 +1275,11 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  : t('Нажмите для полноэкранного режима')
  : undefined
  }
- className={`flex-1 min-h-[120px] w-full overflow-hidden relative ${
- isFullscreen
- ? 'rounded-2xl bg-zinc-50/70 dark:bg-[#2A2D36]/55'
- : 'rounded-xl bg-zinc-50/70 dark:bg-[#333742]/50 '
- } ${
+        className={`flex-1 min-h-[120px] w-full overflow-hidden relative ${
+          isFullscreen
+            ? 'rounded-2xl bg-white/85 dark:bg-[#2A2D36]/65'
+            : 'rounded-xl bg-zinc-100/80 dark:bg-[#333742]/55'
+        } ${
  onCanvasClick
  ? 'cursor-pointer group focus-visible:outline-2 focus-visible:outline-[var(--accent-color)]'
  : ''

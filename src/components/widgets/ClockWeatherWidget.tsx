@@ -23,6 +23,7 @@ import {
 } from '../../utils/weatherInsights';
 import { WeatherView } from '../views/WeatherView';
 import { ThermalShiftBar } from '../weather/ThermalShiftBar';
+import { WeatherAtmosphere } from '../weather/WeatherAtmosphere';
 import { renderWeatherGlyph } from '../weather/WeatherIcon';
 import { WidgetSizeButton } from './WidgetSizeButton';
 import { useNow } from '../../hooks/useNow';
@@ -37,6 +38,7 @@ interface ClockWeatherWidgetProps {
  weatherLoading: boolean;
  weatherError: string | null;
  tempUnit?: TempUnit;
+ reduceMotion?: boolean;
  onRefreshWeather: () => void;
  onOpenFullWeather?: () => void;
  onOpenWeatherSettings?: () => void;
@@ -53,6 +55,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  weatherLoading,
  weatherError,
  tempUnit = 'c',
+ reduceMotion = false,
  onRefreshWeather,
  onOpenFullWeather,
  onOpenWeatherSettings,
@@ -135,15 +138,22 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  } ${
  size === 'compact'
  ? isExpandedStyle
- ? 'p-3.5'
- : 'p-2.5'
+ ? 'p-3.5 lg:p-4'
+ : 'p-3'
  : isExpandedStyle
  ? 'p-4'
  : 'p-3'
  }`}
  >
+ {/* Animated precipitation overlay driven by live weather data */}
+ <WeatherAtmosphere
+ weather={weather}
+ reduceMotion={reduceMotion}
+ density={size === 'column' ? 'column' : 'compact'}
+ />
+
  {/* Top Row: Clock + Refresh + Size Button */}
- <div className="flex items-start justify-between gap-2 shrink-0">
+ <div className="relative z-10 flex items-start justify-between gap-2 shrink-0">
  <div className="min-w-0">
  <div className="flex items-baseline gap-1">
  <span
@@ -176,9 +186,9 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  }}
  title={t('Обновить погоду')}
  aria-label={t('Обновить погоду')}
- className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 car-transition cursor-pointer"
+ className="w-8 h-8 md:w-9 md:h-9 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 car-transition cursor-pointer"
  >
- <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
+ <RefreshCw className={`w-3.5 h-3.5 md:w-4 md:h-4 ${weatherLoading ? 'animate-spin' : ''}`} />
  </button>
  <WidgetSizeButton size={size} onCycle={onCycleSize} />
  </div>
@@ -186,7 +196,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
 
  {/* COMPACT (1x1): CarPlay-inspired Thermal Shift Card */}
  {size === 'compact' && (
- <div className="flex-1 min-h-0 flex flex-col justify-end gap-1.5">
+ <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-end gap-1.5">
  <button
  key={weatherAnimKey}
  type="button"
@@ -205,8 +215,8 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  className="min-w-0 flex-1 flex items-center gap-2.5 weather-item-in"
  style={{ animationDelay: '20ms' }}
  >
- <span className="text-[var(--accent-color)] shrink-0">
- {renderWeatherGlyph(weather?.weatherCode, weather?.isDay ?? true, 'w-7 h-7 sm:w-8 sm:h-8')}
+ <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[color-mix(in_srgb,var(--accent-color)_12%,transparent)] text-[var(--accent-color)] flex items-center justify-center shrink-0">
+ {renderWeatherGlyph(weather?.weatherCode, weather?.isDay ?? true, 'w-6 h-6 sm:w-7 sm:h-7')}
  </span>
  <div className="min-w-0 flex-1">
  <div className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 leading-tight truncate">
@@ -233,7 +243,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  className="text-right shrink-0 weather-item-in"
  style={{ animationDelay: '60ms' }}
  >
- <div className="font-mono-tabular text-[2.75rem] sm:text-[3.375rem] lg:text-6xl font-bold tracking-tight text-zinc-900 dark:text-white leading-[0.9]">
+ <div className="font-mono-tabular text-[3.1rem] sm:text-[3.75rem] lg:text-[4.25rem] font-bold tracking-tight text-zinc-900 dark:text-white leading-[0.88]">
  {actualDisplay}
  </div>
  {comparison?.hasComparison && (
@@ -254,7 +264,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  </button>
 
  {isExpandedStyle && (
-            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-zinc-100 dark:border-zinc-700/80 text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-300 shrink-0 min-w-0">
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-zinc-100/80 dark:bg-white/[0.05] text-[11px] font-mono-tabular text-zinc-700 dark:text-zinc-200 shrink-0 min-w-0">
  <span className="truncate">{t('Ощущ. {}', feelsDisplay)}</span>
  <span className="shrink-0 text-zinc-500 dark:text-zinc-400">
  {weather ? t('{} км/ч', weather.windKmh) : '—'} · {weather ? `${weather.humidityPct}%` : '—'}
@@ -277,7 +287,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  {size === 'column' && (
  <div
  key={weatherAnimKey}
- className={`flex-1 min-h-0 flex flex-col justify-between gap-2 pt-1 transition-opacity duration-200 ${loadingFadeClass}`}
+ className={`relative z-10 flex-1 min-h-0 flex flex-col justify-between gap-2 pt-1 transition-opacity duration-200 ${loadingFadeClass}`}
  >
  {/* Hero Thermal Card (clickable to open Fullscreen Weather) */}
  <button
@@ -285,7 +295,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  onClick={onOpenFullWeather}
  disabled={!onOpenFullWeather}
  title={onOpenFullWeather ? t('Открыть подробный прогноз погоды') : undefined}
- className={`w-full text-left bg-zinc-50 dark:bg-[#333742] rounded-2xl p-3 flex flex-col gap-2 car-transition weather-item-in ${
+ className={`w-full text-left bg-zinc-100/85 dark:bg-[#333742] rounded-2xl p-3 flex flex-col gap-2 car-transition weather-item-in ${
  onOpenFullWeather
  ? 'cursor-pointer hover:bg-zinc-100/90 dark:hover:bg-[#3a3f4b]'
  : 'cursor-default'
@@ -298,7 +308,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
 
  <div className="flex items-end justify-between gap-2 min-w-0">
  <div className="flex items-baseline gap-2 min-w-0">
- <span className="font-mono-tabular text-4xl sm:text-5xl font-bold tracking-tight text-zinc-900 dark:text-white leading-none">
+ <span className="font-mono-tabular text-5xl sm:text-[3.5rem] font-bold tracking-tight text-zinc-900 dark:text-white leading-none">
  {actualDisplay}
  </span>
  <span
@@ -342,7 +352,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
 
  {/* Next Meaningful Shift Card (inspired by Watch complications) */}
  <div
- className="bg-zinc-50 dark:bg-[#333742] rounded-xl px-2.5 py-2 flex items-center justify-between gap-2 shrink-0 weather-item-in"
+ className="bg-zinc-100/85 dark:bg-[#333742] rounded-xl px-2.5 py-2 flex items-center justify-between gap-2 shrink-0 weather-item-in"
  style={{ animationDelay: '45ms' }}
  >
  <div className="min-w-0">
@@ -384,7 +394,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  {hourlySlots.map((h, idx) => (
  <div
  key={`${h.timeLabel}-${idx}`}
- className="bg-zinc-50 dark:bg-[#333742] rounded-xl py-1.5 px-1.5 flex flex-col items-center justify-center gap-0.5 min-w-0 weather-item-in"
+ className="bg-zinc-100/85 dark:bg-[#333742] rounded-xl py-1.5 px-1.5 flex flex-col items-center justify-center gap-0.5 min-w-0 weather-item-in"
  style={{ animationDelay: `${85 + idx * 35}ms` }}
  >
  <span className="font-mono-tabular text-[11px] text-zinc-600 dark:text-zinc-400">
@@ -402,7 +412,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
 
  {/* Wind / Humidity + GPS */}
  <div className="space-y-1.5 shrink-0 weather-item-in" style={{ animationDelay: '185ms' }}>
- <div className="bg-zinc-50 dark:bg-[#333742] rounded-xl p-2 grid grid-cols-2 gap-2">
+ <div className="bg-zinc-100/85 dark:bg-[#333742] rounded-xl p-2 grid grid-cols-2 gap-2">
  <div className="flex items-center gap-1.5 min-w-0">
  <Wind className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0"/>
  <div className="min-w-0">
@@ -423,7 +433,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  </div>
  </div>
 
- <div className="bg-zinc-50 dark:bg-[#333742] rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 min-w-0">
+ <div className="bg-zinc-100/85 dark:bg-[#333742] rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 min-w-0">
  <div className="flex items-center gap-1.5 min-w-0">
  <Compass className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0"/>
  <span className="text-[11px] font-normal text-zinc-600 dark:text-zinc-400 truncate">

@@ -888,7 +888,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
               {
                 id: 'bottom',
                 title: t('Снизу'),
-                desc: t('Горизонтально у нижнего края'),
+                desc: t('Горизонтально'),
               },
             ];
 
@@ -1109,7 +1109,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
             onChange={(e) =>
               onUpdateSettings((p) => ({ ...p, driverName: e.target.value }))
             }
-            className="flex-1 min-w-0 h-10 px-3.5 rounded-xl bg-white dark:bg-[#22252D] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[var(--accent-color)]"
+            className="flex-1 min-w-0 h-11 px-3.5 rounded-xl bg-white dark:bg-[#22252D] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none"
           />
         </div>
 
@@ -1172,10 +1172,10 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                               carBrandLogo: item.id,
                             }))
                           }
-                          className={`min-h-[72px] px-2 py-2.5 rounded-xl border flex flex-col items-center justify-center gap-1.5 text-center car-transition cursor-pointer ${
+                          className={`min-h-[76px] px-2 py-2.5 rounded-xl flex flex-col items-center justify-center gap-1.5 text-center car-transition cursor-pointer ${
                             active
-                              ? 'border-[var(--accent-color)] bg-white dark:bg-[#22252D] text-zinc-950 dark:text-white shadow-sm ring-1 ring-[var(--accent-color)]/30'
-                              : 'border-transparent bg-white/70 dark:bg-[#262932] text-zinc-700 dark:text-zinc-200 hover:bg-white dark:hover:bg-[#2D313B]'
+                              ? 'bg-[var(--accent-color)]/14 text-zinc-950 dark:text-white font-semibold'
+                              : 'bg-white/70 dark:bg-[#262932] text-zinc-700 dark:text-zinc-200 hover:bg-white dark:hover:bg-[#2D313B]'
                           }`}
                         >
                           <CarBrandLogo brand={item.id} className="w-8 h-8 shrink-0" />
@@ -1192,7 +1192,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                       <button
                         type="button"
                         onClick={onPreviewGreeting}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#22252D] hover:border-[var(--accent-color)] text-xs font-semibold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5 car-transition cursor-pointer"
+                        className="min-h-[42px] px-4 rounded-xl bg-white dark:bg-[#22252D] hover:bg-zinc-100 dark:hover:bg-[#2D313B] text-xs font-semibold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5 car-transition cursor-pointer"
                       >
                         <Play className="w-3.5 h-3.5 text-[var(--accent-color)]" />
                         <span>{t('Предпросмотр приветствия')}</span>
@@ -1819,7 +1819,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                                 iconEditMode ? 'touch-none ' : ''
                               }${
                                 isDragging
-                                  ? 'scale-[1.03] shadow-md ring-2 ring-[var(--accent-color)]/60 z-10 cursor-grabbing '
+                                  ? 'scale-[1.03] shadow-md brightness-110 z-10 cursor-grabbing '
                                   : ''
                               }${
                                 enabled
@@ -2027,12 +2027,12 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                 if (citySearchError) setCitySearchError(null);
               }}
               placeholder={t('Поиск города (например: Алматы, Москва)...')}
-              className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#22252D] text-sm focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500"
+              className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#22252D] text-sm focus:outline-none"
             />
             <button
               type="submit"
               disabled={citySearching}
-              className="min-h-[42px] px-5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+              className="min-h-[44px] px-5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <Search className="w-4 h-4" />
               {citySearching ? t('Поиск...') : t('Найти')}
@@ -2064,7 +2064,7 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
                     setCitySearchError(null);
                     setCityQuery('');
                   }}
-                  className="min-h-[46px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#22252D] hover:border-[var(--accent-color)] text-left car-transition cursor-pointer"
+                  className="min-h-[50px] px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#22252D] hover:bg-zinc-100 dark:hover:bg-[#2D313B] text-left car-transition cursor-pointer"
                 >
                   <div className="text-xs font-semibold truncate text-zinc-900 dark:text-zinc-100">
                     {c.name}
@@ -2226,27 +2226,6 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
             </span>
           </div>
         </div>
-        <ToggleCard
-          label={t('Жестовое управление свайпами')}
-          hint={t('Свайп влево/вправо переключает трек, свайп вверх/вниз регулирует громкость')}
-          checked={settings.swipeGestures?.enabled ?? settings.audioSettings.swipeGesturesEnabled ?? true}
-          onChange={(v) =>
-            onUpdateSettings((p) => ({
-              ...p,
-              audioSettings: { ...p.audioSettings, swipeGesturesEnabled: v },
-              swipeGestures: {
-                enabled: v,
-                leftZoneAction: p.swipeGestures?.leftZoneAction ?? 'brightness',
-                rightZoneAction: p.swipeGestures?.rightZoneAction ?? 'volume',
-                horizontalAction: p.swipeGestures?.horizontalAction ?? 'track',
-                zoneSplit: p.swipeGestures?.zoneSplit ?? 'half',
-                sensitivity: p.swipeGestures?.sensitivity ?? 'medium',
-                invertVertical: p.swipeGestures?.invertVertical ?? false,
-                showHud: p.swipeGestures?.showHud ?? true,
-              },
-            }))
-          }
-        />
         <ToggleCard
           label={t('Компенсация громкости от скорости')}
           hint={t('Плавная автоподстройка громкости на скорости по данным CAN, OBD или GPS')}

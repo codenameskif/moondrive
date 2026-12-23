@@ -562,14 +562,14 @@ export const SettingsView = React.memo<SettingsViewProps>(({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('Поиск по настройкам…')}
               aria-label={t('Поиск по настройкам')}
-              className="w-full h-11 pl-10 pr-10 rounded-xl bg-zinc-50 dark:bg-[#333742] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[var(--accent-color)] [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:appearance-none [&::-ms-clear]:hidden"
+              className="w-full h-11 pl-10 pr-10 rounded-xl bg-zinc-50 dark:bg-[#333742] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:bg-zinc-100 dark:focus:bg-[#3a3f4b] [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:appearance-none [&::-ms-clear]:hidden"
             />
             {searchQuery.length > 0 && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label={t('Очистить поиск')}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -584,7 +584,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                     key={item.id}
                     type="button"
                     onClick={() => handleSelectSearchResult(item)}
-                    className="w-full min-h-[52px] px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] hover:border-[var(--accent-color)] text-left flex items-center justify-between gap-3 cursor-pointer car-transition"
+                    className="w-full min-h-[56px] px-4 py-3 rounded-xl bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-100 dark:hover:bg-[#3a3f4b] text-left flex items-center justify-between gap-3 cursor-pointer car-transition"
                   >
                     <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
                       {t(item.titleKey)}

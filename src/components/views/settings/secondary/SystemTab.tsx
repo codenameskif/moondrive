@@ -8,7 +8,6 @@ import type {
   CurrencyCode,
   LanguageCode,
   LauncherSettings,
-  ResolutionPreset,
   TireCountryCode,
   TouchSoundStyle,
 } from '../../../../types/launcher';
@@ -17,12 +16,6 @@ import type {
   NativeOperationResult,
 } from '../../../../types/nativeBridge';
 import { t } from '../../../../utils/i18n';
-import {
-  RESOLUTION_PRESETS,
-  type ResolutionPresetMeta,
-  type ScreenFormFactor,
-} from '../../../../utils/screenLayout';
-import { useScreenFormFactor } from '../../../../hooks/useScreenFormFactor';
 import { CustomSelect } from '../../../CustomSelect';
 import { SegmentedSwitch } from '../../../SegmentedSwitch';
 import { playUiClickSound } from '../../../../utils/soundAlert';
@@ -49,45 +42,6 @@ export const SystemTab: React.FC<SystemTabProps> = ({
   onRequestDefaultLauncher,
   onUpdateSettings,
 }) => {
-  const { formFactor: detectedFormFactor } = useScreenFormFactor(
-    settings.launcherLayout.resolutionPreset,
-  );
-
-  const formFactorLabel = (ff: ScreenFormFactor) => {
-    switch (ff) {
-      case 'ultrawide':
-        return t('Ультраширокий');
-      case 'portrait':
-        return t('Вертикальный');
-      default:
-        return t('Стандартный');
-    }
-  };
-
-  const selectResolution = (resolutionPreset: ResolutionPreset) => {
-    onUpdateSettings((p) => ({
-      ...p,
-      launcherLayout: { ...p.launcherLayout, resolutionPreset },
-    }));
-  };
-
-  const presetGroups: { id: ScreenFormFactor; title: string; items: ResolutionPresetMeta[] }[] = [
-    {
-      id: 'standard',
-      title: t('Стандартные'),
-      items: RESOLUTION_PRESETS.filter((p) => p.formFactor === 'standard'),
-    },
-    {
-      id: 'ultrawide',
-      title: t('Ультраширокие'),
-      items: RESOLUTION_PRESETS.filter((p) => p.formFactor === 'ultrawide'),
-    },
-    {
-      id: 'portrait',
-      title: t('Вертикальные (Tesla)'),
-      items: RESOLUTION_PRESETS.filter((p) => p.formFactor === 'portrait'),
-    },
-  ];
     return (
       <div className="space-y-5">
         <div>
@@ -241,93 +195,6 @@ export const SystemTab: React.FC<SystemTabProps> = ({
                     />
                   </div>
                 )}
-              </div>
-            </div>
-
-            {/* Масштаб и формат экрана ГУ */}
-            <div className="space-y-3 pt-4 border-t border-zinc-200/80 dark:border-zinc-700/80">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                    {t('Профиль разрешения (масштаб сетки)')}
-                  </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {t('Сетка подстраивается под соотношение сторон экрана автоматически')}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => selectResolution('auto')}
-                  aria-pressed={settings.launcherLayout.resolutionPreset === 'auto'}
-                  className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer car-transition ${
-                    settings.launcherLayout.resolutionPreset === 'auto'
-                      ? 'bg-[var(--accent-color)] text-[var(--accent-contrast)]'
-                      : 'bg-zinc-100 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-white/[0.12]'
-                  }`}
-                >
-                  <span>{t('Авто (100%)')}</span>
-                  {settings.launcherLayout.resolutionPreset === 'auto' && (
-                    <span className="text-[10px] font-medium opacity-85">
-                      · {formFactorLabel(detectedFormFactor)}
-                    </span>
-                  )}
-                </button>
-              </div>
-
-              <div className="space-y-2.5" role="group" aria-label={t('Профиль разрешения')}>
-                {presetGroups.map((group) => (
-                  <div key={group.id} className="space-y-1.5">
-                    <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                      {group.title}
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {group.items.map((preset) => {
-                        const active = settings.launcherLayout.resolutionPreset === preset.id;
-                        const maxSide = 28;
-                        const ratio = preset.width / preset.height;
-                        const previewW = ratio >= 1 ? maxSide : Math.max(11, Math.round(maxSide * ratio));
-                        const previewH = ratio >= 1 ? Math.max(10, Math.round(maxSide / ratio)) : maxSide;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            onClick={() => selectResolution(preset.id)}
-                            aria-pressed={active}
-                            className={`min-h-[50px] px-3 py-2 rounded-xl flex items-center gap-2.5 text-left cursor-pointer car-transition ${
-                              active
-                                ? 'bg-[color-mix(in_srgb,var(--accent-color)_14%,transparent)] text-zinc-900 dark:text-white'
-                                : 'bg-zinc-100/80 dark:bg-white/[0.05] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-white/[0.1]'
-                            }`}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="w-8 h-8 shrink-0 flex items-center justify-center"
-                            >
-                              <span
-                                className={`block rounded-[3px] border-[1.5px] ${
-                                  active
-                                    ? 'border-[var(--accent-color)] bg-[color-mix(in_srgb,var(--accent-color)_22%,transparent)]'
-                                    : ' bg-zinc-200/50 dark:bg-zinc-600/30'
-                                }`}
-                                style={{ width: `${previewW}px`, height: `${previewH}px` }}
-                              />
-                            </span>
-                            <span className="min-w-0">
-                              <span className="block font-mono-tabular text-xs font-semibold leading-tight truncate">
-                                {preset.label}
-                              </span>
-                              {preset.tag && (
-                                <span className="block text-[10px] font-medium text-zinc-500 dark:text-zinc-400 leading-tight mt-0.5">
-                                  {preset.tag}
-                                </span>
-                              )}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
               </div>
             </div>
 

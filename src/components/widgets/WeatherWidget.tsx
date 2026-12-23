@@ -7,6 +7,7 @@ import { t, useLang } from '../../utils/i18n';
 import { tempUnitLabel } from '../../utils/obdDiagnostics';
 import { formatSignedTemp } from '../../utils/weatherInsights';
 import { WeatherView } from '../views/WeatherView';
+import { WeatherAtmosphere } from '../weather/WeatherAtmosphere';
 import { renderWeatherGlyph } from '../weather/WeatherIcon';
 import { WidgetSizeButton } from './WidgetSizeButton';
 
@@ -19,6 +20,7 @@ interface WeatherWidgetProps {
  weatherLoading: boolean;
  weatherError: string | null;
  tempUnit?: TempUnit;
+ reduceMotion?: boolean;
  onRefreshWeather: () => void;
  onOpenFullWeather?: () => void;
  onOpenWeatherSettings?: () => void;
@@ -44,55 +46,30 @@ const MOOD_STYLES: Record<
  }
 > = {
  sunny: {
- badgeBg: 'bg-amber-500/15 dark:bg-amber-500/18 ring-1 ring-amber-500/15',
+ badgeBg: 'bg-amber-500/15 dark:bg-amber-500/18',
  iconColor: 'text-amber-500 dark:text-orange-400',
  },
  night: {
- badgeBg: 'bg-indigo-500/12 dark:bg-indigo-400/15 ring-1 ring-indigo-400/15',
+ badgeBg: 'bg-indigo-500/12 dark:bg-indigo-400/15',
  iconColor: 'text-indigo-500 dark:text-indigo-300',
  },
  rain: {
- badgeBg: 'bg-sky-500/14 dark:bg-sky-400/14 ring-1 ring-sky-400/15',
+ badgeBg: 'bg-sky-500/14 dark:bg-sky-400/14',
  iconColor: 'text-sky-600 dark:text-sky-400',
  },
  snow: {
- badgeBg: 'bg-cyan-500/14 dark:bg-sky-300/15 ring-1 ring-cyan-400/18',
+ badgeBg: 'bg-cyan-500/14 dark:bg-sky-300/15',
  iconColor: 'text-cyan-600 dark:text-sky-200',
  },
  storm: {
- badgeBg: 'bg-violet-500/14 dark:bg-violet-400/16 ring-1 ring-violet-400/18',
+ badgeBg: 'bg-violet-500/14 dark:bg-violet-400/16',
  iconColor: 'text-violet-600 dark:text-violet-300',
  },
  cloudy: {
- badgeBg: 'bg-zinc-500/12 dark:bg-slate-400/14 ring-1 ring-zinc-400/15',
+ badgeBg: 'bg-zinc-500/12 dark:bg-slate-400/14',
  iconColor: 'text-zinc-600 dark:text-slate-300',
  },
 };
-
-const RAIN_DROPS = [
- { left: '8%', height: 12, delay: '0s', duration: '1.15s' },
- { left: '16%', height: 9, delay: '0.55s', duration: '1.32s' },
- { left: '24%', height: 14, delay: '0.2s', duration: '1.08s' },
- { left: '33%', height: 10, delay: '0.82s', duration: '1.26s' },
- { left: '42%', height: 13, delay: '0.35s', duration: '1.18s' },
- { left: '51%', height: 11, delay: '0.96s', duration: '1.24s' },
- { left: '61%', height: 14, delay: '0.12s', duration: '1.12s' },
- { left: '70%', height: 9, delay: '0.68s', duration: '1.36s' },
- { left: '79%', height: 12, delay: '0.42s', duration: '1.2s' },
- { left: '88%', height: 10, delay: '0.78s', duration: '1.28s' },
- { left: '95%', height: 13, delay: '0.26s', duration: '1.16s' },
- { left: '29%', height: 8, delay: '1.05s', duration: '1.4s' },
-];
-
-const SNOW_FLAKES = [
- { left: '10%', size: 3, delay: '0s', duration: '4.6s' },
- { left: '22%', size: 2.5, delay: '1.4s', duration: '5.2s' },
- { left: '36%', size: 3.5, delay: '0.7s', duration: '4.8s' },
- { left: '50%', size: 2.5, delay: '2.1s', duration: '5.6s' },
- { left: '64%', size: 3, delay: '0.4s', duration: '4.9s' },
- { left: '78%', size: 2, delay: '1.9s', duration: '5.4s' },
- { left: '90%', size: 3, delay: '1.1s', duration: '4.7s' },
-];
 
 function getTempGlowColors(tempC: number | null | undefined): {
  primary: string;
@@ -157,6 +134,7 @@ export const WeatherWidget = React.memo<WeatherWidgetProps>(({
  weatherLoading,
  weatherError,
  tempUnit = 'c',
+ reduceMotion = false,
  onRefreshWeather,
  onOpenFullWeather,
  onOpenWeatherSettings,
@@ -264,42 +242,12 @@ export const WeatherWidget = React.memo<WeatherWidgetProps>(({
  }}
  />
 
- {/* Subtle atmospheric precipitation overlay */}
- {(mood === 'rain' || mood === 'storm') && (
- <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
- {RAIN_DROPS.map((drop, i) => (
- <span
- key={i}
- className="weather-rain-streak"
- style={{
- left: drop.left,
- top: -drop.height,
- height: `${drop.height}px`,
- animationDelay: drop.delay,
- animationDuration: drop.duration,
- }}
+ {/* Animated precipitation overlay driven by live weather data */}
+ <WeatherAtmosphere
+ weather={weather}
+ reduceMotion={reduceMotion}
+ density={isColumn ? 'column' : 'compact'}
  />
- ))}
- </div>
- )}
- {mood === 'snow' && (
- <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
- {SNOW_FLAKES.map((flake, i) => (
- <span
- key={i}
- className="weather-snow-flake"
- style={{
- left: flake.left,
- top: -flake.size * 2,
- width: `${flake.size}px`,
- height: `${flake.size}px`,
- animationDelay: flake.delay,
- animationDuration: flake.duration,
- }}
- />
- ))}
- </div>
- )}
 
  {/* Header: Condition | Updated time + Refresh + Size */}
  <div className="relative z-10 flex items-center justify-between gap-2 shrink-0 min-h-[22px]">
@@ -354,7 +302,7 @@ export const WeatherWidget = React.memo<WeatherWidgetProps>(({
  >
  {renderWeatherGlyph(weather?.weatherCode, weather?.isDay ?? true, 'w-8 h-8')}
  </div>
- <div className="font-mono-tabular font-bold text-7xl leading-none tracking-tight text-zinc-900 dark:text-white">
+ <div className="font-mono-tabular font-bold text-[5rem] leading-none tracking-tight text-zinc-900 dark:text-white">
  {tempDisplay}
  </div>
  <div className="space-y-0.5 text-xs text-zinc-600 dark:text-slate-300/90 font-mono-tabular">
@@ -368,16 +316,16 @@ export const WeatherWidget = React.memo<WeatherWidgetProps>(({
  <div className="flex items-center gap-3.5 min-w-0">
  <div
  className={`font-mono-tabular font-bold leading-none tracking-tight text-zinc-900 dark:text-white shrink-0 ${
- isExpandedStyle ? 'text-6xl' : 'text-[54px]'
+ isExpandedStyle ? 'text-[68px]' : 'text-[60px]'
  }`}
  >
  {tempDisplay}
  </div>
  <div className="min-w-0 flex flex-col justify-center gap-0.5">
- <div className="text-[11px] leading-tight text-zinc-600 dark:text-slate-300/90 truncate">
+ <div className="text-xs leading-tight text-zinc-600 dark:text-slate-300/90 truncate">
  {t('Ощущается как {}', feelsDisplay)}
  </div>
- <div className="text-[11px] leading-tight text-zinc-600 dark:text-slate-300/90 truncate">
+ <div className="text-xs leading-tight text-zinc-600 dark:text-slate-300/90 truncate">
  {weather ? t('Влажность {}%', weather.humidityPct) : t('Влажность {}%', '—')}
  </div>
  </div>
@@ -441,9 +389,9 @@ export const WeatherWidget = React.memo<WeatherWidgetProps>(({
  <span className="text-[11px] font-mono-tabular text-zinc-600 dark:text-slate-300/90 whitespace-nowrap shrink-0">
  {t('Мин: {}', minDisplay)}
  </span>
- <div className="relative flex-1 h-1.5 rounded-full weather-spectrum-bar min-w-[40px]">
+ <div className="relative flex-1 h-2 rounded-full weather-spectrum-bar min-w-[40px]">
  <span
- className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-white ring-2 ring-zinc-900/80 dark:ring-[#11151d] shadow-sm transition-all duration-300"
+ className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.45)] transition-all duration-300"
  style={{ left: `${markerPct}%` }}
  />
  </div>

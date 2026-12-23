@@ -1074,8 +1074,10 @@ export const AppsWidget = React.memo<AppsWidgetProps>(({
  handleAddApp(id);
  }
  }}
- className={`flex items-center gap-3.5 p-3 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] text-left hover:bg-zinc-100 dark:hover:bg-white/[0.1] car-transition cursor-pointer ${
- isCurrent ? 'ring-2 ring-[var(--accent-color)]' : ''
+ className={`flex items-center gap-3.5 p-3 rounded-2xl text-left hover:bg-zinc-100 dark:hover:bg-white/[0.1] car-transition cursor-pointer ${
+ isCurrent
+ ? 'bg-[color-mix(in_srgb,var(--accent-color)_14%,transparent)]'
+ : 'bg-zinc-50 dark:bg-white/[0.05]'
  }`}
  >
  <span className="text-[var(--accent-color)] shrink-0">
@@ -1118,8 +1120,10 @@ export const AppsWidget = React.memo<AppsWidgetProps>(({
  handleAddApp(id);
  }
  }}
- className={`flex items-center gap-3.5 p-3 rounded-2xl bg-zinc-50 dark:bg-white/[0.05] text-left hover:bg-zinc-100 dark:hover:bg-white/[0.1] car-transition cursor-pointer ${
- isCurrent ? 'ring-2 ring-[var(--accent-color)]' : ''
+ className={`flex items-center gap-3.5 p-3 rounded-2xl text-left hover:bg-zinc-100 dark:hover:bg-white/[0.1] car-transition cursor-pointer ${
+ isCurrent
+ ? 'bg-[color-mix(in_srgb,var(--accent-color)_14%,transparent)]'
+ : 'bg-zinc-50 dark:bg-white/[0.05]'
  }`}
  >
  <span className="text-[var(--accent-color)] shrink-0 w-6 h-6 flex items-center justify-center">

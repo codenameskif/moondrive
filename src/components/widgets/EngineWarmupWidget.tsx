@@ -96,9 +96,9 @@ export const EngineWarmupWidget = React.memo<EngineWarmupWidgetProps>(({
  <span className="text-base sm:text-[18px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50 truncate">
  {t('Можно ехать')}
  </span>
- <span className="font-mono-tabular text-xs sm:text-[13px] font-semibold leading-none text-emerald-600 dark:text-emerald-400 shrink-0">
- 100%
- </span>
+                <span className="font-mono-tabular text-sm sm:text-[15px] font-bold leading-none text-emerald-600 dark:text-emerald-400 shrink-0">
+                  100%
+                </span>
  </div>
  <div className="text-xs sm:text-[13px] leading-snug text-zinc-600 dark:text-zinc-300 truncate mt-0.5 font-mono-tabular">
  {t('Двигатель прогрет · {}{}', displayTemp, unit)}
@@ -111,13 +111,13 @@ export const EngineWarmupWidget = React.memo<EngineWarmupWidgetProps>(({
  <span className="text-base sm:text-[18px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50 truncate">
  {t('Прогрев двигателя')}
  </span>
- <span className="font-mono-tabular text-xs sm:text-[13px] font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
- {displayTemp}{unit} / {displayTarget}{unit}
- </span>
- </div>
- <span className="font-mono-tabular text-xs sm:text-[13px] font-semibold leading-none text-zinc-800 dark:text-zinc-100 shrink-0">
- {clampedPct}%
- </span>
+                <span className="font-mono-tabular text-sm sm:text-[15px] font-semibold text-zinc-600 dark:text-zinc-300 shrink-0">
+                  {displayTemp}{unit} / {displayTarget}{unit}
+                </span>
+              </div>
+              <span className="font-mono-tabular text-sm sm:text-[15px] font-bold leading-none text-zinc-900 dark:text-zinc-100 shrink-0">
+                {clampedPct}%
+              </span>
  </div>
 
  <div

@@ -152,7 +152,7 @@ export const GestureOverlayHud: React.FC<GestureOverlayHudProps> = ({
         <div className="hud-card-in min-w-[255px] max-w-[345px] w-full rounded-2xl bg-white/95 dark:bg-[#22252D]/95 backdrop-blur-md shadow-2xl px-4 py-3 flex flex-col gap-2 text-zinc-900 dark:text-zinc-100">
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-1.5 min-w-0">
-              <DirIcon className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
+              <DirIcon className="w-4 h-4 fill-current text-[var(--accent-color)] shrink-0" />
               <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-color)] truncate">
                 {actionLabel}
               </span>
@@ -237,7 +237,7 @@ export const GestureOverlayHud: React.FC<GestureOverlayHudProps> = ({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <DirIcon className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
+            <DirIcon className="w-3.5 h-3.5 fill-current text-[var(--accent-color)] shrink-0" />
             <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-color)] truncate">
               {actionLabel}
             </span>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { CalendarDays, Clock, Hash } from 'lucide-react';
 import type { HomeWidgetStyle, TimeFormatMode, WidgetSize } from '../../types/launcher';
 import { useNow } from '../../hooks/useNow';
@@ -139,89 +139,256 @@ const MinuteDrum: React.FC<MinuteDrumProps> = ({
 };
 
 interface AnalogDialProps {
- date: Date;
- className?: string;
+  date: Date;
+  className?: string;
+  detailed?: boolean;
 }
 
-const AnalogDial: React.FC<AnalogDialProps> = ({ date, className = 'w-20 h-20' }) => {
- const sec = date.getSeconds();
- const min = date.getMinutes() + sec / 60;
- const hr = (date.getHours() % 12) + min / 60;
+const SECONDS_RING_R = 44.6;
+const SECONDS_RING_CIRCUMFERENCE = 2 * Math.PI * SECONDS_RING_R;
 
- const secDeg = sec * 6;
- const minDeg = min * 6;
- const hrDeg = hr * 30;
+const AnalogDial: React.FC<AnalogDialProps> = ({
+  date,
+  className = 'w-20 h-20',
+  detailed = false,
+}) => {
+  const uid = useId().replace(/:/g, '');
+  const sheenId = `clock-sheen-${uid}`;
+  const bezelId = `clock-bezel-${uid}`;
 
- return (
- <svg
- viewBox="0 0 100 100"
- aria-hidden="true"
- className={`shrink-0 ${className}`}
- >
- <circle
- cx="50"
- cy="50"
- r="46"
- className="fill-zinc-100/80 dark:fill-[#1b1e25] stroke-zinc-300 dark:stroke-zinc-700"
- strokeWidth="2.5"
- />
- {Array.from({ length: 12 }).map((_, i) => {
- const major = i % 3 === 0;
- const angle = i * 30;
- return (
- <line
- key={i}
- x1="50"
- y1={major ? '10' : '11.5'}
- x2="50"
- y2={major ? '17.5' : '15'}
- transform={`rotate(${angle} 50 50)`}
- stroke="currentColor"
- strokeWidth={major ? '2.8' : '1.4'}
- strokeLinecap="round"
- className={major ? 'text-zinc-800 dark:text-zinc-100' : 'text-zinc-400 dark:text-zinc-600'}
- />
- );
- })}
- {/* Hour hand */}
- <line
- x1="50"
- y1="50"
- x2="50"
- y2="29"
- transform={`rotate(${hrDeg} 50 50)`}
- stroke="currentColor"
- strokeWidth="4.2"
- strokeLinecap="round"
- className="text-zinc-900 dark:text-zinc-100"
- />
- {/* Minute hand */}
- <line
- x1="50"
- y1="50"
- x2="50"
- y2="20"
- transform={`rotate(${minDeg} 50 50)`}
- stroke="currentColor"
- strokeWidth="2.8"
- strokeLinecap="round"
- className="text-zinc-800 dark:text-zinc-200"
- />
- {/* Seconds hand */}
- <line
- x1="50"
- y1="57"
- x2="50"
- y2="16"
- transform={`rotate(${secDeg} 50 50)`}
- style={{ stroke: 'var(--accent-color)' }}
- strokeWidth="1.6"
- strokeLinecap="round"
- />
- <circle cx="50" cy="50" r="3.4" style={{ fill: 'var(--accent-color)' }} />
- <circle cx="50" cy="50" r="1.4" className="fill-white dark:fill-[#1b1e25]"/>
- </svg>
- );
+  const sec = date.getSeconds();
+  const min = date.getMinutes() + sec / 60;
+  const hr = (date.getHours() % 12) + min / 60;
+  const dayNum = date.getDate();
+
+  const secDeg = sec * 6;
+  const minDeg = min * 6;
+  const hrDeg = hr * 30;
+  const secDashOffset = SECONDS_RING_CIRCUMFERENCE * (1 - sec / 60);
+
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+    >
+      <defs>
+        <radialGradient id={sheenId} cx="38%" cy="28%" r="72%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.16" />
+          <stop offset="55%" stopColor="#ffffff" stopOpacity="0.02" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.22" />
+        </radialGradient>
+        <linearGradient id={bezelId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.28" />
+          <stop offset="45%" stopColor="#71717a" stopOpacity="0.16" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.32" />
+        </linearGradient>
+      </defs>
+
+      {/* Outer machined bezel */}
+      <circle
+        cx="50"
+        cy="50"
+        r="48.5"
+        className="fill-zinc-200/90 dark:fill-[#111319]"
+      />
+      <circle
+        cx="50"
+        cy="50"
+        r="48.2"
+        fill="none"
+        stroke={`url(#${bezelId})`}
+        strokeWidth="1.2"
+      />
+
+      {/* Recessed dial face */}
+      <circle
+        cx="50"
+        cy="50"
+        r="44.8"
+        className="fill-zinc-50 dark:fill-[#191d26]"
+      />
+      <circle cx="50" cy="50" r="44.8" fill={`url(#${sheenId})`} />
+
+      {/* Subtle inner concentric chronograph ring */}
+      <circle
+        cx="50"
+        cy="50"
+        r="34.2"
+        className="fill-none stroke-zinc-300/60 dark:stroke-white/[0.06]"
+        strokeWidth="0.6"
+      />
+
+      {/* Elapsed seconds progress track */}
+      <circle
+        cx="50"
+        cy="50"
+        r={SECONDS_RING_R}
+        fill="none"
+        className="stroke-zinc-300/50 dark:stroke-white/[0.08]"
+        strokeWidth="1.3"
+      />
+      <circle
+        cx="50"
+        cy="50"
+        r={SECONDS_RING_R}
+        fill="none"
+        style={{
+          stroke: 'var(--accent-color)',
+          strokeDasharray: SECONDS_RING_CIRCUMFERENCE,
+          strokeDashoffset: secDashOffset,
+        }}
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeOpacity="0.88"
+        transform="rotate(-90 50 50)"
+      />
+
+      {/* 60-step precision chapter ring */}
+      {Array.from({ length: 60 }).map((_, i) => {
+        const isHour = i % 5 === 0;
+        const isCardinal = i % 15 === 0;
+        const isTwelve = i === 0;
+        const angle = i * 6;
+
+        if (!isHour && !detailed) return null;
+
+        return (
+          <line
+            key={i}
+            x1="50"
+            y1={isCardinal ? '8.4' : isHour ? '9.2' : '10.2'}
+            x2="50"
+            y2={isCardinal ? '15.2' : isHour ? '13.6' : '12.2'}
+            transform={`rotate(${angle} 50 50)`}
+            stroke={isTwelve ? 'var(--accent-color)' : 'currentColor'}
+            strokeWidth={isCardinal ? '2.2' : isHour ? '1.35' : '0.55'}
+            strokeLinecap="round"
+            className={
+              isTwelve
+                ? ''
+                : isCardinal
+                  ? 'text-zinc-900 dark:text-white'
+                  : isHour
+                    ? 'text-zinc-600 dark:text-zinc-300'
+                    : 'text-zinc-400/75 dark:text-zinc-600/80'
+            }
+          />
+        );
+      })}
+
+      {/* Cardinal numerals on column & fullscreen dials */}
+      {detailed && (
+        <g
+          textAnchor="middle"
+          dominantBaseline="central"
+          className="fill-zinc-800 dark:fill-zinc-100 font-display font-semibold"
+          style={{ fontSize: '7.8px', letterSpacing: '-0.02em' }}
+        >
+          <text x="50" y="21.8">12</text>
+          <text x="78.2" y="50.4">3</text>
+          <text x="50" y="79.2">6</text>
+          <text x="21.8" y="50.4">9</text>
+        </g>
+      )}
+
+      {/* Subtle integrated day-of-month window */}
+      {detailed && (
+        <g>
+          <rect
+            x="43.5"
+            y="60.5"
+            width="13"
+            height="9.4"
+            rx="2.6"
+            className="fill-zinc-200/90 dark:fill-white/[0.08]"
+          />
+          <text
+            x="50"
+            y="65.5"
+            textAnchor="middle"
+            dominantBaseline="central"
+            className="fill-zinc-800 dark:fill-zinc-100 font-mono-tabular font-bold"
+            style={{ fontSize: '5.8px' }}
+          >
+            {String(dayNum).padStart(2, '0')}
+          </text>
+        </g>
+      )}
+
+      {/* Hour hand: soft shadow + tapered sculpted blade */}
+      <g transform={`rotate(${hrDeg} 50 50)`}>
+        <polygon
+          points="48.5,56 47.4,49.5 49.0,26.8 50,24.8 51.0,26.8 52.6,49.5 51.5,56"
+          fill="#000000"
+          fillOpacity="0.22"
+          transform="translate(0.5 0.9)"
+        />
+        <polygon
+          points="48.5,56 47.4,49.5 49.0,26.8 50,24.8 51.0,26.8 52.6,49.5 51.5,56"
+          className="fill-zinc-900 dark:fill-white"
+        />
+        <line
+          x1="50"
+          y1="44"
+          x2="50"
+          y2="29.5"
+          className="stroke-zinc-100/75 dark:stroke-zinc-900/55"
+          strokeWidth="0.9"
+          strokeLinecap="round"
+        />
+      </g>
+
+      {/* Minute hand: soft shadow + elongated tapered blade */}
+      <g transform={`rotate(${minDeg} 50 50)`}>
+        <polygon
+          points="48.9,57 48.0,49.5 49.25,16.8 50,14.2 50.75,16.8 52.0,49.5 51.1,57"
+          fill="#000000"
+          fillOpacity="0.24"
+          transform="translate(0.5 0.9)"
+        />
+        <polygon
+          points="48.9,57 48.0,49.5 49.25,16.8 50,14.2 50.75,16.8 52.0,49.5 51.1,57"
+          className="fill-zinc-800 dark:fill-zinc-100"
+        />
+        <line
+          x1="50"
+          y1="44"
+          x2="50"
+          y2="19.5"
+          className="stroke-white/75 dark:stroke-zinc-900/50"
+          strokeWidth="0.7"
+          strokeLinecap="round"
+        />
+      </g>
+
+      {/* Seconds sweep hand with chronograph counterweight */}
+      <g transform={`rotate(${secDeg} 50 50)`}>
+        <line
+          x1="50"
+          y1="62"
+          x2="50"
+          y2="11.2"
+          style={{ stroke: 'var(--accent-color)' }}
+          strokeWidth="1.25"
+          strokeLinecap="round"
+        />
+        <circle
+          cx="50"
+          cy="58.5"
+          r="2.1"
+          className="fill-zinc-50 dark:fill-[#191d26]"
+          style={{ stroke: 'var(--accent-color)' }}
+          strokeWidth="1.15"
+        />
+      </g>
+
+      {/* Multi-layer central pinion cap */}
+      <circle cx="50" cy="50" r="3.6" className="fill-zinc-900 dark:fill-[#0f1117]" />
+      <circle cx="50" cy="50" r="2.2" style={{ fill: 'var(--accent-color)' }} />
+      <circle cx="50" cy="50" r="0.85" className="fill-white" />
+    </svg>
+  );
 };
 
 interface ClockWidgetProps {
@@ -260,11 +427,15 @@ export const ClockWidget = React.memo<ClockWidgetProps>(({
  month: 'long',
  year: isFull ? 'numeric' : undefined,
  });
- const dateCompact = clock.toLocaleDateString(locale, {
- weekday: 'short',
- day: 'numeric',
- month: 'long',
- });
+  const dateCompact = clock.toLocaleDateString(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'long',
+  });
+  const tzPart =
+    Intl.DateTimeFormat(locale, { timeZoneName: 'short' })
+      .formatToParts(clock)
+      .find((p) => p.type === 'timeZoneName')?.value ?? '';
 
  const handleToggleMode = () => {
  setMode((prev) => {
@@ -370,65 +541,99 @@ export const ClockWidget = React.memo<ClockWidgetProps>(({
 
  {/* Body */}
  {isFull ? (
- <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3">
- {mode === 'analog' ? (
- <AnalogDial date={clock} className="w-56 h-56 sm:w-64 sm:h-64"/>
- ) : (
- <div className="flex items-center justify-center h-[260px] sm:h-[360px] xl:h-[420px] max-h-full text-[84px] sm:text-[116px] xl:text-[138px]">
- <span className="font-display tabular-nums font-medium leading-none tracking-[-0.03em] text-zinc-900 dark:text-white inline-flex items-center">
- {hh}
- <span className="inline-block pb-[0.08em] px-[0.03em] opacity-90">:</span>
- </span>
- <MinuteDrum minute={minuteNum} reduceMotion={reduceMotion} />
- <span
- className="flex flex-col items-start justify-end ml-2 shrink-0"
- style={{ height: '0.72em' }}
- >
- {period && (
- <span className="text-sm sm:text-base font-bold text-zinc-500 dark:text-zinc-400 leading-none mb-auto">
- {period}
- </span>
- )}
- <span
- className="font-mono-tabular font-semibold text-2xl sm:text-3xl xl:text-4xl leading-none"
- style={{ color: 'var(--accent-color)' }}
- >
- :{ss}
- </span>
- </span>
- </div>
- )}
+  mode === 'analog' ? (
+    <div className="flex-1 min-h-0 w-full flex flex-col sm:flex-row items-center justify-center gap-6 sm:gap-10 lg:gap-14 xl:gap-16 max-w-5xl mx-auto px-2 sm:px-6">
+      <div className="relative flex items-center justify-center shrink-0">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-5 rounded-full opacity-[0.14] dark:opacity-[0.18] blur-2xl"
+          style={{
+            background: 'radial-gradient(circle, var(--accent-color) 0%, transparent 68%)',
+          }}
+        />
+        <AnalogDial
+          date={clock}
+          detailed
+          className="relative w-56 h-56 sm:w-72 sm:h-72 lg:w-[332px] lg:h-[332px] xl:w-[388px] xl:h-[388px] max-h-[62vh] max-w-[62vh]"
+        />
+      </div>
 
- <div className="text-center">
- {mode === 'analog' && (
- <div className="flex items-baseline justify-center gap-1.5 mb-1.5">
- <span className="font-mono-tabular font-bold text-3xl sm:text-4xl text-zinc-900 dark:text-zinc-100 leading-none">
- {timeMain}
- </span>
- <span
- className="font-mono-tabular font-semibold text-xl leading-none"
- style={{ color: 'var(--accent-color)' }}
- >
- :{ss}
- </span>
- {period && (
- <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 ml-0.5">
- {period}
- </span>
- )}
- </div>
- )}
- {renderDateButton(
- `${weekdayLong}, ${dateLong}`,
- 'text-base sm:text-lg text-zinc-600 dark:text-zinc-300 capitalize font-medium',
- )}
- </div>
- </div>
+      <div className="min-w-0 flex flex-col items-center sm:items-start justify-center text-center sm:text-left gap-2.5 sm:gap-3">
+        <div className="flex items-baseline justify-center sm:justify-start gap-2 leading-none">
+          <span className="font-display font-semibold tabular-nums tracking-[-0.04em] text-zinc-900 dark:text-white text-6xl sm:text-7xl lg:text-[88px] xl:text-[106px] leading-[0.9]">
+            {timeMain}
+          </span>
+          <span className="flex flex-col items-start justify-end gap-1 pb-1 shrink-0">
+            {period && (
+              <span className="text-xs sm:text-sm font-bold tracking-wider text-zinc-500 dark:text-zinc-400 leading-none">
+                {period}
+              </span>
+            )}
+            <span
+              className="font-mono-tabular font-semibold text-2xl sm:text-3xl lg:text-4xl leading-none"
+              style={{ color: 'var(--accent-color)' }}
+            >
+              :{ss}
+            </span>
+          </span>
+        </div>
+
+        <div className="flex flex-col items-center sm:items-start gap-1">
+          <div className="text-sm sm:text-base font-semibold uppercase tracking-[0.16em] text-[var(--accent-color)]">
+            {weekdayLong}
+          </div>
+          {renderDateButton(
+            dateLong,
+            'text-xl sm:text-2xl lg:text-3xl text-zinc-700 dark:text-zinc-200 capitalize font-medium leading-tight',
+          )}
+        </div>
+
+        {tzPart && (
+          <div className="mt-1 inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-zinc-100/85 dark:bg-white/[0.06] text-xs font-mono-tabular font-medium text-zinc-600 dark:text-zinc-300">
+            <span>{tzPart}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  ) : (
+    <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3">
+      <div className="flex items-center justify-center h-[260px] sm:h-[360px] xl:h-[420px] max-h-full text-[84px] sm:text-[116px] xl:text-[138px]">
+        <span className="font-display tabular-nums font-medium leading-none tracking-[-0.03em] text-zinc-900 dark:text-white inline-flex items-center">
+          {hh}
+          <span className="inline-block pb-[0.08em] px-[0.03em] opacity-90">:</span>
+        </span>
+        <MinuteDrum minute={minuteNum} reduceMotion={reduceMotion} />
+        <span
+          className="flex flex-col items-start justify-end ml-2 shrink-0"
+          style={{ height: '0.72em' }}
+        >
+          {period && (
+            <span className="text-sm sm:text-base font-bold text-zinc-500 dark:text-zinc-400 leading-none mb-auto">
+              {period}
+            </span>
+          )}
+          <span
+            className="font-mono-tabular font-semibold text-2xl sm:text-3xl xl:text-4xl leading-none"
+            style={{ color: 'var(--accent-color)' }}
+          >
+            :{ss}
+          </span>
+        </span>
+      </div>
+
+      <div className="text-center">
+        {renderDateButton(
+          `${weekdayLong}, ${dateLong}`,
+          'text-base sm:text-lg text-zinc-600 dark:text-zinc-300 capitalize font-medium',
+        )}
+      </div>
+    </div>
+  )
  ) : isColumn ? (
  <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 text-center">
  {mode === 'analog' ? (
  <>
- <AnalogDial date={clock} className="w-36 h-36 sm:w-40 sm:h-40"/>
+ <AnalogDial date={clock} detailed className="w-40 h-40 sm:w-44 sm:h-44 xl:w-48 xl:h-48"/>
  <div>
  <div className="flex items-baseline justify-center gap-1">
  <span className="font-mono-tabular font-bold text-4xl xl:text-5xl leading-none tracking-tight text-zinc-900 dark:text-zinc-100">
@@ -488,7 +693,7 @@ export const ClockWidget = React.memo<ClockWidgetProps>(({
  <div className="flex-1 min-h-0 flex items-center justify-center gap-3.5 px-1">
  <AnalogDial
  date={clock}
- className={isExpandedStyle ? 'w-28 h-28' : 'w-[86px] h-[86px]'}
+ className={isExpandedStyle ? 'w-[120px] h-[120px]' : 'w-[96px] h-[96px]'}
  />
  <div className="min-w-0 flex flex-col justify-center">
  <div className="flex items-baseline gap-1">
@@ -534,8 +739,8 @@ export const ClockWidget = React.memo<ClockWidgetProps>(({
  <span className="absolute left-0.5 top-full mt-1.5 z-20 max-w-full">
  {renderDateButton(
  dateCompact,
- `block truncate text-zinc-500 dark:text-zinc-400 capitalize leading-tight font-sans font-normal tracking-normal ${
- isExpandedStyle ? 'text-xs' : 'text-[10px]'
+ `block truncate text-zinc-600 dark:text-zinc-300/80 capitalize leading-tight font-sans font-medium tracking-normal ${
+ isExpandedStyle ? 'text-xs' : 'text-[10.5px]'
  }`,
  )}
  </span>

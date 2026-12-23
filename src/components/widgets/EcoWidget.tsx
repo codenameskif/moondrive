@@ -57,7 +57,7 @@ function getEcoTone(summary: EcoScoreSummary): EcoTone {
  if (summary.sampleCount <= 0) {
  return {
  labelColor: 'text-zinc-500 dark:text-slate-400',
- badgeBg: 'bg-zinc-500/12 dark:bg-slate-400/14 ring-1 ring-zinc-400/15',
+ badgeBg: 'bg-zinc-500/12 dark:bg-slate-400/14',
  accentHex: '#64748B',
  glowPrimary: 'rgba(148, 163, 184, 0.14)',
  glowSecondary: 'rgba(148, 163, 184, 0.06)',
@@ -66,7 +66,7 @@ function getEcoTone(summary: EcoScoreSummary): EcoTone {
  if (summary.style === 'smooth') {
  return {
  labelColor: 'text-emerald-600 dark:text-emerald-400',
- badgeBg: 'bg-emerald-500/15 dark:bg-emerald-500/18 ring-1 ring-emerald-500/20',
+ badgeBg: 'bg-emerald-500/15 dark:bg-emerald-500/18',
  accentHex: '#10B981',
  glowPrimary: 'rgba(34, 197, 94, 0.24)',
  glowSecondary: 'rgba(16, 185, 129, 0.10)',
@@ -75,7 +75,7 @@ function getEcoTone(summary: EcoScoreSummary): EcoTone {
  if (summary.style === 'moderate') {
  return {
  labelColor: 'text-sky-600 dark:text-sky-400',
- badgeBg: 'bg-sky-500/15 dark:bg-sky-500/18 ring-1 ring-sky-500/20',
+ badgeBg: 'bg-sky-500/15 dark:bg-sky-500/18',
  accentHex: '#3B82F6',
  glowPrimary: 'rgba(59, 130, 246, 0.24)',
  glowSecondary: 'rgba(14, 165, 233, 0.10)',
@@ -83,7 +83,7 @@ function getEcoTone(summary: EcoScoreSummary): EcoTone {
  }
  return {
  labelColor: 'text-red-600 dark:text-red-400',
- badgeBg: 'bg-red-500/15 dark:bg-red-500/18 ring-1 ring-red-500/20',
+ badgeBg: 'bg-red-500/15 dark:bg-red-500/18',
  accentHex: '#EF4444',
  glowPrimary: 'rgba(239, 68, 68, 0.25)',
  glowSecondary: 'rgba(220, 38, 38, 0.11)',
@@ -256,10 +256,10 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  <Leaf className="w-7 h-7" strokeWidth={2} />
  </div>
  <div className="flex items-baseline justify-center gap-1.5">
- <span className="font-mono-tabular font-bold text-6xl leading-none tracking-tight text-zinc-900 dark:text-white">
+ <span className="font-mono-tabular font-bold text-[4.25rem] leading-none tracking-tight text-zinc-900 dark:text-white">
  {clampedScore}
  </span>
- <span className="font-mono-tabular text-sm font-medium text-zinc-500 dark:text-slate-400">
+ <span className="font-mono-tabular text-sm font-semibold text-zinc-500 dark:text-slate-400">
  / 100
  </span>
  </div>
@@ -292,29 +292,30 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  </>
  ) : (
  <div className="flex items-center gap-3.5 min-w-0 w-full">
- <div className="flex items-center gap-1.5 shrink-0">
- <Leaf
- className={`w-4 h-4 shrink-0 ${tone.labelColor}`}
- strokeWidth={2.1}
- />
+ <div className="flex items-center gap-2 shrink-0">
+ <span
+ className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${tone.badgeBg} ${tone.labelColor}`}
+ >
+ <Leaf className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+ </span>
  <span
  className={`font-mono-tabular font-bold leading-none tracking-tight text-zinc-900 dark:text-white ${
- isExpandedStyle ? 'text-5xl' : 'text-[48px]'
+ isExpandedStyle ? 'text-[58px]' : 'text-[52px]'
  }`}
  >
  {clampedScore}
  </span>
  </div>
  <div className="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
- <div className="flex items-center justify-between gap-2 text-[11px] leading-[1.28] text-zinc-700 dark:text-slate-200">
+ <div className="flex items-center justify-between gap-2 text-xs leading-[1.28] text-zinc-700 dark:text-slate-200">
  <span className="truncate">{t('Разгон')}</span>
  <span className="font-mono-tabular font-semibold shrink-0">{summary.accelSmoothPct}%</span>
  </div>
- <div className="flex items-center justify-between gap-2 text-[11px] leading-[1.28] text-zinc-700 dark:text-slate-200">
+ <div className="flex items-center justify-between gap-2 text-xs leading-[1.28] text-zinc-700 dark:text-slate-200">
  <span className="truncate">{t('Торможение')}</span>
  <span className="font-mono-tabular font-semibold shrink-0">{summary.brakeSmoothPct}%</span>
  </div>
- <div className="text-[10.5px] leading-[1.28] text-zinc-500 dark:text-slate-300/85 line-clamp-2 mt-0.5">
+ <div className="text-[11px] leading-[1.28] text-zinc-500 dark:text-slate-300/85 line-clamp-2 mt-0.5">
  {tipText}
  </div>
  </div>
@@ -437,9 +438,9 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  <span className="text-[11px] font-mono-tabular text-zinc-600 dark:text-slate-300/90 whitespace-nowrap shrink-0">
  0
  </span>
- <div className="relative flex-1 h-1.5 rounded-full eco-spectrum-bar min-w-[40px]">
+ <div className="relative flex-1 h-2 rounded-full eco-spectrum-bar min-w-[40px]">
  <span
- className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-white ring-2 ring-zinc-900/80 dark:ring-[#11151d] shadow-sm ${
+ className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.45)] ${
  reduceMotion ? '' : 'transition-all duration-300'
  }`}
  style={{ left: `${clampedScore}%` }}

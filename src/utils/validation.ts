@@ -33,12 +33,10 @@ import type {
   QuickMapAppTarget,
   QuickMusicAppTarget,
   RegenLevel,
-  ResolutionPreset,
   SpeedUnitMode,
   SpeedVolumeSourceMode,
   StatusBarIconId,
   SwipeSensitivity,
-  SwipeZoneSplit,
   TempUnit,
   ThemeMode,
   TimeFormatMode,
@@ -141,18 +139,6 @@ const VALID_SPEED_VOLUME_SOURCES: SpeedVolumeSourceMode[] = ['auto', 'obd', 'gps
 const VALID_VERTICAL_SWIPE_ACTIONS: VerticalSwipeAction[] = ['volume', 'brightness', 'none'];
 const VALID_HORIZONTAL_SWIPE_ACTIONS: HorizontalSwipeAction[] = ['track', 'none'];
 const VALID_SWIPE_SENSITIVITIES: SwipeSensitivity[] = ['low', 'medium', 'high'];
-const VALID_SWIPE_ZONE_SPLITS: SwipeZoneSplit[] = ['half', 'thirds'];
-const VALID_RESOLUTIONS: ResolutionPreset[] = [
-  'auto',
-  '1024x600',
-  '1280x720',
-  '2000x1200',
-  '1280x480',
-  '1920x720',
-  '768x1024',
-  '800x1280',
-  '1080x1920',
-];
 const VALID_ANDROID_TARGETS: AndroidTarget[] = ['android-6', 'android-7+'];
 const VALID_TOUCH_SOUND_STYLES: TouchSoundStyle[] = ['ios', 'soft', 'click', 'glass', 'wood'];
 const VALID_DOCK_APPS: BuiltinDockItemId[] = [
@@ -676,10 +662,7 @@ export function sanitizeLauncherSettings(
       showHomeEco: Boolean(
         input.launcherLayout?.showHomeEco ?? defaults.launcherLayout.showHomeEco,
       ),
-      resolutionPreset:
-        input.launcherLayout?.resolutionPreset && VALID_RESOLUTIONS.includes(input.launcherLayout.resolutionPreset)
-          ? input.launcherLayout.resolutionPreset
-          : defaults.launcherLayout.resolutionPreset,
+      resolutionPreset: 'auto',
       androidTarget:
         input.launcherLayout?.androidTarget && VALID_ANDROID_TARGETS.includes(input.launcherLayout.androidTarget)
           ? input.launcherLayout.androidTarget
@@ -1125,11 +1108,7 @@ export function sanitizeLauncherSettings(
         VALID_HORIZONTAL_SWIPE_ACTIONS.includes(input.swipeGestures.horizontalAction)
           ? input.swipeGestures.horizontalAction
           : (defaults.swipeGestures?.horizontalAction ?? 'track'),
-      zoneSplit:
-        input.swipeGestures?.zoneSplit &&
-        VALID_SWIPE_ZONE_SPLITS.includes(input.swipeGestures.zoneSplit)
-          ? input.swipeGestures.zoneSplit
-          : (defaults.swipeGestures?.zoneSplit ?? 'half'),
+      zoneSplit: 'half',
       sensitivity:
         input.swipeGestures?.sensitivity &&
         VALID_SWIPE_SENSITIVITIES.includes(input.swipeGestures.sensitivity)

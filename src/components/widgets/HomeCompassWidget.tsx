@@ -64,8 +64,8 @@ export const HomeCompassWidget = React.memo<HomeCompassWidgetProps>(({ gps, redu
  }
  className="inline-flex items-center gap-3 max-w-full py-1 pr-2 select-none"
  >
- {/* Unboxed minimal compass dial */}
- <div className="relative w-9 h-9 rounded-full border border-zinc-900/15 dark:border-white/15 flex items-center justify-center shrink-0">
+      {/* Borderless minimal compass dial */}
+      <div className="relative w-10 h-10 rounded-full bg-zinc-900/[0.06] dark:bg-white/[0.08] flex items-center justify-center shrink-0">
  <span
  aria-hidden="true"
  className={`absolute -top-[2px] left-1/2 -translate-x-1/2 w-[3px] h-[3px] rounded-full ${
@@ -99,13 +99,13 @@ export const HomeCompassWidget = React.memo<HomeCompassWidgetProps>(({ gps, redu
 
  {/* Two-line HUD typography aligned with NearestMaintenanceWidget */}
  <div className="min-w-0">
- <div
- className={`text-sm sm:text-[15px] font-semibold leading-snug font-mono-tabular truncate ${
- hasHeading
- ? 'text-zinc-900/90 dark:text-white/90'
- : 'text-zinc-900/70 dark:text-white/70'
- }`}
- >
+        <div
+          className={`text-base sm:text-lg font-bold leading-tight font-mono-tabular truncate ${
+            hasHeading
+              ? 'text-zinc-900/95 dark:text-white/95'
+              : 'text-zinc-900/70 dark:text-white/70'
+          }`}
+        >
  {primaryLabel}
  </div>
  <div

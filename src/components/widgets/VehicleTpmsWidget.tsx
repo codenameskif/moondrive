@@ -82,25 +82,25 @@ const TireCornerCard: React.FC<TireCornerCardProps> = ({
  const pressure = formatCornerPressure(bar, tpmsUnit);
  const temp = formatCornerTemp(tempC, tempUnit);
 
- const pressureSize =
- scale === 'full'
- ? 'text-2xl sm:text-3xl'
- : scale === 'column'
- ? 'text-lg sm:text-xl'
- : scale === 'expanded'
- ? 'text-lg xl:text-xl'
- : 'text-[15px] xl:text-lg';
+  const pressureSize =
+    scale === 'full'
+      ? 'text-3xl sm:text-4xl'
+      : scale === 'column'
+        ? 'text-xl sm:text-2xl'
+        : scale === 'expanded'
+          ? 'text-xl xl:text-2xl'
+          : 'text-lg xl:text-xl';
 
- const tempSize =
- scale === 'full'
- ? 'text-xl sm:text-2xl'
- : scale === 'column'
- ? 'text-base sm:text-lg'
- : scale === 'expanded'
- ? 'text-base xl:text-[17px]'
- : 'text-[13px] xl:text-[15px]';
+  const tempSize =
+    scale === 'full'
+      ? 'text-xl sm:text-2xl'
+      : scale === 'column'
+        ? 'text-base sm:text-lg'
+        : scale === 'expanded'
+          ? 'text-base xl:text-lg'
+          : 'text-sm xl:text-base';
 
- const unitSize = scale === 'full' ? 'text-xs sm:text-sm' : 'text-[10px] xl:text-[11px]';
+  const unitSize = scale === 'full' ? 'text-xs sm:text-sm' : 'text-[10px] xl:text-[11px]';
 
  return (
  <div
@@ -634,131 +634,131 @@ export const VehicleTpmsWidget = React.memo<VehicleTpmsWidgetProps>(({
  />
  </div>
 
- <div className="grid grid-cols-2 gap-1.5 w-full shrink-0">
- <div className="bg-zinc-50 dark:bg-[#333742] rounded-xl p-2 text-left">
- <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Заряд / Обороты')}</div>
- <div className="font-mono-tabular text-xs font-bold text-zinc-900 dark:text-zinc-100">
- {telemetry.batterySoc !== null
- ? `${telemetry.batterySoc}%`
- : telemetry.rpm !== null
- ? `${telemetry.rpm} rpm`
- : '—'}
- </div>
- </div>
- <div className="bg-zinc-50 dark:bg-[#333742] rounded-xl p-2 text-left">
- <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Сеть 12V')}</div>
- <div className="font-mono-tabular text-xs font-bold text-zinc-900 dark:text-zinc-100">
- {telemetry.voltage12v !== null ? t('{} В', telemetry.voltage12v.toFixed(1)) : t('— В')}
- </div>
- </div>
- <div className="col-span-2 bg-zinc-50 dark:bg-[#333742] rounded-xl px-2.5 py-1.5 flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400">
- <span>
- {t('Двери')}:{' '}
- <strong className="text-zinc-900 dark:text-zinc-100">
- {telemetry.doorsLocked === null ? '—' : telemetry.doorsLocked ? t('Закрыты') : t('Открыты')}
- </strong>
- </span>
- <span>
- {t('Свет')}:{' '}
- <strong className="text-zinc-900 dark:text-zinc-100">
- {telemetry.headlightsOn === null ? '—' : telemetry.headlightsOn ? t('Вкл') : t('Выкл')}
- </strong>
- </span>
- </div>
- </div>
- </div>
- )}
+          <div className="grid grid-cols-2 gap-2 w-full shrink-0">
+            <div className="bg-zinc-100/85 dark:bg-[#333742]/90 rounded-2xl px-3 py-2.5 text-left">
+              <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Заряд / Обороты')}</div>
+              <div className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                {telemetry.batterySoc !== null
+                  ? `${telemetry.batterySoc}%`
+                  : telemetry.rpm !== null
+                    ? `${telemetry.rpm} rpm`
+                    : '—'}
+              </div>
+            </div>
+            <div className="bg-zinc-100/85 dark:bg-[#333742]/90 rounded-2xl px-3 py-2.5 text-left">
+              <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Сеть 12V')}</div>
+              <div className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                {telemetry.voltage12v !== null ? t('{} В', telemetry.voltage12v.toFixed(1)) : t('— В')}
+              </div>
+            </div>
+            <div className="col-span-2 bg-zinc-100/85 dark:bg-[#333742]/90 rounded-2xl px-3 py-2 flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
+              <span>
+                {t('Двери')}:{' '}
+                <strong className="text-zinc-900 dark:text-zinc-100">
+                  {telemetry.doorsLocked === null ? '—' : telemetry.doorsLocked ? t('Закрыты') : t('Открыты')}
+                </strong>
+              </span>
+              <span>
+                {t('Свет')}:{' '}
+                <strong className="text-zinc-900 dark:text-zinc-100">
+                  {telemetry.headlightsOn === null ? '—' : telemetry.headlightsOn ? t('Вкл') : t('Выкл')}
+                </strong>
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
- {/* FULL (6/6): Complete Vehicle & CAN Diagnostic Dashboard */}
- {size === 'full' && (
- <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[minmax(200px,0.72fr)_minmax(0,1.6fr)_minmax(200px,0.72fr)] items-center gap-4 py-2">
- <div className="grid grid-cols-2 md:grid-cols-1 gap-2.5">
- <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742]">
- <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
- <BatteryCharging className="w-4 h-4 text-[var(--accent-color)]"/>
- {t('Батарея / Заряд')}
- </div>
- <div className="font-mono-tabular text-2xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
- {telemetry.batterySoc !== null ? `${telemetry.batterySoc}%` : '—'}
- </div>
- <div className="text-xs text-zinc-600 dark:text-zinc-400">
- {t('Бортсеть 12V')}: {telemetry.voltage12v !== null ? t('{} В', telemetry.voltage12v.toFixed(1)) : t('— В')}
- </div>
- </div>
+      {/* FULL (6/6): Complete Vehicle & CAN Diagnostic Dashboard */}
+      {size === 'full' && (
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[minmax(210px,0.75fr)_minmax(0,1.5fr)_minmax(210px,0.75fr)] items-center gap-4 py-2">
+          <div className="grid grid-cols-2 md:grid-cols-1 gap-3">
+            <div className="p-4 rounded-2xl bg-zinc-100/85 dark:bg-[#333742]/90">
+              <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+                <BatteryCharging className="w-4 h-4 text-[var(--accent-color)]" />
+                {t('Батарея / Заряд')}
+              </div>
+              <div className="font-mono-tabular text-3xl sm:text-4xl font-bold text-zinc-900 dark:text-zinc-100 mt-1 leading-tight">
+                {telemetry.batterySoc !== null ? `${telemetry.batterySoc}%` : '—'}
+              </div>
+              <div className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
+                {t('Бортсеть 12V')}: {telemetry.voltage12v !== null ? t('{} В', telemetry.voltage12v.toFixed(1)) : t('— В')}
+              </div>
+            </div>
 
- <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742]">
- <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
- <Activity className="w-4 h-4 text-[var(--accent-color)]"/>
- {t('Шина CAN / OBD-II')}
- </div>
- <div className="font-mono-tabular text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1 truncate">
- {canStatus.connected ? canStatus.adapterName : t('Не подключено')}
- </div>
- <div className="text-xs text-zinc-600 dark:text-zinc-400">
- DTC:{' '}
- {canStatus.dtcCount === null
- ? '—'
- : canStatus.dtcCount === 0
- ? t('0 ошибок')
- : canStatus.dtcCodes.join(', ')}{' '}
- · {t('Одометр')}:{' '}
- {telemetry.odometerKm !== null
- ? t('{} км', formatNumber(telemetry.odometerKm))
- : '—'}
- </div>
- </div>
- </div>
+            <div className="p-4 rounded-2xl bg-zinc-100/85 dark:bg-[#333742]/90">
+              <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+                <Activity className="w-4 h-4 text-[var(--accent-color)]" />
+                {t('Шина CAN / OBD-II')}
+              </div>
+              <div className="font-mono-tabular text-lg font-bold text-zinc-900 dark:text-zinc-100 mt-1 truncate">
+                {canStatus.connected ? canStatus.adapterName : t('Не подключено')}
+              </div>
+              <div className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
+                DTC:{' '}
+                {canStatus.dtcCount === null
+                  ? '—'
+                  : canStatus.dtcCount === 0
+                    ? t('0 ошибок')
+                    : canStatus.dtcCodes.join(', ')}{' '}
+                · {t('Одометр')}:{' '}
+                {telemetry.odometerKm !== null
+                  ? t('{} км', formatNumber(telemetry.odometerKm))
+                  : '—'}
+              </div>
+            </div>
+          </div>
 
- <div className="flex items-center justify-center h-full min-h-[220px]">
- <HorizontalCarTpms
- telemetry={telemetry}
- tpmsUnit={tpmsUnit}
- tempUnit={tempUnit}
- scale="full"
- />
- </div>
+          <div className="flex items-center justify-center h-full min-h-[220px]">
+            <HorizontalCarTpms
+              telemetry={telemetry}
+              tpmsUnit={tpmsUnit}
+              tempUnit={tempUnit}
+              scale="full"
+            />
+          </div>
 
- <div className="grid grid-cols-2 md:grid-cols-1 gap-2.5">
- <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742]">
- <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
- <Gauge className="w-4 h-4 text-[var(--accent-color)]"/>
- {t('Трансмиссия и температуры')}
- </div>
- <div className="font-mono-tabular text-xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">
- {t('Селектор')}: {telemetry.gear ?? '—'} ·{' '}
- {telemetry.rpm !== null ? `${telemetry.rpm} rpm` : '— rpm'}
- </div>
- <div className="text-xs text-zinc-600 dark:text-zinc-400">
- {t('ОЖ')}: {telemetry.coolantTempC !== null ? `${Math.round(convTemp(telemetry.coolantTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'} · {t('Улица')}:{' '}
- {telemetry.outsideTempC !== null ? `${Math.round(convTemp(telemetry.outsideTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'} · {t('Салон')}:{' '}
- {telemetry.cabinTempC !== null ? `${Math.round(convTemp(telemetry.cabinTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'}
- </div>
- </div>
+          <div className="grid grid-cols-2 md:grid-cols-1 gap-3">
+            <div className="p-4 rounded-2xl bg-zinc-100/85 dark:bg-[#333742]/90">
+              <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+                <Gauge className="w-4 h-4 text-[var(--accent-color)]" />
+                {t('Трансмиссия и температуры')}
+              </div>
+              <div className="font-mono-tabular text-2xl font-bold text-zinc-900 dark:text-zinc-100 mt-1 leading-tight">
+                {t('Селектор')}: {telemetry.gear ?? '—'} ·{' '}
+                {telemetry.rpm !== null ? `${telemetry.rpm} rpm` : '— rpm'}
+              </div>
+              <div className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
+                {t('ОЖ')}: {telemetry.coolantTempC !== null ? `${Math.round(convTemp(telemetry.coolantTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'} · {t('Улица')}:{' '}
+                {telemetry.outsideTempC !== null ? `${Math.round(convTemp(telemetry.outsideTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'} · {t('Салон')}:{' '}
+                {telemetry.cabinTempC !== null ? `${Math.round(convTemp(telemetry.cabinTempC, tempUnit))}${tempUnitLabel(tempUnit)}` : '—'}
+              </div>
+            </div>
 
- <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742]">
- <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Периметр и оптика CAN')}</div>
- <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-1">
- {t('Двери')}:{' '}
- {telemetry.doorsLocked === null
- ? '—'
- : telemetry.doorsLocked
- ? t('Закрыты')
- : t('Открыты')}{' '}
- · {t('Багажник')}:{' '}
- {telemetry.trunkOpen === null ? '—' : telemetry.trunkOpen ? t('Открыт') : t('Закрыт')}
- </div>
- <div className="text-xs text-zinc-600 dark:text-zinc-400">
- {t('Фары')}:{' '}
- {telemetry.headlightsOn === null
- ? '—'
- : telemetry.headlightsOn
- ? t('Включены')
- : t('Выключены')}
- </div>
- </div>
- </div>
- </div>
- )}
+            <div className="p-4 rounded-2xl bg-zinc-100/85 dark:bg-[#333742]/90">
+              <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Периметр и оптика CAN')}</div>
+              <div className="text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1">
+                {t('Двери')}:{' '}
+                {telemetry.doorsLocked === null
+                  ? '—'
+                  : telemetry.doorsLocked
+                    ? t('Закрыты')
+                    : t('Открыты')}{' '}
+                · {t('Багажник')}:{' '}
+                {telemetry.trunkOpen === null ? '—' : telemetry.trunkOpen ? t('Открыт') : t('Закрыт')}
+              </div>
+              <div className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
+                {t('Фары')}:{' '}
+                {telemetry.headlightsOn === null
+                  ? '—'
+                  : telemetry.headlightsOn
+                    ? t('Включены')
+                    : t('Выключены')}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
  </section>
  );
 });

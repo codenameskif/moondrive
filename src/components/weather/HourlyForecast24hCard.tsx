@@ -84,7 +84,7 @@ export const HourlyForecast24hCard: React.FC<HourlyForecast24hCardProps> = ({
 
   return (
     <div
-      className="flex-1 min-h-[144px] min-w-0 w-full overflow-hidden bg-zinc-50 dark:bg-[#333742]/80 rounded-2xl p-3 flex flex-col justify-between gap-2 weather-item-in"
+      className="flex-1 min-h-[144px] min-w-0 w-full overflow-hidden bg-zinc-100/85 dark:bg-[#333742]/90 rounded-2xl p-3 flex flex-col justify-between gap-2 weather-item-in"
       style={{ animationDelay: '55ms' }}
     >
       {/* Header: Title + High / Low */}

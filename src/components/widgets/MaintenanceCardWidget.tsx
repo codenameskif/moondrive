@@ -67,12 +67,12 @@ function urgencyClasses(level: MaintenanceUrgencyLevel): {
  tile: 'bg-amber-500/[0.1] dark:bg-amber-400/[0.11]',
  };
  default:
- return {
- chip: 'bg-emerald-500/[0.14] text-emerald-600 dark:text-emerald-400',
- accent: 'text-emerald-600 dark:text-emerald-400',
- tile: 'bg-zinc-100/80 dark:bg-white/[0.05]',
- };
- }
+      return {
+        chip: 'bg-emerald-500/[0.14] text-emerald-600 dark:text-emerald-400',
+        accent: 'text-emerald-600 dark:text-emerald-400',
+        tile: 'bg-zinc-100/85 dark:bg-white/[0.06]',
+      };
+  }
 }
 
 export const MaintenanceCardWidget = React.memo<MaintenanceCardWidgetProps>(({
@@ -171,66 +171,130 @@ export const MaintenanceCardWidget = React.memo<MaintenanceCardWidgetProps>(({
  <WidgetSizeButton size={size} onCycle={onCycleSize} />
  </div>
 
- {/* Nearest card */}
- <button
- type="button"
- data-widget-longpress-ignore="true"
- onClick={openDetails}
- className={`w-full text-left rounded-2xl car-transition cursor-pointer active:scale-[0.98] flex items-center justify-between gap-2 ${tone.tile} ${
- isFull ? 'p-4' : isColumn ? 'p-3' : 'flex-1 min-h-0 p-2.5'
- }`}
- >
- <div className="min-w-0 flex-1">
- <div
- className={`font-bold text-zinc-900 dark:text-zinc-100 truncate ${
- isFull ? 'text-xl sm:text-2xl' : isColumn || isExpandedStyle ? 'text-base' : 'text-sm'
- }`}
- >
- {nearest ? nearest.title : t('Всё в норме')}
- </div>
- <div
- className={`font-mono-tabular truncate mt-0.5 ${tone.accent} ${
- isFull ? 'text-base font-semibold' : 'text-xs font-medium'
- }`}
- >
- {nearest ? nearest.detail : t('Срочных работ не требуется')}
- </div>
- </div>
- <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0"/>
- </button>
+      {isFull ? (
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[minmax(260px,42%)_minmax(0,1fr)] gap-4 items-stretch">
+          <button
+            type="button"
+            data-widget-longpress-ignore="true"
+            onClick={openDetails}
+            className={`w-full h-full text-left rounded-3xl car-transition cursor-pointer active:scale-[0.99] flex flex-col justify-between p-5 sm:p-6 ${tone.tile}`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${tone.chip}`}
+              >
+                {nearest?.level === 'ok' ? (
+                  <CheckCircle2 className="w-5.5 h-5.5" />
+                ) : (
+                  <Wrench className="w-5.5 h-5.5" />
+                )}
+              </span>
+              <ChevronRight className="w-5 h-5 text-zinc-400 shrink-0" />
+            </div>
+            <div className="min-w-0 mt-4">
+              <div className="font-bold text-zinc-900 dark:text-zinc-100 text-2xl sm:text-3xl leading-tight">
+                {nearest ? nearest.title : t('Всё в норме')}
+              </div>
+              <div className={`font-mono-tabular mt-1.5 text-lg sm:text-xl font-bold ${tone.accent}`}>
+                {nearest ? nearest.detail : t('Срочных работ не требуется')}
+              </div>
+            </div>
+          </button>
 
- {/* Upcoming list in column / full */}
- {(isColumn || isFull) && (
- <div className="flex-1 min-h-0 overflow-y-auto car-scroll flex flex-col gap-1.5">
- {mileageReminders.slice(0, isFull ? 8 : 4).map((rem) => {
- const remTone =
- rem.level === 'crit'
- ? 'bg-rose-500/[0.1] text-rose-600 dark:text-rose-400'
- : rem.level === 'warn'
- ? 'bg-amber-500/[0.1] text-amber-600 dark:text-amber-400'
- : 'bg-zinc-100/80 dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-300';
- return (
- <button
- key={rem.id}
- type="button"
- data-widget-longpress-ignore="true"
- onClick={() => onOpenMaintenance?.()}
- className={`w-full text-left rounded-xl px-3 py-2 flex items-center justify-between gap-2 cursor-pointer car-transition hover:opacity-90 ${remTone}`}
- >
- <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
- {rem.title}
- </span>
- <span className="text-[11px] font-mono-tabular shrink-0">{rem.detail}</span>
- </button>
- );
- })}
- {mileageReminders.length === 0 && (
- <div className="text-xs text-zinc-500 dark:text-zinc-400 py-2">
- {t('Интервалы обслуживания настроены без срочных напоминаний')}
- </div>
- )}
- </div>
- )}
- </section>
+          <div className="flex-1 min-h-0 overflow-y-auto car-scroll grid grid-cols-1 lg:grid-cols-2 gap-2.5 content-start pr-0.5">
+            {mileageReminders.slice(0, 8).map((rem) => {
+              const remTone =
+                rem.level === 'crit'
+                  ? 'bg-rose-500/[0.12] text-rose-600 dark:text-rose-400'
+                  : rem.level === 'warn'
+                    ? 'bg-amber-500/[0.12] text-amber-600 dark:text-amber-400'
+                    : 'bg-zinc-100/85 hover:bg-zinc-200/70 dark:bg-white/[0.05] dark:hover:bg-white/[0.09] text-zinc-600 dark:text-zinc-300';
+              return (
+                <button
+                  key={rem.id}
+                  type="button"
+                  data-widget-longpress-ignore="true"
+                  onClick={() => onOpenMaintenance?.()}
+                  className={`w-full text-left rounded-2xl px-4 py-3 flex items-center justify-between gap-3 cursor-pointer car-transition ${remTone}`}
+                >
+                  <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    {rem.title}
+                  </span>
+                  <span className="text-sm font-bold font-mono-tabular shrink-0">{rem.detail}</span>
+                </button>
+              );
+            })}
+            {mileageReminders.length === 0 && (
+              <div className="text-sm text-zinc-500 dark:text-zinc-400 py-2">
+                {t('Интервалы обслуживания настроены без срочных напоминаний')}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Nearest card */}
+          <button
+            type="button"
+            data-widget-longpress-ignore="true"
+            onClick={openDetails}
+            className={`w-full text-left rounded-2xl car-transition cursor-pointer active:scale-[0.98] flex items-center justify-between gap-2 ${tone.tile} ${
+              isColumn ? 'p-3' : 'flex-1 min-h-0 p-3'
+            }`}
+          >
+            <div className="min-w-0 flex-1">
+              <div
+                className={`font-bold text-zinc-900 dark:text-zinc-100 truncate ${
+                  isColumn || isExpandedStyle ? 'text-lg' : 'text-base'
+                }`}
+              >
+                {nearest ? nearest.title : t('Всё в норме')}
+              </div>
+              <div
+                className={`font-mono-tabular truncate mt-0.5 ${tone.accent} ${
+                  isColumn || isExpandedStyle ? 'text-sm font-bold' : 'text-xs font-semibold'
+                }`}
+              >
+                {nearest ? nearest.detail : t('Срочных работ не требуется')}
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
+          </button>
+
+          {/* Upcoming list in column */}
+          {isColumn && (
+            <div className="flex-1 min-h-0 overflow-y-auto car-scroll flex flex-col gap-1.5">
+              {mileageReminders.slice(0, 4).map((rem) => {
+                const remTone =
+                  rem.level === 'crit'
+                    ? 'bg-rose-500/[0.12] text-rose-600 dark:text-rose-400'
+                    : rem.level === 'warn'
+                      ? 'bg-amber-500/[0.12] text-amber-600 dark:text-amber-400'
+                      : 'bg-zinc-100/85 dark:bg-white/[0.05] text-zinc-600 dark:text-zinc-300';
+                return (
+                  <button
+                    key={rem.id}
+                    type="button"
+                    data-widget-longpress-ignore="true"
+                    onClick={() => onOpenMaintenance?.()}
+                    className={`w-full text-left rounded-xl px-3 py-2 flex items-center justify-between gap-2 cursor-pointer car-transition hover:opacity-90 ${remTone}`}
+                  >
+                    <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                      {rem.title}
+                    </span>
+                    <span className="text-xs font-bold font-mono-tabular shrink-0">{rem.detail}</span>
+                  </button>
+                );
+              })}
+              {mileageReminders.length === 0 && (
+                <div className="text-xs text-zinc-500 dark:text-zinc-400 py-2">
+                  {t('Интервалы обслуживания настроены без срочных напоминаний')}
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </section>
  );
 });

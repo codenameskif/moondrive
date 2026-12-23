@@ -83,14 +83,15 @@ export function resolveVerticalSwipeAction(
   bounds: { left: number; width: number },
   config: Pick<SwipeGesturesSettings, 'leftZoneAction' | 'rightZoneAction' | 'zoneSplit'>,
 ): VerticalSwipeAction {
+  const hasLeft = config.leftZoneAction !== 'none';
+  const hasRight = config.rightZoneAction !== 'none';
+
+  if (!hasLeft && !hasRight) return 'none';
+  if (hasLeft && !hasRight) return config.leftZoneAction;
+  if (!hasLeft && hasRight) return config.rightZoneAction;
+
   const width = Math.max(1, bounds.width);
   const ratio = Math.min(1, Math.max(0, (clientX - bounds.left) / width));
-
-  if (config.zoneSplit === 'thirds') {
-    if (ratio < 0.3) return config.leftZoneAction;
-    if (ratio > 0.7) return config.rightZoneAction;
-    return 'none';
-  }
 
   return ratio < 0.5 ? config.leftZoneAction : config.rightZoneAction;
 }

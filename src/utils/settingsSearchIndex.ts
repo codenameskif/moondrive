@@ -170,8 +170,8 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     id: 'gestures-zones',
     category: 'gestures',
     categoryLabelKey: 'Жесты',
-    titleKey: 'Назначение вертикальных зон',
-    keywords: 'left right zone split half thirds левая правая зона разделение пополам края',
+    titleKey: 'Карта зон и проверка жеста',
+    keywords: 'left right zone левая правая зона жесты',
   },
   {
     id: 'gestures-sensitivity',
@@ -207,7 +207,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     id: 'maint-tires',
     category: 'maint',
     categoryLabelKey: 'Обслуживание',
-    titleKey: 'Давление в шинах (TPMS)',
+    titleKey: 'Сезонная резина',
     keywords: 'tires tpms winter summer шины резина давление зима лето',
   },
 
@@ -235,7 +235,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     category: 'system',
     categoryLabelKey: 'Основное',
     titleKey: 'Основное',
-    keywords: 'country currency language region resolution scale launcher home страна валюта язык регион разрешение масштаб лаунчер',
+    keywords: 'country currency language region launcher home страна валюта язык регион лаунчер',
   },
   {
     id: 'sys-touch-sounds',

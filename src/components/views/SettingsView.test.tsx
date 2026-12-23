@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React, { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../data/defaults';
 import { createInitialObdState } from '../../utils/obdDiagnostics';
@@ -332,14 +332,20 @@ describe('SettingsView separate top-level categories', () => {
     expect(screen.getByRole('radio', { name: 'Диагностика' })).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('renders Жесты tab, swaps brightness and volume zones, switches split mode and sensitivity, and indexes in search', () => {
+  it('renders Жесты tab without swap/split controls, expands single active zone to 100%, switches sensitivity, and indexes in search', () => {
     const onUpdateSettings = vi.fn();
     function InteractiveGesturesHarness() {
       const [category, setCategory] = useState<SettingsCategory>('view');
+      const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+      const handleUpdate = (updater: (prev: typeof DEFAULT_SETTINGS) => typeof DEFAULT_SETTINGS) => {
+        onUpdateSettings(updater);
+        setSettings((prev) => updater(prev));
+      };
       return (
         <SettingsView
           {...makeSettingsViewProps(category, setCategory)}
-          onUpdateSettings={onUpdateSettings}
+          settings={settings}
+          onUpdateSettings={handleUpdate}
         />
       );
     }
@@ -348,26 +354,19 @@ describe('SettingsView separate top-level categories', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Жесты' }));
     expect(screen.getByRole('heading', { name: 'Жесты' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Поменять местами' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Разделение экрана')).not.toBeInTheDocument();
+    expect(screen.getAllByText('50%')).toHaveLength(2);
 
-    // Swap left/right zones (default left=brightness, right=volume -> left=volume, right=brightness)
-    fireEvent.click(screen.getByRole('button', { name: 'Поменять местами' }));
-    expect(onUpdateSettings).toHaveBeenCalledTimes(1);
-    const swapUpdater = onUpdateSettings.mock.calls[0][0] as (
-      prev: typeof DEFAULT_SETTINGS,
-    ) => typeof DEFAULT_SETTINGS;
-    expect(swapUpdater(DEFAULT_SETTINGS).swipeGestures?.leftZoneAction).toBe('volume');
-    expect(swapUpdater(DEFAULT_SETTINGS).swipeGestures?.rightZoneAction).toBe('brightness');
-
-    // Switch split mode to thirds
-    fireEvent.click(screen.getByRole('radio', { name: /По краям/i }));
-    const splitUpdater = onUpdateSettings.mock.calls[1][0] as (
-      prev: typeof DEFAULT_SETTINGS,
-    ) => typeof DEFAULT_SETTINGS;
-    expect(splitUpdater(DEFAULT_SETTINGS).swipeGestures?.zoneSplit).toBe('thirds');
+    // Disable right zone -> left zone expands to 100%
+    const rightGroup = screen.getByRole('radiogroup', { name: 'Правая зона (вверх / вниз)' });
+    fireEvent.click(within(rightGroup).getByRole('radio', { name: 'Откл.' }));
+    expect(screen.getByText('100%')).toBeInTheDocument();
+    expect(screen.queryByText('50%')).not.toBeInTheDocument();
 
     // Switch sensitivity to high
     fireEvent.click(screen.getByRole('radio', { name: /Высокая/i }));
-    const sensUpdater = onUpdateSettings.mock.calls[2][0] as (
+    const sensUpdater = onUpdateSettings.mock.calls[1][0] as (
       prev: typeof DEFAULT_SETTINGS,
     ) => typeof DEFAULT_SETTINGS;
     expect(sensUpdater(DEFAULT_SETTINGS).swipeGestures?.sensitivity).toBe('high');
@@ -378,5 +377,19 @@ describe('SettingsView separate top-level categories', () => {
     expect(
       screen.getByRole('button', { name: /Жесты свайпа по экрану/i }),
     ).toBeInTheDocument();
+  });
+
+  it('removes manual resolution picker from Основное and duplicate swipe toggle from Музыка', () => {
+    function Harness() {
+      const [category, setCategory] = useState<SettingsCategory>('system');
+      return <SettingsView {...makeSettingsViewProps(category, setCategory)} />;
+    }
+
+    render(<Harness />);
+    expect(screen.queryByText('Профиль разрешения (масштаб сетки)')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Профиль разрешения' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Музыка' }));
+    expect(screen.queryByText('Жестовое управление свайпами')).not.toBeInTheDocument();
   });
 });

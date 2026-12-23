@@ -89,13 +89,13 @@ const AndroidAppCard = React.memo<AndroidAppCardProps>(({
   effectiveMaxApps,
   onTogglePinApp,
 }) => (
-  <div className="relative min-h-[60px] p-2.5 sm:p-3 md-card hover:border-zinc-400 dark:hover:border-zinc-500 flex items-center gap-2.5 car-transition">
+  <div className="relative min-h-[72px] p-3 sm:p-3.5 md-card hover:bg-zinc-50 dark:hover:bg-[#333742]/80 flex items-center gap-3 car-transition">
     <button
       type="button"
       onClick={() => getNativeBridge()?.launchApp?.(nativeApp.packageName)}
-      className="flex-1 min-w-0 min-h-[44px] flex items-center gap-2.5 text-left cursor-pointer"
+      className="flex-1 min-w-0 min-h-[48px] flex items-center gap-3 text-left cursor-pointer"
     >
-      <span className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-[#333742] flex items-center justify-center shrink-0 overflow-hidden">
+      <span className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center shrink-0 overflow-hidden">
         {nativeApp.iconDataUrl ? (
           <img
             src={nativeApp.iconDataUrl}
@@ -107,10 +107,10 @@ const AndroidAppCard = React.memo<AndroidAppCardProps>(({
         )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+        <span className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
           {nativeApp.label}
         </span>
-        <span className="block text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400 truncate">
+        <span className="block text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
           {nativeApp.packageName}
         </span>
       </span>
@@ -129,13 +129,13 @@ const AndroidAppCard = React.memo<AndroidAppCardProps>(({
               : t('Закрепить в доке')
         }
         aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
-        className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
+        className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
           pinned
             ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-            : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#333742] hover:text-zinc-800 dark:hover:text-zinc-200'
+            : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-white/[0.08] hover:text-zinc-800 dark:hover:text-zinc-200'
         }`}
       >
-        {pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+        {pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
       </button>
     )}
   </div>
@@ -388,9 +388,9 @@ export const AppsView = React.memo<AppsViewProps>(({
   }
 
   return (
-    <div className="h-full p-3 sm:p-5 overflow-y-auto car-scroll space-y-4">
-      {/* Compact App Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+    <div className="h-full p-3 sm:p-5 overflow-y-auto car-scroll space-y-5">
+      {/* App Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
         {apps.map((app) => {
           const dockId = app.dockId;
           const pinned = dockId ? pinnedSet.has(dockId) : false;
@@ -398,7 +398,7 @@ export const AppsView = React.memo<AppsViewProps>(({
           return (
             <div
               key={app.id}
-              className="relative min-h-[60px] p-2.5 sm:p-3 md-card hover:border-zinc-400 dark:hover:border-zinc-500 flex items-center gap-2.5 car-transition"
+              className="relative min-h-[72px] p-3 sm:p-3.5 md-card hover:bg-zinc-50 dark:hover:bg-[#333742]/80 flex items-center gap-3 car-transition"
             >
               <button
                 type="button"
@@ -406,16 +406,16 @@ export const AppsView = React.memo<AppsViewProps>(({
                 title={app.title}
                 aria-label={app.ariaLabel}
                 aria-pressed={app.ariaPressed}
-                className="flex-1 min-w-0 min-h-[44px] flex items-center gap-2.5 text-left cursor-pointer"
+                className="flex-1 min-w-0 min-h-[48px] flex items-center gap-3 text-left cursor-pointer"
               >
-                <span className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-900 dark:text-zinc-100 shrink-0">
+                <span className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-900 dark:text-zinc-100 shrink-0">
                   {app.icon}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                  <span className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                     {app.label}
                   </span>
-                  <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  <span className="block text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
                     {app.sub}
                   </span>
                 </span>
@@ -434,13 +434,13 @@ export const AppsView = React.memo<AppsViewProps>(({
                         : t('Закрепить в доке')
                   }
                   aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
-                  className={`min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
+                  className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
                     pinned
                       ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                      : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#333742] hover:text-zinc-800 dark:hover:text-zinc-200'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-white/[0.08] hover:text-zinc-800 dark:hover:text-zinc-200'
                   }`}
                 >
-                  {pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+                  {pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
                 </button>
               )}
             </div>
@@ -450,11 +450,11 @@ export const AppsView = React.memo<AppsViewProps>(({
 
       {/* Native Android Apps Grid (visible when Android Launcher bridge provides installed apps) */}
       {androidApps.length > 0 && (
-        <div className="space-y-2.5 pt-2">
-          <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400 px-1">
+        <div className="space-y-3 pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70">
+          <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400 px-1 pt-2">
             {t('Установленные приложения Android ({})', androidApps.length)}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
             {androidApps.map((nativeApp) => {
               const dockId = toAndroidDockId(nativeApp.packageName);
               const pinned = pinnedSet.has(dockId);

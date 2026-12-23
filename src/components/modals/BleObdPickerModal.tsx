@@ -180,7 +180,7 @@ export const BleObdPickerModal: React.FC<BleObdPickerModalProps> = ({
 
  {/* Permission / Bluetooth off / Connection Error Banner */}
  {(needsPermission || btDisabled || combinedError) && (
- <div className="mt-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 flex flex-col gap-2 shrink-0">
+ <div className="mt-3 rounded-xl bg-amber-500/12 p-3 flex flex-col gap-2 shrink-0">
  <div className="flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-200">
  {needsPermission ? (
  <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-500"/>
@@ -208,7 +208,7 @@ export const BleObdPickerModal: React.FC<BleObdPickerModalProps> = ({
  <button
  type="button"
  onClick={onOpenBluetoothSettings}
- className="min-h-[40px] px-3 rounded-lg border border-amber-500/40 bg-transparent hover:bg-amber-500/15 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+ className="min-h-[40px] px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/22 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
  >
  <Settings className="w-3.5 h-3.5"/>
  {t('Настройки Bluetooth')}
@@ -221,7 +221,7 @@ export const BleObdPickerModal: React.FC<BleObdPickerModalProps> = ({
  {/* Device List */}
  <div className="mt-3 flex-1 min-h-0 overflow-y-auto car-scroll space-y-2 pr-0.5">
  {visibleDevices.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
+ <div className="rounded-xl bg-zinc-50 dark:bg-white/[0.04] p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
  {scanState.scanning
  ? t('Сканирование эфира BLE… Убедитесь, что зажигание включено и сканер вставлен в разъём OBD-II.')
  : t('BLE-устройства не найдены. Нажмите «Искать снова» и поднесите телефон ближе к адаптеру.')}
@@ -237,10 +237,10 @@ export const BleObdPickerModal: React.FC<BleObdPickerModalProps> = ({
  type="button"
  disabled={isBusy}
  onClick={() => onSelectDevice(dev)}
- className={`w-full min-h-[56px] rounded-xl border p-3 text-left flex items-center justify-between gap-3 car-transition cursor-pointer disabled:opacity-60 ${
+ className={`w-full min-h-[56px] rounded-xl p-3 text-left flex items-center justify-between gap-3 car-transition cursor-pointer disabled:opacity-60 ${
  dev.obdLikely
- ? 'border-sky-500/40 bg-sky-500/8 hover:bg-sky-500/15'
- : 'border-transparent bg-zinc-50 dark:bg-[#333742]/70 hover:bg-zinc-100 dark:hover:bg-[#333742]'
+ ? 'bg-sky-500/12 hover:bg-sky-500/18'
+ : 'bg-zinc-50 dark:bg-[#333742]/70 hover:bg-zinc-100 dark:hover:bg-[#333742]'
  }`}
  >
  <div className="min-w-0 flex-1">

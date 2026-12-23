@@ -135,7 +135,7 @@ export type DockIconKey =
   | 'moon'
   | 'sun';
 
-export type ActiveScreen = 'home' | 'media' | 'phone' | 'apps' | 'settings' | 'checklist' | 'weather';
+export type ActiveScreen = 'home' | 'media' | 'phone' | 'apps' | 'settings' | 'checklist' | 'weather' | 'map';
 
 export type MediaSource = 'local' | 'bluetooth' | 'fm' | 'usb';
 

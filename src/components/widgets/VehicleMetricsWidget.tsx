@@ -488,9 +488,9 @@ export const VehicleMetricsWidget = React.memo<VehicleMetricsWidgetProps>(({
  setPickerSlot(null);
  };
 
- const gridClass = isColumn
- ? 'grid-cols-1 grid-rows-4'
- : 'grid-cols-2 grid-rows-2';
+  const gridClass = isFull
+    ? 'grid-cols-2 grid-rows-2 lg:grid-cols-4 lg:grid-rows-1'
+    : 'grid-cols-2 grid-rows-2';
 
  return (
  <section
@@ -519,7 +519,7 @@ export const VehicleMetricsWidget = React.memo<VehicleMetricsWidgetProps>(({
  <button
  type="button"
  onClick={() => setPickerSlot(0)}
- className="h-7 px-2.5 rounded-lg bg-zinc-100 dark:bg-white/[0.06] hover:bg-zinc-200 dark:hover:bg-white/[0.11] text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
+                  className="h-8 px-2.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] hover:bg-zinc-200/80 dark:hover:bg-white/[0.11] text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
  >
  <Sliders className="w-3.5 h-3.5"/>
  {t('Настроить')}
@@ -588,27 +588,27 @@ export const VehicleMetricsWidget = React.memo<VehicleMetricsWidgetProps>(({
  </div>
 
  <div className="flex items-baseline gap-1 min-w-0">
- <span
- className={`font-mono-tabular font-bold leading-none truncate ${
- resolved.emphasizeValue || isAlert
- ? toneStyle.valueAccent
- : 'text-zinc-900 dark:text-zinc-100'
- } ${
- isFull
- ? resolved.emphasizeValue
- ? 'text-3xl sm:text-5xl'
- : 'text-4xl sm:text-6xl'
- : resolved.emphasizeValue
- ? isColumn || isExpandedStyle
- ? 'text-lg sm:text-xl'
- : 'text-base sm:text-lg'
- : isColumn || isExpandedStyle
- ? 'text-2xl sm:text-[26px]'
- : 'text-xl sm:text-2xl'
- }`}
- >
- {resolved.value}
- </span>
+                  <span
+                    className={`font-mono-tabular font-bold leading-none truncate ${
+                      resolved.emphasizeValue || isAlert
+                        ? toneStyle.valueAccent
+                        : 'text-zinc-900 dark:text-zinc-100'
+                    } ${
+                      isFull
+                        ? resolved.emphasizeValue
+                          ? 'text-3xl sm:text-5xl'
+                          : 'text-4xl sm:text-5xl xl:text-6xl'
+                        : resolved.emphasizeValue
+                          ? isColumn || isExpandedStyle
+                            ? 'text-xl sm:text-2xl'
+                            : 'text-lg sm:text-xl'
+                          : isColumn || isExpandedStyle
+                            ? 'text-3xl sm:text-[34px]'
+                            : 'text-2xl sm:text-[28px]'
+                    }`}
+                  >
+                    {resolved.value}
+                  </span>
  {resolved.unit && (
  <span
  className={`font-medium text-zinc-500 dark:text-zinc-400 shrink-0 ${
@@ -677,9 +677,9 @@ export const VehicleMetricsWidget = React.memo<VehicleMetricsWidgetProps>(({
  aria-current={isCurrent ? 'true' : undefined}
  onClick={() => handleSelectMetric(pickerSlot, key)}
  className={`flex items-center gap-3 p-3 rounded-2xl text-left car-transition cursor-pointer ${
- isCurrent
- ? toneStyle.bg
- : 'bg-zinc-50 dark:bg-white/[0.05] hover:bg-zinc-100 dark:hover:bg-white/[0.1]'
+                        isCurrent
+                          ? toneStyle.bg
+                          : 'bg-zinc-100/85 dark:bg-white/[0.05] hover:bg-zinc-200/70 dark:hover:bg-white/[0.1]'
  }`}
  >
  <span

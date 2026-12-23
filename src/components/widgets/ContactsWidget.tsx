@@ -40,17 +40,14 @@ const MAX_PINNED_CONTACTS = 3;
 
 const AVATAR_TONES = [
  {
- ring: 'ring-rose-500/35 dark:ring-rose-400/35',
  bg: 'bg-rose-500/12 dark:bg-rose-500/16',
  text: 'text-rose-700 dark:text-rose-200',
  },
  {
- ring: 'ring-sky-500/35 dark:ring-sky-400/35',
  bg: 'bg-sky-500/12 dark:bg-sky-500/16',
  text: 'text-sky-700 dark:text-sky-200',
  },
  {
- ring: 'ring-emerald-500/35 dark:ring-emerald-400/35',
  bg: 'bg-emerald-500/12 dark:bg-emerald-500/16',
  text: 'text-emerald-700 dark:text-emerald-200',
  },
@@ -259,7 +256,7 @@ export const ContactsWidget = React.memo<ContactsWidgetProps>(({
  return (
  <div
  aria-hidden="true"
- className={`rounded-full flex items-center justify-center font-bold tracking-tight shrink-0 ring-1 select-none ${tone.bg} ${tone.text} ${tone.ring} ${className}`}
+ className={`rounded-full flex items-center justify-center font-bold tracking-tight shrink-0 select-none ${tone.bg} ${tone.text} ${className}`}
  >
  {getContactInitials(name)}
  </div>

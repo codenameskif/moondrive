@@ -238,8 +238,8 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  ? 'p-4 sm:p-6'
  : size === 'compact'
  ? isExpandedStyle
- ? 'p-3.5'
- : 'p-2.5'
+ ? 'p-3.5 lg:p-4'
+ : 'p-3'
  : isExpandedStyle
  ? 'p-4'
  : 'p-3'
@@ -258,19 +258,19 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  : 'text-zinc-900 dark:text-zinc-100'
  } ${
  speedValue !== null && String(speedValue).length >= 3
- ? 'text-[56px] sm:text-[64px] lg:text-[70px] xl:text-[80px]'
- : 'text-[64px] sm:text-[72px] lg:text-[78px] xl:text-[86px]'
+ ? 'text-[60px] sm:text-[70px] lg:text-[80px] xl:text-[90px]'
+ : 'text-[68px] sm:text-[78px] lg:text-[88px] xl:text-[98px]'
  }`}
  >
  {speedValue !== null ? speedValue : '—'}
  </span>
  <div className="flex flex-col items-start justify-end leading-none pb-0.5 shrink-0">
  {compactSpeedSource && (
- <span className="font-mono-tabular text-[10px] font-semibold tracking-wider text-zinc-400 dark:text-zinc-400 leading-none mb-1">
+ <span className="font-mono-tabular text-[10px] font-semibold tracking-wider px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-white/[0.08] text-zinc-500 dark:text-zinc-300 leading-none mb-1">
  {compactSpeedSource}
  </span>
  )}
- <span className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400 leading-none">
+ <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 leading-none">
  {speedLabel}
  </span>
  </div>
@@ -282,7 +282,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  {roadLimitDisplay !== null && (
  <span
  title={roadLimitTitle}
- className={`w-7 h-7 rounded-full border-[2.5px] font-mono-tabular text-[11px] font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
+ className={`w-8 h-8 rounded-full border-[2.5px] font-mono-tabular text-xs font-bold flex items-center justify-center leading-none shrink-0 shadow-sm ${roadLimitRingClass}`}
  >
  {roadLimitDisplay}
  </span>
@@ -351,15 +351,15 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  )}
 
  <div
-            className={`grid gap-2 border-t border-zinc-100 dark:border-zinc-700/80 shrink-0 ${
- isExpandedStyle ? 'grid-cols-4 pt-2' : 'grid-cols-3 pt-1'
+            className={`grid gap-2 px-2.5 py-1.5 rounded-xl bg-zinc-100/80 dark:bg-white/[0.05] shrink-0 ${
+ isExpandedStyle ? 'grid-cols-4' : 'grid-cols-3'
  }`}
  >
  <div className="min-w-0">
  <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
  {t('Топливо')}
  </div>
- <div className={`font-mono-tabular text-xs sm:text-sm font-bold leading-tight mt-0.5 truncate ${textTone(fuelLevel)}`}>
+ <div className={`font-mono-tabular text-sm sm:text-[15px] font-bold leading-tight mt-0.5 truncate ${textTone(fuelLevel)}`}>
  {fuelPctText}
  </div>
  </div>
@@ -367,7 +367,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
  {t('Проехал')}
  </div>
- <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
+ <div className="font-mono-tabular text-sm sm:text-[15px] font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
  {tripKmText}
  </div>
  </div>
@@ -376,7 +376,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
  {t('Средняя')}
  </div>
- <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
+ <div className="font-mono-tabular text-sm sm:text-[15px] font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
  {avgSpeedConverted !== null ? `${avgSpeedConverted} ${speedLabel}` : '—'}
  </div>
  </div>
@@ -385,7 +385,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
  {t('Потрачено')}
  </div>
- <div className="font-mono-tabular text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
+ <div className="font-mono-tabular text-sm sm:text-[15px] font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
  {fuelCostText}
  </div>
  </div>
@@ -400,7 +400,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  <div className="flex-1 min-w-0">
  <div className="flex items-baseline gap-2">
  <span
- className={`font-mono-tabular text-7xl font-bold leading-[0.85] tracking-tighter ${
+ className={`font-mono-tabular text-[5.25rem] sm:text-8xl font-bold leading-[0.82] tracking-tighter ${
  isOverRoadLimit
  ? 'text-red-500 dark:text-red-400'
  : 'text-zinc-900 dark:text-zinc-100'
@@ -408,7 +408,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  >
  {speedValue !== null ? speedValue : '—'}
  </span>
- <span className="text-xs sm:text-sm font-medium text-zinc-500 dark:text-zinc-400">
+ <span className="text-sm font-semibold text-zinc-500 dark:text-zinc-400">
  {speedLabel}
  </span>
  </div>
@@ -434,7 +434,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  {roadLimitDisplay !== null && (
  <span
  title={roadLimitTitle}
- className={`w-9 h-9 rounded-full border-[3px] font-mono-tabular text-sm font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
+ className={`w-10 h-10 rounded-full border-[3px] font-mono-tabular text-base font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
  >
  {roadLimitDisplay}
  </span>
@@ -568,7 +568,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[0.85fr_1.35fr] gap-6 items-center">
  <div className="flex flex-col items-center justify-center text-center py-3">
  <div
- className={`font-mono-tabular text-7xl sm:text-8xl font-bold leading-none tracking-tight ${
+ className={`font-mono-tabular text-8xl sm:text-[7.5rem] font-bold leading-none tracking-tight ${
  isOverRoadLimit
  ? 'text-red-500 dark:text-red-400'
  : 'text-zinc-900 dark:text-zinc-100'
@@ -576,7 +576,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  >
  {speedValue !== null ? speedValue : '—'}
  </div>
- <div className="text-sm font-normal text-zinc-600 dark:text-zinc-400 mt-2">
+ <div className="text-sm font-semibold text-zinc-600 dark:text-zinc-400 mt-2">
  {speedLabel} · {speedSourceLabel}
  </div>
  {(roadLimitDisplay !== null || roadStreetName || roadHazard || roadInTunnel) && (
@@ -584,7 +584,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  {roadLimitDisplay !== null && (
  <span
  title={roadLimitTitle}
- className={`w-9 h-9 rounded-full border-[3px] font-mono-tabular text-sm font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
+ className={`w-10 h-10 rounded-full border-[3px] font-mono-tabular text-base font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
  >
  {roadLimitDisplay}
  </span>
@@ -611,7 +611,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  <div className="grid grid-cols-2 sm:grid-cols-3 gap-0">
               <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-r border-zinc-200/80 dark:border-zinc-700/80">
  <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Обороты (RPM)')}</div>
- <div className={`font-mono-tabular text-2xl font-bold mt-1 ${textTone(rpmLevel)}`}>
+ <div className={`font-mono-tabular text-2xl sm:text-[1.75rem] font-bold mt-1 ${textTone(rpmLevel)}`}>
  {rpmValue !== null ? `${rpmValue}` : '—'}
  </div>
  <div className="text-[11px] text-zinc-600 dark:text-zinc-400">rpm</div>
@@ -619,7 +619,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
 
               <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b sm:border-r border-zinc-200/80 dark:border-zinc-700/80">
  <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Расход / Топливо')}</div>
- <div className={`font-mono-tabular text-2xl font-bold mt-1 ${consL100 !== null ? 'text-zinc-900 dark:text-zinc-100' : textTone(fuelLevel)}`}>
+ <div className={`font-mono-tabular text-2xl sm:text-[1.75rem] font-bold mt-1 ${consL100 !== null ? 'text-zinc-900 dark:text-zinc-100' : textTone(fuelLevel)}`}>
  {consL100 !== null ? `${consL100.toFixed(1)}` : fuelPctText}
  </div>
  <div className="text-[11px] text-zinc-600 dark:text-zinc-400">

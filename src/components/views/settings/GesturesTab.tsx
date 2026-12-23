@@ -3,11 +3,9 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
-  ArrowLeftRight,
   ArrowUp,
   Ban,
   CheckCircle2,
-  Hand,
   Music,
   Sun,
   Volume2,
@@ -18,7 +16,6 @@ import type {
   LauncherSettings,
   SwipeGesturesSettings,
   SwipeSensitivity,
-  SwipeZoneSplit,
   VerticalSwipeAction,
 } from '../../../types/launcher';
 import { t, useLang } from '../../../utils/i18n';
@@ -81,6 +78,7 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
   const gestures: SwipeGesturesSettings = {
     ...FALLBACK_GESTURES,
     ...settings.swipeGestures,
+    zoneSplit: 'half',
     enabled: settings.swipeGestures?.enabled ?? settings.audioSettings.swipeGesturesEnabled ?? true,
   };
 
@@ -89,9 +87,10 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
       const current: SwipeGesturesSettings = {
         ...FALLBACK_GESTURES,
         ...prev.swipeGestures,
+        zoneSplit: 'half',
         enabled: prev.swipeGestures?.enabled ?? prev.audioSettings.swipeGesturesEnabled ?? true,
       };
-      const next: SwipeGesturesSettings = { ...current, ...patch };
+      const next: SwipeGesturesSettings = { ...current, ...patch, zoneSplit: 'half' };
       return {
         ...prev,
         swipeGestures: next,
@@ -100,13 +99,6 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
           swipeGesturesEnabled: next.enabled,
         },
       };
-    });
-  };
-
-  const swapZones = () => {
-    patchGestures({
-      leftZoneAction: gestures.rightZoneAction,
-      rightZoneAction: gestures.leftZoneAction,
     });
   };
 
@@ -145,8 +137,12 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
       accumDelta: 0,
     };
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    if (gestures.zoneSplit === 'thirds' && ratio >= 0.3 && ratio <= 0.7) {
-      setPadActiveZone('center');
+    if (!hasLeft && !hasRight) {
+      setPadActiveZone(null);
+    } else if (hasLeft && !hasRight) {
+      setPadActiveZone('left');
+    } else if (!hasLeft && hasRight) {
+      setPadActiveZone('right');
     } else {
       setPadActiveZone(ratio < 0.5 ? 'left' : 'right');
     }
@@ -210,6 +206,12 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
     setPadActiveZone(null);
   };
 
+  const hasLeft = gestures.leftZoneAction !== 'none';
+  const hasRight = gestures.rightZoneAction !== 'none';
+  const bothDisabled = !hasLeft && !hasRight;
+  const singleActiveSide: 'left' | 'right' | null =
+    hasLeft && !hasRight ? 'left' : !hasLeft && hasRight ? 'right' : null;
+
   const leftMeta = getVerticalActionMeta(gestures.leftZoneAction);
   const rightMeta = getVerticalActionMeta(gestures.rightZoneAction);
   const LeftIcon = leftMeta.icon;
@@ -219,10 +221,6 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
   const horizontalOptions: { id: HorizontalSwipeAction; label: string }[] = [
     { id: 'track', label: t('Переключать треки') },
     { id: 'none', label: t('Откл.') },
-  ];
-  const splitOptions: { id: SwipeZoneSplit; label: string; hint: string }[] = [
-    { id: 'half', label: t('Пополам'), hint: '50 / 50' },
-    { id: 'thirds', label: t('По краям'), hint: '30 / 40 / 30' },
   ];
   const sensitivityOptions: { id: SwipeSensitivity; label: string; hint: string }[] = [
     { id: 'low', label: t('Низкая'), hint: t('Точнее') },
@@ -273,80 +271,105 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
           className="relative h-36 sm:h-40 rounded-2xl bg-zinc-100/80 dark:bg-[#191C22] p-2 flex flex-col gap-2 select-none touch-none overflow-hidden cursor-ns-resize"
         >
           <div className="flex-1 min-h-0 flex gap-2">
-            {/* Left zone */}
-            <div
-              className={`rounded-xl flex flex-col items-center justify-center gap-1 p-2 car-transition ${
-                gestures.zoneSplit === 'thirds' ? 'w-[30%]' : 'flex-1'
-              } ${leftMeta.zoneBg} ${padActiveZone === 'left' ? 'ring-2 ring-[var(--accent-color)]/60' : ''}`}
-            >
-              <div className="flex items-center gap-1 text-[10px] opacity-75">
-                {gestures.invertVertical ? (
-                  <>
-                    <ArrowDown className="w-3 h-3" />
-                    <span>+</span>
-                    <ArrowUp className="w-3 h-3 ml-1" />
-                    <span>−</span>
-                  </>
-                ) : (
-                  <>
-                    <ArrowUp className="w-3 h-3" />
-                    <span>+</span>
-                    <ArrowDown className="w-3 h-3 ml-1" />
-                    <span>−</span>
-                  </>
-                )}
+            {bothDisabled ? (
+              <div className="flex-1 rounded-xl flex flex-col items-center justify-center gap-1 p-2 car-transition bg-zinc-200/70 dark:bg-white/[0.05] text-zinc-500 dark:text-zinc-400">
+                <Ban className="w-5 h-5" />
+                <span className="text-xs font-semibold truncate max-w-full">{t('Откл.')}</span>
+                <span className="text-[10px] font-mono-tabular opacity-70">100%</span>
               </div>
-              <LeftIcon className="w-5 h-5" />
-              <span className="text-xs font-semibold truncate max-w-full">{leftMeta.label}</span>
-              <span className="text-[10px] font-mono-tabular opacity-70">
-                {gestures.zoneSplit === 'thirds' ? '30%' : '50%'}
-              </span>
-            </div>
+            ) : singleActiveSide ? (
+              (() => {
+                const activeMeta = singleActiveSide === 'left' ? leftMeta : rightMeta;
+                const ActiveIcon = singleActiveSide === 'left' ? LeftIcon : RightIcon;
+                const isActivePad = padActiveZone === singleActiveSide;
+                return (
+                  <div
+                    className={`flex-1 rounded-xl flex flex-col items-center justify-center gap-1 p-2 car-transition ${activeMeta.zoneBg} ${isActivePad ? 'brightness-110' : ''}`}
+                  >
+                    <div className="flex items-center gap-1 text-[10px] opacity-75">
+                      {gestures.invertVertical ? (
+                        <>
+                          <ArrowDown className="w-3 h-3" />
+                          <span>+</span>
+                          <ArrowUp className="w-3 h-3 ml-1" />
+                          <span>−</span>
+                        </>
+                      ) : (
+                        <>
+                          <ArrowUp className="w-3 h-3" />
+                          <span>+</span>
+                          <ArrowDown className="w-3 h-3 ml-1" />
+                          <span>−</span>
+                        </>
+                      )}
+                    </div>
+                    <ActiveIcon className="w-5 h-5" />
+                    <span className="text-xs font-semibold truncate max-w-full">
+                      {activeMeta.label}
+                    </span>
+                    <span className="text-[10px] font-mono-tabular opacity-70">100%</span>
+                  </div>
+                );
+              })()
+            ) : (
+              <>
+                {/* Left zone */}
+                <div
+                  className={`flex-1 rounded-xl flex flex-col items-center justify-center gap-1 p-2 car-transition ${leftMeta.zoneBg} ${padActiveZone === 'left' ? 'brightness-110' : ''}`}
+                >
+                  <div className="flex items-center gap-1 text-[10px] opacity-75">
+                    {gestures.invertVertical ? (
+                      <>
+                        <ArrowDown className="w-3 h-3" />
+                        <span>+</span>
+                        <ArrowUp className="w-3 h-3 ml-1" />
+                        <span>−</span>
+                      </>
+                    ) : (
+                      <>
+                        <ArrowUp className="w-3 h-3" />
+                        <span>+</span>
+                        <ArrowDown className="w-3 h-3 ml-1" />
+                        <span>−</span>
+                      </>
+                    )}
+                  </div>
+                  <LeftIcon className="w-5 h-5" />
+                  <span className="text-xs font-semibold truncate max-w-full">
+                    {leftMeta.label}
+                  </span>
+                  <span className="text-[10px] font-mono-tabular opacity-70">50%</span>
+                </div>
 
-            {/* Optional center safe zone */}
-            {gestures.zoneSplit === 'thirds' && (
-              <div
-                className={`w-[40%] rounded-xl bg-zinc-200/50 dark:bg-white/[0.03] flex flex-col items-center justify-center gap-1 p-2 text-zinc-500 dark:text-zinc-400 car-transition ${
-                  padActiveZone === 'center' ? 'ring-2 ring-zinc-400/40' : ''
-                }`}
-              >
-                <Hand className="w-4 h-4 opacity-70" />
-                <span className="text-[11px] font-medium text-center leading-tight">
-                  {t('Свободная зона')}
-                </span>
-                <span className="text-[10px] font-mono-tabular opacity-65">40%</span>
-              </div>
+                {/* Right zone */}
+                <div
+                  className={`flex-1 rounded-xl flex flex-col items-center justify-center gap-1 p-2 car-transition ${rightMeta.zoneBg} ${padActiveZone === 'right' ? 'brightness-110' : ''}`}
+                >
+                  <div className="flex items-center gap-1 text-[10px] opacity-75">
+                    {gestures.invertVertical ? (
+                      <>
+                        <ArrowDown className="w-3 h-3" />
+                        <span>+</span>
+                        <ArrowUp className="w-3 h-3 ml-1" />
+                        <span>−</span>
+                      </>
+                    ) : (
+                      <>
+                        <ArrowUp className="w-3 h-3" />
+                        <span>+</span>
+                        <ArrowDown className="w-3 h-3 ml-1" />
+                        <span>−</span>
+                      </>
+                    )}
+                  </div>
+                  <RightIcon className="w-5 h-5" />
+                  <span className="text-xs font-semibold truncate max-w-full">
+                    {rightMeta.label}
+                  </span>
+                  <span className="text-[10px] font-mono-tabular opacity-70">50%</span>
+                </div>
+              </>
             )}
-
-            {/* Right zone */}
-            <div
-              className={`rounded-xl flex flex-col items-center justify-center gap-1 p-2 car-transition ${
-                gestures.zoneSplit === 'thirds' ? 'w-[30%]' : 'flex-1'
-              } ${rightMeta.zoneBg} ${padActiveZone === 'right' ? 'ring-2 ring-[var(--accent-color)]/60' : ''}`}
-            >
-              <div className="flex items-center gap-1 text-[10px] opacity-75">
-                {gestures.invertVertical ? (
-                  <>
-                    <ArrowDown className="w-3 h-3" />
-                    <span>+</span>
-                    <ArrowUp className="w-3 h-3 ml-1" />
-                    <span>−</span>
-                  </>
-                ) : (
-                  <>
-                    <ArrowUp className="w-3 h-3" />
-                    <span>+</span>
-                    <ArrowDown className="w-3 h-3 ml-1" />
-                    <span>−</span>
-                  </>
-                )}
-              </div>
-              <RightIcon className="w-5 h-5" />
-              <span className="text-xs font-semibold truncate max-w-full">{rightMeta.label}</span>
-              <span className="text-[10px] font-mono-tabular opacity-70">
-                {gestures.zoneSplit === 'thirds' ? '30%' : '50%'}
-              </span>
-            </div>
           </div>
 
           {/* Horizontal swipe hint bar */}
@@ -355,7 +378,7 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
               gestures.horizontalAction === 'track'
                 ? 'bg-zinc-200/75 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-200'
                 : 'bg-zinc-200/40 dark:bg-white/[0.02] text-zinc-400 dark:text-zinc-500'
-            } ${padActiveZone === 'horiz' ? 'ring-2 ring-[var(--accent-color)]/60' : ''}`}
+            } ${padActiveZone === 'horiz' ? 'brightness-110' : ''}`}
           >
             <span className="inline-flex items-center gap-1">
               <ArrowLeft className="w-3 h-3" />
@@ -377,21 +400,8 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
         </div>
       </div>
 
-      {/* Left & Right Zone Pickers + Swap Button */}
+      {/* Left & Right Zone Pickers */}
       <div className={`space-y-4 ${!gestures.enabled ? 'opacity-50 pointer-events-none' : ''}`}>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            {t('Назначение вертикальных зон')}
-          </span>
-          <button
-            type="button"
-            onClick={swapZones}
-            className="min-h-[34px] px-3 rounded-xl bg-zinc-100 dark:bg-white/[0.06] hover:bg-zinc-200/80 dark:hover:bg-white/[0.12] text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
-          >
-            <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
-            <span>{t('Поменять местами')}</span>
-          </button>
-        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
           {/* Left Zone */}
@@ -460,38 +470,6 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
                 );
               })}
             </div>
-          </div>
-        </div>
-
-        {/* Zone split */}
-        <div className="space-y-2">
-          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            {t('Разделение экрана')}
-          </div>
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('Разделение экрана')}>
-            {splitOptions.map((opt) => {
-              const active = gestures.zoneSplit === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => patchGestures({ zoneSplit: opt.id })}
-                  className={`min-h-[52px] px-3.5 py-2 rounded-xl flex items-center justify-between gap-2 text-left cursor-pointer car-transition ${
-                    active
-                      ? 'bg-zinc-50 dark:bg-[#333742] text-zinc-900 dark:text-white'
-                      : 'bg-zinc-50/60 dark:bg-[#333742]/45 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-[#333742]/80'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold truncate">{opt.label}</div>
-                    <div className="text-[11px] font-mono-tabular opacity-70">{opt.hint}</div>
-                  </div>
-                  {active && <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />}
-                </button>
-              );
-            })}
           </div>
         </div>
 

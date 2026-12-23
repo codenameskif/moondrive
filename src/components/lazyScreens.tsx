@@ -23,6 +23,7 @@ const settings = lazyScreen(() => import('./views/SettingsView'), (m) => m.Setti
 const checklist = lazyScreen(() => import('./views/RoadChecklistView'), (m) => m.RoadChecklistView);
 const phone = lazyScreen(() => import('./views/PhoneView'), (m) => m.PhoneView);
 const apps = lazyScreen(() => import('./views/AppsView'), (m) => m.AppsView);
+const map = lazyScreen(() => import('./views/MapView'), (m) => m.MapView);
 const connections = lazyScreen(() => import('./ConnectionsModal'), (m) => m.ConnectionsModal);
 const telemetry = lazyScreen(() => import('./TelemetryModal'), (m) => m.TelemetryModal);
 const tpms = lazyScreen(() => import('./modals/VehicleTpmsModal'), (m) => m.VehicleTpmsModal);
@@ -38,6 +39,7 @@ export const SettingsView = settings.Wrapped;
 export const RoadChecklistView = checklist.Wrapped;
 export const PhoneView = phone.Wrapped;
 export const AppsView = apps.Wrapped;
+export const MapView = map.Wrapped;
 export const ConnectionsModal = connections.Wrapped;
 export const TelemetryModal = telemetry.Wrapped;
 export const VehicleTpmsModal = tpms.Wrapped;
@@ -52,7 +54,7 @@ export const FirstRunSetupModal = firstRun.Wrapped;
 // Порядок: сначала то, что открывают чаще всего
 export const SECONDARY_SCREEN_LOADERS = [
   apps, settings, phone, checklist, connections, telemetry, warnings, maintenance,
-  calendar, tpms, pairing, blePicker, appUpdate, firstRun,
+  calendar, tpms, pairing, blePicker, appUpdate, firstRun, map,
 ].map((x) => x.loader);
 
 /** Подгружает остальные экраны в фоне, пока приложение простаивает. */

@@ -6,6 +6,7 @@ import { LauncherModalsHost } from './components/modals/LauncherModalsHost';
 import type { SettingsCategory } from './components/views/SettingsView';
 import {
   AppsView,
+  MapView,
   PhoneView,
   RoadChecklistView,
   SettingsView,
@@ -16,7 +17,6 @@ import { GestureOverlayHud } from './components/GestureOverlayHud';
 import { IncomingCallHud } from './components/IncomingCallHud';
 import { LauncherBackground } from './components/LauncherBackground';
 import { LauncherOverlayContext } from './components/LauncherOverlayContext';
-import { ResolutionSafetyOverlay } from './components/ResolutionSafetyOverlay';
 import { ScreenTransition } from './components/ScreenTransition';
 import { TopStatusBar } from './components/TopStatusBar';
 import { HomeView } from './components/views/HomeView';
@@ -73,7 +73,6 @@ import type {
   TouchSoundStyle,
   PinnedAndroidAppMeta,
   PinnedContactItem,
-  ResolutionPreset,
   VehicleMetricKey,
   WidgetId,
 } from './types/launcher';
@@ -598,7 +597,7 @@ function MoonDriveAppShell() {
           setActiveScreen('apps');
           break;
         case 'navi':
-          launchExternalNavigator(profile.mapWeatherSettings.quickMapApp, gps.latitude, gps.longitude);
+          setActiveScreen('map');
           break;
         case 'widgets':
           setActiveScreen('home');
@@ -620,12 +619,9 @@ function MoonDriveAppShell() {
     },
     [
       audio,
-      gps.latitude,
-      gps.longitude,
       handleQuickToggleNight,
       openConnectionsModal,
       openTelemetryModal,
-      profile.mapWeatherSettings.quickMapApp,
     ],
   );
 
@@ -663,51 +659,7 @@ function MoonDriveAppShell() {
     [buildPinnedAndroidAppsMap, updateProfile],
   );
 
-  const {
-    formFactor,
-    frameStyle: resolutionStyle,
-    isConstrained: isResolutionConstrained,
-  } = useScreenFormFactor(profile.launcherLayout.resolutionPreset);
-
-  const [pendingResolutionRevertFrom, setPendingResolutionRevertFrom] =
-    useState<ResolutionPreset | null>(null);
-  const prevResolutionPresetRef = useRef<ResolutionPreset>(profile.launcherLayout.resolutionPreset);
-  const ignoreNextResolutionChangeRef = useRef<boolean>(false);
-
-  useEffect(() => {
-    const current = profile.launcherLayout.resolutionPreset;
-    const prev = prevResolutionPresetRef.current;
-    prevResolutionPresetRef.current = current;
-
-    if (ignoreNextResolutionChangeRef.current) {
-      ignoreNextResolutionChangeRef.current = false;
-      return;
-    }
-    if (prev === current) return;
-    if (current === 'auto') {
-      setPendingResolutionRevertFrom(null);
-      return;
-    }
-    if (activeScreen === 'settings') {
-      setPendingResolutionRevertFrom((existing) => existing ?? prev);
-    }
-  }, [activeScreen, profile.launcherLayout.resolutionPreset]);
-
-  const handleConfirmKeepResolution = useCallback(() => {
-    setPendingResolutionRevertFrom(null);
-  }, []);
-
-  const handleRevertResolution = useCallback(() => {
-    setPendingResolutionRevertFrom((prev) => {
-      const target = prev ?? 'auto';
-      ignoreNextResolutionChangeRef.current = true;
-      updateProfile((p) => ({
-        ...p,
-        launcherLayout: { ...p.launcherLayout, resolutionPreset: target },
-      }));
-      return null;
-    });
-  }, [updateProfile]);
+  const { formFactor } = useScreenFormFactor('auto');
 
   const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
   const tourniquetTick = profile.firstAidSettings.tourniquetTimer.running
@@ -1002,15 +954,10 @@ function MoonDriveAppShell() {
     if (screen !== 'apps') setAppsUtility('none');
     setActiveScreen(screen);
   }, []);
-  const handleOpenMapsFromApps = useCallback(
-    () =>
-      launchExternalNavigator(
-        profile.mapWeatherSettings.quickMapApp,
-        gps.latitude,
-        gps.longitude,
-      ),
-    [profile.mapWeatherSettings.quickMapApp, gps.latitude, gps.longitude],
-  );
+  const handleOpenMapsFromApps = useCallback(() => {
+    setAppsUtility('none');
+    setActiveScreen('map');
+  }, []);
   const handleTestDrivingMode = useCallback(() => setDrivingScreenMode('test'), []);
   const handleHomeLaunchIntroDone = useCallback(() => setHomeLaunchIntroDone(true), []);
   const handleChangeDock = useCallback(
@@ -1206,11 +1153,14 @@ function MoonDriveAppShell() {
         case 'weather':
           add('weather');
           break;
+        case 'navi':
+          add('map');
+          break;
         default:
           break;
       }
     }
-    const fallback: ActiveScreen[] = ['media', 'phone', 'apps', 'settings', 'checklist', 'weather'];
+    const fallback: ActiveScreen[] = ['map', 'media', 'phone', 'apps', 'settings', 'checklist', 'weather'];
     for (const s of fallback) add(s);
     return order;
   }, [profile.launcherLayout.dockApps]);
@@ -1289,12 +1239,9 @@ function MoonDriveAppShell() {
       <div className="h-screen w-screen md-frame-backdrop flex items-center justify-center overflow-hidden">
         <div
           ref={setFrameEl}
-          style={resolutionStyle}
           data-form-factor={formFactor}
-          data-resolution-preset={profile.launcherLayout.resolutionPreset}
-          className={`relative w-full h-full flex flex-col md-shell overflow-hidden ${
-            isResolutionConstrained ? 'rounded-2xl shadow-2xl ring-1 ring-black/10 dark:ring-white/10' : ''
-          }`}
+          data-resolution-preset="auto"
+          className="relative w-full h-full flex flex-col md-shell overflow-hidden"
         >
           {!isPillStatusBar && statusBarNode}
 
@@ -1303,10 +1250,14 @@ function MoonDriveAppShell() {
               dockPosition === 'bottom' ? 'flex-col' : 'flex-row'
             }`}
           >
-            {activeScreen === 'home' && profile.themeSettings.dockStyle === 'm3-expressive' && (
+            {profile.themeSettings.dockStyle === 'm3-expressive' && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 overflow-hidden select-none text-zinc-900 dark:text-zinc-100"
+                className={`pointer-events-none absolute inset-0 overflow-hidden select-none text-zinc-900 dark:text-zinc-100 ${
+                  profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off'
+                    ? ''
+                    : 'md-screen-bg-layer'
+                } ${activeScreen === 'home' ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.018]'}`}
               >
                 <LauncherBackground
                   style={profile.themeSettings.backgroundStyle ?? 'orbit'}
@@ -1320,8 +1271,11 @@ function MoonDriveAppShell() {
               <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
               <ScreenTransition
                 activeScreen={activeScreen}
+                transitionKey={activeScreen === 'apps' ? `apps:${appsUtility}` : activeScreen}
                 screenOrder={screenOrder}
-                reduceMotion={profile.themeSettings.reduceMotion}
+                reduceMotion={
+                  profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off'
+                }
               >
               {activeScreen === 'home' && (
                 <div className="flex flex-col h-full w-full min-h-0 overflow-hidden">
@@ -1528,6 +1482,21 @@ function MoonDriveAppShell() {
                       onRefreshWeather={weatherState.refreshWeather}
                       onOpenWeatherSettings={handleOpenWeatherSettings}
                       onBack={handleBackHome}
+                    />
+                  )}
+
+                  {activeScreen === 'map' && (
+                    <MapView
+                      isDark={isDark}
+                      mapColorMode={profile.mapWeatherSettings.mapColorMode}
+                      defaultView3D={profile.mapWeatherSettings.map3d}
+                      defaultAutoFollow={profile.mapWeatherSettings.autoFollow}
+                      gps={correctedGps}
+                      telemetry={telemetry}
+                      osmRoadInfo={osmRoadInfo}
+                      quickMapApp={profile.mapWeatherSettings.quickMapApp}
+                      speedUnit={profile.vehicleSettings.speedUnit}
+                      language={profile.systemSettings.language}
                     />
                   )}
 
@@ -1884,12 +1853,6 @@ function MoonDriveAppShell() {
             onPowerOn={() => setPowerOff(false)}
           />
         </div>
-        <ResolutionSafetyOverlay
-          currentPreset={profile.launcherLayout.resolutionPreset}
-          pendingRevertFrom={pendingResolutionRevertFrom}
-          onConfirmKeep={handleConfirmKeepResolution}
-          onRevert={handleRevertResolution}
-        />
       </div>
     </LauncherOverlayContext.Provider>
   );

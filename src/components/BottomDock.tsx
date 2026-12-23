@@ -335,6 +335,8 @@ export const BottomDock = React.memo<BottomDockProps>(({
         return activeScreen === 'checklist';
       case 'weather':
         return activeScreen === 'weather';
+      case 'navi':
+        return activeScreen === 'map';
       case 'kit':
         return activeScreen === 'settings' && settingsCategory === 'kit';
       case 'settings':
@@ -401,7 +403,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
         const btnClass = expressive
           ? `w-[42px] h-[42px] rounded-full flex items-center justify-center m3e-spring cursor-pointer whitespace-nowrap shrink-0 active:scale-90 ${
               isDragging
-                ? 'scale-110 m3e-dock-btn-active ring-2 ring-[var(--accent-color)]'
+                ? 'scale-110 m3e-dock-btn-active shadow-md'
                 : active
                   ? 'm3e-dock-btn-active'
                   : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100/90 dark:hover:bg-zinc-700/70'
@@ -410,7 +412,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
               isSide ? 'w-[42px] h-[42px]' : 'min-w-[40px] sm:min-w-[48px] min-h-[42px] px-2'
             } md-dock-btn flex items-center justify-center car-transition cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${
               isDragging
-                ? 'scale-110 md-dock-btn-active ring-2 ring-[var(--accent-color)] shadow-md'
+                ? 'scale-110 md-dock-btn-active shadow-md'
                 : active
                   ? 'md-dock-btn-active'
                   : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70'
@@ -967,8 +969,10 @@ export const BottomDock = React.memo<BottomDockProps>(({
                           handleAddApp(k);
                         }
                       }}
-                      className={`flex items-center gap-3.5 p-3 rounded-2xl bg-zinc-50 dark:bg-[#333742] text-left hover:bg-zinc-100 dark:hover:bg-zinc-700/90 car-transition cursor-pointer ${
-                        cur ? 'ring-2 ring-[var(--accent-color)]' : ''
+                      className={`flex items-center gap-3.5 p-3 rounded-2xl text-left hover:bg-zinc-100 dark:hover:bg-zinc-700/90 car-transition cursor-pointer ${
+                        cur
+                          ? 'bg-[color-mix(in_srgb,var(--accent-color)_14%,transparent)]'
+                          : 'bg-zinc-50 dark:bg-[#333742]'
                       }`}
                     >
                       <span className="text-[var(--accent-color)] shrink-0">
@@ -1007,8 +1011,10 @@ export const BottomDock = React.memo<BottomDockProps>(({
                               handleAddApp(k);
                             }
                           }}
-                          className={`flex items-center gap-3.5 p-3 rounded-2xl bg-zinc-50 dark:bg-[#333742] text-left hover:bg-zinc-100 dark:hover:bg-zinc-700/90 car-transition cursor-pointer ${
-                            cur ? 'ring-2 ring-[var(--accent-color)]' : ''
+                          className={`flex items-center gap-3.5 p-3 rounded-2xl text-left hover:bg-zinc-100 dark:hover:bg-zinc-700/90 car-transition cursor-pointer ${
+                            cur
+                              ? 'bg-[color-mix(in_srgb,var(--accent-color)_14%,transparent)]'
+                              : 'bg-zinc-50 dark:bg-[#333742]'
                           }`}
                         >
                           <span className="text-[var(--accent-color)] shrink-0 w-6 h-6 flex items-center justify-center">
@@ -1034,7 +1040,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
             <button
               type="button"
               onClick={() => setPickerState(null)}
-              className="mt-2 min-h-[44px] py-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer"
+              className="mt-2 min-h-[44px] py-3 rounded-xl bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-[#3c414d] text-sm font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer car-transition"
             >
               {t('Отмена')}
             </button>

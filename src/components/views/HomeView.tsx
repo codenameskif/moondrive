@@ -42,7 +42,6 @@ import type {
 } from '../../types/nativeBridge';
 import { computeHomeGridPlan } from '../../utils/gridLayout';
 import type { ScreenFormFactor } from '../../utils/screenLayout';
-import { hasTpmsReadings } from '../../utils/tpms';
 import { LauncherBackground } from '../LauncherBackground';
 import { WidgetPickerModal } from '../modals/WidgetPickerModal';
 import { AppsWidget } from '../widgets/AppsWidget';
@@ -53,10 +52,8 @@ import { ContactsWidget } from '../widgets/ContactsWidget';
 import { DriverBriefingBanner } from '../widgets/DriverBriefingBanner';
 import { EcoWidget } from '../widgets/EcoWidget';
 import { EngineWarmupCardWidget } from '../widgets/EngineWarmupCardWidget';
-import { HomeCompassWidget } from '../widgets/HomeCompassWidget';
 import { HomeEcoWidget } from '../widgets/HomeEcoWidget';
 import { HomeFirstAidWidget } from '../widgets/HomeFirstAidWidget';
-import { HomeTpmsWidget } from '../widgets/HomeTpmsWidget';
 import { MaintenanceCardWidget } from '../widgets/MaintenanceCardWidget';
 import { MediaWidget } from '../widgets/MediaWidget';
 import { NearestMaintenanceWidget } from '../widgets/NearestMaintenanceWidget';
@@ -190,7 +187,6 @@ export const HomeView = React.memo<HomeViewProps>(({
   vehicleName,
   telemetry,
   canStatus,
-  tpmsStatus,
   obdState,
   obdEvents,
   gps,
@@ -250,7 +246,6 @@ export const HomeView = React.memo<HomeViewProps>(({
   onOpenFullWeather,
   onOpenWeatherSettings,
   onOpenVehicleView,
-  onOpenTpmsView,
   onOpenMaintenance,
   onOpenKit,
   onOpenMaintenanceTarget,
@@ -317,6 +312,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   const isExpandedStyle = widgetStyle === 'expanded';
 
   const [pickerTargetId, setPickerTargetId] = useState<WidgetId | null>(null);
+  const [pressingWidgetId, setPressingWidgetId] = useState<WidgetId | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
   const suppressNextClickRef = useRef(false);
@@ -327,6 +323,7 @@ export const HomeView = React.memo<HomeViewProps>(({
       longPressTimerRef.current = null;
     }
     longPressStartRef.current = null;
+    setPressingWidgetId(null);
   };
 
   useEffect(() => () => clearLongPressTimer(), []);
@@ -347,9 +344,11 @@ export const HomeView = React.memo<HomeViewProps>(({
     clearLongPressTimer();
     suppressNextClickRef.current = false;
     longPressStartRef.current = { x: e.clientX, y: e.clientY };
+    setPressingWidgetId(id);
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTimerRef.current = null;
       longPressStartRef.current = null;
+      setPressingWidgetId(null);
       suppressNextClickRef.current = true;
       try {
         navigator.vibrate?.(16);
@@ -467,6 +466,7 @@ export const HomeView = React.memo<HomeViewProps>(({
             weatherLoading={weatherLoading}
             weatherError={weatherError}
             tempUnit={tempUnit}
+            reduceMotion={reduceMotion}
             onRefreshWeather={onRefreshWeather}
             onOpenFullWeather={onOpenFullWeather}
             onOpenWeatherSettings={onOpenWeatherSettings}
@@ -538,6 +538,7 @@ export const HomeView = React.memo<HomeViewProps>(({
             weatherLoading={weatherLoading}
             weatherError={weatherError}
             tempUnit={tempUnit}
+            reduceMotion={reduceMotion}
             onRefreshWeather={onRefreshWeather}
             onOpenFullWeather={onOpenFullWeather}
             onOpenWeatherSettings={onOpenWeatherSettings}
@@ -646,8 +647,15 @@ export const HomeView = React.memo<HomeViewProps>(({
   const isPortrait = formFactor === 'portrait';
   const hasFullWidget = Boolean(plan.fullWidgetId);
 
+  const isBottomTwoOrOne =
+    isBottomCompactBarOnly && !isPortrait && !isUltrawide && plan.placed.length < 3;
+
   const gridClassName = (() => {
-    const gapClass = isUltrawide ? 'gap-1.5' : isExpandedStyle ? 'gap-2.5' : 'gap-2';
+    const gapClass = isUltrawide
+      ? 'gap-2.5'
+      : isExpandedStyle
+        ? 'gap-2.5 lg:gap-3'
+        : 'gap-2 lg:gap-2.5';
     if (isPortrait) {
       if (hasFullWidget) {
         return `relative z-10 grid grid-cols-1 h-full ${gapClass}`;
@@ -662,15 +670,22 @@ export const HomeView = React.memo<HomeViewProps>(({
         return `relative z-10 grid grid-cols-1 grid-rows-1 h-full ${gapClass}`;
       }
       if (isBottomCompactBarOnly) {
-        return `relative z-10 grid h-full grid-rows-[auto_minmax(0,1fr)] ${gapClass}`;
+        return `relative z-10 grid h-full grid-rows-[auto_minmax(160px,1fr)] ${gapClass}`;
       }
       return `relative z-10 grid h-full ${gapClass}`;
     }
-    return `relative z-10 grid grid-cols-1 md:grid-cols-3 min-h-full md:h-full ${gapClass} ${
+    const desktopColsClass = isBottomTwoOrOne
+      ? plan.placed.length === 1
+        ? 'md:grid-cols-1'
+        : 'md:grid-cols-2'
+      : 'md:grid-cols-3';
+    return `relative z-10 grid grid-cols-1 ${desktopColsClass} ${
+      hasFullWidget ? 'h-full' : 'min-h-full md:h-full'
+    } ${gapClass} ${
       isBottomCompactBarOnly
         ? isExpandedStyle
-          ? 'md:grid-rows-[minmax(0,1fr)_184px] xl:grid-rows-[minmax(0,1fr)_200px]'
-          : 'md:grid-rows-[minmax(0,1fr)_144px] xl:grid-rows-[minmax(0,1fr)_152px]'
+          ? 'md:grid-rows-[minmax(0,1fr)_204px] lg:grid-rows-[minmax(0,1fr)_224px] xl:grid-rows-[minmax(0,1fr)_240px] [@media(max-height:560px)]:md:grid-rows-[minmax(0,1fr)_172px]'
+          : 'md:grid-rows-[minmax(0,1fr)_168px] lg:grid-rows-[minmax(0,1fr)_184px] xl:grid-rows-[minmax(0,1fr)_204px] [@media(max-height:560px)]:md:grid-rows-[minmax(0,1fr)_148px]'
         : 'md:grid-rows-2'
     }`;
   })();
@@ -698,7 +713,6 @@ export const HomeView = React.memo<HomeViewProps>(({
   const hasEcoCard = Boolean(
     layout.showHomeEco && (safetySettings?.ecoScoreEnabled ?? true) && ecoSummary,
   );
-  const hasTpmsPill = Boolean(layout.showHomeTpms && hasTpmsReadings(telemetry));
 
   const getItemLayoutClass = (
     item: (typeof plan.placed)[number],
@@ -730,6 +744,9 @@ export const HomeView = React.memo<HomeViewProps>(({
       }
       return 'min-h-0 min-w-0 h-full';
     }
+    if (isBottomTwoOrOne) {
+      return 'md:row-start-2 min-h-0 min-w-0 h-full';
+    }
     return `min-h-0 min-w-0 h-full ${COL_START_CLASS[item.colStart]} ${COL_SPAN_CLASS[item.colSpan]} ${ROW_START_CLASS[item.rowStart]} ${ROW_SPAN_CLASS[item.rowSpan]}`;
   };
 
@@ -743,9 +760,9 @@ export const HomeView = React.memo<HomeViewProps>(({
             ? 'overflow-hidden p-2.5'
             : 'p-2.5 pb-4'
           : isUltrawide
-            ? 'overflow-hidden p-1.5'
-            : `md:overflow-hidden ${!plan.fullWidgetId ? 'md:touch-none' : ''} ${
-                isExpandedStyle ? 'p-2.5' : 'p-2'
+            ? 'overflow-hidden p-2.5'
+            : `${hasFullWidget ? 'overflow-hidden' : 'md:overflow-hidden md:touch-none'} ${
+                isExpandedStyle ? 'p-2.5 lg:p-3' : 'p-2 lg:p-2.5'
               }`
       }`}
     >
@@ -769,8 +786,8 @@ export const HomeView = React.memo<HomeViewProps>(({
               isPortrait
                 ? 'col-span-2 flex flex-col justify-between gap-2 px-1 pt-1 pb-1 min-w-0'
                 : isUltrawide
-                  ? 'col-span-full row-start-1 flex items-center justify-between gap-2.5 px-1.5 py-0.5 min-w-0'
-                  : 'md:col-start-1 md:col-span-3 md:row-start-1 flex flex-col justify-between gap-2 px-1.5 sm:px-2 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2.5 min-w-0'
+                  ? 'col-span-full row-start-1 flex items-center justify-between gap-3.5 px-2 py-1 min-w-0'
+                  : 'col-span-full md:row-start-1 flex flex-col justify-between gap-2 px-1.5 sm:px-2 lg:px-2.5 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2 min-w-0'
             } ${backgroundStyle === 'matte-black' ? 'dark text-zinc-100' : ''}`}
           >
             {isUltrawide ? (
@@ -839,14 +856,6 @@ export const HomeView = React.memo<HomeViewProps>(({
                     onOpenMaintenance={onOpenMaintenance}
                     onOpenTarget={onOpenMaintenanceTarget}
                   />
-                  {hasTpmsPill && (
-                    <HomeTpmsWidget
-                      telemetry={telemetry}
-                      tpmsUnit={vehicleSettings.tpmsUnit}
-                      tpmsStatus={tpmsStatus}
-                      onOpenDetails={onOpenTpmsView ?? onOpenVehicleView}
-                    />
-                  )}
                 </div>
               </>
             ) : (
@@ -855,30 +864,12 @@ export const HomeView = React.memo<HomeViewProps>(({
                   className={
                     isPortrait
                       ? 'flex flex-col gap-2 min-w-0'
-                      : 'grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2.5 sm:gap-3 min-w-0'
+                      : 'grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(240px,320px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_340px_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_372px_minmax(0,1fr)] items-center gap-2.5 sm:gap-3.5 min-w-0'
                   }
                 >
                   {isPortrait ? (
                     <>
-                      <div className="flex items-start justify-between gap-2 min-w-0">
-                        <div
-                          className={`min-w-0 flex flex-col items-start gap-1 ${
-                            launchActive ? 'widget-launch-in' : ''
-                          }`}
-                          style={launchActive ? { animationDelay: '40ms' } : undefined}
-                        >
-                          {layout.showHomeCompass && (
-                            <HomeCompassWidget gps={gps} reduceMotion={reduceMotion} />
-                          )}
-                          {hasTpmsPill && (
-                            <HomeTpmsWidget
-                              telemetry={telemetry}
-                              tpmsUnit={vehicleSettings.tpmsUnit}
-                              tpmsStatus={tpmsStatus}
-                              onOpenDetails={onOpenTpmsView ?? onOpenVehicleView}
-                            />
-                          )}
-                        </div>
+                      <div className="flex items-start justify-end gap-2 min-w-0">
                         <div
                           className={`flex flex-col items-end gap-1 min-w-0 shrink-0 ${
                             launchActive ? 'widget-launch-in' : ''
@@ -927,28 +918,11 @@ export const HomeView = React.memo<HomeViewProps>(({
                     </>
                   ) : (
                     <>
-                      <div
-                        className={`min-w-0 md:justify-self-start flex flex-col items-start gap-1 ${
-                          launchActive ? 'widget-launch-in' : ''
-                        }`}
-                        style={launchActive ? { animationDelay: '40ms' } : undefined}
-                      >
-                        {layout.showHomeCompass && (
-                          <HomeCompassWidget gps={gps} reduceMotion={reduceMotion} />
-                        )}
-                        {hasTpmsPill && (
-                          <HomeTpmsWidget
-                            telemetry={telemetry}
-                            tpmsUnit={vehicleSettings.tpmsUnit}
-                            tpmsStatus={tpmsStatus}
-                            onOpenDetails={onOpenTpmsView ?? onOpenVehicleView}
-                          />
-                        )}
-                      </div>
+                      <div className="hidden md:block" />
 
                       {hasEcoCard && ecoSummary ? (
                         <div
-                          className={`min-w-0 w-full md:w-[315px] lg:w-[340px] xl:w-[355px] md:justify-self-center flex justify-center ${
+                          className={`min-w-0 w-full md:justify-self-center flex justify-center ${
                             launchActive ? 'widget-launch-in' : ''
                           }`}
                           style={launchActive ? { animationDelay: '65ms' } : undefined}
@@ -1041,7 +1015,7 @@ export const HomeView = React.memo<HomeViewProps>(({
             onContextMenu={(e) => handleWidgetContextMenu(e, item.size)}
             className={`${getItemLayoutClass(item, idx, plan.placed.length)} ${
               launchActive ? 'widget-launch-in' : ''
-            }`}
+            } ${pressingWidgetId === item.id ? 'widget-longpress-active' : ''}`}
             style={
               launchActive
                 ? { animationDelay: `${(isBottomCompactBarOnly ? 160 : 60) + idx * 75}ms` }
@@ -1056,6 +1030,16 @@ export const HomeView = React.memo<HomeViewProps>(({
       <WidgetPickerModal
         open={pickerTargetId !== null}
         targetWidgetId={pickerTargetId}
+        activeWidgets={plan.placed.map((p) => p.id)}
+        onMoveWidget={(targetId, dir) => {
+          if (!onReplaceWidget) return;
+          const ordered = plan.placed.map((p) => p.id);
+          const idx = ordered.indexOf(targetId);
+          const nextIdx = idx + dir;
+          if (idx === -1 || nextIdx < 0 || nextIdx >= ordered.length) return;
+          const neighborId = ordered[nextIdx];
+          onReplaceWidget(targetId, neighborId);
+        }}
         onClose={() => {
           suppressNextClickRef.current = false;
           setPickerTargetId(null);

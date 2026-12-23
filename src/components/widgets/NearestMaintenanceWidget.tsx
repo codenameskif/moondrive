@@ -98,26 +98,26 @@ export const NearestMaintenanceWidget = React.memo<NearestMaintenanceWidgetProps
  className="group inline-flex items-center gap-3 max-w-full sm:max-w-xs py-1 pl-2 text-right cursor-pointer select-none focus:outline-none car-transition opacity-90 hover:opacity-100"
  >
  <div className="min-w-0 flex-1">
- <div
- className={`text-sm sm:text-[15px] font-semibold leading-snug truncate ${
- isCrit || isWarn
- ? 'text-zinc-900/90 dark:text-white/90'
- : 'text-zinc-900/75 dark:text-white/75'
- }`}
- >
- {item.title}
- </div>
- <div
- className={`text-xs font-mono-tabular leading-snug truncate mt-0.5 ${
- isCrit
- ? 'text-red-600/85 dark:text-red-400/85 font-medium'
- : isWarn
- ? 'text-amber-600/85 dark:text-amber-400/85 font-medium'
- : 'text-zinc-700/70 dark:text-white/55'
- }`}
- >
- {item.detail}
- </div>
+        <div
+          className={`text-[15px] sm:text-base font-bold leading-snug truncate ${
+            isCrit || isWarn
+              ? 'text-zinc-900/95 dark:text-white/95'
+              : 'text-zinc-900/80 dark:text-white/80'
+          }`}
+        >
+          {item.title}
+        </div>
+        <div
+          className={`text-xs sm:text-[13px] font-mono-tabular leading-snug truncate mt-0.5 ${
+            isCrit
+              ? 'text-red-600/90 dark:text-red-400/90 font-semibold'
+              : isWarn
+                ? 'text-amber-600/90 dark:text-amber-400/90 font-semibold'
+                : 'text-zinc-700/75 dark:text-white/60 font-medium'
+          }`}
+        >
+          {item.detail}
+        </div>
  </div>
 
  {/* Right vertical translucent status bar */}

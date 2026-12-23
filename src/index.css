@@ -277,19 +277,32 @@
 }
 
 [data-home-widget-style="compact"] {
-  --md-card-radius: 14px;
+  --md-card-radius: 16px;
+  --md-card-border-width: 0px;
+  --md-card-border: transparent;
+  --md-card-shadow: 0 4px 14px -6px rgba(15, 23, 42, 0.1), 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.dark [data-home-widget-style="compact"] {
+  --md-card-border: transparent;
+  --md-card-shadow: 0 10px 26px -12px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.24);
 }
 
 [data-home-widget-style="expanded"] {
   --md-card-radius: 22px;
-  --md-card-border-width: 1px;
-  --md-card-border: rgba(24, 24, 27, 0.08);
-  --md-card-shadow: 0 10px 28px -10px rgba(15, 23, 42, 0.14), 0 3px 8px rgba(15, 23, 42, 0.05);
+  --md-card-border-width: 0px;
+  --md-card-border: transparent;
+  --md-card-shadow: 0 12px 30px -10px rgba(15, 23, 42, 0.15), 0 3px 8px rgba(15, 23, 42, 0.05);
 }
 
 .dark [data-home-widget-style="expanded"] {
-  --md-card-border: rgba(255, 255, 255, 0.08);
-  --md-card-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.56), 0 4px 10px rgba(0, 0, 0, 0.28);
+  --md-card-border: transparent;
+  --md-card-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.58), 0 4px 10px rgba(0, 0, 0, 0.28);
+}
+
+.widget-longpress-active {
+  transform: scale(0.975);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .md-tile {
@@ -622,11 +635,11 @@ html.theme-switching *::after {
 @keyframes weather-item-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.985);
+    transform: scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: scale(1);
   }
 }
 
@@ -693,65 +706,106 @@ html.theme-switching *::after {
 
 @keyframes weather-rain-fall {
   0% {
-    transform: translate3d(14px, -24px, 0) rotate(16deg);
+    transform: translate3d(12px, -24px, 0) rotate(var(--rain-tilt, 16deg));
     opacity: 0;
   }
   12% {
-    opacity: 0.72;
+    opacity: 0.9;
   }
   88% {
-    opacity: 0.55;
+    opacity: 0.72;
   }
   100% {
-    transform: translate3d(-34px, 210px, 0) rotate(16deg);
+    transform: translate3d(var(--rain-drift, -34px), 240px, 0) rotate(var(--rain-tilt, 16deg));
     opacity: 0;
   }
 }
 
 @keyframes weather-snow-fall {
   0% {
-    transform: translate3d(0, -14px, 0);
+    transform: translate3d(0, -16px, 0);
     opacity: 0;
   }
-  15% {
-    opacity: 0.85;
+  14% {
+    opacity: 0.95;
   }
-  50% {
-    transform: translate3d(10px, 95px, 0);
-    opacity: 0.7;
+  38% {
+    transform: translate3d(var(--snow-drift, 12px), 78px, 0);
+    opacity: 0.88;
+  }
+  70% {
+    transform: translate3d(calc(var(--snow-drift, 12px) * -0.5), 156px, 0);
+    opacity: 0.78;
   }
   100% {
-    transform: translate3d(-8px, 205px, 0);
+    transform: translate3d(calc(var(--snow-drift, 12px) * 0.35), 240px, 0);
     opacity: 0;
+  }
+}
+
+@keyframes weather-storm-flash {
+  0%, 88%, 93%, 100% {
+    opacity: 0;
+  }
+  89.5% {
+    opacity: 0.14;
+  }
+  91% {
+    opacity: 0.04;
+  }
+  92% {
+    opacity: 0.1;
   }
 }
 
 .weather-rain-streak {
   position: absolute;
-  width: 1.25px;
+  width: 1.3px;
   border-radius: 9999px;
-  background: linear-gradient(180deg, rgba(186, 230, 253, 0) 0%, rgba(186, 230, 253, 0.65) 100%);
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0) 0%, rgba(2, 132, 199, 0.58) 100%);
   animation-name: weather-rain-fall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
   will-change: transform, opacity;
 }
 
+.dark .weather-rain-streak {
+  background: linear-gradient(180deg, rgba(186, 230, 253, 0) 0%, rgba(186, 230, 253, 0.78) 100%);
+}
+
 .weather-snow-flake {
   position: absolute;
   border-radius: 9999px;
-  background: rgba(241, 245, 249, 0.8);
+  background: rgba(100, 116, 139, 0.42);
+  box-shadow: 0 0 4px rgba(14, 165, 233, 0.2);
   animation-name: weather-snow-fall;
-  animation-timing-function: linear;
+  animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
   will-change: transform, opacity;
 }
 
+.dark .weather-snow-flake {
+  background: rgba(241, 245, 249, 0.88);
+  box-shadow: 0 0 6px rgba(224, 242, 254, 0.35);
+}
+
+.weather-storm-flash {
+  background: radial-gradient(circle at 65% 15%, rgba(224, 242, 254, 0.9), rgba(167, 139, 250, 0.2) 55%, transparent 80%);
+  animation: weather-storm-flash 7.5s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.weather-particle-static {
+  animation: none !important;
+  transform: rotate(var(--rain-tilt, 14deg));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .weather-rain-streak,
-  .weather-snow-flake {
+  .weather-snow-flake,
+  .weather-storm-flash {
     animation: none;
-    opacity: 0.25;
+    opacity: 0.22;
   }
 }
 
@@ -784,11 +838,17 @@ html.theme-switching *::after {
   );
 }
 
-/* Soft spring screen & sub-panel transitions (GPU-composited transform + opacity only) */
+/* Soft, silky screen & sub-panel transitions (GPU-composited transform + opacity only) */
 .md-spring-thumb {
   transition-property: transform;
   transition-duration: 360ms;
   transition-timing-function: var(--md-spring-ui);
+}
+
+.md-screen-bg-layer {
+  transition-property: opacity, transform;
+  transition-duration: 440ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes md-screen-fade-in {
@@ -802,7 +862,7 @@ html.theme-switching *::after {
 
 @keyframes md-screen-in-forward {
   from {
-    transform: translate3d(28px, 0, 0) scale(0.986);
+    transform: translate3d(24px, 0, 0) scale(0.988);
   }
   to {
     transform: translate3d(0, 0, 0) scale(1);
@@ -811,7 +871,7 @@ html.theme-switching *::after {
 
 @keyframes md-screen-in-backward {
   from {
-    transform: translate3d(-24px, 0, 0) scale(0.986);
+    transform: translate3d(-20px, 0, 0) scale(0.988);
   }
   to {
     transform: translate3d(0, 0, 0) scale(1);
@@ -820,7 +880,7 @@ html.theme-switching *::after {
 
 @keyframes md-screen-in-lift {
   from {
-    transform: translate3d(0, 16px, 0) scale(0.978);
+    transform: translate3d(0, 14px, 0) scale(0.984);
   }
   to {
     transform: translate3d(0, 0, 0) scale(1);
@@ -834,7 +894,7 @@ html.theme-switching *::after {
   }
   to {
     opacity: 0;
-    transform: translate3d(-20px, 0, 0) scale(0.974);
+    transform: translate3d(-16px, 0, 0) scale(0.984);
   }
 }
 
@@ -845,7 +905,7 @@ html.theme-switching *::after {
   }
   to {
     opacity: 0;
-    transform: translate3d(24px, 0, 0) scale(0.974);
+    transform: translate3d(18px, 0, 0) scale(0.984);
   }
 }
 
@@ -856,49 +916,49 @@ html.theme-switching *::after {
   }
   to {
     opacity: 0;
-    transform: translate3d(0, -10px, 0) scale(0.972);
+    transform: translate3d(0, -10px, 0) scale(0.982);
   }
 }
 
 .md-screen-enter-forward {
   animation:
-    md-screen-fade-in 210ms cubic-bezier(0.22, 1, 0.36, 1) both,
-    md-screen-in-forward 480ms var(--md-spring-screen) both;
+    md-screen-fade-in 300ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    md-screen-in-forward 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
 }
 
 .md-screen-enter-backward {
   animation:
-    md-screen-fade-in 210ms cubic-bezier(0.22, 1, 0.36, 1) both,
-    md-screen-in-backward 480ms var(--md-spring-screen) both;
+    md-screen-fade-in 300ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    md-screen-in-backward 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
 }
 
 .md-screen-enter-lift {
   animation:
-    md-screen-fade-in 210ms cubic-bezier(0.22, 1, 0.36, 1) both,
-    md-screen-in-lift 500ms var(--md-spring-screen) both;
+    md-screen-fade-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    md-screen-in-lift 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
 }
 
 .md-screen-exit-forward {
-  animation: md-screen-out-forward 220ms var(--md-screen-exit-ease) both;
+  animation: md-screen-out-forward 280ms cubic-bezier(0.28, 0.1, 0.28, 1) both;
   will-change: transform, opacity;
 }
 
 .md-screen-exit-backward {
-  animation: md-screen-out-backward 220ms var(--md-screen-exit-ease) both;
+  animation: md-screen-out-backward 280ms cubic-bezier(0.28, 0.1, 0.28, 1) both;
   will-change: transform, opacity;
 }
 
 .md-screen-exit-lift {
-  animation: md-screen-out-lift 220ms var(--md-screen-exit-ease) both;
+  animation: md-screen-out-lift 280ms cubic-bezier(0.28, 0.1, 0.28, 1) both;
   will-change: transform, opacity;
 }
 
 @keyframes md-subpanel-in {
   from {
-    transform: translate3d(0, 10px, 0) scale(0.992);
+    transform: translate3d(0, 8px, 0) scale(0.994);
   }
   to {
     transform: translate3d(0, 0, 0) scale(1);
@@ -907,13 +967,13 @@ html.theme-switching *::after {
 
 .md-subpanel-spring-in {
   animation:
-    md-screen-fade-in 190ms cubic-bezier(0.22, 1, 0.36, 1) both,
-    md-subpanel-in 380ms var(--md-spring-screen) both;
+    md-screen-fade-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    md-subpanel-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes md-driving-in {
   from {
-    transform: translate3d(0, 0, 0) scale(0.968);
+    transform: translate3d(0, 0, 0) scale(0.972);
   }
   to {
     transform: translate3d(0, 0, 0) scale(1);
@@ -922,6 +982,6 @@ html.theme-switching *::after {
 
 .md-driving-spring-in {
   animation:
-    md-screen-fade-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both,
-    md-driving-in 520ms var(--md-spring-screen) both;
+    md-screen-fade-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    md-driving-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

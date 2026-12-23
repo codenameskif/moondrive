@@ -270,7 +270,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
             <div className="space-y-3 pt-4 border-t border-zinc-200/80 dark:border-zinc-700/80">
               <div className="text-sm font-semibold">{t('Сброс настроек')}</div>
               {confirmAction === 'reset-defaults' ? (
-                <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 flex flex-wrap items-center justify-between gap-3">
+                <div className="p-3.5 rounded-xl bg-red-500/10 flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100">
                     {t('Сбросить все локальные настройки лаунчера, ТО и интерфейса к заводским?')}
                   </div>

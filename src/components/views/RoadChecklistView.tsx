@@ -594,14 +594,14 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                 type="button"
                 onClick={onRefreshWeather}
                 title={t('Обновить прогноз погоды')}
-                className={`min-h-[28px] px-2.5 py-1 rounded-xl border text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 car-transition cursor-pointer shrink-0 ${
+                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 car-transition cursor-pointer shrink-0 ${
                   roadSlide.level === 'ok'
-                    ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20'
+                    ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20'
                     : roadSlide.level === 'warn'
-                      ? 'bg-amber-500/15 border-amber-500/35 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25'
+                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25'
                       : roadSlide.level === 'crit'
-                        ? 'bg-red-500/15 border-red-500/35 text-red-700 dark:text-red-300 hover:bg-red-500/25'
-                        : 'bg-zinc-100 dark:bg-[#333742] border-transparent text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
+                        ? 'bg-red-500/15 text-red-700 dark:text-red-300 hover:bg-red-500/25'
+                        : 'bg-zinc-100 dark:bg-[#333742] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
                 }`}
               >
                 {roadSlide.level === 'ok' ? (
@@ -633,7 +633,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                     return (
                       <div
                         key={slot.timeIso}
-                        className="rounded-xl bg-zinc-50 dark:bg-[#333742]/75 py-1 px-1.5 flex flex-col items-center justify-center text-center gap-0.5"
+                        className="rounded-xl bg-zinc-100/85 dark:bg-[#333742]/85 py-1 px-1.5 flex flex-col items-center justify-center text-center gap-0.5"
                       >
                         <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400 font-mono-tabular leading-tight">
                           {timeLabel}
@@ -664,7 +664,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                 : Array.from({ length: 6 }, (_, idx) => (
                     <div
                       key={idx}
-                      className="rounded-xl bg-zinc-50 dark:bg-[#333742]/75 py-1.5 px-1.5 flex flex-col items-center justify-center text-center gap-0.5"
+                      className="rounded-xl bg-zinc-100/85 dark:bg-[#333742]/85 py-1.5 px-1.5 flex flex-col items-center justify-center text-center gap-0.5"
                     >
                       <span className="text-[10px] font-medium text-zinc-400 dark:text-zinc-500 font-mono-tabular">
                         {idx === 0 ? t('сейчас') : '—:—'}
@@ -682,41 +682,32 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
             </div>
           </section>
 
-          {/* 2. Four Live Diagnostic Cells (2x2 cross-divided, no card bg/border) */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 gap-0">
-            {diagnosticCards.map((card, idx) => {
-              const isTopRow = idx < 2;
-              const isLeftCol = idx % 2 === 0;
-              const isLastMobile = idx === diagnosticCards.length - 1;
-              return (
-                <button
-                  key={card.id}
-                  type="button"
-                  onClick={onOpenTelemetry}
-                  className={`px-2.5 py-1.5 flex items-center gap-2.5 text-left min-w-0 car-transition cursor-pointer hover:bg-zinc-200/40 dark:hover:bg-white/[0.03] ${
-                    !isLastMobile ? 'border-b border-zinc-200/80 dark:border-zinc-700/80' : ''
-                  } ${!isTopRow ? 'sm:border-b-0' : ''} ${
-                    isLeftCol ? 'sm:border-r sm:border-zinc-200/80 dark:sm:border-zinc-700/80' : ''
-                  }`}
+          {/* 2. Four Live Diagnostic Cells (borderless 2x2 tonal grid) */}
+          <section className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {diagnosticCards.map((card) => (
+              <button
+                key={card.id}
+                type="button"
+                onClick={onOpenTelemetry}
+                className="min-h-[56px] px-3.5 py-2.5 rounded-2xl md-card hover:bg-zinc-100/90 dark:hover:bg-[#333742]/80 flex items-center gap-3 text-left min-w-0 car-transition cursor-pointer"
+              >
+                <span
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${badgeIconClass(
+                    card.severity,
+                  )}`}
                 >
-                  <span
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${badgeIconClass(
-                      card.severity,
-                    )}`}
-                  >
-                    {card.icon}
+                  {card.icon}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs sm:text-[13px] font-bold text-zinc-900 dark:text-zinc-100 leading-tight truncate">
+                    {card.title}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-bold text-zinc-900 dark:text-zinc-100 leading-tight truncate">
-                      {card.title}
-                    </span>
-                    <span className="block text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5 leading-tight">
-                      {card.subtitle}
-                    </span>
+                  <span className="block text-[11px] text-zinc-600 dark:text-zinc-400 truncate mt-0.5 leading-tight">
+                    {card.subtitle}
                   </span>
-                </button>
-              );
-            })}
+                </span>
+              </button>
+            ))}
           </section>
         </div>
       </div>
@@ -782,7 +773,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
           )}
 
           {/* Fatigue / Rest Timer */}
-          <div className="pt-2.5 border-t border-zinc-200/80 dark:border-zinc-700/80 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="rounded-2xl bg-zinc-100/85 dark:bg-[#333742]/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200">
                 <Clock3 className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
@@ -817,7 +808,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                   <button
                     type="button"
                     onClick={onSnoozeFatigue}
-                    className="min-h-[36px] px-2.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-xs font-semibold text-amber-700 dark:text-amber-300 cursor-pointer"
+                    className="min-h-[40px] px-3.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-xs font-semibold text-amber-700 dark:text-amber-300 cursor-pointer car-transition"
                   >
                     {t('Отложить 15м')}
                   </button>
@@ -826,7 +817,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                   <button
                     type="button"
                     onClick={onMarkRested}
-                    className="min-h-[36px] px-3 rounded-lg bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-100 cursor-pointer"
+                    className="min-h-[40px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-100 cursor-pointer car-transition"
                   >
                     {t('Я отдохнул')}
                   </button>
@@ -853,7 +844,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setActivePoiTab(tab.id)}
-                    className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 car-transition cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 car-transition cursor-pointer whitespace-nowrap ${
                       active
                         ? 'bg-white dark:bg-[#22252D] text-zinc-900 dark:text-white shadow-xs'
                         : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
@@ -872,7 +863,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                 onClick={onRefreshPois}
                 disabled={poiLoading || !hasGpsFix}
                 title={t('Обновить список ближайших точек')}
-                className="min-h-[34px] px-2.5 rounded-lg bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                className="min-h-[40px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 car-transition"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${poiLoading ? 'animate-spin' : ''}`} />
                 <span>{t('Обновить')}</span>
@@ -889,13 +880,13 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                   : restPois;
             if (list.length > 0 && onNavigateToPoi) {
               return (
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   {list.slice(0, 3).map((poi) => (
                     <button
                       key={poi.id}
                       type="button"
                       onClick={() => onNavigateToPoi(poi)}
-                      className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-zinc-50 dark:bg-[#333742]/75 hover:bg-zinc-100 dark:hover:bg-[#333742] hover:border-[var(--accent-color)] flex items-center justify-between gap-2 text-left cursor-pointer car-transition"
+                      className="w-full min-h-[46px] px-3 py-2 rounded-xl bg-zinc-100/85 dark:bg-[#333742]/80 hover:bg-zinc-200/75 dark:hover:bg-[#3c414e] flex items-center justify-between gap-2 text-left cursor-pointer car-transition"
                     >
                       <span className="inline-flex items-center gap-2 min-w-0">
                         <MapPin className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
@@ -958,12 +949,12 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenKit}
-                className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 car-transition cursor-pointer ${
+                className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 car-transition cursor-pointer ${
                   (kitSummary && kitSummary.critCount > 0) || tourniquetEval?.overLimit
-                    ? 'bg-red-500/12 border-red-500/35 text-red-700 dark:text-red-300 hover:bg-red-500/20'
+                    ? 'bg-red-500/12 text-red-700 dark:text-red-300 hover:bg-red-500/20'
                     : (kitSummary && kitSummary.warnCount > 0) || tourniquetEval?.running
-                      ? 'bg-amber-500/12 border-amber-500/35 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
-                      : 'bg-white dark:bg-[#2A2D36] border-transparent text-zinc-800 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-[#333742]'
+                      ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
+                      : 'bg-zinc-100/90 dark:bg-[#2A2D36] text-zinc-800 dark:text-zinc-100 hover:bg-zinc-200/75 dark:hover:bg-[#333742]'
                 }`}
               >
                 <HeartPulse className="w-3.5 h-3.5 text-red-500 shrink-0" />
@@ -994,7 +985,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                     handleReset();
                     setConfirmResetChecklist(null);
                   }}
-                  className="min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer"
+                  className="min-h-[38px] px-3 rounded-xl text-xs font-semibold cursor-pointer"
                   style={{
                     backgroundColor: 'var(--accent-color)',
                     color: 'var(--accent-contrast)',
@@ -1005,7 +996,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmResetChecklist(null)}
-                  className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] text-[11px] font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                  className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
                 >
                   {t('Отмена')}
                 </button>
@@ -1015,21 +1006,18 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                 type="button"
                 onClick={() => setConfirmResetChecklist(true)}
                 disabled={checkedCount === 0}
-                className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-[#333742] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1 car-transition cursor-pointer"
+                className="min-h-[38px] px-3 rounded-xl bg-zinc-100/90 dark:bg-[#2A2D36] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/75 dark:hover:bg-[#333742] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1.5 car-transition cursor-pointer"
               >
-                <RotateCcw className="w-3 h-3" />
+                <RotateCcw className="w-3.5 h-3.5" />
                 {t('Сбросить')}
               </button>
             )}
           </div>
         </div>
 
-        <div className="md-card overflow-hidden grid grid-cols-1 sm:grid-cols-2">
-          {checklistItems.map((item, idx) => {
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {checklistItems.map((item) => {
             const checked = checkedSet.has(item.id);
-            const isLastMobile = idx === checklistItems.length - 1;
-            const lastDesktopRow = Math.floor((checklistItems.length - 1) / 2);
-            const isLastDesktopRow = Math.floor(idx / 2) === lastDesktopRow;
 
             return (
               <button
@@ -1038,23 +1026,25 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
                 role="checkbox"
                 aria-checked={checked}
                 onClick={() => toggleItem(item.id)}
-                className={`min-h-[38px] px-3.5 py-2 flex items-center gap-2.5 text-left hover:bg-zinc-50 dark:hover:bg-[#333742]/50 car-transition cursor-pointer ${
-                  !isLastMobile ? 'border-b border-zinc-200/70 dark:border-zinc-700/70' : ''
-                } ${isLastDesktopRow ? 'sm:border-b-0' : ''}`}
+                className={`min-h-[50px] px-4 py-2.5 rounded-2xl flex items-center gap-3 text-left car-transition cursor-pointer ${
+                  checked
+                    ? 'bg-emerald-500/[0.1] dark:bg-emerald-500/[0.12] hover:bg-emerald-500/[0.15]'
+                    : 'md-card hover:bg-zinc-100/90 dark:hover:bg-[#333742]/85'
+                }`}
               >
                 <span
-                  className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 car-transition ${
+                  className={`w-5.5 h-5.5 rounded-full flex items-center justify-center shrink-0 car-transition ${
                     checked
-                      ? 'bg-emerald-500 border-emerald-500 text-white'
-                      : 'border-zinc-300 dark:border-zinc-600'
+                      ? 'bg-emerald-500 text-white'
+                      : 'bg-zinc-200/90 dark:bg-zinc-700/80'
                   }`}
                 >
-                  {checked && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                  {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                 </span>
                 <span
-                  className={`text-xs sm:text-[13px] leading-snug ${
+                  className={`text-xs sm:text-sm leading-snug ${
                     checked
-                      ? 'text-zinc-400 dark:text-zinc-500 line-through'
+                      ? 'text-zinc-500 dark:text-zinc-400 line-through'
                       : 'font-medium text-zinc-900 dark:text-zinc-100'
                   }`}
                 >

@@ -584,9 +584,9 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  activeSource === 'fm',
  );
  const solidTint = `rgb(${tintR}, ${tintG}, ${tintB})`;
- const compactFadeGradient = `linear-gradient(90deg, rgb(${tintR}, ${tintG}, ${tintB}) 0%, rgb(${tintR}, ${tintG}, ${tintB}) 32%, rgba(${tintR}, ${tintG}, ${tintB}, 0.88) 48%, rgba(${tintR}, ${tintG}, ${tintB}, 0.42) 70%, rgba(${tintR}, ${tintG}, ${tintB}, 0.14) 100%)`;
- const columnFadeGradient = `linear-gradient(180deg, rgba(${tintR}, ${tintG}, ${tintB}, 0.72) 0%, rgba(${tintR}, ${tintG}, ${tintB}, 0.36) 36%, rgba(${tintR}, ${tintG}, ${tintB}, 0.68) 68%, rgb(${tintR}, ${tintG}, ${tintB}) 100%)`;
- const fullLeftFadeGradient = `linear-gradient(180deg, rgba(${tintR}, ${tintG}, ${tintB}, 0.7) 0%, rgba(${tintR}, ${tintG}, ${tintB}, 0.38) 38%, rgba(${tintR}, ${tintG}, ${tintB}, 0.72) 72%, rgb(${tintR}, ${tintG}, ${tintB}) 100%)`;
+  const compactFadeGradient = `linear-gradient(90deg, rgb(${tintR}, ${tintG}, ${tintB}) 0%, rgb(${tintR}, ${tintG}, ${tintB}) 36%, rgba(${tintR}, ${tintG}, ${tintB}, 0.90) 54%, rgba(${tintR}, ${tintG}, ${tintB}, 0.46) 76%, rgba(${tintR}, ${tintG}, ${tintB}, 0.16) 100%)`;
+  const columnFadeGradient = `linear-gradient(180deg, rgba(${tintR}, ${tintG}, ${tintB}, 0.76) 0%, rgba(${tintR}, ${tintG}, ${tintB}, 0.40) 36%, rgba(${tintR}, ${tintG}, ${tintB}, 0.72) 68%, rgb(${tintR}, ${tintG}, ${tintB}) 100%)`;
+  const fullLeftFadeGradient = `linear-gradient(180deg, rgba(${tintR}, ${tintG}, ${tintB}, 0.74) 0%, rgba(${tintR}, ${tintG}, ${tintB}, 0.40) 38%, rgba(${tintR}, ${tintG}, ${tintB}, 0.76) 72%, rgb(${tintR}, ${tintG}, ${tintB}) 100%)`;
 
  const renderCoverBackdrop = (orientation: 'horizontal' | 'vertical' | 'full-left') => (
  <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -616,14 +616,26 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  <div
  className={
  orientation === 'horizontal'
- ? 'absolute right-5 top-1/2 -translate-y-1/2 opacity-[0.12] text-white'
- : 'absolute left-1/2 top-[34%] -translate-x-1/2 -translate-y-1/2 opacity-[0.10] text-white'
+ ? 'absolute right-2 top-1/2 -translate-y-1/2 opacity-[0.14] text-white'
+ : 'absolute left-1/2 top-[34%] -translate-x-1/2 -translate-y-1/2 opacity-[0.12] text-white'
  }
  >
  {activeSource === 'fm' ? (
- <Radio className={orientation === 'horizontal' ? 'w-24 h-24' : 'w-32 h-32'} />
+ <Radio className={orientation === 'horizontal' ? 'w-28 h-28' : 'w-36 h-36'} />
  ) : (
- <Disc3 className={orientation === 'horizontal' ? 'w-24 h-24' : 'w-32 h-32'} />
+ <svg
+ viewBox="0 0 64 96"
+ fill="none"
+ stroke="currentColor"
+ strokeWidth="4.2"
+ strokeLinecap="round"
+ strokeLinejoin="round"
+ aria-hidden="true"
+ className={orientation === 'horizontal' ? 'w-32 h-44' : 'w-44 h-60'}
+ >
+ <path d="M21 84C21 90 31 91 32 82C33 70 30 42 28 20C27 10 34 6 39 9C44 13 43 24 31 34C18 44 11 55 13 65C15 74 26 78 36 76C46 74 51 64 49 55C47 46 37 44 29 48C22 52 21 61 28 65C33 68 38 64 38 59" />
+ <circle cx="20.5" cy="82.5" r="3.4" fill="currentColor" stroke="none" />
+ </svg>
  )}
  </div>
  </div>
@@ -694,42 +706,42 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  </div>
  </div>
 
- {/* Middle-Left: Title + Artist */}
- <div className="min-w-0 max-w-[68%] flex flex-col justify-center gap-0.5">
- {isFm ? (
- <>
- <h3 className="font-display text-base sm:text-lg font-bold text-white leading-tight truncate drop-shadow-xs">
- {t('FM {} МГц', fmFrequency)}
- </h3>
- <p className="text-xs sm:text-sm text-white/85 truncate drop-shadow-xs">
- {t('FM Радио ГУ')}
- </p>
- </>
- ) : track ? (
- <>
- <h3
- onClick={onOpenFullMedia}
- className="font-display text-base sm:text-lg font-bold text-white leading-tight truncate cursor-pointer hover:underline drop-shadow-xs"
- >
- {track.title}
- </h3>
- <p className="text-xs sm:text-sm text-white/85 truncate drop-shadow-xs">
- {track.artist}
- </p>
- </>
- ) : (
- <>
- <h3 className="font-display text-base font-bold text-white leading-tight truncate drop-shadow-xs">
- {activeSource === 'bluetooth' ? t('Нет BT Audio потока') : t('Треки не выбраны')}
- </h3>
- {activeSource === 'bluetooth' && (
- <p className="text-xs sm:text-sm text-white/80 truncate">
- {t('Подключите устройство')}
- </p>
- )}
- </>
- )}
- </div>
+        {/* Middle-Left: Title + Artist */}
+        <div className="min-w-0 max-w-[76%] flex flex-col justify-center gap-0.5">
+          {isFm ? (
+            <>
+              <h3 className="font-display text-[17px] sm:text-xl font-bold text-white leading-tight truncate drop-shadow-xs">
+                {t('FM {} МГц', fmFrequency)}
+              </h3>
+              <p className="text-xs sm:text-[13px] text-white/85 truncate drop-shadow-xs">
+                {t('FM Радио ГУ')}
+              </p>
+            </>
+          ) : track ? (
+            <>
+              <h3
+                onClick={onOpenFullMedia}
+                className="font-display text-[17px] sm:text-xl font-bold text-white leading-tight truncate cursor-pointer hover:underline drop-shadow-xs"
+              >
+                {track.title}
+              </h3>
+              <p className="text-xs sm:text-[13px] text-white/85 truncate drop-shadow-xs">
+                {track.artist}
+              </p>
+            </>
+          ) : (
+            <>
+              <h3 className="font-display text-base sm:text-lg font-bold text-white leading-tight truncate drop-shadow-xs">
+                {activeSource === 'bluetooth' ? t('Нет BT Audio потока') : t('Треки не выбраны')}
+              </h3>
+              {activeSource === 'bluetooth' && (
+                <p className="text-xs sm:text-[13px] text-white/80 truncate">
+                  {t('Подключите устройство')}
+                </p>
+              )}
+            </>
+          )}
+        </div>
 
  {/* Lower-Left Controls + Bottom Full-Width White Progress Bar */}
  <div className="flex flex-col gap-1 shrink-0">
@@ -800,54 +812,54 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  );
  };
 
- const renderTopLeftCornerActions = () => (
- <div className="flex items-center gap-2 shrink-0">
- <button
- type="button"
- onClick={handleOpenSourceApp}
- title={audioAppTitle}
- aria-label={audioAppTitle}
- className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs border border-white/20 flex items-center justify-center text-white car-transition cursor-pointer shrink-0 overflow-hidden"
- >
- {nativeMediaApp?.iconDataUrl ? (
- <img
- src={nativeMediaApp.iconDataUrl}
- alt={nativeMediaApp.name || t('Аудиоприложение')}
- className="w-5.5 h-5.5 rounded-md object-contain"
- />
- ) : (
- <SourceAppIcon className="w-5 h-5"/>
- )}
- </button>
+  const renderTopLeftCornerActions = () => (
+    <div className="flex items-center gap-2 shrink-0">
+      <button
+        type="button"
+        onClick={handleOpenSourceApp}
+        title={audioAppTitle}
+        aria-label={audioAppTitle}
+        className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs flex items-center justify-center text-white car-transition cursor-pointer shrink-0 overflow-hidden"
+      >
+        {nativeMediaApp?.iconDataUrl ? (
+          <img
+            src={nativeMediaApp.iconDataUrl}
+            alt={nativeMediaApp.name || t('Аудиоприложение')}
+            className="w-5.5 h-5.5 rounded-md object-contain"
+          />
+        ) : (
+          <SourceAppIcon className="w-5 h-5" />
+        )}
+      </button>
 
- <button
- type="button"
- onClick={() => fileInputRef.current?.click()}
- title={t('Выбрать аудиофайлы')}
- aria-label={t('Выбрать аудиофайлы')}
- className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs border border-white/20 flex items-center justify-center text-white car-transition cursor-pointer shrink-0"
- >
- <FolderOpen className="w-5 h-5"/>
- </button>
- </div>
- );
+      <button
+        type="button"
+        onClick={() => fileInputRef.current?.click()}
+        title={t('Выбрать аудиофайлы')}
+        aria-label={t('Выбрать аудиофайлы')}
+        className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs flex items-center justify-center text-white car-transition cursor-pointer shrink-0"
+      >
+        <FolderOpen className="w-5 h-5" />
+      </button>
+    </div>
+  );
 
- const renderFavoriteButton = () => (
- <button
- type="button"
- disabled={!track || activeSource === 'fm'}
- onClick={onToggleLike}
- aria-label={t('В избранное')}
- title={t('В избранное')}
- className={`w-10 h-10 rounded-xl border flex items-center justify-center car-transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 backdrop-blur-xs ${
- isLiked && track && activeSource !== 'fm'
- ? 'text-white bg-white/25 border-white/35'
- : 'text-white/85 hover:text-white bg-white/15 hover:bg-white/25 border-white/20'
- }`}
- >
- <Heart className={`w-5 h-5 ${isLiked && track && activeSource !== 'fm' ? 'fill-current' : ''}`} />
- </button>
- );
+  const renderFavoriteButton = () => (
+    <button
+      type="button"
+      disabled={!track || activeSource === 'fm'}
+      onClick={onToggleLike}
+      aria-label={t('В избранное')}
+      title={t('В избранное')}
+      className={`w-10 h-10 rounded-xl flex items-center justify-center car-transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 backdrop-blur-xs ${
+        isLiked && track && activeSource !== 'fm'
+          ? 'text-white bg-white/28'
+          : 'text-white/85 hover:text-white bg-white/15 hover:bg-white/25'
+      }`}
+    >
+      <Heart className={`w-5 h-5 ${isLiked && track && activeSource !== 'fm' ? 'fill-current' : ''}`} />
+    </button>
+  );
 
  const renderTransportControls = (compactWidth = false) => (
  <div
@@ -923,139 +935,139 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  </div>
  );
 
- const renderSourceSwitcher = (maxWidthClass = 'w-full') => (
- <div
- role="radiogroup"
- aria-label={t('Источник аудио')}
- className={`grid grid-cols-4 gap-1 p-1 rounded-full bg-black/25 backdrop-blur-xs border border-white/15 shrink-0 ${maxWidthClass}`}
- >
- {(['local', 'bluetooth', 'fm', 'usb'] as MediaSource[]).map((src) => {
- const Icon = SOURCE_ICONS[src];
- const srcLabel = getSourceLabel(src);
- const active = activeSource === src;
- return (
- <button
- key={src}
- type="button"
- role="radio"
- aria-checked={active}
- aria-label={srcLabel}
- title={srcLabel}
- onClick={() => onSourceChange(src)}
- className={`min-h-[34px] rounded-full flex items-center justify-center car-transition cursor-pointer ${
- active
- ? 'bg-white text-zinc-900 shadow-xs'
- : 'text-white/75 hover:text-white hover:bg-white/10'
- }`}
- >
- <Icon className="w-4 h-4"/>
- </button>
- );
- })}
- </div>
- );
+  const renderSourceSwitcher = (maxWidthClass = 'w-full') => (
+    <div
+      role="radiogroup"
+      aria-label={t('Источник аудио')}
+      className={`grid grid-cols-4 gap-1 p-1 rounded-full bg-black/25 backdrop-blur-xs shrink-0 ${maxWidthClass}`}
+    >
+      {(['local', 'bluetooth', 'fm', 'usb'] as MediaSource[]).map((src) => {
+        const Icon = SOURCE_ICONS[src];
+        const srcLabel = getSourceLabel(src);
+        const active = activeSource === src;
+        return (
+          <button
+            key={src}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={srcLabel}
+            title={srcLabel}
+            onClick={() => onSourceChange(src)}
+            className={`min-h-[38px] rounded-full flex items-center justify-center car-transition cursor-pointer ${
+              active
+                ? 'bg-white text-zinc-900 shadow-xs'
+                : 'text-white/80 hover:text-white hover:bg-white/12'
+            }`}
+          >
+            <Icon className="w-4 h-4" />
+          </button>
+        );
+      })}
+    </div>
+  );
 
- const renderPlayerStage = (isFullLeft: boolean) => {
- if (activeSource === 'fm') {
- return (
- <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 text-center">
- <div className="flex items-center gap-3">
- <div className="w-12 h-12 rounded-full bg-white/20 backdrop-blur-xs border border-white/25 text-white flex items-center justify-center shrink-0">
- <Radio className="w-5 h-5"/>
- </div>
- <div className="text-left">
- <div className="font-mono-tabular text-xl sm:text-2xl font-bold text-white drop-shadow-xs">
- {t('FM {} МГц', fmFrequency)}
- </div>
- {fmStatusText && (
- <div className="text-[11px] text-white/75">
- {fmStatusText}
- </div>
- )}
- </div>
- </div>
+  const renderPlayerStage = (isFullLeft: boolean) => {
+    if (activeSource === 'fm') {
+      return (
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 text-center">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-full bg-white/18 backdrop-blur-xs text-white flex items-center justify-center shrink-0">
+              <Radio className="w-5 h-5" />
+            </div>
+            <div className="text-left">
+              <div className="font-mono-tabular text-2xl sm:text-3xl font-bold text-white drop-shadow-xs leading-tight">
+                {t('FM {} МГц', fmFrequency)}
+              </div>
+              {fmStatusText && (
+                <div className="text-xs text-white/75">
+                  {fmStatusText}
+                </div>
+              )}
+            </div>
+          </div>
 
- {isFullLeft && onFmChange && (
- <div className="flex flex-wrap items-center justify-center gap-2">
- <button
- type="button"
- onClick={() => {
- const n = Math.max(87.5, Math.round((parseFloat(fmFrequency || '101.5') - 0.1) * 10) / 10);
- onFmChange(n.toFixed(1));
- }}
- aria-label={t('Частота ниже')}
- className="min-h-[38px] px-3 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer"
- >
- <Minus className="w-3.5 h-3.5"/>
- 0.1
- </button>
- {onSaveFmPreset && (
- <button
- type="button"
- onClick={() => onSaveFmPreset(`FM ${fmFrequency}`)}
- className="min-h-[38px] px-3.5 rounded-xl bg-white text-zinc-900 hover:bg-white/90 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
- >
- <BookmarkPlus className="w-3.5 h-3.5"/>
- {t('Сохранить станцию')}
- </button>
- )}
- <button
- type="button"
- onClick={() => {
- const n = Math.min(108.0, Math.round((parseFloat(fmFrequency || '101.5') + 0.1) * 10) / 10);
- onFmChange(n.toFixed(1));
- }}
- aria-label={t('Частота выше')}
- className="min-h-[38px] px-3 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer"
- >
- <Plus className="w-3.5 h-3.5"/>
- 0.1
- </button>
- </div>
- )}
+          {isFullLeft && onFmChange && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const n = Math.max(87.5, Math.round((parseFloat(fmFrequency || '101.5') - 0.1) * 10) / 10);
+                  onFmChange(n.toFixed(1));
+                }}
+                aria-label={t('Частота ниже')}
+                className="min-h-[42px] px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer car-transition"
+              >
+                <Minus className="w-3.5 h-3.5" />
+                0.1
+              </button>
+              {onSaveFmPreset && (
+                <button
+                  type="button"
+                  onClick={() => onSaveFmPreset(`FM ${fmFrequency}`)}
+                  className="min-h-[42px] px-4 rounded-xl bg-white text-zinc-900 hover:bg-white/90 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer car-transition shadow-xs"
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5" />
+                  {t('Сохранить станцию')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const n = Math.min(108.0, Math.round((parseFloat(fmFrequency || '101.5') + 0.1) * 10) / 10);
+                  onFmChange(n.toFixed(1));
+                }}
+                aria-label={t('Частота выше')}
+                className="min-h-[42px] px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-mono-tabular font-semibold inline-flex items-center gap-1 cursor-pointer car-transition"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                0.1
+              </button>
+            </div>
+          )}
 
- <MediaSpectrumCanvas
- variant="strip"
- isPlaying={bgSpectrumPlaying}
- reduceMotion={reduceMotion}
- readSpectrum={readSpectrum}
- activeSource={activeSource}
- usingExternalMedia={usingExternalMedia}
- hasTrack={Boolean(track)}
- fmFrequency={fmFrequency}
- onCanvasClick={() => setIsVisualizerFullscreen(true)}
- className={isFullLeft ? 'h-12 w-full max-w-sm' : 'h-9 w-full max-w-[240px]'}
- />
+          <MediaSpectrumCanvas
+            variant="strip"
+            isPlaying={bgSpectrumPlaying}
+            reduceMotion={reduceMotion}
+            readSpectrum={readSpectrum}
+            activeSource={activeSource}
+            usingExternalMedia={usingExternalMedia}
+            hasTrack={Boolean(track)}
+            fmFrequency={fmFrequency}
+            onCanvasClick={() => setIsVisualizerFullscreen(true)}
+            className={isFullLeft ? 'h-12 w-full max-w-md' : 'h-9 w-full max-w-[240px]'}
+          />
 
- {!isFullLeft && size !== 'compact' && fmPresets.length > 0 && (
- <div className="grid grid-cols-3 gap-1.5 w-full max-w-md">
- {fmPresets.map((p) => (
- <div
- key={p.freq}
- className="p-2 rounded-xl bg-white/12 backdrop-blur-xs border border-white/15 text-white text-center"
- >
- <div className="font-mono-tabular text-xs font-semibold">{p.freq}</div>
- <div className="text-[10px] text-white/75 truncate">{p.name}</div>
- </div>
- ))}
- </div>
- )}
- </div>
- );
- }
+          {!isFullLeft && size !== 'compact' && fmPresets.length > 0 && (
+            <div className="grid grid-cols-3 gap-1.5 w-full max-w-md">
+              {fmPresets.map((p) => (
+                <div
+                  key={p.freq}
+                  className="p-2 rounded-xl bg-white/14 backdrop-blur-xs text-white text-center"
+                >
+                  <div className="font-mono-tabular text-xs font-semibold">{p.freq}</div>
+                  <div className="text-[10px] text-white/75 truncate">{p.name}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
 
- if (!track) {
- return (
- <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2.5 text-center px-2">
- {size !== 'compact' && (
- <div
- className={`${
- isFullLeft ? 'w-16 h-16' : 'w-12 h-12'
- } rounded-full bg-white/15 backdrop-blur-xs border border-white/20 flex items-center justify-center text-white`}
- >
- <Disc3 className={isFullLeft ? 'w-8 h-8' : 'w-6 h-6'} />
- </div>
- )}
+    if (!track) {
+      return (
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2.5 text-center px-2">
+          {size !== 'compact' && (
+            <div
+              className={`${
+                isFullLeft ? 'w-16 h-16' : 'w-12 h-12'
+              } rounded-full bg-white/15 backdrop-blur-xs flex items-center justify-center text-white`}
+            >
+              <Disc3 className={isFullLeft ? 'w-8 h-8' : 'w-6 h-6'} />
+            </div>
+          )}
  <div className="space-y-0.5">
  <div className="text-sm font-bold text-white drop-shadow-xs">
  {activeSource === 'bluetooth' ? t('Нет BT Audio потока') : t('Треки не выбраны')}
@@ -1089,7 +1101,11 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  type="button"
  onClick={onOpenFullMedia}
  aria-label={t('Открыть полноэкранный плеер')}
- className="relative w-12 h-12 rounded-full shrink-0 flex items-center justify-center overflow-hidden cursor-pointer bg-zinc-900"
+ className={`relative w-12 h-12 shrink-0 flex items-center justify-center overflow-hidden cursor-pointer bg-zinc-900 car-transition hover:scale-[1.03] ${
+  showArtwork
+   ? 'rounded-xl shadow-[0_6px_16px_rgba(0,0,0,0.3)]'
+   : 'rounded-full shadow-[0_4px_12px_rgba(0,0,0,0.24)]'
+ }`}
  >
  {showArtwork ? (
  <img
@@ -1101,75 +1117,75 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  ) : (
  <>
  <div className="absolute inset-0 dot-matrix-bg text-white/20"/>
- <div
- className={`relative w-7 h-7 rounded-full bg-zinc-950/85 border border-white/20 flex items-center justify-center text-white ${
- isPlaying && !reduceMotion ? 'vinyl-spinning' : ''
- }`}
- >
- <Disc3 className="w-3.5 h-3.5"/>
- </div>
- </>
- )}
- </button>
+                <div
+                  className={`relative w-7 h-7 rounded-full bg-zinc-950/85 flex items-center justify-center text-white ${
+                    isPlaying && !reduceMotion ? 'vinyl-spinning' : ''
+                  }`}
+                >
+                  <Disc3 className="w-3.5 h-3.5" />
+                </div>
+              </>
+            )}
+          </button>
 
- <div className="min-w-0 flex-1">
- <h3 className="font-display text-sm sm:text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">
- {track.title}
- </h3>
- <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">{track.artist}</p>
- </div>
- </div>
- );
- }
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <h3 className="font-display text-sm sm:text-base font-semibold leading-tight text-zinc-900 dark:text-zinc-100 truncate">
+              {track.title}
+            </h3>
+            <p className="text-xs leading-tight text-zinc-500 dark:text-zinc-400 truncate">{track.artist}</p>
+          </div>
+        </div>
+      );
+    }
 
- return (
- <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2 px-1 overflow-hidden text-center">
- <button
- type="button"
- onClick={() => setIsVisualizerFullscreen(true)}
- aria-label={t('Открыть визуализатор спектра на весь экран')}
- title={t('Нажмите для полноэкранного визуализатора')}
- className={`relative ${
- isFullLeft ? 'w-28 h-28 lg:w-36 lg:h-36 xl:w-40 xl:h-40' : 'w-28 h-28 xl:w-32 xl:h-32'
- } shrink-0 flex items-center justify-center rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-color)]`}
- >
- <MediaSpectrumCanvas
- variant="radial"
- isPlaying={bgSpectrumPlaying}
- reduceMotion={reduceMotion}
- readSpectrum={readSpectrum}
- activeSource={activeSource}
- usingExternalMedia={usingExternalMedia}
- hasTrack={Boolean(track)}
- fmFrequency={fmFrequency}
- className="absolute inset-0"
- />
- <div
- className={`relative ${
- isFullLeft ? 'w-18 h-18 lg:w-22 lg:h-22 xl:w-24 xl:h-24' : 'w-18 h-18 xl:w-20 xl:h-20'
- } rounded-full shrink-0 flex items-center justify-center overflow-hidden bg-zinc-900`}
- >
- {showArtwork ? (
- <img
- src={externalArtwork}
- alt={track.title}
- onError={() => setArtworkError(true)}
- className="w-full h-full object-cover"
- />
- ) : (
- <>
- <div className="absolute inset-0 dot-matrix-bg text-white/20"/>
- <div
- className={`relative ${
- isFullLeft ? 'w-9 h-9 lg:w-11 lg:h-11 xl:w-12 xl:h-12' : 'w-9 h-9 xl:w-10 xl:h-10'
- } rounded-full bg-zinc-950/85 border border-white/20 flex items-center justify-center text-white ${
- isPlaying && !reduceMotion ? 'vinyl-spinning' : ''
- }`}
- >
- <Disc3 className={isFullLeft ? 'w-5 h-5 xl:w-6 xl:h-6' : 'w-4.5 h-4.5'} />
- </div>
- </>
- )}
+    return (
+      <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2 px-1 overflow-hidden text-center">
+        <button
+          type="button"
+          onClick={() => setIsVisualizerFullscreen(true)}
+          aria-label={t('Открыть визуализатор спектра на весь экран')}
+          title={t('Нажмите для полноэкранного визуализатора')}
+          className={`relative ${
+            isFullLeft ? 'w-28 h-28 lg:w-36 lg:h-36 xl:w-40 xl:h-40' : 'w-26 h-26 xl:w-30 xl:h-30'
+          } shrink-0 flex items-center justify-center rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-color)]`}
+        >
+          <MediaSpectrumCanvas
+            variant="radial"
+            isPlaying={bgSpectrumPlaying}
+            reduceMotion={reduceMotion}
+            readSpectrum={readSpectrum}
+            activeSource={activeSource}
+            usingExternalMedia={usingExternalMedia}
+            hasTrack={Boolean(track)}
+            fmFrequency={fmFrequency}
+            className="absolute inset-0"
+          />
+          <div
+            className={`relative ${
+              isFullLeft ? 'w-18 h-18 lg:w-22 lg:h-22 xl:w-24 xl:h-24' : 'w-17 h-17 xl:w-20 xl:h-20'
+            } rounded-full shrink-0 flex items-center justify-center overflow-hidden bg-zinc-900 shadow-[0_10px_28px_rgba(0,0,0,0.42)]`}
+          >
+            {showArtwork ? (
+              <img
+                src={externalArtwork}
+                alt={track.title}
+                onError={() => setArtworkError(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <>
+                <div className="absolute inset-0 dot-matrix-bg text-white/20" />
+                <div
+                  className={`relative ${
+                    isFullLeft ? 'w-9 h-9 lg:w-11 lg:h-11 xl:w-12 xl:h-12' : 'w-9 h-9 xl:w-10 xl:h-10'
+                  } rounded-full bg-zinc-950/85 flex items-center justify-center text-white ${
+                    isPlaying && !reduceMotion ? 'vinyl-spinning' : ''
+                  }`}
+                >
+                  <Disc3 className={isFullLeft ? 'w-5 h-5 xl:w-6 xl:h-6' : 'w-4.5 h-4.5'} />
+                </div>
+              </>
+            )}
  </div>
  </button>
 
@@ -1250,98 +1266,97 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  ) : null}
 
  {size === 'full' ? (
- /* FULL (6/6): Left column = Cover-art backdrop Player + Transport + Source Bar | Right column = Playlist / Visualizer / DSP */
- <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5">
- {/* Left: Top Corners + Player + Controls + Source Switcher over cover art backdrop */}
- <div className="relative overflow-hidden rounded-2xl p-4 flex flex-col justify-between gap-2 min-h-0 h-full">
- {renderCoverBackdrop('full-left')}
+        /* FULL (6/6): Landscape asymmetric split — Left cover-art player | Right Playlist / Visualizer / DSP */
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[minmax(280px,42%)_minmax(0,1fr)] gap-3.5 md:gap-4">
+          {/* Left: Top Corners + Player + Controls + Source Switcher over cover art backdrop */}
+          <div className="relative overflow-hidden rounded-2xl p-3.5 lg:p-4 flex flex-col justify-between gap-2 min-h-0 h-full">
+            {renderCoverBackdrop('full-left')}
 
- <div className="relative z-10 flex items-center justify-between gap-2 shrink-0">
- {renderTopLeftCornerActions()}
- {renderFavoriteButton()}
- </div>
+            <div className="relative z-10 flex items-center justify-between gap-2 shrink-0">
+              {renderTopLeftCornerActions()}
+              {renderFavoriteButton()}
+            </div>
 
- <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-center">
- {renderPlayerStage(true)}
- </div>
+            <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-center">
+              {renderPlayerStage(true)}
+            </div>
 
- <div className="relative z-10 flex flex-col gap-1.5 shrink-0">
- {renderTransportControls(true)}
- {renderSourceSwitcher('w-full max-w-sm mx-auto')}
- </div>
- </div>
+            <div className="relative z-10 flex flex-col gap-2 shrink-0">
+              {renderTransportControls(false)}
+              {renderSourceSwitcher('w-full')}
+            </div>
+          </div>
 
- {/* Right: Size control + Список / Визуал / DSP */}
- <div className="min-h-0 h-full flex flex-col gap-3 pt-1 md:pt-0">
- <div className="flex items-center justify-end gap-1 shrink-0">
- {isStandaloneFullScreen ? (
- <button
- type="button"
- onClick={onCycleSize}
- className="h-8 px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
- >
- <ArrowLeft className="w-3.5 h-3.5"/>
- {t('На главную')}
- </button>
- ) : (
- <WidgetSizeButton size={size} onCycle={onCycleSize} />
- )}
- </div>
+          {/* Right: Single compact toolbar + Список / Визуал / DSP */}
+          <div className="min-h-0 h-full flex flex-col gap-2.5 pt-0.5 md:pt-0">
+            <div className="flex items-center justify-between gap-2 shrink-0 flex-wrap sm:flex-nowrap">
+              <div className="min-w-0 flex items-center gap-2">
+                <span className="text-xs sm:text-[13px] font-bold text-zinc-700 dark:text-zinc-300 truncate">
+                  {rightView === 'visual'
+                    ? t('Визуализация')
+                    : rightView === 'dsp'
+                      ? t('DSP / Эквалайзер')
+                      : activeSource === 'fm'
+                        ? t('Станции ({})', fmPresets.length)
+                        : usingExternalMedia && externalMedia?.active
+                          ? (externalMedia.queue?.length ?? 0) > 0
+                            ? externalMedia.queueTitle
+                              ? `${externalMedia.queueTitle} (${externalMedia.queue!.length})`
+                              : t('Очередь ({})', externalMedia.queue!.length)
+                            : externalMediaHistory.length > 0
+                              ? t('История ({})', externalMediaHistory.length)
+                              : t('Очередь (0)')
+                          : t('Треки ({})', tracks.length)}
+                </span>
+                {rightView === 'list' && usingExternalMedia && externalMedia?.active && (externalMedia.queue?.length ?? 0) === 0 && externalMediaHistory.length > 0 && onClearExternalMediaHistory && (
+                  <button
+                    type="button"
+                    onClick={onClearExternalMediaHistory}
+                    className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200 cursor-pointer shrink-0 car-transition"
+                  >
+                    {t('Очистить')}
+                  </button>
+                )}
+                {rightView === 'list' && !(usingExternalMedia && externalMedia?.active) && activeSource !== 'bluetooth' && activeSource !== 'fm' && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="text-xs font-semibold text-[var(--accent-color)] hover:opacity-80 inline-flex items-center gap-1 cursor-pointer shrink-0 car-transition"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    {t('Добавить')}
+                  </button>
+                )}
+              </div>
 
- <div className="flex items-center justify-between gap-2 shrink-0">
- <div className="min-w-0 flex items-center gap-2">
- <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 truncate">
- {rightView === 'visual'
- ? t('Визуализация')
- : rightView === 'dsp'
- ? t('DSP / Эквалайзер')
- : activeSource === 'fm'
- ? t('Станции ({})', fmPresets.length)
- : usingExternalMedia && externalMedia?.active
- ? (externalMedia.queue?.length ?? 0) > 0
- ? externalMedia.queueTitle
- ? `${externalMedia.queueTitle} (${externalMedia.queue!.length})`
- : t('Очередь ({})', externalMedia.queue!.length)
- : externalMediaHistory.length > 0
- ? t('История ({})', externalMediaHistory.length)
- : t('Очередь (0)')
- : t('Треки ({})', tracks.length)}
- </span>
- {rightView === 'list' && usingExternalMedia && externalMedia?.active && (externalMedia.queue?.length ?? 0) === 0 && externalMediaHistory.length > 0 && onClearExternalMediaHistory && (
- <button
- type="button"
- onClick={onClearExternalMediaHistory}
- className="text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 cursor-pointer shrink-0"
- >
- {t('Очистить')}
- </button>
- )}
- {rightView === 'list' && !(usingExternalMedia && externalMedia?.active) && activeSource !== 'bluetooth' && activeSource !== 'fm' && (
- <button
- type="button"
- onClick={() => fileInputRef.current?.click()}
- className="text-xs font-medium text-[var(--accent-color)] inline-flex items-center gap-1 cursor-pointer shrink-0"
- >
- <FolderOpen className="w-3.5 h-3.5"/>
- {t('Добавить')}
- </button>
- )}
- </div>
-
- {/* Switcher: Список | Визуал | DSP */}
- <SegmentedSwitch<'list' | 'visual' | 'dsp'>
- value={rightView}
- options={[
- { value: 'list', label: t('Список'), icon: <ListMusic className="w-3.5 h-3.5"/> },
- { value: 'visual', label: t('Визуал'), icon: <AudioLines className="w-3.5 h-3.5"/> },
- { value: 'dsp', label: 'DSP', icon: <SlidersHorizontal className="w-3.5 h-3.5"/> },
- ]}
- onChange={setManualRightView}
- size="xs"
- className="shrink-0"
- ariaLabel={t('Режим правой панели плеера')}
- />
- </div>
+              <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                {/* Switcher: Список | Визуал | DSP */}
+                <SegmentedSwitch<'list' | 'visual' | 'dsp'>
+                  value={rightView}
+                  options={[
+                    { value: 'list', label: t('Список'), icon: <ListMusic className="w-3.5 h-3.5" /> },
+                    { value: 'visual', label: t('Визуал'), icon: <AudioLines className="w-3.5 h-3.5" /> },
+                    { value: 'dsp', label: 'DSP', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
+                  ]}
+                  onChange={setManualRightView}
+                  size="xs"
+                  className="shrink-0"
+                  ariaLabel={t('Режим правой панели плеера')}
+                />
+                {isStandaloneFullScreen ? (
+                  <button
+                    type="button"
+                    onClick={onCycleSize}
+                    className="h-8 px-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200/80 dark:bg-[#333742] dark:hover:bg-[#3e4350] text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition shrink-0"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span className="hidden lg:inline">{t('На главную')}</span>
+                  </button>
+                ) : (
+                  <WidgetSizeButton size={size} onCycle={onCycleSize} />
+                )}
+              </div>
+            </div>
 
  {rightView === 'visual' ? (
  <MediaSpectrumCanvas
@@ -1358,101 +1373,101 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  onModeChange={handleVisualizerModeChange}
  onCanvasClick={() => setIsVisualizerFullscreen(true)}
  />
- ) : rightView === 'dsp' ? (
- <div className="flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-y-auto car-scroll pr-1">
- <SegmentedSwitch<EqPreset>
- value={audioSettings.eqPreset}
- options={[
- { value: 'flat', label: t('Ровный') },
- { value: 'bass', label: t('Бас') },
- { value: 'vocal', label: t('Вокал') },
- { value: 'stage', label: t('Сцена') },
- ]}
- onChange={(preset) => {
- if (preset !== 'custom') applyPreset(preset);
- }}
- size="sm"
- fullWidth
- ariaLabel={t('Пресеты эквалайзера')}
- />
+          ) : rightView === 'dsp' ? (
+            <div className="flex-1 min-h-0 flex flex-col justify-between gap-2.5 overflow-y-auto car-scroll pr-1">
+              <SegmentedSwitch<EqPreset>
+                value={audioSettings.eqPreset}
+                options={[
+                  { value: 'flat', label: t('Ровный') },
+                  { value: 'bass', label: t('Бас') },
+                  { value: 'vocal', label: t('Вокал') },
+                  { value: 'stage', label: t('Сцена') },
+                ]}
+                onChange={(preset) => {
+                  if (preset !== 'custom') applyPreset(preset);
+                }}
+                size="sm"
+                fullWidth
+                ariaLabel={t('Пресеты эквалайзера')}
+              />
 
- <div className="space-y-2">
- {EQ_FREQ_LABELS.map((freq, idx) => (
- <div key={freq} className="flex items-center gap-2.5">
- <span className="font-mono-tabular text-[11px] text-zinc-500 dark:text-zinc-400 w-14 shrink-0">
- {t(freq)}
- </span>
- <ToggleSlider
- min={-12}
- max={12}
- value={audioSettings.eqBands[idx]}
- onChange={(next) => updateBand(idx, next)}
- ariaLabel={t('Эквалайзер {}', t(freq))}
- size="sm"
- className="flex-1"
- />
- <span className="font-mono-tabular text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 w-8 text-right">
- {audioSettings.eqBands[idx] > 0
- ? `+${audioSettings.eqBands[idx]}`
- : audioSettings.eqBands[idx]}
- </span>
- </div>
- ))}
- </div>
+              <div className="rounded-2xl bg-zinc-100/80 dark:bg-[#333742]/55 p-3 space-y-2">
+                {EQ_FREQ_LABELS.map((freq, idx) => (
+                  <div key={freq} className="flex items-center gap-2.5">
+                    <span className="font-mono-tabular text-[11px] text-zinc-600 dark:text-zinc-400 w-14 shrink-0">
+                      {t(freq)}
+                    </span>
+                    <ToggleSlider
+                      min={-12}
+                      max={12}
+                      value={audioSettings.eqBands[idx]}
+                      onChange={(next) => updateBand(idx, next)}
+                      ariaLabel={t('Эквалайзер {}', t(freq))}
+                      size="sm"
+                      className="flex-1"
+                    />
+                    <span className="font-mono-tabular text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 w-8 text-right">
+                      {audioSettings.eqBands[idx] > 0
+                        ? `+${audioSettings.eqBands[idx]}`
+                        : audioSettings.eqBands[idx]}
+                    </span>
+                  </div>
+                ))}
+              </div>
 
-                <div className="pt-2 border-t border-zinc-100 dark:border-zinc-700 space-y-2.5">
- <div className="flex items-center justify-between gap-3">
- <span className="text-xs text-zinc-600 dark:text-zinc-400">
- {t('Баланс (Л / П)')}
- </span>
- <ToggleSlider
- min={-10}
- max={10}
- value={audioSettings.balanceX}
- onChange={(next) => onAudioChange({ balanceX: next })}
- ariaLabel={t('Баланс левый правый')}
- size="sm"
- className="flex-1 max-w-[160px]"
- />
- <span className="font-mono-tabular text-xs w-7 text-right">
- {audioSettings.balanceX}
- </span>
- </div>
+              <div className="rounded-2xl bg-zinc-100/80 dark:bg-[#333742]/55 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    {t('Баланс (Л / П)')}
+                  </span>
+                  <ToggleSlider
+                    min={-10}
+                    max={10}
+                    value={audioSettings.balanceX}
+                    onChange={(next) => onAudioChange({ balanceX: next })}
+                    ariaLabel={t('Баланс левый правый')}
+                    size="sm"
+                    className="flex-1 max-w-[180px]"
+                  />
+                  <span className="font-mono-tabular text-xs font-semibold text-zinc-800 dark:text-zinc-200 w-7 text-right">
+                    {audioSettings.balanceX}
+                  </span>
+                </div>
 
- <div className="flex items-center justify-between gap-3">
- <div className="min-w-0 flex items-center gap-2">
- <span className="text-xs text-zinc-700 dark:text-zinc-300 truncate">
- {t('Компенсация громкости от скорости')}
- </span>
- {audioSettings.speedVolumeComp &&
- speedVolumeStatus &&
- speedVolumeStatus.boost > 0 && (
- <span className="font-mono-tabular text-[11px] font-semibold text-[var(--accent-color)] shrink-0">
- +{speedVolumeStatus.boost}%
- </span>
- )}
- </div>
- <ToggleSwitch
- checked={audioSettings.speedVolumeComp}
- onChange={(next) => onAudioChange({ speedVolumeComp: next })}
- ariaLabel={t('Компенсация громкости от скорости')}
- size="sm"
- />
- </div>
- </div>
- </div>
- ) : activeSource === 'fm' ? (
- fmPresets.length > 0 ? (
- <div className="flex-1 min-h-0 overflow-y-auto car-scroll space-y-2 pr-1">
- {fmPresets.map((p) => (
- <div
- key={p.freq}
- className={`p-3 rounded-xl flex items-center justify-between gap-2 ${
- fmFrequency === p.freq
- ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
- : 'bg-zinc-50 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 '
- }`}
- >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex items-center gap-2">
+                    <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300 truncate">
+                      {t('Компенсация громкости от скорости')}
+                    </span>
+                    {audioSettings.speedVolumeComp &&
+                      speedVolumeStatus &&
+                      speedVolumeStatus.boost > 0 && (
+                        <span className="font-mono-tabular text-[11px] font-semibold text-[var(--accent-color)] shrink-0">
+                          +{speedVolumeStatus.boost}%
+                        </span>
+                      )}
+                  </div>
+                  <ToggleSwitch
+                    checked={audioSettings.speedVolumeComp}
+                    onChange={(next) => onAudioChange({ speedVolumeComp: next })}
+                    ariaLabel={t('Компенсация громкости от скорости')}
+                    size="sm"
+                  />
+                </div>
+              </div>
+            </div>
+          ) : activeSource === 'fm' ? (
+            fmPresets.length > 0 ? (
+              <div className="flex-1 min-h-0 overflow-y-auto car-scroll grid grid-cols-1 lg:grid-cols-2 gap-2 content-start pr-1">
+                {fmPresets.map((p) => (
+                  <div
+                    key={p.freq}
+                    className={`p-3 rounded-xl flex items-center justify-between gap-2 car-transition ${
+                      fmFrequency === p.freq
+                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                        : 'bg-zinc-100/85 hover:bg-zinc-200/70 dark:bg-[#333742]/90 dark:hover:bg-[#3c414d] text-zinc-800 dark:text-zinc-200'
+                    }`}
+                  >
  <button
  type="button"
  onClick={() => onFmChange?.(p.freq)}
@@ -1540,116 +1555,116 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  onClick={() => {
  if (canJump) onSkipToExternalQueueItem(item.queueId);
  }}
- className={`p-3 rounded-xl flex items-center justify-between gap-3 text-left ${
- canJump ? 'cursor-pointer' : 'cursor-default'
- } ${
- isActiveItem
- ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
- : 'bg-zinc-50 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 '
- }`}
- >
- <div className="min-w-0">
- <div className="text-sm font-semibold truncate">{item.title}</div>
- <div className="text-xs opacity-70 truncate">
- {item.artist || externalMedia.appName || externalMedia.packageName || 'MediaSession'}
- </div>
- </div>
- <span className="font-mono-tabular text-xs shrink-0">
- {item.durationSec && item.durationSec > 0 ? formatTime(item.durationSec) : '—:—'}
- </span>
- </button>
- );
- })}
- </div>
- ) : externalMediaHistory.length > 0 ? (
- <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto car-scroll pr-1">
- <div className="px-2.5 py-2 rounded-xl bg-zinc-50 dark:bg-[#333742]/70 text-[11px] text-zinc-500 dark:text-zinc-400">
- {t(
- '{} не передаёт полный плейлист — показана история прослушивания',
- externalMedia.appName || externalMedia.packageName || t('Внешний плеер'),
- )}
- </div>
- {externalMediaHistory.map((item) => {
- const isCurrentHistoryItem =
- item.title === externalMedia.title &&
- (!externalMedia.artist || item.artist === externalMedia.artist) &&
- (!externalMedia.packageName || item.packageName === externalMedia.packageName);
- return (
- <div
- key={item.key}
- className={`p-3 rounded-xl flex items-center justify-between gap-3 text-left ${
- isCurrentHistoryItem
- ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
- : 'bg-zinc-50 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 '
- }`}
- >
- <div className="min-w-0">
- <div className="text-sm font-semibold truncate">{item.title}</div>
- <div className="text-xs opacity-70 truncate">
- {item.artist}
- {item.appName && item.appName !== item.artist ? ` · ${item.appName}` : ''}
- </div>
- </div>
- <span className="font-mono-tabular text-xs shrink-0">
- {item.durationSec && item.durationSec > 0 ? formatTime(item.durationSec) : '—:—'}
- </span>
- </div>
- );
- })}
- </div>
- ) : (
- <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-2 px-4 text-xs text-zinc-500 dark:text-zinc-400">
- <ListMusic className="w-7 h-7 opacity-40"/>
- <span>
- {t(
- '{} не передаёт список треков через MediaSession',
- externalMedia.appName || externalMedia.packageName || t('Внешний плеер'),
- )}
- </span>
- </div>
- )
- ) : tracks.length === 0 ? (
- <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
- <ListMusic className="w-7 h-7 opacity-40"/>
- <span>
- {activeSource === 'bluetooth'
- ? t('Список треков недоступен для BT Audio')
- : t('Список воспроизведения пуст')}
- </span>
- {activeSource !== 'bluetooth' && (
- <button
- type="button"
- onClick={() => fileInputRef.current?.click()}
- className="min-h-[32px] px-3 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-medium inline-flex items-center gap-1.5 cursor-pointer"
- >
- <FolderOpen className="w-3.5 h-3.5"/>
- {t('Выбрать файлы')}
- </button>
- )}
- </div>
- ) : (
- <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto car-scroll pr-1">
- {tracks.map((item, idx) => (
- <button
- key={item.id}
- type="button"
- onClick={() => onSelectTrack(idx)}
- className={`p-3 rounded-xl flex items-center justify-between gap-3 text-left cursor-pointer ${
- track && item.id === track.id
- ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
- : 'bg-zinc-50 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 '
- }`}
- >
- <div className="min-w-0">
- <div className="text-sm font-semibold truncate">{item.title}</div>
- <div className="text-xs opacity-70 truncate">{item.artist}</div>
- </div>
- <span className="font-mono-tabular text-xs shrink-0">
- {item.durationSec > 0 ? formatTime(item.durationSec) : '—:—'}
- </span>
- </button>
- ))}
- </div>
+                        className={`p-3 rounded-xl flex items-center justify-between gap-3 text-left car-transition ${
+                          canJump ? 'cursor-pointer' : 'cursor-default'
+                        } ${
+                          isActiveItem
+                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                            : 'bg-zinc-100/85 hover:bg-zinc-200/70 dark:bg-[#333742]/90 dark:hover:bg-[#3c414d] text-zinc-800 dark:text-zinc-200'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold truncate">{item.title}</div>
+                          <div className="text-xs opacity-70 truncate">
+                            {item.artist || externalMedia.appName || externalMedia.packageName || 'MediaSession'}
+                          </div>
+                        </div>
+                        <span className="font-mono-tabular text-xs shrink-0">
+                          {item.durationSec && item.durationSec > 0 ? formatTime(item.durationSec) : '—:—'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : externalMediaHistory.length > 0 ? (
+                <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto car-scroll pr-1">
+                  <div className="px-3 py-2 rounded-xl bg-zinc-100/80 dark:bg-[#333742]/70 text-[11px] text-zinc-600 dark:text-zinc-400">
+                    {t(
+                      '{} не передаёт полный плейлист — показана история прослушивания',
+                      externalMedia.appName || externalMedia.packageName || t('Внешний плеер'),
+                    )}
+                  </div>
+                  {externalMediaHistory.map((item) => {
+                    const isCurrentHistoryItem =
+                      item.title === externalMedia.title &&
+                      (!externalMedia.artist || item.artist === externalMedia.artist) &&
+                      (!externalMedia.packageName || item.packageName === externalMedia.packageName);
+                    return (
+                      <div
+                        key={item.key}
+                        className={`p-3 rounded-xl flex items-center justify-between gap-3 text-left ${
+                          isCurrentHistoryItem
+                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                            : 'bg-zinc-100/85 dark:bg-[#333742]/90 text-zinc-800 dark:text-zinc-200'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold truncate">{item.title}</div>
+                          <div className="text-xs opacity-70 truncate">
+                            {item.artist}
+                            {item.appName && item.appName !== item.artist ? ` · ${item.appName}` : ''}
+                          </div>
+                        </div>
+                        <span className="font-mono-tabular text-xs shrink-0">
+                          {item.durationSec && item.durationSec > 0 ? formatTime(item.durationSec) : '—:—'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-2 px-4 text-xs text-zinc-500 dark:text-zinc-400">
+                  <ListMusic className="w-7 h-7 opacity-40" />
+                  <span>
+                    {t(
+                      '{} не передаёт список треков через MediaSession',
+                      externalMedia.appName || externalMedia.packageName || t('Внешний плеер'),
+                    )}
+                  </span>
+                </div>
+              )
+            ) : tracks.length === 0 ? (
+              <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <ListMusic className="w-7 h-7 opacity-40" />
+                <span>
+                  {activeSource === 'bluetooth'
+                    ? t('Список треков недоступен для BT Audio')
+                    : t('Список воспроизведения пуст')}
+                </span>
+                {activeSource !== 'bluetooth' && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="min-h-[34px] px-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    {t('Выбрать файлы')}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto car-scroll pr-1">
+                {tracks.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelectTrack(idx)}
+                    className={`p-3 rounded-xl flex items-center justify-between gap-3 text-left cursor-pointer car-transition ${
+                      track && item.id === track.id
+                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                        : 'bg-zinc-100/85 hover:bg-zinc-200/70 dark:bg-[#333742]/90 dark:hover:bg-[#3c414d] text-zinc-800 dark:text-zinc-200'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold truncate">{item.title}</div>
+                      <div className="text-xs opacity-70 truncate">{item.artist}</div>
+                    </div>
+                    <span className="font-mono-tabular text-xs shrink-0">
+                      {item.durationSec > 0 ? formatTime(item.durationSec) : '—:—'}
+                    </span>
+                  </button>
+                ))}
+              </div>
  )}
  </div>
  </div>

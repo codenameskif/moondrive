@@ -3,6 +3,9 @@ import { createPortal } from 'react-dom';
 import {
  Activity,
  Armchair,
+ ArrowLeft,
+ ArrowLeftRight,
+ ArrowRight,
  Car,
  CheckCircle2,
  Clock,
@@ -51,6 +54,8 @@ const PICKABLE_WIDGETS: readonly WidgetId[] = [
 interface WidgetPickerModalProps {
  open: boolean;
  targetWidgetId: WidgetId | null;
+ activeWidgets?: readonly WidgetId[];
+ onMoveWidget?: (targetWidgetId: WidgetId, direction: -1 | 1) => void;
  onClose: () => void;
  onSelectWidget: (nextWidgetId: WidgetId) => void;
 }
@@ -58,6 +63,8 @@ interface WidgetPickerModalProps {
 export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  open,
  targetWidgetId,
+ activeWidgets = [],
+ onMoveWidget,
  onClose,
  onSelectWidget,
 }) => {
@@ -78,6 +85,11 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  if (!open || !targetWidgetId) return null;
 
  const targetMeta = WIDGET_CATALOG[targetWidgetId];
+ const targetSlotIdx = activeWidgets.indexOf(targetWidgetId);
+ const canMovePrev = Boolean(onMoveWidget && targetSlotIdx > 0);
+ const canMoveNext = Boolean(
+  onMoveWidget && targetSlotIdx !== -1 && targetSlotIdx < activeWidgets.length - 1,
+ );
 
  const renderPreview = (widgetId: WidgetId) => {
  if (widgetId === 'media') {
@@ -688,10 +700,16 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  <LayoutGrid className="w-5 h-5 text-[var(--accent-color)] shrink-0"/>
  {t('Выбор виджета')}
  </h2>
- <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
- {t('Замена: {}', t(targetMeta.title))}
+ <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 flex items-center gap-2 min-w-0">
+ <span className="truncate">{t('Замена: {}', t(targetMeta.title))}</span>
+ {targetSlotIdx !== -1 && activeWidgets.length > 1 && (
+  <span className="font-mono-tabular text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-white/[0.08] text-zinc-600 dark:text-zinc-300 shrink-0">
+   {targetSlotIdx + 1}/{activeWidgets.length}
+  </span>
+ )}
  </p>
  </div>
+ <div className="flex items-center gap-1.5 shrink-0">
  <button
  type="button"
  onClick={onClose}
@@ -702,11 +720,76 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  <X className="w-5 h-5"/>
  </button>
  </div>
+ </div>
+
+ {onMoveWidget && targetSlotIdx !== -1 && activeWidgets.length > 1 && (
+  <div className="rounded-2xl bg-zinc-100/80 dark:bg-[#14161B] p-2.5 flex items-center gap-2">
+   <button
+    type="button"
+    disabled={!canMovePrev}
+    onClick={() => onMoveWidget(targetWidgetId, -1)}
+    aria-label={t('Переместить назад')}
+    title={t('Переместить назад')}
+    className="w-9 h-9 rounded-xl grid place-items-center text-zinc-700 dark:text-zinc-200 bg-white dark:bg-[#2A2D36] hover:bg-zinc-50 dark:hover:bg-[#333742] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer car-transition shrink-0 shadow-xs"
+   >
+    <ArrowLeft className="w-4 h-4"/>
+   </button>
+
+   <div
+    className={`flex-1 min-w-0 grid gap-1.5 ${
+     activeWidgets.length <= 2
+      ? 'grid-cols-2'
+      : activeWidgets.length === 4
+       ? 'grid-cols-2 sm:grid-cols-4'
+       : 'grid-cols-3'
+    }`}
+   >
+    {activeWidgets.map((slotId, idx) => {
+     const slotMeta = WIDGET_CATALOG[slotId];
+     const isActiveSlot = slotId === targetWidgetId;
+     return (
+      <div
+       key={slotId}
+       aria-current={isActiveSlot ? 'true' : undefined}
+       className={`px-2.5 py-2 rounded-xl flex items-center gap-1.5 min-w-0 car-transition ${
+        isActiveSlot
+         ? 'bg-zinc-200/90 dark:bg-white/[0.12] text-zinc-900 dark:text-white'
+         : 'bg-white/75 dark:bg-white/[0.04] text-zinc-500 dark:text-zinc-400'
+       }`}
+      >
+       <span
+        className={`font-mono-tabular text-[10px] font-bold w-4 h-4 rounded-md grid place-items-center shrink-0 ${
+         isActiveSlot
+          ? 'bg-[var(--accent-color)] text-[var(--accent-contrast)]'
+          : 'bg-zinc-200/80 dark:bg-white/[0.08] text-zinc-600 dark:text-zinc-300'
+        }`}
+       >
+        {idx + 1}
+       </span>
+       <span className="text-[11px] font-semibold truncate">{t(slotMeta.title)}</span>
+      </div>
+     );
+    })}
+   </div>
+
+   <button
+    type="button"
+    disabled={!canMoveNext}
+    onClick={() => onMoveWidget(targetWidgetId, 1)}
+    aria-label={t('Переместить вперёд')}
+    title={t('Переместить вперёд')}
+    className="w-9 h-9 rounded-xl grid place-items-center text-zinc-700 dark:text-zinc-200 bg-white dark:bg-[#2A2D36] hover:bg-zinc-50 dark:hover:bg-[#333742] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer car-transition shrink-0 shadow-xs"
+   >
+    <ArrowRight className="w-4 h-4"/>
+   </button>
+  </div>
+ )}
 
  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
  {PICKABLE_WIDGETS.map((widgetId) => {
  const meta = WIDGET_CATALOG[widgetId];
  const isCurrent = targetWidgetId === widgetId;
+ const isOnScreen = !isCurrent && activeWidgets.includes(widgetId);
 
  return (
  <button
@@ -716,7 +799,9 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  aria-current={isCurrent ? 'true' : undefined}
  className={`w-full p-3 rounded-2xl text-left flex flex-col justify-between gap-2.5 cursor-pointer car-transition ${
  isCurrent
- ? 'bg-emerald-500/[0.1] dark:bg-emerald-400/[0.1]'
+ ? 'bg-emerald-500/[0.12] dark:bg-emerald-400/[0.12]'
+ : isOnScreen
+ ? 'bg-zinc-100/90 dark:bg-white/[0.06] hover:bg-zinc-200/80 dark:hover:bg-white/[0.1]'
  : 'bg-zinc-50 dark:bg-white/[0.04] hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
  }`}
  >
@@ -729,7 +814,7 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  {t(meta.subtitle)}
  </div>
  </div>
- {isCurrent && (
+ {isCurrent ? (
  <span
  title={t('Выбран')}
  aria-label={t('Выбран')}
@@ -737,7 +822,15 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  >
  <CheckCircle2 className="w-5 h-5"/>
  </span>
- )}
+ ) : isOnScreen ? (
+ <span
+ title={t('Поменять местами')}
+ aria-label={t('Поменять местами')}
+ className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-[color-mix(in_srgb,var(--accent-color)_14%,transparent)] text-[10px] font-semibold text-[var(--accent-color)] shrink-0"
+ >
+ <ArrowLeftRight className="w-3 h-3"/>
+ </span>
+ ) : null}
  </div>
 
  {renderPreview(widgetId)}

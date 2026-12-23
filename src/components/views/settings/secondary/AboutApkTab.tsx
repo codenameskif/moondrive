@@ -833,12 +833,12 @@ export const AboutApkTab: React.FC<AboutApkTabProps> = ({
                   onChange={(e) => setAnrEndpointInput(e.target.value)}
                   onBlur={handleSaveAnrEndpoint}
                   placeholder="https://telemetry.example.com/api/anr"
-                  className="flex-1 min-w-[200px] min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] text-xs font-mono-tabular focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500"
+                  className="flex-1 min-w-[200px] min-h-[42px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] text-xs font-mono-tabular focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleSaveAnrEndpoint}
-                  className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-zinc-700 text-xs font-medium cursor-pointer"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-700 text-xs font-medium cursor-pointer"
                 >
                   {t('Сохранить')}
                 </button>

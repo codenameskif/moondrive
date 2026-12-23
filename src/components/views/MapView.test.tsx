@@ -1,0 +1,189 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { setLanguage } from '../../utils/i18n';
+import { MapView } from './MapView';
+import type { CarTelemetry, GpsReading, OsmRoadMatch } from '../../types/launcher';
+
+const baseGps: GpsReading = {
+  available: true,
+  latitude: 55.751244,
+  longitude: 37.618423,
+  headingDeg: 90,
+  altitudeM: 140,
+  speedKmh: 58,
+  accuracyM: 5,
+  error: null,
+};
+
+const baseTelemetry: CarTelemetry = {
+  gear: 'D',
+  speedKmh: 58,
+  rpm: 1800,
+  avgSpeedKmh: 42,
+  tripKm: 12.4,
+  odometerKm: 45120,
+  driveMinutes: 18,
+  fuelLevelPct: 68,
+  tripFuelLiters: 1.2,
+  batterySoc: null,
+  voltage12v: 13.8,
+  coolantTempC: 90,
+  outsideTempC: 14,
+  cabinTempC: 21,
+  doorsLocked: true,
+  trunkOpen: false,
+  headlightsOn: true,
+  seatHeatLeft: 0,
+  seatHeatRight: 0,
+  recirculation: false,
+  defrostFront: false,
+  tiresBar: {
+    fl: { bar: 2.2, tempC: 24 },
+    fr: { bar: 2.2, tempC: 24 },
+    rl: { bar: 2.2, tempC: 23 },
+    rr: { bar: 2.2, tempC: 23 },
+  },
+};
+
+const baseOsm: OsmRoadMatch = {
+  streetName: 'Тверская улица',
+  speedLimitKmh: 60,
+  highwayClass: 'primary',
+  inTunnel: false,
+  upcomingHazard: null,
+  tileCached: true,
+};
+
+describe('MapView', () => {
+  beforeEach(async () => {
+    // Тесты ищут русские подписи: язык не должен зависеть от окружения
+    await setLanguage('ru');
+  });
+
+  it('renders cleanly with WebGL fallback, HUD telemetry, shortcuts, and no pale zinc-50 tiles', () => {
+    const { container } = render(
+      <MapView
+        isDark
+        gps={baseGps}
+        telemetry={baseTelemetry}
+        osmRoadInfo={baseOsm}
+        quickMapApp="yandex"
+        speedUnit="kmh"
+        language="ru"
+      />,
+    );
+
+    expect(screen.getByText('Карта недоступна в этом режиме')).toBeTruthy();
+    expect(screen.getByText('58')).toBeTruthy();
+    expect(screen.getByText('60')).toBeTruthy();
+    expect(screen.getByText('Тверская улица')).toBeTruthy();
+    expect(screen.getByText('Дом')).toBeTruthy();
+    expect(screen.getByText('Работа')).toBeTruthy();
+    expect(screen.getByText('АЗС')).toBeTruthy();
+    expect(screen.getByText('СТО')).toBeTruthy();
+    expect(screen.getByLabelText(/Открыть в/)).toBeTruthy();
+    expect(container.querySelector('.bg-zinc-50')).toBeNull();
+  });
+
+  it('toggles 2D/3D mode and pick-on-map banner', () => {
+    render(
+      <MapView
+        isDark={false}
+        defaultView3D
+        gps={baseGps}
+        telemetry={baseTelemetry}
+        osmRoadInfo={baseOsm}
+        quickMapApp="google"
+        speedUnit="kmh"
+        language="ru"
+      />,
+    );
+
+    const viewToggle = screen.getByLabelText('Переключить 2D/3D');
+    expect(viewToggle.textContent).toBe('3D');
+    fireEvent.click(viewToggle);
+    expect(viewToggle.textContent).toBe('2D');
+
+    const pickToggle = screen.getByLabelText('Выбрать точку на карте');
+    fireEvent.click(pickToggle);
+    expect(screen.getByText('Нажмите на карту, чтобы выбрать точку')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Отменить'));
+    expect(screen.queryByText('Нажмите на карту, чтобы выбрать точку')).toBeNull();
+  });
+
+  it('toggles shortcut edit mode without crashing', () => {
+    vi.spyOn(window.localStorage.__proto__, 'setItem');
+    render(
+      <MapView
+        isDark
+        gps={baseGps}
+        telemetry={baseTelemetry}
+        quickMapApp="2gis"
+        language="ru"
+      />,
+    );
+
+    const editBtn = screen.getByLabelText('Редактировать точки');
+    fireEvent.click(editBtn);
+    expect(screen.getByLabelText('Готово')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Готово'));
+    expect(screen.getByLabelText('Редактировать точки')).toBeTruthy();
+  });
+
+  it('exposes my location button and shows notice when geolocation is unavailable', () => {
+    render(
+      <MapView
+        isDark
+        gps={{ ...baseGps, available: false, latitude: null, longitude: null }}
+        telemetry={baseTelemetry}
+        quickMapApp="yandex"
+        language="ru"
+      />,
+    );
+
+    const locBtn = screen.getByLabelText('Моё местоположение');
+    expect(locBtn).toBeTruthy();
+    fireEvent.click(locBtn);
+    expect(screen.getByText('Не удалось определить местоположение')).toBeTruthy();
+  });
+
+  it('opens view & performance panel, customizes marker, and toggles eco mode', () => {
+    window.localStorage.removeItem('moondrive:map-prefs:v1');
+    render(
+      <MapView
+        isDark
+        gps={baseGps}
+        telemetry={baseTelemetry}
+        quickMapApp="yandex"
+        language="ru"
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText('Вид и производительность'));
+    expect(screen.getByRole('dialog', { name: 'Вид и производительность' })).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Стрелка'));
+    fireEvent.click(screen.getByText('L'));
+    fireEvent.click(screen.getByText('Правее'));
+
+    fireEvent.click(screen.getByText('Эконом'));
+    expect(screen.getByText('Эконом-режим')).toBeTruthy();
+    expect((screen.getByText('3D-здания') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText('Анимации') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText('Свечение') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText('Луч фар') as HTMLButtonElement).disabled).toBe(true);
+
+    const saved = JSON.parse(window.localStorage.getItem('moondrive:map-prefs:v1') || '{}');
+    expect(saved.markerStyle).toBe('arrow');
+    expect(saved.markerSize).toBe('lg');
+    expect(saved.markerOffset).toBe('right');
+    expect(saved.perfMode).toBe('eco');
+
+    fireEvent.click(screen.getByText('Сбросить вид карты'));
+    const reset = JSON.parse(window.localStorage.getItem('moondrive:map-prefs:v1') || '{}');
+    expect(reset.markerStyle).toBe('prism');
+    expect(reset.perfMode).toBe('auto');
+  });
+});
