@@ -58,6 +58,7 @@ import { MaintenanceCardWidget } from '../widgets/MaintenanceCardWidget';
 import { MediaWidget } from '../widgets/MediaWidget';
 import { NearestMaintenanceWidget } from '../widgets/NearestMaintenanceWidget';
 import { SpeedTripWidget } from '../widgets/SpeedTripWidget';
+import { VehicleHealthWidget } from '../widgets/VehicleHealthWidget';
 import { VehicleMetricsWidget } from '../widgets/VehicleMetricsWidget';
 import { VehicleTpmsWidget } from '../widgets/VehicleTpmsWidget';
 import { WeatherWidget } from '../widgets/WeatherWidget';
@@ -394,6 +395,7 @@ export const HomeView = React.memo<HomeViewProps>(({
       calendar: () => onToggleExpandWidget('calendar'),
       engine_warmup: () => onToggleExpandWidget('engine_warmup'),
       maintenance: () => onToggleExpandWidget('maintenance'),
+      vehicle_health: () => onToggleExpandWidget('vehicle_health'),
     }),
     [onToggleExpandWidget],
   );
@@ -631,6 +633,19 @@ export const HomeView = React.memo<HomeViewProps>(({
             language={language}
             onOpenMaintenance={onOpenMaintenance}
             onOpenTarget={onOpenMaintenanceTarget}
+            onCycleSize={onCycleSize}
+          />
+        );
+      case 'vehicle_health':
+        return (
+          <VehicleHealthWidget
+            size={size}
+            widgetStyle={widgetStyle}
+            telemetry={telemetry}
+            obdState={obdState}
+            safetySettings={safetySettings}
+            tempUnit={tempUnit}
+            onOpenObd={onOpenObd}
             onCycleSize={onCycleSize}
           />
         );

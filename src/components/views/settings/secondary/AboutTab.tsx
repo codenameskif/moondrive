@@ -131,12 +131,6 @@ const LICENSE_GROUPS: LicenseGroup[] = [
         url: 'https://photon.komoot.io/',
         note: () => t('Поиск адресов и мест'),
       },
-      {
-        name: 'AWS Terrain Tiles (Terrarium)',
-        license: 'Public / CC',
-        url: 'https://registry.opendata.aws/terrain-tiles/',
-        note: () => t('Отмывка рельефа'),
-      },
     ],
   },
   {

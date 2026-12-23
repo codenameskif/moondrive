@@ -25,6 +25,11 @@ import { EngineWarmupWidget } from './components/widgets/EngineWarmupWidget';
 import { MediaWidget } from './components/widgets/MediaWidget';
 import { LauncherModalsProvider, useLauncherModals } from './contexts/LauncherModalsContext';
 import {
+  VehicleBusProvider,
+  useVehicleReading,
+  useVehicleValue,
+} from './contexts/VehicleBusContext';
+import {
   DEFAULT_DOCK_MAX_APPS,
   getAndroidPackageFromDockId,
   MAX_DOCK_APPS,
@@ -44,6 +49,7 @@ import { useOsmRoadData } from './hooks/useOsmRoadData';
 import { useScreenFormFactor } from './hooks/useScreenFormFactor';
 import { useSwipeGestures } from './hooks/useSwipeGestures';
 import { useVehicleBridge } from './hooks/useVehicleBridge';
+import { useVehicleBusSync } from './hooks/useVehicleBusSync';
 import { describeWmoCode, useWeather } from './hooks/useWeather';
 import { formatSignedTemp } from './utils/weatherInsights';
 import {
@@ -79,9 +85,11 @@ import type {
 
 export default function App() {
   return (
-    <LauncherModalsProvider>
-      <MoonDriveAppShell />
-    </LauncherModalsProvider>
+    <VehicleBusProvider>
+      <LauncherModalsProvider>
+        <MoonDriveAppShell />
+      </LauncherModalsProvider>
+    </VehicleBusProvider>
   );
 }
 
@@ -285,13 +293,28 @@ function MoonDriveAppShell() {
 
   const weatherState = useWeather(correctedGps, network.online && !profile.hardwareModules.airplaneMode);
 
-  const liveSpeedKmh = telemetry.speedKmh ?? correctedGps.speedKmh;
+  useVehicleBusSync({
+    telemetry,
+    canStatus,
+    obdState,
+    tpmsStatus,
+    gps: correctedGps,
+    weatherTempC: weatherState.weather?.temperatureC ?? null,
+    mcuSnapshot: headUnitPlatform,
+  });
+
+  const speedReading = useVehicleReading('speed');
+  const rpmValue = useVehicleValue('rpm');
+  const coolantTempValue = useVehicleValue('coolantTemp');
+  const ambientTempValue = useVehicleValue('ambientTemp');
+
+  const liveSpeedKmh = speedReading?.value ?? null;
   const liveSpeedSource: 'OBD' | 'GPS' | null =
-    telemetry.speedKmh !== null && Number.isFinite(telemetry.speedKmh)
-      ? 'OBD'
-      : correctedGps.speedKmh !== null && Number.isFinite(correctedGps.speedKmh)
+    speedReading === null
+      ? null
+      : speedReading.source.kind === 'gps'
         ? 'GPS'
-        : null;
+        : 'OBD';
 
   const githubUpdate = useGitHubUpdate(profile.systemSettings.autoCheckUpdates !== false);
 
@@ -336,7 +359,7 @@ function MoonDriveAppShell() {
     resetEcoSession,
   } = useLongTripAssistant({
     speedKmh: liveSpeedKmh,
-    rpm: telemetry.rpm ?? obdState?.values.rpm ?? null,
+    rpm: rpmValue,
     hasObd: canStatus.connected || Boolean(obdState?.demo),
     speedLimitKmh:
       resolvedOsmLimitKmh ??
@@ -721,9 +744,8 @@ function MoonDriveAppShell() {
   });
 
   const obdConnected = canStatus.connected || Boolean(obdState?.demo);
-  const liveCoolantTempC = telemetry.coolantTempC ?? obdState?.values.tmp ?? null;
-  const liveOutsideTempC =
-    telemetry.outsideTempC ?? obdState?.values.out ?? weatherState.weather?.temperatureC ?? null;
+  const liveCoolantTempC = coolantTempValue;
+  const liveOutsideTempC = ambientTempValue;
 
   useEffect(() => {
     if (!obdConnected) {

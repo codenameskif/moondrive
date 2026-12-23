@@ -294,3 +294,188 @@ export function formatPoiDistance(distanceM: number): string {
   const km = distanceM / 1000;
   return t('{} км', km >= 10 ? Math.round(km) : km.toFixed(1));
 }
+
+export type MapQuickPoiKind = 'fuel' | 'repair' | 'parking' | 'car_wash' | 'tyres';
+
+export interface QuickMapPoiResult {
+  id: string;
+  kind: MapQuickPoiKind;
+  name: string;
+  lat: number;
+  lon: number;
+  distanceM: number;
+  is24h: boolean;
+}
+
+const QUICK_POI_CACHE_PREFIX = 'moondrive_osm_qpoi_v1:';
+const quickPoiMemoryCache = new Map<string, { fetchedAt: number; items: QuickMapPoiResult[] }>();
+const quickPoiInFlight = new Map<string, Promise<QuickMapPoiResult[]>>();
+
+export function buildQuickPoiOverpassQuery(
+  lat: number,
+  lon: number,
+  kind: Exclude<MapQuickPoiKind, 'fuel' | 'repair'>,
+  radiusM: number = 8000,
+): string {
+  const latStr = lat.toFixed(5);
+  const lonStr = lon.toFixed(5);
+  const selector =
+    kind === 'parking'
+      ? `nwr["amenity"="parking"]["access"!="private"](around:${radiusM},${latStr},${lonStr});`
+      : kind === 'car_wash'
+        ? `nwr["amenity"="car_wash"](around:${radiusM},${latStr},${lonStr});`
+        : `nwr["shop"="tyres"](around:${radiusM},${latStr},${lonStr});`;
+  return `[out:json][timeout:12];(${selector});out center tags;`;
+}
+
+export function parseQuickPoiElements(
+  elements: OverpassPoiElement[] | undefined,
+  kind: Exclude<MapQuickPoiKind, 'fuel' | 'repair'>,
+  originLat: number,
+  originLon: number,
+  limit: number = 12,
+): QuickMapPoiResult[] {
+  if (!Array.isArray(elements)) return [];
+  const results: QuickMapPoiResult[] = [];
+
+  for (const el of elements) {
+    const tags = el.tags;
+    if (!tags) continue;
+    const lat = typeof el.lat === 'number' ? el.lat : el.center?.lat;
+    const lon = typeof el.lon === 'number' ? el.lon : el.center?.lon;
+    if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+      continue;
+    }
+
+    if (kind === 'parking') {
+      if (tags.amenity !== 'parking') continue;
+      if (tags.access === 'private' || tags.access === 'no') continue;
+    } else if (kind === 'car_wash') {
+      if (tags.amenity !== 'car_wash') continue;
+    } else if (kind === 'tyres') {
+      if (tags.shop !== 'tyres') continue;
+    }
+
+    const roundedLat = Math.round(lat * 1e5) / 1e5;
+    const roundedLon = Math.round(lon * 1e5) / 1e5;
+    if (
+      results.some(
+        (existing) => haversineDistanceMeters(existing.lat, existing.lon, roundedLat, roundedLon) < 50,
+      )
+    ) {
+      continue;
+    }
+
+    const rawName = tags.name?.trim() || null;
+    const brand = tags.brand?.trim() || tags.operator?.trim() || null;
+    const fallback =
+      kind === 'parking'
+        ? tags.parking === 'underground'
+          ? t('Подземная парковка')
+          : t('Парковка')
+        : kind === 'car_wash'
+          ? t('Автомойка')
+          : t('Шиномонтаж');
+    const name = rawName || brand || fallback;
+    const openingHours = tags.opening_hours?.trim() || null;
+    const is24h = Boolean(openingHours && /24\/7|24 hours/i.test(openingHours));
+    const distanceM = Math.round(haversineDistanceMeters(originLat, originLon, roundedLat, roundedLon));
+
+    results.push({
+      id: `${kind}:${el.type ?? 'n'}:${el.id ?? `${roundedLat},${roundedLon}`}`,
+      kind,
+      name,
+      lat: roundedLat,
+      lon: roundedLon,
+      distanceM,
+      is24h,
+    });
+  }
+
+  return results.sort((a, b) => a.distanceM - b.distanceM).slice(0, limit);
+}
+
+export async function fetchQuickMapPois(
+  lat: number,
+  lon: number,
+  kind: Exclude<MapQuickPoiKind, 'fuel' | 'repair'>,
+  radiusM: number = 8000,
+): Promise<QuickMapPoiResult[]> {
+  const cellKey = `${kind}:${getOsmPoiCellKey(lat, lon)}`;
+  const nowMs = Date.now();
+  const mem = quickPoiMemoryCache.get(cellKey);
+  if (mem && nowMs - mem.fetchedAt <= POI_CACHE_TTL_MS) {
+    return mem.items
+      .map((item) => ({
+        ...item,
+        distanceM: Math.round(haversineDistanceMeters(lat, lon, item.lat, item.lon)),
+      }))
+      .sort((a, b) => a.distanceM - b.distanceM);
+  }
+
+  const storage = getStorage();
+  if (storage) {
+    try {
+      const raw = storage.getItem(`${QUICK_POI_CACHE_PREFIX}${cellKey}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { fetchedAt: number; items: QuickMapPoiResult[] };
+        if (parsed && Array.isArray(parsed.items) && nowMs - parsed.fetchedAt <= POI_CACHE_TTL_MS) {
+          quickPoiMemoryCache.set(cellKey, parsed);
+          return parsed.items
+            .map((item) => ({
+              ...item,
+              distanceM: Math.round(haversineDistanceMeters(lat, lon, item.lat, item.lon)),
+            }))
+            .sort((a, b) => a.distanceM - b.distanceM);
+        }
+      }
+    } catch {
+      // Ignore cache read errors
+    }
+  }
+
+  const existing = quickPoiInFlight.get(cellKey);
+  if (existing) return existing;
+
+  const query = buildQuickPoiOverpassQuery(lat, lon, kind, radiusM);
+  const promise = (async (): Promise<QuickMapPoiResult[]> => {
+    for (const endpoint of OVERPASS_ENDPOINTS) {
+      const controller = new AbortController();
+      const timeoutId = globalThis.setTimeout(() => controller.abort(), 9000);
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          },
+          body: `data=${encodeURIComponent(query)}`,
+          signal: controller.signal,
+        });
+        if (!response.ok) continue;
+        const json = (await response.json()) as { elements?: OverpassPoiElement[] };
+        const items = parseQuickPoiElements(json.elements, kind, lat, lon, 12);
+        const payload = { fetchedAt: Date.now(), items };
+        quickPoiMemoryCache.set(cellKey, payload);
+        if (storage) {
+          try {
+            storage.setItem(`${QUICK_POI_CACHE_PREFIX}${cellKey}`, JSON.stringify(payload));
+          } catch {
+            // Memory cache remains active
+          }
+        }
+        return items;
+      } catch {
+        // Try next Overpass mirror
+      } finally {
+        globalThis.clearTimeout(timeoutId);
+      }
+    }
+    return [];
+  })().finally(() => {
+    quickPoiInFlight.delete(cellKey);
+  });
+
+  quickPoiInFlight.set(cellKey, promise);
+  return promise;
+}
+

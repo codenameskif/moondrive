@@ -166,6 +166,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
       calendar: 'compact',
       engine_warmup: 'compact',
       maintenance: 'compact',
+      vehicle_health: 'compact',
     },
     showMapTile: false,
     showHomeCompass: false,
@@ -368,6 +369,7 @@ export const WIDGET_CATALOG: Record<WidgetId, { title: string; subtitle: string 
   calendar: { title: 'Календарь', subtitle: 'Месячная сетка с событиями ТО, резины и напоминаниями' },
   engine_warmup: { title: 'Прогрев двигателя', subtitle: 'Температура ОЖ, шкала прогрева и готовность к поездке' },
   maintenance: { title: 'Ближайшее ТО', subtitle: 'Контроль масла, резины, сервиса и напоминаний по пробегу' },
+  vehicle_health: { title: 'Здоровье авто', subtitle: 'Интегральная оценка систем: ЭБУ, АКБ, ОЖ, масло, шины и смесь' },
 };
 
 export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: string }> = {

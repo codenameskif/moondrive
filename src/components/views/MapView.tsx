@@ -5,13 +5,15 @@ import {
   ArrowUp,
   Briefcase,
   Check,
+  Clock,
   CloudFog,
   CloudLightning,
   CloudRain,
   CloudSnow,
   CornerUpLeft,
   CornerUpRight,
-  ExternalLink,
+  Disc3,
+  Droplets,
   Flag,
   Fuel,
   HardDrive,
@@ -29,6 +31,7 @@ import {
   Search,
   SlidersHorizontal,
   Snowflake,
+  SquareParking,
   Trash2,
   Undo2,
   WifiOff,
@@ -39,7 +42,11 @@ import { ToggleTrack } from '../ToggleSwitch';
 import {
   OpenFreeVectorMap,
   type VectorRouteTarget,
+  type VectorSearchPin,
+  type VectorSearchPinKind,
 } from '../map/OpenFreeVectorMap';
+import { LaneGuidanceStrip } from '../map/LaneGuidanceStrip';
+import { NavigatorAppIcon } from '../map/NavigatorAppIcon';
 import { OfflinePacksDialog } from '../map/OfflinePacksDialog';
 import {
   OFFLINE_PACKS_EVENT,
@@ -49,17 +56,30 @@ import {
 } from '../../utils/offlineMapCache';
 import { renderWeatherGlyph } from '../weather/WeatherIcon';
 import {
+  clearRecentDestinations,
   computeMapRoutes,
   formatRouteDistance,
   formatRouteDuration,
   loadMapShortcuts,
+  loadRecentDestinations,
+  removeRecentDestination,
+  resolveLaneGuidanceForManeuver,
   saveMapShortcuts,
+  saveRecentDestination,
   searchMapPlaces,
   type MapPlaceResult,
   type MapRouteResult,
   type MapShortcutItem,
+  type RecentDestinationItem,
   type RouteManeuver,
 } from '../../utils/mapRouting';
+import {
+  fetchNearbyOsmPois,
+  fetchQuickMapPois,
+  formatPoiDistance,
+  rankNearbyPois,
+  type MapQuickPoiKind,
+} from '../../utils/osmPoiSearch';
 import {
   INITIAL_OFF_ROUTE_STATE,
   buildRouteCumulativeDistances,
@@ -73,7 +93,6 @@ import {
   findClosestAheadRouteSign,
   findUpcomingSpeedLimitChange,
   formatEtaTime,
-  loadActiveRouteDestination,
   saveActiveRouteDestination,
   snapPositionToRoute,
   type OffRouteState,
@@ -164,6 +183,12 @@ function ShortcutGlyph({ kind }: { kind: MapShortcutItem['kind'] }) {
       return <Fuel className={cls} />;
     case 'repair':
       return <Wrench className={cls} />;
+    case 'parking':
+      return <SquareParking className={cls} />;
+    case 'car_wash':
+      return <Droplets className={cls} />;
+    case 'tyres':
+      return <Disc3 className={cls} />;
     default:
       return <MapPin className={cls} />;
   }
@@ -179,6 +204,12 @@ function getShortcutDisplayLabel(item: MapShortcutItem): string {
       return t('АЗС');
     case 'repair':
       return t('СТО');
+    case 'parking':
+      return t('Парковка');
+    case 'car_wash':
+      return t('Мойка');
+    case 'tyres':
+      return t('Шиномонтаж');
     default:
       return item.label;
   }
@@ -302,15 +333,19 @@ export const MapView: React.FC<MapViewProps> = ({
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchPerformed, setSearchPerformed] = useState(false);
+  const [activePinKind, setActivePinKind] = useState<VectorSearchPinKind>('search');
+  const [recentDestinations, setRecentDestinations] = useState<RecentDestinationItem[]>(() =>
+    loadRecentDestinations(),
+  );
+  const skipNextDebounceRef = useRef(false);
 
-  const restoredRouteRef = useRef(loadActiveRouteDestination());
-  const [destination, setDestination] = useState<VectorRouteTarget | null>(
-    () => restoredRouteRef.current?.destination ?? null,
-  );
+  // Always start clean with quick buttons (clear any stale route from previous sessions)
+  const [destination, setDestination] = useState<VectorRouteTarget | null>(null);
   const [routes, setRoutes] = useState<MapRouteResult[]>([]);
-  const [selectedRouteIndex, setSelectedRouteIndex] = useState(
-    () => restoredRouteRef.current?.selectedRouteIndex ?? 0,
-  );
+  const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
+  useEffect(() => {
+    clearActiveRouteDestination();
+  }, []);
   const [routeError, setRouteError] = useState<string | null>(null);
   const [rerouting, setRerouting] = useState(false);
   const [fitRouteSignal, setFitRouteSignal] = useState(0);
@@ -390,7 +425,16 @@ export const MapView: React.FC<MapViewProps> = ({
   const speedLimitKmh = osmRoadInfo?.speedLimitKmh ?? null;
   const displaySpeedLimit =
     speedLimitKmh !== null ? convertSpeedValue(speedLimitKmh, speedUnit, language) : null;
-  const isOverSpeed = speedLimitKmh !== null && rawSpeedKmh > speedLimitKmh + 5;
+  const speedLimitDelta = speedLimitKmh !== null ? rawSpeedKmh - speedLimitKmh : null;
+  const speedLimitZone: 'none' | 'ok' | 'warn' | 'crit' =
+    speedLimitDelta === null
+      ? 'none'
+      : speedLimitDelta > 10
+        ? 'crit'
+        : speedLimitDelta > 5
+          ? 'warn'
+          : 'ok';
+  const isOverSpeed = speedLimitZone === 'warn' || speedLimitZone === 'crit';
 
   const navigatorLabel = useMemo(() => getNavigatorLabel(quickMapApp), [quickMapApp]);
 
@@ -470,6 +514,7 @@ export const MapView: React.FC<MapViewProps> = ({
         return;
       }
       const seq = ++searchAbortSeqRef.current;
+      setActivePinKind('search');
       setSearchLoading(true);
       setSearchOpen(true);
       try {
@@ -486,9 +531,69 @@ export const MapView: React.FC<MapViewProps> = ({
     [activeLat, activeLon],
   );
 
+  const runNearbyPoiSearch = useCallback(
+    async (kind: MapQuickPoiKind, fallbackQuery: string) => {
+      const seq = ++searchAbortSeqRef.current;
+      setActivePinKind(kind);
+      setSearchLoading(true);
+      setSearchOpen(true);
+      try {
+        if (kind === 'fuel' || kind === 'repair') {
+          const cell = await fetchNearbyOsmPois(activeLat, activeLon);
+          if (seq !== searchAbortSeqRef.current) return;
+          const ranked = cell ? rankNearbyPois(cell.items, activeLat, activeLon, kind, 10) : [];
+          if (ranked.length > 0) {
+            setSearchResults(
+              ranked.map((poi) => ({
+                name: poi.name,
+                address: poi.is24h
+                  ? `${formatPoiDistance(poi.distanceM)} · 24/7`
+                  : formatPoiDistance(poi.distanceM),
+                lat: poi.lat,
+                lng: poi.lon,
+              })),
+            );
+            setSearchPerformed(true);
+            return;
+          }
+        } else {
+          const items = await fetchQuickMapPois(activeLat, activeLon, kind);
+          if (seq !== searchAbortSeqRef.current) return;
+          if (items.length > 0) {
+            setSearchResults(
+              items.map((poi) => ({
+                name: poi.name,
+                address: poi.is24h
+                  ? `${formatPoiDistance(poi.distanceM)} · 24/7`
+                  : formatPoiDistance(poi.distanceM),
+                lat: poi.lat,
+                lng: poi.lon,
+              })),
+            );
+            setSearchPerformed(true);
+            return;
+          }
+        }
+        const rows = await searchMapPlaces(fallbackQuery, activeLat, activeLon);
+        if (seq !== searchAbortSeqRef.current) return;
+        setSearchResults(rows);
+        setSearchPerformed(true);
+      } finally {
+        if (seq === searchAbortSeqRef.current) {
+          setSearchLoading(false);
+        }
+      }
+    },
+    [activeLat, activeLon],
+  );
+
   // Debounced live autocomplete when typing
   useEffect(() => {
     const q = searchQuery.trim();
+    if (skipNextDebounceRef.current) {
+      skipNextDebounceRef.current = false;
+      return;
+    }
     if (q.length < 2) {
       if (!q) {
         setSearchResults([]);
@@ -504,6 +609,7 @@ export const MapView: React.FC<MapViewProps> = ({
   }, [runSearch, searchQuery]);
 
   const handleSelectPlace = useCallback((place: MapPlaceResult) => {
+    setRecentDestinations(saveRecentDestination(place));
     setDestination({
       name: place.name,
       address: place.address,
@@ -514,6 +620,30 @@ export const MapView: React.FC<MapViewProps> = ({
     setPickMode(false);
     setFollowCar(false);
   }, []);
+
+  const searchPins = useMemo<VectorSearchPin[]>(() => {
+    if (!searchOpen || destination || searchResults.length === 0) return [];
+    return searchResults.slice(0, 12).map((place, idx) => ({
+      id: `${place.lat.toFixed(5)}-${place.lng.toFixed(5)}-${idx}`,
+      name: place.name,
+      address: place.address,
+      lat: place.lat,
+      lng: place.lng,
+      kind: activePinKind,
+    }));
+  }, [activePinKind, destination, searchOpen, searchResults]);
+
+  const handleSelectSearchPin = useCallback(
+    (pin: VectorSearchPin) => {
+      handleSelectPlace({
+        name: pin.name,
+        address: pin.address,
+        lat: pin.lat,
+        lng: pin.lng,
+      });
+    },
+    [handleSelectPlace],
+  );
 
   const handlePickLocation = useCallback((lat: number, lng: number) => {
     setDestination({
@@ -679,6 +809,16 @@ export const MapView: React.FC<MapViewProps> = ({
   const formattedArrivalTemp = arrivalForecast
     ? `${Math.round(convTemp(arrivalForecast.temperatureC, tempUnit)) > 0 && tempUnit === 'c' ? '+' : ''}${Math.round(convTemp(arrivalForecast.temperatureC, tempUnit))}${displayTempUnit}`
     : null;
+
+  // Automatically close the active route card shortly after arrival
+  useEffect(() => {
+    if (!destination || !guidance?.arrived) return;
+    showNotice(t('Вы прибыли в пункт назначения'));
+    const timer = window.setTimeout(() => {
+      handleClearRoute();
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [destination, guidance?.arrived, handleClearRoute, showNotice]);
 
   const nextTurnArrow = useMemo(
     () => computeNextTurnArrow(activeRoute, routeCumDist, guidance),
@@ -940,10 +1080,32 @@ export const MapView: React.FC<MapViewProps> = ({
       }
 
       if (item.searchQuery) {
-        const q = item.id === 'fuel' ? t('АЗС') : item.id === 'repair' ? t('Автосервис') : item.searchQuery;
+        const q =
+          item.id === 'fuel'
+            ? t('АЗС')
+            : item.id === 'repair'
+              ? t('Автосервис')
+              : item.id === 'parking'
+                ? t('Парковка')
+                : item.id === 'car_wash'
+                  ? t('Автомойка')
+                  : item.id === 'tyres'
+                    ? t('Шиномонтаж')
+                    : item.searchQuery;
+        skipNextDebounceRef.current = true;
         setSearchQuery(q);
         setSearchOpen(true);
-        void runSearch(q);
+        if (
+          item.kind === 'fuel' ||
+          item.kind === 'repair' ||
+          item.kind === 'parking' ||
+          item.kind === 'car_wash' ||
+          item.kind === 'tyres'
+        ) {
+          void runNearbyPoiSearch(item.kind, q);
+        } else {
+          void runSearch(q);
+        }
         return;
       }
 
@@ -951,7 +1113,7 @@ export const MapView: React.FC<MapViewProps> = ({
       setPickMode(true);
       showNotice(t('Нажмите на карту или задайте точку в поиске'));
     },
-    [activeLat, activeLon, destination, editingShortcuts, hasGpsFix, runSearch, shortcuts, showNotice, updateShortcuts],
+    [activeLat, activeLon, destination, editingShortcuts, hasGpsFix, runNearbyPoiSearch, runSearch, shortcuts, showNotice, updateShortcuts],
   );
 
   const handleClearShortcutCoord = useCallback(
@@ -1010,12 +1172,14 @@ export const MapView: React.FC<MapViewProps> = ({
         activePmtiles={activePmtiles}
         flyToBoundsRequest={flyToBoundsRequest}
         onPickLocation={handlePickLocation}
+        searchPins={searchPins}
+        onSelectSearchPin={handleSelectSearchPin}
       />
 
       {/* Top-Left: Search & Active Route Guidance Card */}
       <div
         data-gesture-ignore="true"
-        className="pointer-events-none absolute top-3 left-3 z-10 flex flex-col gap-2 w-[min(400px,calc(100%-176px))]"
+        className="pointer-events-none absolute top-3 left-3 z-10 flex flex-col gap-2 w-[min(430px,calc(100%-176px))]"
       >
         {/* Search Input */}
         <form
@@ -1030,7 +1194,9 @@ export const MapView: React.FC<MapViewProps> = ({
             type="text"
             value={searchQuery}
             onFocus={() => {
-              if (searchResults.length > 0 || searchPerformed) setSearchOpen(true);
+              if (searchResults.length > 0 || searchPerformed || recentDestinations.length > 0) {
+                setSearchOpen(true);
+              }
             }}
             onChange={(e) => {
               setSearchQuery(e.target.value);
@@ -1064,7 +1230,60 @@ export const MapView: React.FC<MapViewProps> = ({
           )}
         </form>
 
-        {/* Search Results Dropdown */}
+        {/* Search Results / Recent Destinations Dropdown */}
+        {searchOpen && !searchQuery.trim() && recentDestinations.length > 0 && (
+          <div className={`pointer-events-auto rounded-2xl p-1.5 max-h-[42vh] overflow-y-auto car-scroll flex flex-col gap-0.5 ${surfaceCls}`}>
+            <div className="px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
+                {t('Недавние поездки')}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  clearRecentDestinations();
+                  setRecentDestinations([]);
+                  setSearchOpen(false);
+                }}
+                className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
+              >
+                {t('Очистить')}
+              </button>
+            </div>
+            {recentDestinations.map((place, idx) => (
+              <div
+                key={`recent-${place.lat}-${place.lng}-${idx}`}
+                className="flex items-center gap-1 rounded-xl hover:bg-zinc-200/70 dark:hover:bg-zinc-700/60 car-transition"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSelectPlace(place)}
+                  className="flex-1 min-w-0 min-h-[48px] px-3 py-2 flex items-start gap-2.5 text-left cursor-pointer"
+                >
+                  <Clock className="w-4 h-4 mt-0.5 text-zinc-400 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                      {place.name}
+                    </div>
+                    {place.address && (
+                      <div className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
+                        {place.address}
+                      </div>
+                    )}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecentDestinations(removeRecentDestination(place.lat, place.lng))}
+                  aria-label={t('Удалить из истории')}
+                  className="w-9 h-9 mr-1 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-100 hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         {searchOpen && (searchResults.length > 0 || (searchPerformed && !searchLoading)) && (
           <div className={`pointer-events-auto rounded-2xl p-1.5 max-h-[42vh] overflow-y-auto car-scroll flex flex-col gap-0.5 ${surfaceCls}`}>
             {searchResults.length === 0 ? (
@@ -1200,14 +1419,14 @@ export const MapView: React.FC<MapViewProps> = ({
 
         {/* Active Route Guidance Card */}
         {destination && (
-          <div className={`pointer-events-auto rounded-2xl p-3 flex flex-col gap-2.5 ${surfaceCls}`}>
+          <div className={`pointer-events-auto rounded-2xl p-3.5 flex flex-col gap-2.5 ${surfaceCls}`}>
             <div className="flex items-start gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-[var(--accent-color)] flex items-center justify-center shrink-0 shadow-sm">
+              <div className="w-12 h-12 rounded-2xl bg-[var(--accent-color)] flex items-center justify-center shrink-0 shadow-md">
                 <ManeuverGlyph maneuver={guidance?.nextManeuver ?? activeRoute?.nextManeuver ?? null} />
               </div>
               <div className="flex-1 min-w-0">
                 {guidance?.distanceToNextTurnM !== null && guidance?.distanceToNextTurnM !== undefined && !guidance.arrived && (
-                  <div className="text-xs font-extrabold text-[var(--accent-color)] font-mono-tabular leading-tight">
+                  <div className="text-xs sm:text-sm font-extrabold text-[var(--accent-color)] font-mono-tabular leading-tight">
                     {t('через {}', formatRouteDistance(guidance.distanceToNextTurnM))}
                   </div>
                 )}
@@ -1250,15 +1469,25 @@ export const MapView: React.FC<MapViewProps> = ({
                 onClick={handleClearRoute}
                 aria-label={t('Сбросить маршрут')}
                 title={t('Сбросить маршрут')}
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/80 dark:hover:bg-zinc-700/70 cursor-pointer shrink-0"
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/80 dark:hover:bg-zinc-700/70 cursor-pointer shrink-0 active:scale-95"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
+            {/* Lane Guidance (from OSRM intersections[].lanes within 500 m) */}
+            {(() => {
+              const activeLanes = resolveLaneGuidanceForManeuver(
+                guidance?.nextManeuver ?? activeRoute?.nextManeuver ?? null,
+                guidance?.distanceToNextTurnM ?? null,
+                500,
+              );
+              return activeLanes ? <LaneGuidanceStrip lanes={activeLanes} /> : null;
+            })()}
+
             {/* Route Progress Bar */}
             {activeRoute && guidance && guidance.progressPct > 0 && (
-              <div className="h-1.5 w-full rounded-full bg-zinc-200/80 dark:bg-white/10 overflow-hidden">
+              <div className="h-2 w-full rounded-full bg-zinc-200/80 dark:bg-white/10 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-[var(--accent-color)] transition-[width] duration-300"
                   style={{ width: `${Math.min(100, Math.max(2, guidance.progressPct))}%` }}
@@ -1317,7 +1546,7 @@ export const MapView: React.FC<MapViewProps> = ({
                       type="button"
                       onClick={() => handleSelectRouteIndex(idx)}
                       aria-pressed={isActive}
-                      className={`h-8 px-2.5 rounded-xl text-[11px] font-bold font-mono-tabular flex items-center gap-1.5 shrink-0 car-transition cursor-pointer ${
+                      className={`h-9 sm:h-10 px-3 rounded-xl text-xs font-bold font-mono-tabular flex items-center gap-1.5 shrink-0 car-transition cursor-pointer active:scale-95 ${
                         isActive
                           ? 'bg-[var(--accent-color)] text-white shadow-sm'
                           : 'bg-zinc-200/70 dark:bg-white/8 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-300/70 dark:hover:bg-white/14'
@@ -1365,7 +1594,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   onClick={handleOpenExternal}
                   className="px-3 h-9 rounded-xl bg-zinc-900/10 dark:bg-white/12 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-900/18 dark:hover:bg-white/18 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 min-w-0"
                 >
-                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  <NavigatorAppIcon target={quickMapApp} size="sm" />
                   <span className="truncate">{t('Открыть в {}', navigatorLabel)}</span>
                 </button>
               </div>
@@ -1494,7 +1723,7 @@ export const MapView: React.FC<MapViewProps> = ({
           title={t('Открыть в {}', navigatorLabel)}
           className={`${controlBtnCls} ${surfaceCls}`}
         >
-          <ExternalLink className="w-4 h-4" />
+          <NavigatorAppIcon target={quickMapApp} size="md" />
         </button>
 
         <button
@@ -1604,6 +1833,19 @@ export const MapView: React.FC<MapViewProps> = ({
                   checked={mapPrefs.perfMode !== 'eco' && mapPrefs.show3dBuildings}
                   size="sm"
                   disabled={mapPrefs.perfMode === 'eco'}
+                />
+              </button>
+              <button
+                type="button"
+                role="switch"
+                onClick={() => updateMapPrefs({ showHouseNumbers: !mapPrefs.showHouseNumbers })}
+                aria-checked={mapPrefs.showHouseNumbers}
+                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer"
+              >
+                <span>{t('Номера домов')}</span>
+                <ToggleTrack
+                  checked={mapPrefs.showHouseNumbers}
+                  size="sm"
                 />
               </button>
               <button
@@ -1774,16 +2016,6 @@ export const MapView: React.FC<MapViewProps> = ({
                   disabled={mapPrefs.perfMode === 'eco' || !mapPrefs.headlightBeam}
                 />
               </button>
-              <button
-                type="button"
-                role="switch"
-                onClick={() => updateMapPrefs({ showHillshade: !mapPrefs.showHillshade })}
-                aria-checked={mapPrefs.showHillshade}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer"
-              >
-                <span>{t('Рельеф (отмывка)')}</span>
-                <ToggleTrack checked={mapPrefs.showHillshade} size="sm" />
-              </button>
             </div>
           </div>
 
@@ -1918,8 +2150,12 @@ export const MapView: React.FC<MapViewProps> = ({
           <div className={`pointer-events-auto rounded-2xl px-3.5 py-2 flex items-center gap-3 shrink-0 ${surfaceCls}`}>
           <div className="flex items-baseline gap-1">
             <span
-              className={`font-display font-bold text-3xl leading-none font-mono-tabular ${
-                isOverSpeed ? 'text-red-500' : 'text-zinc-900 dark:text-zinc-100'
+              className={`font-display font-bold text-3xl sm:text-[34px] leading-none font-mono-tabular transition-colors duration-300 ${
+                speedLimitZone === 'crit'
+                  ? 'text-rose-500'
+                  : speedLimitZone === 'warn'
+                    ? 'text-amber-500'
+                    : 'text-zinc-900 dark:text-zinc-100'
               }`}
             >
               {displaySpeed}
@@ -1932,7 +2168,14 @@ export const MapView: React.FC<MapViewProps> = ({
           {displaySpeedLimit !== null && (
             <div
               title={t('лимит')}
-              className="w-10 h-10 rounded-full bg-white text-zinc-950 border-[3.5px] border-[#e53935] flex items-center justify-center font-mono-tabular text-sm font-black shadow-sm shrink-0"
+              data-speed-zone={speedLimitZone}
+              className={`w-11 h-11 rounded-full bg-white text-zinc-950 border-[3.5px] border-[#e53935] flex items-center justify-center font-mono-tabular text-[15px] font-black shrink-0 transition-[box-shadow,transform] duration-300 ${
+                speedLimitZone === 'crit'
+                  ? 'ring-2 ring-rose-500 shadow-[0_0_0_5px_rgba(244,63,94,0.42)] motion-safe:animate-pulse'
+                  : speedLimitZone === 'warn'
+                    ? 'ring-2 ring-amber-400 shadow-[0_0_0_4px_rgba(245,158,11,0.36)]'
+                    : 'ring-2 ring-emerald-500/85 shadow-[0_0_0_3px_rgba(16,185,129,0.26)]'
+              }`}
             >
               {displaySpeedLimit}
             </div>
@@ -1978,7 +2221,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleShortcutClick(item)}
-                    className={`h-10 px-3 rounded-xl flex items-center gap-2 text-xs sm:text-sm font-semibold car-transition cursor-pointer active:scale-95 ${
+                    className={`h-11 px-3.5 rounded-xl flex items-center gap-2 text-xs sm:text-sm font-semibold whitespace-nowrap car-transition cursor-pointer active:scale-95 ${
                       editingShortcuts && isEditableTarget
                         ? 'bg-[var(--accent-color)] text-white'
                         : 'text-zinc-800 dark:text-zinc-100 hover:bg-zinc-200/75 dark:hover:bg-white/10'
@@ -2000,7 +2243,7 @@ export const MapView: React.FC<MapViewProps> = ({
                       onClick={() => handleClearShortcutCoord(item.id)}
                       aria-label={t('Очистить точку')}
                       title={t('Очистить точку')}
-                      className="h-10 w-8 rounded-r-xl bg-red-500/90 hover:bg-red-500 text-white flex items-center justify-center cursor-pointer"
+                      className="h-11 w-9 rounded-r-xl bg-red-500/90 hover:bg-red-500 text-white flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -2012,7 +2255,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
           <span
             aria-hidden="true"
-            className="w-px h-5 bg-zinc-300/70 dark:bg-white/12 shrink-0"
+            className="w-px h-6 bg-zinc-300/70 dark:bg-white/12 shrink-0"
           />
 
           <button
@@ -2021,7 +2264,7 @@ export const MapView: React.FC<MapViewProps> = ({
             aria-label={editingShortcuts ? t('Готово') : t('Редактировать точки')}
             title={editingShortcuts ? t('Готово') : t('Редактировать точки')}
             aria-pressed={editingShortcuts}
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 car-transition cursor-pointer active:scale-95 ${
+            className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 car-transition cursor-pointer active:scale-95 ${
               editingShortcuts
                 ? 'bg-[var(--accent-color)] text-white'
                 : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/75 dark:hover:bg-white/10'

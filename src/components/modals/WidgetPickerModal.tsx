@@ -47,6 +47,7 @@ const PICKABLE_WIDGETS: readonly WidgetId[] = [
  'calendar',
  'engine_warmup',
  'maintenance',
+ 'vehicle_health',
  'contacts',
  'eco',
 ];
@@ -530,6 +531,35 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  <span className="text-[9px] font-mono-tabular font-semibold text-amber-600 dark:text-amber-400 truncate">
  1 250 {t('км')}
  </span>
+ </div>
+ </div>
+ );
+ }
+
+ if (widgetId === 'vehicle_health') {
+ return (
+ <div
+ aria-hidden="true"
+ className="rounded-xl bg-zinc-100/80 dark:bg-white/[0.06] p-2.5 h-[98px] flex flex-col justify-between"
+ >
+ <div className="flex items-center gap-1.5">
+ <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"/>
+ <span className="text-[9px] font-semibold text-zinc-700 dark:text-zinc-200 truncate">
+ {t('Здоровье авто')}
+ </span>
+ </div>
+ <div className="flex items-center gap-2.5">
+ <div className="w-11 h-11 rounded-full border-[4px] border-emerald-500/85 flex items-center justify-center shrink-0">
+ <span className="text-[11px] font-mono-tabular font-bold text-zinc-900 dark:text-zinc-100">94</span>
+ </div>
+ <div className="min-w-0 space-y-0.5">
+ <div className="text-[9px] font-bold uppercase text-emerald-600 dark:text-emerald-400">
+ {t('Отлично')}
+ </div>
+ <div className="text-[9px] font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+ {t('Все системы в норме')}
+ </div>
+ </div>
  </div>
  </div>
  );

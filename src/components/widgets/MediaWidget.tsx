@@ -12,6 +12,7 @@ import {
  Heart,
  ListMusic,
  Minus,
+ Music,
  Music2,
  Pause,
  Play,
@@ -623,19 +624,11 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  {activeSource === 'fm' ? (
  <Radio className={orientation === 'horizontal' ? 'w-28 h-28' : 'w-36 h-36'} />
  ) : (
- <svg
- viewBox="0 0 64 96"
- fill="none"
- stroke="currentColor"
- strokeWidth="4.2"
- strokeLinecap="round"
- strokeLinejoin="round"
+ <Music
  aria-hidden="true"
- className={orientation === 'horizontal' ? 'w-32 h-44' : 'w-44 h-60'}
- >
- <path d="M21 84C21 90 31 91 32 82C33 70 30 42 28 20C27 10 34 6 39 9C44 13 43 24 31 34C18 44 11 55 13 65C15 74 26 78 36 76C46 74 51 64 49 55C47 46 37 44 29 48C22 52 21 61 28 65C33 68 38 64 38 59" />
- <circle cx="20.5" cy="82.5" r="3.4" fill="currentColor" stroke="none" />
- </svg>
+ strokeWidth={1.75}
+ className={orientation === 'horizontal' ? 'w-28 h-28' : 'w-36 h-36'}
+ />
  )}
  </div>
  </div>

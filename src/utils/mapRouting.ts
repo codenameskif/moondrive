@@ -1,10 +1,17 @@
-import { t } from './i18n';
+import { getAppLocale, t } from './i18n';
+import { haversineDistanceMeters } from './osmRoadData';
 
 export interface MapPlaceResult {
   name: string;
   address?: string;
   lat: number;
   lng: number;
+}
+
+export interface RouteLaneItem {
+  indications: string[];
+  valid: boolean;
+  validIndication?: string;
 }
 
 export interface RouteManeuver {
@@ -14,6 +21,7 @@ export interface RouteManeuver {
   distanceMeters: number;
   cumDistanceM?: number;
   location?: [number, number]; // [lat, lng]
+  lanes?: RouteLaneItem[];
   label: string;
 }
 
@@ -28,7 +36,7 @@ export interface MapRouteResult {
 export interface MapShortcutItem {
   id: string;
   label: string;
-  kind: 'home' | 'work' | 'fuel' | 'repair' | 'custom';
+  kind: 'home' | 'work' | 'fuel' | 'repair' | 'parking' | 'car_wash' | 'tyres' | 'custom';
   lat: number | null;
   lng: number | null;
   address?: string;
@@ -81,6 +89,25 @@ export function formatManeuverLabel(type: string, modifier?: string, streetName?
   }
 }
 
+function buildSearchBbox(lat: number, lon: number, radiusDegLat: number): [number, number, number, number] {
+  const cosLat = Math.max(0.25, Math.cos((lat * Math.PI) / 180));
+  const radiusDegLon = radiusDegLat / cosLat;
+  return [
+    lon - radiusDegLon, // west
+    lat - radiusDegLat, // south
+    lon + radiusDegLon, // east
+    lat + radiusDegLat, // north
+  ];
+}
+
+function sortPlacesByDistance(items: MapPlaceResult[], lat: number, lon: number): MapPlaceResult[] {
+  return [...items].sort(
+    (a, b) =>
+      haversineDistanceMeters(lat, lon, a.lat, a.lng) -
+      haversineDistanceMeters(lat, lon, b.lat, b.lng),
+  );
+}
+
 export async function searchMapPlaces(
   query: string,
   lat: number,
@@ -89,58 +116,88 @@ export async function searchMapPlaces(
   const q = query.trim();
   if (!q) return [];
 
-  // Fast proximity-aware search via Komoot Photon (no API key required)
-  try {
+  const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
+  const lang = getAppLocale().split('-')[0] || 'ru';
+  const fetchPhoton = async (useBbox: boolean): Promise<MapPlaceResult[]> => {
     const photonUrl = new URL('https://photon.komoot.io/api/');
     photonUrl.searchParams.set('q', q);
-    photonUrl.searchParams.set('lat', lat.toFixed(3));
-    photonUrl.searchParams.set('lon', lon.toFixed(3));
-    photonUrl.searchParams.set('limit', '6');
-    const res = await fetch(photonUrl.toString(), { signal: AbortSignal.timeout(7000) });
-    if (res.ok) {
-      const data = (await res.json()) as {
-        features?: Array<{
-          geometry?: { coordinates?: [number, number] };
-          properties?: {
-            name?: string;
-            street?: string;
-            housenumber?: string;
-            city?: string;
-            town?: string;
-            village?: string;
-            country?: string;
-          };
-        }>;
-      };
-      const items: MapPlaceResult[] = [];
-      for (const f of data.features || []) {
-        const coords = f.geometry?.coordinates;
-        if (!coords || coords.length < 2) continue;
-        const [plng, plat] = coords;
-        if (!Number.isFinite(plat) || !Number.isFinite(plng)) continue;
-        const p = f.properties;
-        const streetLine = [p?.street, p?.housenumber].filter(Boolean).join(' ');
-        const locality = p?.city || p?.town || p?.village;
-        const address = [streetLine, locality, p?.country].filter(Boolean).join(', ') || undefined;
-        items.push({
-          name: p?.name || streetLine || locality || q,
-          address,
-          lat: plat,
-          lng: plng,
-        });
+    if (hasCoords) {
+      photonUrl.searchParams.set('lat', lat.toFixed(4));
+      photonUrl.searchParams.set('lon', lon.toFixed(4));
+      if (useBbox) {
+        const [west, south, east, north] = buildSearchBbox(lat, lon, 0.8);
+        photonUrl.searchParams.set(
+          'bbox',
+          `${west.toFixed(4)},${south.toFixed(4)},${east.toFixed(4)},${north.toFixed(4)}`,
+        );
       }
-      if (items.length > 0) return items;
     }
+    photonUrl.searchParams.set('limit', '8');
+    const res = await fetch(photonUrl.toString(), { signal: AbortSignal.timeout(7000) });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      features?: Array<{
+        geometry?: { coordinates?: [number, number] };
+        properties?: {
+          name?: string;
+          street?: string;
+          housenumber?: string;
+          city?: string;
+          town?: string;
+          village?: string;
+          country?: string;
+        };
+      }>;
+    };
+    const items: MapPlaceResult[] = [];
+    for (const f of data.features || []) {
+      const coords = f.geometry?.coordinates;
+      if (!coords || coords.length < 2) continue;
+      const [plng, plat] = coords;
+      if (!Number.isFinite(plat) || !Number.isFinite(plng)) continue;
+      const p = f.properties;
+      const streetLine = [p?.street, p?.housenumber].filter(Boolean).join(' ');
+      const locality = p?.city || p?.town || p?.village;
+      const address = [streetLine, locality, p?.country].filter(Boolean).join(', ') || undefined;
+      items.push({
+        name: p?.name || streetLine || locality || q,
+        address,
+        lat: plat,
+        lng: plng,
+      });
+    }
+    return hasCoords ? sortPlacesByDistance(items, lat, lon).slice(0, 6) : items.slice(0, 6);
+  };
+
+  // Fast proximity-aware search via Komoot Photon (no API key required).
+  // Try a local bbox first so generic queries (e.g. "АЗС") stay in the user's region.
+  try {
+    if (hasCoords) {
+      const localItems = await fetchPhoton(true);
+      if (localItems.length > 0) return localItems;
+    }
+    const wideItems = await fetchPhoton(false);
+    if (wideItems.length > 0) return wideItems;
   } catch {
     // Fall through to Nominatim
   }
 
-  try {
+  const fetchNominatim = async (bounded: boolean): Promise<MapPlaceResult[]> => {
     const nomUrl = new URL('https://nominatim.openstreetmap.org/search');
     nomUrl.searchParams.set('format', 'jsonv2');
-    nomUrl.searchParams.set('accept-language', 'ru');
-    nomUrl.searchParams.set('limit', '6');
+    nomUrl.searchParams.set('accept-language', lang);
+    nomUrl.searchParams.set('limit', '8');
     nomUrl.searchParams.set('q', q);
+    if (hasCoords) {
+      const [west, south, east, north] = buildSearchBbox(lat, lon, 0.8);
+      nomUrl.searchParams.set(
+        'viewbox',
+        `${west.toFixed(4)},${north.toFixed(4)},${east.toFixed(4)},${south.toFixed(4)}`,
+      );
+      if (bounded) {
+        nomUrl.searchParams.set('bounded', '1');
+      }
+    }
     const res = await fetch(nomUrl.toString(), { signal: AbortSignal.timeout(8000) });
     if (!res.ok) return [];
     const rows = (await res.json()) as Array<{
@@ -162,10 +219,72 @@ export async function searchMapPlaces(
         lng: plng,
       });
     }
-    return out;
+    return hasCoords ? sortPlacesByDistance(out, lat, lon).slice(0, 6) : out.slice(0, 6);
+  };
+
+  try {
+    if (hasCoords) {
+      const localRows = await fetchNominatim(true);
+      if (localRows.length > 0) return localRows;
+    }
+    return await fetchNominatim(false);
   } catch {
     return [];
   }
+}
+
+interface RawOsrmIntersection {
+  lanes?: Array<{
+    indications?: string[];
+    valid?: boolean;
+    valid_indication?: string;
+  }>;
+}
+
+export function extractManeuverLanes(
+  intersections?: RawOsrmIntersection[],
+): RouteLaneItem[] | undefined {
+  if (!Array.isArray(intersections) || intersections.length === 0) return undefined;
+  // In OSRM v5, intersections[0] is the maneuver intersection. Fall back to any
+  // intersection on the step with lane markings if [0] lacks them.
+  const withLanes =
+    intersections[0]?.lanes && intersections[0].lanes.length > 0
+      ? intersections[0]
+      : intersections.find((it) => Array.isArray(it.lanes) && it.lanes.length > 0);
+  const rawLanes = withLanes?.lanes;
+  if (!Array.isArray(rawLanes) || rawLanes.length === 0) return undefined;
+
+  const parsed: RouteLaneItem[] = [];
+  for (const lane of rawLanes.slice(0, 8)) {
+    const indications = Array.isArray(lane.indications)
+      ? lane.indications.filter((x): x is string => typeof x === 'string' && x.length > 0)
+      : [];
+    if (indications.length === 0) continue;
+    parsed.push({
+      indications,
+      valid: lane.valid === true,
+      ...(typeof lane.valid_indication === 'string' && lane.valid_indication
+        ? { validIndication: lane.valid_indication }
+        : {}),
+    });
+  }
+  return parsed.length > 0 ? parsed : undefined;
+}
+
+export function resolveLaneGuidanceForManeuver(
+  maneuver: RouteManeuver | null | undefined,
+  distanceToTurnM: number | null | undefined,
+  maxShowDistanceM: number = 500,
+): RouteLaneItem[] | null {
+  if (!maneuver?.lanes || maneuver.lanes.length === 0) return null;
+  if (
+    typeof distanceToTurnM === 'number' &&
+    Number.isFinite(distanceToTurnM) &&
+    distanceToTurnM > maxShowDistanceM
+  ) {
+    return null;
+  }
+  return maneuver.lanes;
 }
 
 export async function computeMapRoutes(
@@ -188,6 +307,7 @@ export async function computeMapRoutes(
             distance?: number;
             name?: string;
             maneuver?: { type?: string; modifier?: string; location?: [number, number] };
+            intersections?: RawOsrmIntersection[];
           }>;
         }>;
       }>;
@@ -215,6 +335,7 @@ export async function computeMapRoutes(
         if (idx > 0 && type === 'depart') continue;
 
         const loc = s.maneuver?.location;
+        const lanes = extractManeuverLanes(s.intersections);
         steps.push({
           type,
           modifier,
@@ -222,6 +343,7 @@ export async function computeMapRoutes(
           distanceMeters,
           cumDistanceM: stepCum,
           ...(loc && loc.length === 2 ? { location: [loc[1], loc[0]] as [number, number] } : {}),
+          ...(lanes ? { lanes } : {}),
           label: formatManeuverLabel(type, modifier, streetName),
         });
       }
@@ -265,7 +387,12 @@ export const DEFAULT_MAP_SHORTCUTS: MapShortcutItem[] = [
   { id: 'work', label: 'Работа', kind: 'work', lat: null, lng: null },
   { id: 'fuel', label: 'АЗС', kind: 'fuel', lat: null, lng: null, searchQuery: 'АЗС' },
   { id: 'repair', label: 'СТО', kind: 'repair', lat: null, lng: null, searchQuery: 'автосервис' },
+  { id: 'parking', label: 'Парковка', kind: 'parking', lat: null, lng: null, searchQuery: 'парковка' },
+  { id: 'car_wash', label: 'Мойка', kind: 'car_wash', lat: null, lng: null, searchQuery: 'автомойка' },
+  { id: 'tyres', label: 'Шиномонтаж', kind: 'tyres', lat: null, lng: null, searchQuery: 'шиномонтаж' },
 ];
+
+const BUILTIN_POI_SHORTCUT_IDS = ['parking', 'car_wash', 'tyres'] as const;
 
 export function loadMapShortcuts(): MapShortcutItem[] {
   try {
@@ -273,9 +400,15 @@ export function loadMapShortcuts(): MapShortcutItem[] {
     if (!raw) return DEFAULT_MAP_SHORTCUTS;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_MAP_SHORTCUTS;
-    return parsed
-      .filter((x): x is MapShortcutItem => Boolean(x && typeof x.id === 'string' && typeof x.label === 'string'))
-      .slice(0, 6);
+    const existing = parsed
+      .filter((x): x is MapShortcutItem => Boolean(x && typeof x.id === 'string' && typeof x.label === 'string'));
+    const existingIds = new Set(existing.map((item) => item.id));
+    const missingBuiltins = DEFAULT_MAP_SHORTCUTS.filter(
+      (item) =>
+        (BUILTIN_POI_SHORTCUT_IDS as readonly string[]).includes(item.id) &&
+        !existingIds.has(item.id),
+    );
+    return [...existing, ...missingBuiltins].slice(0, 8);
   } catch {
     return DEFAULT_MAP_SHORTCUTS;
   }
@@ -288,3 +421,83 @@ export function saveMapShortcuts(items: MapShortcutItem[]): void {
     // Ignore storage errors
   }
 }
+
+export const RECENT_DESTINATIONS_STORAGE_KEY = 'moondrive:recent-destinations:v1';
+
+export interface RecentDestinationItem {
+  name: string;
+  address?: string;
+  lat: number;
+  lng: number;
+  timestamp: number;
+}
+
+export function loadRecentDestinations(): RecentDestinationItem[] {
+  try {
+    const raw = localStorage.getItem(RECENT_DESTINATIONS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (x): x is RecentDestinationItem =>
+          Boolean(
+            x &&
+              typeof x.name === 'string' &&
+              typeof x.lat === 'number' &&
+              typeof x.lng === 'number' &&
+              Number.isFinite(x.lat) &&
+              Number.isFinite(x.lng),
+          ),
+      )
+      .slice(0, 8);
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentDestination(place: {
+  name: string;
+  address?: string;
+  lat: number;
+  lng: number;
+}): RecentDestinationItem[] {
+  const existing = loadRecentDestinations();
+  const isSameSpot = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) =>
+    Math.abs(a.lat - b.lat) < 0.00045 && Math.abs(a.lng - b.lng) < 0.00045;
+  const entry: RecentDestinationItem = {
+    name: place.name.trim() || `${place.lat.toFixed(4)}, ${place.lng.toFixed(4)}`,
+    ...(place.address ? { address: place.address } : {}),
+    lat: place.lat,
+    lng: place.lng,
+    timestamp: Date.now(),
+  };
+  const next = [entry, ...existing.filter((item) => !isSameSpot(item, entry))].slice(0, 8);
+  try {
+    localStorage.setItem(RECENT_DESTINATIONS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function removeRecentDestination(lat: number, lng: number): RecentDestinationItem[] {
+  const next = loadRecentDestinations().filter(
+    (item) => !(Math.abs(item.lat - lat) < 0.00045 && Math.abs(item.lng - lng) < 0.00045),
+  );
+  try {
+    localStorage.setItem(RECENT_DESTINATIONS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function clearRecentDestinations(): void {
+  try {
+    localStorage.removeItem(RECENT_DESTINATIONS_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+

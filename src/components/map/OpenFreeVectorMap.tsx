@@ -67,10 +67,19 @@ export interface VectorRouteTarget {
   lng: number;
 }
 
+export type VectorSearchPinKind = 'fuel' | 'repair' | 'parking' | 'car_wash' | 'tyres' | 'search';
+
+export interface VectorSearchPin {
+  id: string;
+  name: string;
+  address?: string;
+  lat: number;
+  lng: number;
+  kind?: VectorSearchPinKind;
+}
+
 const OPENFREEMAP_TILEJSON = OPENFREEMAP_TILEJSON_URL;
 const OPENFREEMAP_GLYPHS = OPENFREEMAP_GLYPHS_URL;
-const TERRARIUM_DEM_TILES =
-  'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 
 function getThemePalette(theme: 'dark' | 'light') {
   const isDark = theme === 'dark';
@@ -316,6 +325,27 @@ function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecification {
       },
     },
     {
+      id: 'house-numbers',
+      type: 'symbol',
+      source: 'ofm',
+      'source-layer': 'housenumber',
+      minzoom: 15.5,
+      filter: ['has', 'housenumber'],
+      layout: {
+        'text-field': ['to-string', ['get', 'housenumber']],
+        'text-font': ['Noto Sans Regular'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 15.5, 9.5, 17.5, 11.5, 19, 13],
+        'text-padding': 2,
+        'text-allow-overlap': false,
+      },
+      paint: {
+        'text-color': p.cTextMuted,
+        'text-halo-color': p.cHalo,
+        'text-halo-width': 1.4,
+        'text-opacity': ['interpolate', ['linear'], ['zoom'], 15.5, 0, 16, 0.88, 18, 0.96],
+      },
+    },
+    {
       id: 'road-labels',
       type: 'symbol',
       source: 'ofm',
@@ -415,6 +445,10 @@ function applyVectorThemeColors(map: MapLibreMap, theme: 'dark' | 'light'): void
   set('roads-motorway', 'line-color', p.cMotorway);
   set('buildings-3d', 'fill-extrusion-color', p.cBuilding);
   set('buildings-3d', 'fill-extrusion-opacity', p.isDark ? 0.78 : 0.72);
+  set('house-numbers', 'text-color', p.cTextMuted);
+  set('house-numbers', 'text-halo-color', p.cHalo);
+  set('ofm-pmtiles-housenumbers', 'text-color', p.cTextMuted);
+  set('ofm-pmtiles-housenumbers', 'text-halo-color', p.cHalo);
   set('road-labels', 'text-color', p.cText);
   set('road-labels', 'text-halo-color', p.cHalo);
   set('place-suburb', 'text-color', p.cTextMuted);
@@ -457,55 +491,6 @@ function applyAtmosphereAndLight(
   }
 }
 
-function ensureHillshadeLayer(
-  map: MapLibreMap,
-  showHillshade: boolean,
-  theme: 'dark' | 'light',
-): void {
-  const beforeRoadsId = map.getLayer('roads-minor-casing')
-    ? 'roads-minor-casing'
-    : map.getLayer('roads-major-casing')
-      ? 'roads-major-casing'
-      : undefined;
-
-  if (showHillshade) {
-    if (!map.getSource('ofm-hillshade')) {
-      map.addSource('ofm-hillshade', {
-        type: 'raster-dem',
-        tiles: [TERRARIUM_DEM_TILES],
-        encoding: 'terrarium',
-        tileSize: 256,
-        maxzoom: 12,
-      });
-    }
-    if (!map.getLayer('ofm-hillshade-layer')) {
-      map.addLayer(
-        {
-          id: 'ofm-hillshade-layer',
-          type: 'hillshade',
-          source: 'ofm-hillshade',
-          paint: {
-            'hillshade-exaggeration': theme === 'dark' ? 0.36 : 0.42,
-            'hillshade-shadow-color': theme === 'dark' ? '#020617' : '#334155',
-            'hillshade-highlight-color': theme === 'dark' ? '#475569' : '#ffffff',
-            'hillshade-accent-color': theme === 'dark' ? '#1e293b' : '#94a3b8',
-          },
-        },
-        beforeRoadsId,
-      );
-    } else {
-      map.setLayoutProperty('ofm-hillshade-layer', 'visibility', 'visible');
-      map.setPaintProperty(
-        'ofm-hillshade-layer',
-        'hillshade-exaggeration',
-        theme === 'dark' ? 0.36 : 0.42,
-      );
-    }
-  } else if (map.getLayer('ofm-hillshade-layer')) {
-    map.setLayoutProperty('ofm-hillshade-layer', 'visibility', 'none');
-  }
-}
-
 function applyBuildingExtrusionMode(
   map: MapLibreMap,
   is3D: boolean,
@@ -532,6 +517,16 @@ function applyBuildingExtrusionMode(
   } else {
     map.setPaintProperty('buildings-3d', 'fill-extrusion-height', 0);
     map.setPaintProperty('buildings-3d', 'fill-extrusion-base', 0);
+  }
+}
+
+function applyHouseNumbersVisibility(map: MapLibreMap, showHouseNumbers: boolean): void {
+  const vis = showHouseNumbers ? 'visible' : 'none';
+  if (map.getLayer('house-numbers')) {
+    map.setLayoutProperty('house-numbers', 'visibility', vis);
+  }
+  if (map.getLayer('ofm-pmtiles-housenumbers')) {
+    map.setLayoutProperty('ofm-pmtiles-housenumbers', 'visibility', vis);
   }
 }
 
@@ -565,6 +560,8 @@ export interface OpenFreeVectorMapProps {
   activePmtiles?: ActivePmtilesArchive | null;
   flyToBoundsRequest?: { seq: number; bbox: [number, number, number, number] } | null;
   onPickLocation?: (lat: number, lng: number) => void;
+  searchPins?: VectorSearchPin[];
+  onSelectSearchPin?: (pin: VectorSearchPin) => void;
 }
 
 export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
@@ -597,6 +594,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   activePmtiles = null,
   flyToBoundsRequest = null,
   onPickLocation,
+  searchPins = [],
+  onSelectSearchPin,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -604,6 +603,9 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   const carMarkerElRef = useRef<HTMLDivElement | null>(null);
   const destMarkerRef = useRef<Marker | null>(null);
   const limitMarkerRef = useRef<Marker | null>(null);
+  const searchPinMarkersRef = useRef<Marker[]>([]);
+  const selectSearchPinRef = useRef(onSelectSearchPin);
+  selectSearchPinRef.current = onSelectSearchPin;
   const themeRef = useRef(theme);
   const view3DRef = useRef(view3D);
   const prefsRef = useRef(preferences);
@@ -696,6 +698,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   const removePmtilesLayers = (map: MapLibreMap) => {
     for (const id of [
       'ofm-pmtiles-places',
+      'ofm-pmtiles-housenumbers',
       'ofm-pmtiles-roads',
       'ofm-pmtiles-roads-casing',
       'ofm-pmtiles-buildings',
@@ -833,6 +836,33 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       },
       beforeId,
     );
+    if (!isProtomaps) {
+      map.addLayer(
+        {
+          id: 'ofm-pmtiles-housenumbers',
+          type: 'symbol',
+          source: 'ofm-pmtiles',
+          'source-layer': 'housenumber',
+          minzoom: 15.5,
+          filter: ['has', 'housenumber'],
+          paint: {
+            'text-color': p.cTextMuted,
+            'text-halo-color': p.cHalo,
+            'text-halo-width': 1.4,
+            'text-opacity': ['interpolate', ['linear'], ['zoom'], 15.5, 0, 16, 0.88, 18, 0.96],
+          },
+          layout: {
+            visibility: prefsRef.current.showHouseNumbers ? 'visible' : 'none',
+            'text-field': ['to-string', ['get', 'housenumber']],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 15.5, 9.5, 17.5, 11.5, 19, 13],
+            'text-padding': 2,
+            'text-allow-overlap': false,
+          },
+        },
+        beforeId,
+      );
+    }
     map.addLayer(
       {
         id: 'ofm-pmtiles-places',
@@ -862,6 +892,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       'ofm-route-casing',
       'ofm-sharp-bends-casing',
       'ofm-hazards-layer',
+      'house-numbers',
       'road-labels',
       'place-suburb',
       'place-city',
@@ -943,9 +974,9 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         source: 'ofm-alt-routes',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': themeRef.current === 'dark' ? '#0f172a' : '#94a3b8',
-          'line-width': 9,
-          'line-opacity': 0.55,
+          'line-color': themeRef.current === 'dark' ? '#0f172a' : '#64748b',
+          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 5, 12, 8, 16, 11],
+          'line-opacity': 0.58,
         },
       });
       map.addLayer({
@@ -955,8 +986,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': themeRef.current === 'dark' ? '#64748b' : '#cbd5e1',
-          'line-width': 5.5,
-          'line-opacity': 0.85,
+          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 3.2, 12, 5.2, 16, 7.2],
+          'line-opacity': 0.88,
         },
       });
     } else {
@@ -1007,7 +1038,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': themeRef.current === 'dark' ? '#475569' : '#94a3b8',
-          'line-width': 5.2,
+          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 3, 12, 4.8, 16, 6.8],
           'line-opacity': 0.65,
         },
       });
@@ -1036,9 +1067,9 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': '#020617',
-          'line-width': 15,
+          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 11, 12, 16, 16, 22, 19, 26],
           'line-blur': 7,
-          'line-opacity': isDashed ? 0.16 : 0.34,
+          'line-opacity': isDashed ? 0.16 : themeRef.current === 'dark' ? 0.42 : 0.24,
           'line-translate': [0, 3],
         },
       });
@@ -1048,10 +1079,10 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         source: 'ofm-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#60a5fa',
-          'line-width': 14,
+          'line-color': themeRef.current === 'dark' ? '#60a5fa' : '#3b82f6',
+          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 10, 12, 15, 16, 21, 19, 25],
           'line-blur': 6,
-          'line-opacity': isDashed ? 0.12 : themeRef.current === 'dark' ? 0.38 : 0.22,
+          'line-opacity': isDashed ? 0.12 : themeRef.current === 'dark' ? 0.42 : 0.2,
         },
       });
       map.addLayer({
@@ -1060,9 +1091,9 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         source: 'ofm-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#102b6b',
-          'line-width': 10,
-          'line-opacity': isDashed ? 0.42 : 0.9,
+          'line-color': themeRef.current === 'dark' ? '#0b2559' : '#1e3a8a',
+          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 7.2, 12, 10.8, 16, 14.5, 19, 17.5],
+          'line-opacity': isDashed ? 0.42 : 0.94,
         },
       });
       map.addLayer({
@@ -1072,7 +1103,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': '#3b82f6',
-          'line-width': 6,
+          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 4.4, 12, 6.8, 16, 9.6, 19, 12],
           ...(isDashed ? { 'line-dasharray': [2, 1.5] } : {}),
         },
       });
@@ -1084,15 +1115,15 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         minzoom: 12,
         layout: {
           'symbol-placement': 'line',
-          'symbol-spacing': 92,
+          'symbol-spacing': 84,
           'icon-image': ROUTE_CHEVRON_ICON_ID,
-          'icon-size': 0.56,
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.48, 15, 0.62, 18, 0.72],
           'icon-rotation-alignment': 'map',
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
         },
         paint: {
-          'icon-opacity': isDashed ? 0 : 0.85,
+          'icon-opacity': isDashed ? 0 : 0.92,
         },
       });
     } else {
@@ -1421,8 +1452,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       const cfg = resolveMapRenderConfig(prefsRef.current, isCoarsePointerRef.current);
       applyVectorThemeColors(map, themeRef.current);
       applyAtmosphereAndLight(map, themeRef.current, cfg.isEco);
-      ensureHillshadeLayer(map, prefsRef.current.showHillshade, themeRef.current);
       applyBuildingExtrusionMode(map, view3DRef.current, cfg.effective3dBuildings);
+      applyHouseNumbersVisibility(map, prefsRef.current.showHouseNumbers);
       registerMapHazardIcons(map);
       const c = map.getCenter();
       syncHazardLayer(map, c.lat, c.lng);
@@ -1474,6 +1505,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       }
       carHeadingLastTsRef.current = null;
       styleReadyRef.current = false;
+      for (const m of searchPinMarkersRef.current) m.remove();
+      searchPinMarkersRef.current = [];
       limitMarkerRef.current?.remove();
       destMarkerRef.current?.remove();
       carMarkerRef.current?.remove();
@@ -1493,11 +1526,10 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     if (!map || !styleReadyRef.current) return;
     applyVectorThemeColors(map, theme);
     applyAtmosphereAndLight(map, theme, renderCfg.isEco);
-    ensureHillshadeLayer(map, preferences.showHillshade, theme);
     const c = map.getCenter();
     syncHazardLayer(map, c.lat, c.lng);
     if (map.getLayer('ofm-alt-routes-casing')) {
-      map.setPaintProperty('ofm-alt-routes-casing', 'line-color', theme === 'dark' ? '#0f172a' : '#94a3b8');
+      map.setPaintProperty('ofm-alt-routes-casing', 'line-color', theme === 'dark' ? '#0f172a' : '#64748b');
     }
     if (map.getLayer('ofm-alt-routes-core')) {
       map.setPaintProperty('ofm-alt-routes-core', 'line-color', theme === 'dark' ? '#64748b' : '#cbd5e1');
@@ -1505,8 +1537,15 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     if (map.getLayer('ofm-route-done-core')) {
       map.setPaintProperty('ofm-route-done-core', 'line-color', theme === 'dark' ? '#475569' : '#94a3b8');
     }
+    if (map.getLayer('ofm-route-shadow')) {
+      map.setPaintProperty('ofm-route-shadow', 'line-opacity', theme === 'dark' ? 0.42 : 0.24);
+    }
+    if (map.getLayer('ofm-route-casing')) {
+      map.setPaintProperty('ofm-route-casing', 'line-color', theme === 'dark' ? '#0b2559' : '#1e3a8a');
+    }
     if (map.getLayer('ofm-route-glow')) {
-      map.setPaintProperty('ofm-route-glow', 'line-opacity', theme === 'dark' ? 0.38 : 0.22);
+      map.setPaintProperty('ofm-route-glow', 'line-color', theme === 'dark' ? '#60a5fa' : '#3b82f6');
+      map.setPaintProperty('ofm-route-glow', 'line-opacity', theme === 'dark' ? 0.42 : 0.2);
     }
     if (map.getLayer('ofm-radar-layer')) {
       map.setPaintProperty('ofm-radar-layer', 'raster-opacity', theme === 'dark' ? 0.56 : 0.44);
@@ -1541,7 +1580,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     theme,
   ]);
 
-  // Live performance mode, hillshade, atmosphere & 3D buildings update
+  // Live performance mode, atmosphere & 3D buildings update
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -1549,14 +1588,14 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     map.setPixelRatio(cap);
     if (styleReadyRef.current) {
       applyAtmosphereAndLight(map, theme, renderCfg.isEco);
-      ensureHillshadeLayer(map, preferences.showHillshade, theme);
       applyBuildingExtrusionMode(map, view3D, renderCfg.effective3dBuildings);
+      applyHouseNumbersVisibility(map, preferences.showHouseNumbers);
     }
   }, [
     renderCfg.effective3dBuildings,
     renderCfg.pixelRatioCap,
     renderCfg.isEco,
-    preferences.showHillshade,
+    preferences.showHouseNumbers,
     theme,
     view3D,
   ]);
@@ -1956,6 +1995,122 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitRouteSignal]);
 
+  // Interactive search & nearby POI pins on the map (tap to navigate)
+  const searchPinsKey = searchPins
+    .map((p) => `${p.id}:${p.lat.toFixed(5)}:${p.lng.toFixed(5)}:${p.kind ?? 'search'}`)
+    .join('|');
+
+  useEffect(() => {
+    const map = mapRef.current;
+    for (const m of searchPinMarkersRef.current) m.remove();
+    searchPinMarkersRef.current = [];
+    if (!map || searchPins.length === 0) return;
+
+    const palette: Record<VectorSearchPinKind, { bg: string; svg: string }> = {
+      fuel: {
+        bg: '#f59e0b',
+        svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22h12"/><path d="M4 9h10"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2 2 2 0 0 0 2-2V9.8a2 2 0 0 0-.6-1.4L18 5"/></svg>',
+      },
+      repair: {
+        bg: '#f97316',
+        svg: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+      },
+      parking: {
+        bg: '#2563eb',
+        svg: '<span style="font-size:17px;font-weight:900;line-height:1;color:#fff;">P</span>',
+      },
+      car_wash: {
+        bg: '#06b6d4',
+        svg: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>',
+      },
+      tyres: {
+        bg: '#7c3aed',
+        svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/></svg>',
+      },
+      search: {
+        bg: '#10b981',
+        svg: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
+      },
+    };
+
+    const bounds = new LngLatBounds([effectiveLon, effectiveLat], [effectiveLon, effectiveLat]);
+    const nextMarkers: Marker[] = [];
+
+    for (const pin of searchPins) {
+      if (!Number.isFinite(pin.lat) || !Number.isFinite(pin.lng)) continue;
+      bounds.extend([pin.lng, pin.lat]);
+      const kind: VectorSearchPinKind = pin.kind ?? 'search';
+      const style = palette[kind];
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('aria-label', pin.name);
+      btn.style.display = 'flex';
+      btn.style.flexDirection = 'column';
+      btn.style.alignItems = 'center';
+      btn.style.gap = '2px';
+      btn.style.background = 'transparent';
+      btn.style.border = 'none';
+      btn.style.padding = '0';
+      btn.style.cursor = 'pointer';
+
+      const badge = document.createElement('div');
+      badge.innerHTML = style.svg;
+      badge.style.width = '38px';
+      badge.style.height = '38px';
+      badge.style.borderRadius = '9999px';
+      badge.style.background = style.bg;
+      badge.style.color = '#ffffff';
+      badge.style.border = '2.5px solid #ffffff';
+      badge.style.boxShadow = '0 4px 14px rgba(0,0,0,0.42)';
+      badge.style.display = 'flex';
+      badge.style.alignItems = 'center';
+      badge.style.justifyContent = 'center';
+
+      const tag = document.createElement('span');
+      tag.textContent = pin.name.length > 18 ? `${pin.name.slice(0, 17)}…` : pin.name;
+      tag.style.maxWidth = '128px';
+      tag.style.overflow = 'hidden';
+      tag.style.textOverflow = 'ellipsis';
+      tag.style.whiteSpace = 'nowrap';
+      tag.style.padding = '1px 6px';
+      tag.style.borderRadius = '6px';
+      tag.style.background = themeRef.current === 'dark' ? 'rgba(24,27,34,0.9)' : 'rgba(255,255,255,0.92)';
+      tag.style.color = themeRef.current === 'dark' ? '#f4f4f5' : '#18181b';
+      tag.style.fontSize = '10px';
+      tag.style.fontWeight = '700';
+      tag.style.boxShadow = '0 2px 6px rgba(0,0,0,0.28)';
+
+      btn.appendChild(badge);
+      btn.appendChild(tag);
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        selectSearchPinRef.current?.(pin);
+      });
+
+      const marker = new Marker({ element: btn, anchor: 'bottom' })
+        .setLngLat([pin.lng, pin.lat])
+        .addTo(map);
+      nextMarkers.push(marker);
+    }
+
+    searchPinMarkersRef.current = nextMarkers;
+
+    if (nextMarkers.length > 0 && !destination) {
+      map.fitBounds(bounds, {
+        padding: { top: 68, bottom: 92, left: 420, right: 64 },
+        maxZoom: 15.2,
+        pitch: view3DRef.current ? 24 : 0,
+        bearing: 0,
+        duration: resolveMapRenderConfig(prefsRef.current, isCoarsePointerRef.current)
+          .effectiveAnimations
+          ? 420
+          : 0,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchPinsKey]);
+
   if (webglUnavailable) {
     return (
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-zinc-100/90 dark:bg-[#1a1d24] text-zinc-600 dark:text-zinc-300 px-6 text-center">
@@ -1979,7 +2134,6 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
           activePmtiles ? 'PMTiles' : '© OpenFreeMap',
           'OSM',
           ...(preferences.showWeatherRadar && radarUrl ? ['RainViewer'] : []),
-          ...(preferences.showHillshade ? ['AWS Terrain'] : []),
         ].join(' · ')}
       </span>
     </div>

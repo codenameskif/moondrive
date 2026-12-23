@@ -7,6 +7,7 @@ import {
   Copy,
   Download,
   FlaskConical,
+  Layers,
   Minus,
   OctagonAlert,
   Play,
@@ -56,8 +57,12 @@ import { formatNumber, t, useLang } from '../utils/i18n';
 import { formatCodeCountRu } from '../utils/units';
 import { useTimedConfirm } from '../hooks/useTimedConfirm';
 import { NumericInput } from './NumericInput';
+import { VehicleBusInspector } from './VehicleBusInspector';
+import { VehicleHealthCard } from './VehicleHealthCard';
+import { useVehicleBusSnapshot } from '../contexts/VehicleBusContext';
+import { computeVehicleHealth } from '../utils/vehicleHealth';
 
-export type ObdConsoleTab = 'live' | 'dtc' | 'custom' | 'log';
+export type ObdConsoleTab = 'live' | 'bus' | 'dtc' | 'custom' | 'log';
 
 interface ObdTelemetryConsoleProps {
   canStatus: CanBusStatus;
@@ -246,6 +251,20 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
     }
     return canStatus.dtcCount ?? canStatus.dtcCodes.length;
   }, [canStatus.dtcCodes.length, canStatus.dtcCount, obdState.dtc]);
+
+  const busSnapshot = useVehicleBusSnapshot();
+
+  const healthReport = useMemo(
+    () =>
+      computeVehicleHealth({
+        busSnapshot,
+        obdState,
+        thresholds,
+        alertsEnabled: obdAlertsEnabled,
+        tempUnit,
+      }),
+    [busSnapshot, obdState, thresholds, obdAlertsEnabled, tempUnit],
+  );
 
   const driftReport = useMemo(
     () =>
@@ -625,6 +644,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
           {(
             [
               { id: 'live', label: t('Датчики'), icon: <Activity className="w-4 h-4 shrink-0" /> },
+              { id: 'bus', label: t('Шина данных'), icon: <Layers className="w-4 h-4 shrink-0" /> },
               {
                 id: 'dtc',
                 label: isConnected ? t('Ошибки DTC ({})', totalDtcCount) : t('Ошибки DTC'),
@@ -690,6 +710,11 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 </button>
               </div>
             )}
+
+            <VehicleHealthCard
+              report={healthReport}
+              onOpenDtcTab={() => setTab('dtc')}
+            />
 
             {/* Quick Summary Strip */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs font-mono-tabular">
@@ -1651,6 +1676,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
             </div>
           </div>
         )}
+        {tab === 'bus' && <VehicleBusInspector />}
         </div>
       </div>
     </div>

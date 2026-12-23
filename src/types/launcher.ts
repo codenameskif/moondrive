@@ -53,7 +53,8 @@ export type WidgetId =
   | 'vehicle_metrics'
   | 'calendar'
   | 'engine_warmup'
-  | 'maintenance';
+  | 'maintenance'
+  | 'vehicle_health';
 
 export type VehicleMetricKey =
   | 'range'

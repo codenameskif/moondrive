@@ -1,10 +1,46 @@
 import { QUICK_MAP_OPTIONS } from '../data/settingsCatalog';
 import type { QuickMapAppTarget } from '../types/launcher';
-import { getNativeBridge } from './nativeBridge';
+import type { InstalledAndroidApp } from '../types/nativeBridge';
+import { getNativeBridge, parseBridgePayload } from './nativeBridge';
 import { t } from './i18n';
 
 export function getNavigatorLabel(target: QuickMapAppTarget): string {
   return t(QUICK_MAP_OPTIONS.find((opt) => opt.id === target)?.label ?? 'Карты');
+}
+
+export function getNavigatorPackageCandidates(target: QuickMapAppTarget): string[] {
+  switch (target) {
+    case 'yandex':
+      return ['ru.yandex.yandexmaps', 'ru.yandex.yandexnavi'];
+    case '2gis':
+      return ['ru.dublgis.dgismobile'];
+    case 'waze':
+      return ['com.waze'];
+    case 'google':
+      return ['com.google.android.apps.maps'];
+  }
+}
+
+export function resolveNavigatorAppIconUrl(target: QuickMapAppTarget): string | null {
+  try {
+    const bridge = getNativeBridge();
+    if (!bridge?.getInstalledApps) return null;
+    const apps = parseBridgePayload<InstalledAndroidApp[]>(bridge.getInstalledApps());
+    if (!Array.isArray(apps) || apps.length === 0) return null;
+    const candidates = getNavigatorPackageCandidates(target);
+    for (const pkg of candidates) {
+      const match = apps.find(
+        (app) =>
+          app.packageName === pkg &&
+          typeof app.iconDataUrl === 'string' &&
+          app.iconDataUrl.trim().length > 0,
+      );
+      if (match?.iconDataUrl) return match.iconDataUrl;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function buildExternalNavigatorUrl(

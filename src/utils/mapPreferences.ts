@@ -10,10 +10,10 @@ export interface MapPreferences {
   markerOffset: MapMarkerOffset;
   perfMode: MapPerfMode;
   show3dBuildings: boolean;
+  showHouseNumbers: boolean;
   smoothAnimations: boolean;
   headlightBeam: boolean;
   headlightBeamNightOnly: boolean;
-  showHillshade: boolean;
   showHazards: boolean;
   showSharpBends: boolean;
   autoReroute: boolean;
@@ -33,10 +33,10 @@ export const DEFAULT_MAP_PREFERENCES: MapPreferences = {
   markerOffset: 'bottom',
   perfMode: 'auto',
   show3dBuildings: true,
+  showHouseNumbers: true,
   smoothAnimations: true,
   headlightBeam: true,
   headlightBeamNightOnly: true,
-  showHillshade: false,
   showHazards: true,
   showSharpBends: true,
   autoReroute: true,
@@ -89,6 +89,10 @@ export function loadMapPreferences(): MapPreferences {
         typeof parsed.show3dBuildings === 'boolean'
           ? parsed.show3dBuildings
           : DEFAULT_MAP_PREFERENCES.show3dBuildings,
+      showHouseNumbers:
+        typeof parsed.showHouseNumbers === 'boolean'
+          ? parsed.showHouseNumbers
+          : DEFAULT_MAP_PREFERENCES.showHouseNumbers,
       smoothAnimations:
         typeof parsed.smoothAnimations === 'boolean'
           ? parsed.smoothAnimations
@@ -101,10 +105,6 @@ export function loadMapPreferences(): MapPreferences {
         typeof parsed.headlightBeamNightOnly === 'boolean'
           ? parsed.headlightBeamNightOnly
           : DEFAULT_MAP_PREFERENCES.headlightBeamNightOnly,
-      showHillshade:
-        typeof parsed.showHillshade === 'boolean'
-          ? parsed.showHillshade
-          : DEFAULT_MAP_PREFERENCES.showHillshade,
       showHazards:
         typeof parsed.showHazards === 'boolean'
           ? parsed.showHazards
