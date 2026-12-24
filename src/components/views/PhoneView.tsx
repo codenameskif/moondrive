@@ -6,7 +6,6 @@ import {
   PhoneIncoming,
   PhoneMissed,
   PhoneOutgoing,
-  PhoneOff,
   Plus,
   RefreshCw,
   Search,

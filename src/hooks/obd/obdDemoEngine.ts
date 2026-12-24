@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
 import type {
-  CanBusStatus,
   CarTelemetry,
   ObdDemoScenario,
   ObdLogEntry,

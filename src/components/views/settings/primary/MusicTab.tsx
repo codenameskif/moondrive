@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { CheckCircle2, Minus, Play, Plus } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { QUICK_MUSIC_OPTIONS } from "../../../../data/settingsCatalog";
 import type { LauncherSettings, SpeedVolumeSourceMode } from "../../../../types/launcher";
 import type { NativePermissionsSnapshot } from "../../../../types/nativeBridge";
@@ -24,7 +24,6 @@ export const MusicTab = React.memo<MusicTabProps>(({
   permissionsState,
   onRecheckPermissions,
   onUpdateSettings,
-  onScrollTop,
   speedVolumeStatus,
 }) => {
   useLang();

@@ -679,7 +679,7 @@ export const AppsWidget = React.memo<AppsWidgetProps>(({
  onClick={() => goToPage(page - 1)}
  disabled={page === 0}
  aria-label={t('Предыдущая страница')}
- className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-[#333742] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer car-transition"
+ className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.08] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer car-transition"
  >
  <ChevronLeft className="w-3.5 h-3.5"/>
  </button>
@@ -688,7 +688,7 @@ export const AppsWidget = React.memo<AppsWidgetProps>(({
  onClick={() => goToPage(page + 1)}
  disabled={page === pageCount - 1}
  aria-label={t('Следующая страница')}
- className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-[#333742] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer car-transition"
+ className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.08] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer car-transition"
  >
  <ChevronRight className="w-3.5 h-3.5"/>
  </button>

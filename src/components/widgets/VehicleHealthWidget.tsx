@@ -67,8 +67,8 @@ export const VehicleHealthWidget = React.memo<VehicleHealthWidgetProps>(({
           : isColumn
             ? 'p-3.5 sm:p-4 gap-3'
             : isExpandedStyle
-              ? 'p-3.5 gap-2.5'
-              : 'p-3 gap-2'
+              ? 'p-3.5 lg:p-4 gap-2.5'
+              : 'p-3 lg:p-3.5 gap-2'
       }`}
     >
       {/* Header */}
@@ -112,7 +112,7 @@ export const VehicleHealthWidget = React.memo<VehicleHealthWidgetProps>(({
                 {report.subline}
               </div>
             </div>
-            <span className="mt-1 px-3.5 py-2 rounded-xl bg-white dark:bg-[#2A2D36] text-xs font-semibold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5 shadow-sm">
+            <span className="mt-1 px-3.5 py-2 rounded-xl bg-white dark:bg-[#262626] text-xs font-semibold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5 shadow-sm">
               <ShieldAlert className="w-3.5 h-3.5" />
               {t('Открыть диагностику')}
             </span>

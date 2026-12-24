@@ -359,7 +359,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       aria-modal="true"
       aria-label={t('Экран режима вождения')}
       data-gesture-surface="true"
-      className={`dark absolute inset-0 z-[65] flex flex-col justify-between bg-[#0B0D11] text-white select-none overflow-hidden ${
+      className={`dark absolute inset-0 z-[65] flex flex-col justify-between bg-[#101010] text-white select-none overflow-hidden ${
         reduceMotion ? '' : 'md-driving-spring-in'
       }`}
     >
@@ -368,7 +368,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
         <div className="w-full h-full opacity-50">
           <LauncherBackground style={backgroundStyle} variant="driving" />
         </div>
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_48%,rgba(11,13,17,0.82)_0%,rgba(11,13,17,0.56)_46%,rgba(11,13,17,0.86)_100%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_48%,rgba(16,16,16,0.82)_0%,rgba(16,16,16,0.56)_46%,rgba(16,16,16,0.86)_100%)]" />
       </div>
 
       {/* Top Row: Time + Weather on left, Exit test + Hold-to-unlock on right */}

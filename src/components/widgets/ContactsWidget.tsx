@@ -276,7 +276,7 @@ export const ContactsWidget = React.memo<ContactsWidgetProps>(({
  <div
  data-gesture-ignore="true"
  onClick={(e) => e.stopPropagation()}
- className="w-full max-w-xl rounded-2xl sm:rounded-3xl bg-white dark:bg-[#22252D] p-3.5 sm:p-4 shadow-2xl text-zinc-900 dark:text-zinc-100 flex flex-col gap-2.5 max-h-full overflow-hidden"
+          className="w-full max-w-xl rounded-2xl sm:rounded-3xl bg-white dark:bg-[#1A1A1A] p-3.5 sm:p-4 shadow-2xl text-zinc-900 dark:text-zinc-100 flex flex-col gap-2.5 max-h-full overflow-hidden"
  >
  {/* Modal Header */}
  <div className="flex items-center justify-between gap-2.5 shrink-0">
@@ -297,7 +297,7 @@ export const ContactsWidget = React.memo<ContactsWidgetProps>(({
  onClick={() => setPickerOpen(false)}
  aria-label={t('Закрыть')}
  title={t('Закрыть')}
- className="w-9 h-9 rounded-xl grid place-items-center text-zinc-500 hover:text-zinc-900 dark:hover:text-white bg-zinc-100/80 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 cursor-pointer car-transition shrink-0"
+                className="w-9 h-9 rounded-xl grid place-items-center text-zinc-500 hover:text-zinc-900 dark:hover:text-white bg-zinc-100/80 dark:bg-[#222222] hover:bg-zinc-200 dark:hover:bg-[#2A2A2A] cursor-pointer car-transition shrink-0"
  >
  <X className="w-4 h-4"/>
  </button>
@@ -371,17 +371,17 @@ export const ContactsWidget = React.memo<ContactsWidgetProps>(({
  value={search}
  onChange={(e) => setSearch(e.target.value)}
  placeholder={t('Поиск контакта или номера...')}
- className="w-full h-9 pl-8 pr-3 rounded-xl bg-zinc-100 dark:bg-[#1a1d24] text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-[var(--accent-color)]"
- />
- </div>
- <button
- type="button"
- onClick={() => setAddFormOpen((v) => !v)}
- className={`h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer car-transition ${
- addFormOpen
- ? 'bg-zinc-200 dark:bg-zinc-700 text-zinc-900 dark:text-white'
- : 'bg-zinc-100 dark:bg-[#333742] text-zinc-800 dark:text-zinc-100 hover:bg-zinc-200 dark:hover:bg-zinc-700'
- }`}
+                  className="w-full h-9 pl-8 pr-3 rounded-xl bg-zinc-100 dark:bg-[#141414] text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-[var(--accent-color)]"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddFormOpen((v) => !v)}
+                className={`h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer car-transition ${
+                  addFormOpen
+                    ? 'bg-zinc-200 dark:bg-[#2E2E2E] text-zinc-900 dark:text-white'
+                    : 'bg-zinc-100 dark:bg-[#222222] text-zinc-800 dark:text-zinc-100 hover:bg-zinc-200 dark:hover:bg-[#2A2A2A]'
+                }`}
  >
  <UserPlus className="w-3.5 h-3.5 text-[var(--accent-color)]"/>
  <span>{t('Новый контакт')}</span>
@@ -392,24 +392,24 @@ export const ContactsWidget = React.memo<ContactsWidgetProps>(({
  {addFormOpen && (
  <form
  onSubmit={handleAddAndPin}
- className="rounded-xl bg-zinc-100/80 dark:bg-[#1b1e25] p-2 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-1.5 shrink-0"
- >
- <input
- type="text"
- value={newName}
- onChange={(e) => setNewName(e.target.value)}
- placeholder={t('Имя контакта')}
- maxLength={64}
- className="min-w-0 w-full h-9 px-2.5 rounded-lg bg-white dark:bg-[#22252D] text-xs sm:text-sm focus:outline-none focus:border-[var(--accent-color)]"
- />
- <input
- type="tel"
- value={newNumber}
- onChange={(e) => setNewNumber(e.target.value)}
- placeholder={t('Номер телефона')}
- maxLength={32}
- required
- className="min-w-0 w-full h-9 px-2.5 rounded-lg bg-white dark:bg-[#22252D] text-xs sm:text-sm font-mono-tabular focus:outline-none focus:border-[var(--accent-color)]"
+                className="rounded-xl bg-zinc-100/80 dark:bg-[#161616] p-2 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-1.5 shrink-0"
+              >
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder={t('Имя контакта')}
+                  maxLength={64}
+                  className="min-w-0 w-full h-9 px-2.5 rounded-lg bg-white dark:bg-[#222222] text-xs sm:text-sm focus:outline-none focus:border-[var(--accent-color)]"
+                />
+                <input
+                  type="tel"
+                  value={newNumber}
+                  onChange={(e) => setNewNumber(e.target.value)}
+                  placeholder={t('Номер телефона')}
+                  maxLength={32}
+                  required
+                  className="min-w-0 w-full h-9 px-2.5 rounded-lg bg-white dark:bg-[#222222] text-xs sm:text-sm font-mono-tabular focus:outline-none focus:border-[var(--accent-color)]"
  />
  <button
  type="submit"
@@ -435,7 +435,7 @@ export const ContactsWidget = React.memo<ContactsWidgetProps>(({
  <button
  type="button"
  onClick={() => setAddFormOpen(true)}
- className="h-9 px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-semibold text-zinc-900 dark:text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 px-3 rounded-xl bg-zinc-100 dark:bg-[#222222] text-xs font-semibold text-zinc-900 dark:text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer"
  >
  <Plus className="w-3.5 h-3.5 text-[var(--accent-color)]"/>
  {t('Добавить вручную')}
@@ -478,7 +478,7 @@ export const ContactsWidget = React.memo<ContactsWidgetProps>(({
  className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 ${
  selected
  ? 'text-white'
- : 'bg-zinc-100 dark:bg-[#333742] text-zinc-700 dark:text-zinc-200'
+                            : 'bg-zinc-100 dark:bg-[#222222] text-zinc-700 dark:text-zinc-200'
  }`}
  style={
  selected
@@ -516,7 +516,7 @@ export const ContactsWidget = React.memo<ContactsWidgetProps>(({
  setPickerOpen(false);
  onOpenPhone();
  }}
- className="h-9 px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer car-transition"
+                  className="h-9 px-3 rounded-xl bg-zinc-100 dark:bg-[#222222] hover:bg-zinc-200 dark:hover:bg-[#2A2A2A] text-xs font-semibold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer car-transition"
  >
  <Phone className="w-3.5 h-3.5 text-[var(--accent-color)]" fill="currentColor"/>
  <span>{t('Открыть телефон')}</span>
@@ -577,7 +577,7 @@ export const ContactsWidget = React.memo<ContactsWidgetProps>(({
  onClick={openPicker}
  title={t('Настроить контакты')}
  aria-label={t('Настроить контакты')}
- className={`rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-[#333742] car-transition cursor-pointer ${
+                className={`rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.08] car-transition cursor-pointer ${
  isFull ? 'h-8 px-2.5 rounded-xl' : 'w-7 h-7 justify-center'
  }`}
  >

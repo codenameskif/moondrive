@@ -424,5 +424,8 @@ describe('SettingsView separate top-level categories', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Музыка' }));
     expect(screen.queryByText('Жестовое управление свайпами')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Экран' }));
+    expect(screen.queryByText('Виджет «Эко-рейтинг» на главном экране')).not.toBeInTheDocument();
   });
 });

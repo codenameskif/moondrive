@@ -239,10 +239,10 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  : size === 'compact'
  ? isExpandedStyle
  ? 'p-3.5 lg:p-4'
- : 'p-3'
+ : 'p-3 lg:p-3.5'
  : isExpandedStyle
  ? 'p-4'
- : 'p-3'
+ : 'p-3.5 sm:p-4'
  }`}
  >
  {/* COMPACT (1/6): Big Speedometer (no header) + Expand & RPM on right + 3 bottom metrics */}
@@ -701,7 +701,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  <button
  type="button"
  onClick={onMarkRested}
- className="min-h-[30px] px-2.5 rounded-lg bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 cursor-pointer"
+ className="min-h-[30px] px-2.5 rounded-lg bg-zinc-100 dark:bg-[#222222] hover:bg-zinc-200 dark:hover:bg-[#2A2A2A] text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 cursor-pointer"
  >
  {t('Я отдохнул')}
  </button>

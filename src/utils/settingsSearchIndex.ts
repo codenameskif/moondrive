@@ -244,6 +244,13 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     titleKey: 'Звук нажатия кнопок',
     keywords: 'sound click button touch tap feedback ios soft wood glass mechanical звук нажатие кнопки клик отклик вариант стиль мягкий механика стекло дерево',
   },
+  {
+    id: 'sys-demo-trip',
+    category: 'system',
+    categoryLabelKey: 'Основное',
+    titleKey: 'Демо-поездка (без OBD-адаптера)',
+    keywords: 'demo trip gps obd simulation emulator демо поездка симуляция без адаптера',
+  },
 
   // Связь и авто (connections)
   {

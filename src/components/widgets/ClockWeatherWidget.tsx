@@ -139,10 +139,10 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  size === 'compact'
  ? isExpandedStyle
  ? 'p-3.5 lg:p-4'
- : 'p-3'
+ : 'p-3 lg:p-3.5'
  : isExpandedStyle
  ? 'p-4'
- : 'p-3'
+ : 'p-3.5 sm:p-4'
  }`}
  >
  {/* Animated precipitation overlay driven by live weather data */}
@@ -295,9 +295,9 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  onClick={onOpenFullWeather}
  disabled={!onOpenFullWeather}
  title={onOpenFullWeather ? t('Открыть подробный прогноз погоды') : undefined}
- className={`w-full text-left bg-zinc-100/85 dark:bg-[#333742] rounded-2xl p-3 flex flex-col gap-2 car-transition weather-item-in ${
+ className={`w-full text-left bg-zinc-100/85 dark:bg-white/[0.06] rounded-2xl p-3 flex flex-col gap-2 car-transition weather-item-in ${
  onOpenFullWeather
- ? 'cursor-pointer hover:bg-zinc-100/90 dark:hover:bg-[#3a3f4b]'
+ ? 'cursor-pointer hover:bg-zinc-100/90 dark:hover:bg-white/[0.1]'
  : 'cursor-default'
  }`}
  >
@@ -352,7 +352,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
 
  {/* Next Meaningful Shift Card (inspired by Watch complications) */}
  <div
- className="bg-zinc-100/85 dark:bg-[#333742] rounded-xl px-2.5 py-2 flex items-center justify-between gap-2 shrink-0 weather-item-in"
+ className="bg-zinc-100/85 dark:bg-white/[0.06] rounded-xl px-2.5 py-2 flex items-center justify-between gap-2 shrink-0 weather-item-in"
  style={{ animationDelay: '45ms' }}
  >
  <div className="min-w-0">
@@ -394,7 +394,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  {hourlySlots.map((h, idx) => (
  <div
  key={`${h.timeLabel}-${idx}`}
- className="bg-zinc-100/85 dark:bg-[#333742] rounded-xl py-1.5 px-1.5 flex flex-col items-center justify-center gap-0.5 min-w-0 weather-item-in"
+ className="bg-zinc-100/85 dark:bg-white/[0.06] rounded-xl py-1.5 px-1.5 flex flex-col items-center justify-center gap-0.5 min-w-0 weather-item-in"
  style={{ animationDelay: `${85 + idx * 35}ms` }}
  >
  <span className="font-mono-tabular text-[11px] text-zinc-600 dark:text-zinc-400">
@@ -412,7 +412,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
 
  {/* Wind / Humidity + GPS */}
  <div className="space-y-1.5 shrink-0 weather-item-in" style={{ animationDelay: '185ms' }}>
- <div className="bg-zinc-100/85 dark:bg-[#333742] rounded-xl p-2 grid grid-cols-2 gap-2">
+ <div className="bg-zinc-100/85 dark:bg-white/[0.06] rounded-xl p-2 grid grid-cols-2 gap-2">
  <div className="flex items-center gap-1.5 min-w-0">
  <Wind className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0"/>
  <div className="min-w-0">
@@ -433,7 +433,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  </div>
  </div>
 
- <div className="bg-zinc-100/85 dark:bg-[#333742] rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 min-w-0">
+ <div className="bg-zinc-100/85 dark:bg-white/[0.06] rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 min-w-0">
  <div className="flex items-center gap-1.5 min-w-0">
  <Compass className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0"/>
  <span className="text-[11px] font-normal text-zinc-600 dark:text-zinc-400 truncate">

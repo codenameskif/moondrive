@@ -1,7 +1,6 @@
 import type {
   FirstAidKitItem,
   FirstAidSettings,
-  MandatoryGearItem,
   TourniquetTimerState,
 } from '../types/launcher';
 import { getAppLocale, t } from './i18n';

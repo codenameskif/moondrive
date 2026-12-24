@@ -10,7 +10,6 @@ import {
   CloudFog,
   CloudLightning,
   CloudSnow,
-  Droplets,
   LayoutGrid,
   Loader2,
   Navigation,
@@ -19,12 +18,9 @@ import {
   Route,
   Search,
   Snowflake,
-  SquareParking,
   Trash2,
   WifiOff,
-  Wrench,
   X,
-  Disc3,
 } from 'lucide-react';
 import {
   OpenFreeVectorMap,
@@ -78,7 +74,6 @@ import {
   type MapRouteResult,
   type MapShortcutItem,
   type RecentDestinationItem,
-  type RouteManeuver,
 } from '../../utils/mapRouting';
 import {
   fetchNearbyOsmPois,
@@ -118,7 +113,6 @@ import { convertSpeedValue, speedUnitLabel } from '../../utils/units';
 import {
   evaluateRoadWeatherAlert,
   fetchDestinationHourlyForecast,
-  pickForecastForTimestamp,
   type DestinationHourlyPoint,
   type RoadWeatherAlertKind,
 } from '../../utils/mapWeather';
@@ -765,7 +759,20 @@ export const MapView: React.FC<MapViewProps> = ({
       routes,
       selectedRouteIndex,
     };
-    saveActiveRouteDestination(destination, selectedRouteIndex);
+    const selectedRoute = routes[selectedRouteIndex] ?? routes[0] ?? null;
+    saveActiveRouteDestination(
+      destination,
+      selectedRouteIndex,
+      selectedRoute && selectedRoute.coords.length >= 2
+        ? {
+            coords: selectedRoute.coords,
+            distanceMeters: selectedRoute.distanceMeters,
+            durationMillis: selectedRoute.durationMillis,
+            nextManeuver: selectedRoute.nextManeuver,
+            steps: selectedRoute.steps,
+          }
+        : undefined,
+    );
   }, [destination, routes, selectedRouteIndex]);
 
   // Fetch initial routes whenever destination coordinates change (skip when restored from memory)

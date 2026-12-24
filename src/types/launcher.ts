@@ -12,6 +12,7 @@ export type BackgroundStyle =
 export type DockStyle = 'classic' | 'm3-expressive';
 export type DockPosition = 'bottom' | 'left' | 'right';
 export type AccentColor =
+  | 'coral'
   | 'nothing-red'
   | 'periwinkle'
   | 'ocean-slate'

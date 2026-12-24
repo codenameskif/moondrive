@@ -56,11 +56,11 @@ interface EcoTone {
 function getEcoTone(summary: EcoScoreSummary): EcoTone {
  if (summary.sampleCount <= 0) {
  return {
- labelColor: 'text-zinc-500 dark:text-slate-400',
- badgeBg: 'bg-zinc-500/12 dark:bg-slate-400/14',
- accentHex: '#64748B',
- glowPrimary: 'rgba(148, 163, 184, 0.14)',
- glowSecondary: 'rgba(148, 163, 184, 0.06)',
+ labelColor: 'text-zinc-500 dark:text-zinc-400',
+ badgeBg: 'bg-zinc-500/12 dark:bg-white/[0.08]',
+ accentHex: '#71717A',
+ glowPrimary: 'rgba(161, 161, 170, 0.14)',
+ glowSecondary: 'rgba(161, 161, 170, 0.06)',
  };
  }
  if (summary.style === 'smooth') {
@@ -184,10 +184,10 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  isColumn
  ? isExpandedStyle
  ? 'p-4 gap-3'
- : 'p-3.5 gap-2.5'
+ : 'p-3.5 sm:p-4 gap-2.5'
  : isExpandedStyle
- ? 'px-4 pt-3 pb-3.5 gap-2'
- : 'px-3.5 pt-2.5 pb-2.5 gap-1.5'
+ ? 'p-3.5 lg:p-4 gap-2'
+ : 'p-3 lg:p-3.5 gap-1.5'
  }`}
  >
  {/* Ambient radial glow tinted red (bad) / blue (norm) / green (good) */}
@@ -204,7 +204,7 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  {/* Header: Title + colored style label + Reset + Size */}
  <div className="relative z-10 flex items-center justify-between gap-2 shrink-0 min-h-[22px]">
  <div className="flex items-center gap-2 min-w-0">
- <span className="text-xs font-semibold text-zinc-900 dark:text-slate-100 truncate">
+ <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
  {t('Эко-рейтинг')}
  </span>
  <span className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${tone.labelColor}`}>
@@ -222,7 +222,7 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  }}
  title={t('Сбросить эко-рейтинг')}
  aria-label={t('Сбросить эко-рейтинг')}
- className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-500 dark:text-slate-400 hover:text-zinc-900 dark:hover:text-white car-transition cursor-pointer"
+ className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white car-transition cursor-pointer"
  >
  <RotateCcw className="w-3.5 h-3.5"/>
  </button>
@@ -259,11 +259,11 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  <span className="font-mono-tabular font-bold text-[4.25rem] leading-none tracking-tight text-zinc-900 dark:text-white">
  {clampedScore}
  </span>
- <span className="font-mono-tabular text-sm font-semibold text-zinc-500 dark:text-slate-400">
+ <span className="font-mono-tabular text-sm font-semibold text-zinc-500 dark:text-zinc-400">
  / 100
  </span>
  </div>
- <p className="text-xs leading-snug text-zinc-600 dark:text-slate-300/90 max-w-[260px] line-clamp-2">
+ <p className="text-xs leading-snug text-zinc-600 dark:text-zinc-300/90 max-w-[260px] line-clamp-2">
  {tipText}
  </p>
  <svg
@@ -307,15 +307,15 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  </span>
  </div>
  <div className="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
- <div className="flex items-center justify-between gap-2 text-xs leading-[1.28] text-zinc-700 dark:text-slate-200">
+ <div className="flex items-center justify-between gap-2 text-xs leading-[1.28] text-zinc-700 dark:text-zinc-200">
  <span className="truncate">{t('Разгон')}</span>
  <span className="font-mono-tabular font-semibold shrink-0">{summary.accelSmoothPct}%</span>
  </div>
- <div className="flex items-center justify-between gap-2 text-xs leading-[1.28] text-zinc-700 dark:text-slate-200">
+ <div className="flex items-center justify-between gap-2 text-xs leading-[1.28] text-zinc-700 dark:text-zinc-200">
  <span className="truncate">{t('Торможение')}</span>
  <span className="font-mono-tabular font-semibold shrink-0">{summary.brakeSmoothPct}%</span>
  </div>
- <div className="text-[11px] leading-[1.28] text-zinc-500 dark:text-slate-300/85 line-clamp-2 mt-0.5">
+ <div className="text-[11px] leading-[1.28] text-zinc-500 dark:text-zinc-300/85 line-clamp-2 mt-0.5">
  {tipText}
  </div>
  </div>
@@ -328,7 +328,7 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  <div className="grid grid-cols-2 gap-2 shrink-0">
  <div className="rounded-xl bg-black/5 dark:bg-white/5 px-2.5 py-2 min-w-0">
  <div className="flex items-baseline justify-between gap-1">
- <span className="text-[10px] leading-tight text-zinc-500 dark:text-slate-400 truncate">
+ <span className="text-[10px] leading-tight text-zinc-500 dark:text-zinc-400 truncate">
  {t('Разгон')}
  </span>
  <span className="font-mono-tabular text-xs font-bold text-zinc-900 dark:text-white shrink-0">
@@ -343,14 +343,14 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  style={{ width: `${Math.max(4, summary.accelSmoothPct)}%` }}
  />
  </div>
- <div className="text-[9px] font-mono-tabular text-zinc-500 dark:text-slate-400 truncate mt-1">
+ <div className="text-[9px] font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate mt-1">
  {t('Резких: {} · пик {} м/с²', summary.harshAccelCount, peakAccelStr)}
  </div>
  </div>
 
  <div className="rounded-xl bg-black/5 dark:bg-white/5 px-2.5 py-2 min-w-0">
  <div className="flex items-baseline justify-between gap-1">
- <span className="text-[10px] leading-tight text-zinc-500 dark:text-slate-400 truncate">
+ <span className="text-[10px] leading-tight text-zinc-500 dark:text-zinc-400 truncate">
  {t('Торможение')}
  </span>
  <span className="font-mono-tabular text-xs font-bold text-zinc-900 dark:text-white shrink-0">
@@ -365,7 +365,7 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  style={{ width: `${Math.max(4, summary.brakeSmoothPct)}%` }}
  />
  </div>
- <div className="text-[9px] font-mono-tabular text-zinc-500 dark:text-slate-400 truncate mt-1">
+ <div className="text-[9px] font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate mt-1">
  {t('Резких: {} · пик {} м/с²', summary.harshBrakeCount, peakBrakeStr)}
  </div>
  </div>
@@ -373,18 +373,18 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  <div className="rounded-xl bg-black/5 dark:bg-white/5 px-2.5 py-2 min-w-0">
  {showObdRow ? (
  <>
- <div className="text-[10px] leading-tight text-zinc-500 dark:text-slate-400 truncate">
+ <div className="text-[10px] leading-tight text-zinc-500 dark:text-zinc-400 truncate">
  {t('Обороты · дроссель')}
  </div>
  <div className="flex items-baseline gap-1 mt-0.5">
  <span className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-white">
  {rpm !== null && Number.isFinite(rpm) ? Math.round(rpm) : '—'}
  </span>
- <span className="text-[10px] text-zinc-500 dark:text-slate-400">
+ <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
  {t('об/мин')}
  </span>
  </div>
- <div className="text-[9px] font-mono-tabular text-zinc-500 dark:text-slate-400 truncate mt-0.5">
+ <div className="text-[9px] font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
  {t(
  'Дроссель: {} · Нагр.: {}',
  thr !== null && Number.isFinite(thr) ? `${Math.round(thr)}%` : '—',
@@ -394,18 +394,18 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  </>
  ) : (
  <>
- <div className="text-[10px] leading-tight text-zinc-500 dark:text-slate-400 truncate">
+ <div className="text-[10px] leading-tight text-zinc-500 dark:text-zinc-400 truncate">
  {t('Датчик · скорость')}
  </div>
  <div className="flex items-baseline gap-1 mt-0.5">
  <span className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-white">
  {speedConverted !== null ? Math.round(speedConverted) : '—'}
  </span>
- <span className="text-[10px] text-zinc-500 dark:text-slate-400">
+ <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
  {speedUnitLabel(speedUnit)}
  </span>
  </div>
- <div className="text-[9px] font-mono-tabular text-zinc-500 dark:text-slate-400 truncate mt-0.5">
+ <div className="text-[9px] font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
  {t('Режим GPS · превышений: {}', summary.overspeedCount)}
  </div>
  </>
@@ -413,18 +413,18 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  </div>
 
  <div className="rounded-xl bg-black/5 dark:bg-white/5 px-2.5 py-2 min-w-0">
- <div className="text-[10px] leading-tight text-zinc-500 dark:text-slate-400 truncate">
+ <div className="text-[10px] leading-tight text-zinc-500 dark:text-zinc-400 truncate">
  {t('Динамика ({})', dynPhaseLabel)}
  </div>
  <div className="flex items-baseline gap-1 mt-0.5">
  <span className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-white">
  {formatAccelSigned(currentDyn)}
  </span>
- <span className="text-[10px] text-zinc-500 dark:text-slate-400">
+ <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
  {t('м/с²')}
  </span>
  </div>
- <div className="text-[9px] font-mono-tabular text-zinc-500 dark:text-slate-400 truncate mt-0.5">
+ <div className="text-[9px] font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
  {cons !== null && Number.isFinite(cons)
  ? t('Расход: {} л/100', cons.toFixed(1))
  : t('Выс. об/мин: {} · прев.: {}', summary.highRpmCount, summary.overspeedCount)}
@@ -435,7 +435,7 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
 
  {/* 0 — Red / Blue / Green spectrum bar — 100 */}
  <div className="flex items-center gap-2 shrink-0 min-w-0 pb-0.5">
- <span className="text-[11px] font-mono-tabular text-zinc-600 dark:text-slate-300/90 whitespace-nowrap shrink-0">
+ <span className="text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-300/90 whitespace-nowrap shrink-0">
  0
  </span>
  <div className="relative flex-1 h-2 rounded-full eco-spectrum-bar min-w-[40px]">
@@ -446,7 +446,7 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  style={{ left: `${clampedScore}%` }}
  />
  </div>
- <span className="text-[11px] font-mono-tabular text-zinc-600 dark:text-slate-300/90 whitespace-nowrap shrink-0">
+ <span className="text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-300/90 whitespace-nowrap shrink-0">
  100
  </span>
  </div>

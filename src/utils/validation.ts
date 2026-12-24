@@ -90,6 +90,7 @@ const VALID_CAR_BRAND_LOGOS: CarBrandLogoId[] = [
   'haval',
 ];
 const VALID_ACCENTS: AccentColor[] = [
+  'coral',
   'nothing-red',
   'periwinkle',
   'ocean-slate',

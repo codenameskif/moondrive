@@ -59,7 +59,7 @@ function signedAngleDeltaDeg(fromDeg: number, toDeg: number): number {
   return ((((toDeg - fromDeg) % 360) + 540) % 360) - 180;
 }
 
-function computeSegmentBearingDeg(
+export function computeSegmentBearingDeg(
   lat1: number,
   lng1: number,
   lat2: number,
@@ -761,29 +761,171 @@ export function computeNextTurnArrow(
   return { lat: at[0], lng: at[1], bearingDeg };
 }
 
+export interface PersistedActiveRouteSummary {
+  coords: [number, number][];
+  distanceMeters: number;
+  durationMillis: number;
+  nextManeuver?: RouteManeuver | null;
+  steps?: RouteManeuver[];
+}
+
 export interface PersistedRouteTarget {
   destination: { name: string; address?: string; lat: number; lng: number };
   selectedRouteIndex: number;
   savedAt: number;
+  route?: PersistedActiveRouteSummary;
 }
 
 export const ACTIVE_ROUTE_STORAGE_KEY = 'moondrive:active-route:v1';
+export const ACTIVE_ROUTE_UPDATED_EVENT = 'moondrive:active-route-updated';
 const ACTIVE_ROUTE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const MAX_PERSISTED_ROUTE_COORDS = 900;
+
+let cachedFullRoute: PersistedActiveRouteSummary | null = null;
+let cachedFullRouteKey = '';
+
+function makeRouteCacheKey(
+  destination: { lat: number; lng: number },
+  selectedRouteIndex: number,
+): string {
+  return `${destination.lat.toFixed(6)},${destination.lng.toFixed(6)}:${selectedRouteIndex}`;
+}
+
+function downsampleRouteCoords(coords: [number, number][]): [number, number][] {
+  if (coords.length <= MAX_PERSISTED_ROUTE_COORDS) {
+    return coords.map(([la, lo]) => [Number(la.toFixed(5)), Number(lo.toFixed(5))]);
+  }
+  const sampled: [number, number][] = [];
+  const step = (coords.length - 1) / (MAX_PERSISTED_ROUTE_COORDS - 1);
+  for (let i = 0; i < MAX_PERSISTED_ROUTE_COORDS - 1; i += 1) {
+    const pt = coords[Math.round(i * step)];
+    sampled.push([Number(pt[0].toFixed(5)), Number(pt[1].toFixed(5))]);
+  }
+  const last = coords[coords.length - 1];
+  sampled.push([Number(last[0].toFixed(5)), Number(last[1].toFixed(5))]);
+  return sampled;
+}
+
+function sanitizePersistedManeuver(raw: unknown): RouteManeuver | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Partial<RouteManeuver>;
+  if (typeof m.type !== 'string' || typeof m.label !== 'string') return null;
+  const location: [number, number] | undefined =
+    Array.isArray(m.location) &&
+    m.location.length >= 2 &&
+    typeof m.location[0] === 'number' &&
+    typeof m.location[1] === 'number' &&
+    Number.isFinite(m.location[0]) &&
+    Number.isFinite(m.location[1])
+      ? [Number(m.location[0].toFixed(5)), Number(m.location[1].toFixed(5))]
+      : undefined;
+  return {
+    type: m.type,
+    ...(typeof m.modifier === 'string' ? { modifier: m.modifier } : {}),
+    streetName: typeof m.streetName === 'string' ? m.streetName : '',
+    distanceMeters:
+      typeof m.distanceMeters === 'number' && Number.isFinite(m.distanceMeters)
+        ? Math.max(0, Math.round(m.distanceMeters))
+        : 0,
+    ...(typeof m.cumDistanceM === 'number' && Number.isFinite(m.cumDistanceM)
+      ? { cumDistanceM: Math.max(0, Math.round(m.cumDistanceM)) }
+      : {}),
+    ...(location ? { location } : {}),
+    label: m.label,
+  };
+}
+
+function sanitizePersistedSteps(raw: unknown): RouteManeuver[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const out: RouteManeuver[] = [];
+  for (const item of raw) {
+    const clean = sanitizePersistedManeuver(item);
+    if (clean) out.push(clean);
+    if (out.length >= 160) break;
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function sanitizePersistedRouteSummary(raw: unknown): PersistedActiveRouteSummary | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const candidate = raw as Partial<PersistedActiveRouteSummary>;
+  if (!Array.isArray(candidate.coords) || candidate.coords.length < 2) return undefined;
+  const coords: [number, number][] = [];
+  for (const pt of candidate.coords) {
+    if (
+      Array.isArray(pt) &&
+      pt.length >= 2 &&
+      typeof pt[0] === 'number' &&
+      typeof pt[1] === 'number' &&
+      Number.isFinite(pt[0]) &&
+      Number.isFinite(pt[1])
+    ) {
+      coords.push([pt[0], pt[1]]);
+    }
+  }
+  if (coords.length < 2) return undefined;
+  const nextManeuver = sanitizePersistedManeuver(candidate.nextManeuver);
+  const steps = sanitizePersistedSteps(candidate.steps);
+  return {
+    coords,
+    distanceMeters:
+      typeof candidate.distanceMeters === 'number' && Number.isFinite(candidate.distanceMeters)
+        ? Math.max(0, candidate.distanceMeters)
+        : 0,
+    durationMillis:
+      typeof candidate.durationMillis === 'number' && Number.isFinite(candidate.durationMillis)
+        ? Math.max(0, candidate.durationMillis)
+        : 0,
+    ...(nextManeuver ? { nextManeuver } : {}),
+    ...(steps ? { steps } : {}),
+  };
+}
+
+function emitActiveRouteUpdated(): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new Event(ACTIVE_ROUTE_UPDATED_EVENT));
+  }
+}
 
 export function saveActiveRouteDestination(
   destination: { name: string; address?: string; lat: number; lng: number },
   selectedRouteIndex = 0,
+  route?: PersistedActiveRouteSummary,
 ): void {
+  const validRoute =
+    route && Array.isArray(route.coords) && route.coords.length >= 2 ? route : undefined;
+  if (validRoute) {
+    cachedFullRoute = validRoute;
+    cachedFullRouteKey = makeRouteCacheKey(destination, selectedRouteIndex);
+  } else {
+    cachedFullRoute = null;
+    cachedFullRouteKey = '';
+  }
+
   try {
+    const cleanNext = sanitizePersistedManeuver(validRoute?.nextManeuver);
+    const cleanSteps = sanitizePersistedSteps(validRoute?.steps);
     const payload: PersistedRouteTarget = {
       destination,
       selectedRouteIndex,
       savedAt: Date.now(),
+      ...(validRoute
+        ? {
+            route: {
+              coords: downsampleRouteCoords(validRoute.coords),
+              distanceMeters: validRoute.distanceMeters,
+              durationMillis: validRoute.durationMillis,
+              ...(cleanNext ? { nextManeuver: cleanNext } : {}),
+              ...(cleanSteps ? { steps: cleanSteps } : {}),
+            },
+          }
+        : {}),
     };
     localStorage.setItem(ACTIVE_ROUTE_STORAGE_KEY, JSON.stringify(payload));
   } catch {
     // Ignore storage quota / privacy errors
   }
+  emitActiveRouteUpdated();
 }
 
 export function loadActiveRouteDestination(nowMs: number = Date.now()): PersistedRouteTarget | null {
@@ -805,8 +947,20 @@ export function loadActiveRouteDestination(nowMs: number = Date.now()): Persiste
     const savedAt = typeof parsed.savedAt === 'number' ? parsed.savedAt : 0;
     if (!savedAt || nowMs - savedAt > ACTIVE_ROUTE_MAX_AGE_MS) {
       localStorage.removeItem(ACTIVE_ROUTE_STORAGE_KEY);
+      cachedFullRoute = null;
+      cachedFullRouteKey = '';
       return null;
     }
+    const selectedRouteIndex =
+      typeof parsed.selectedRouteIndex === 'number' && parsed.selectedRouteIndex >= 0
+        ? Math.floor(parsed.selectedRouteIndex)
+        : 0;
+    const key = makeRouteCacheKey(dest, selectedRouteIndex);
+    const persistedRoute =
+      cachedFullRoute && cachedFullRouteKey === key
+        ? cachedFullRoute
+        : sanitizePersistedRouteSummary(parsed.route);
+
     return {
       destination: {
         name: dest.name,
@@ -814,11 +968,9 @@ export function loadActiveRouteDestination(nowMs: number = Date.now()): Persiste
         lat: dest.lat,
         lng: dest.lng,
       },
-      selectedRouteIndex:
-        typeof parsed.selectedRouteIndex === 'number' && parsed.selectedRouteIndex >= 0
-          ? Math.floor(parsed.selectedRouteIndex)
-          : 0,
+      selectedRouteIndex,
       savedAt,
+      ...(persistedRoute ? { route: persistedRoute } : {}),
     };
   } catch {
     return null;
@@ -826,11 +978,14 @@ export function loadActiveRouteDestination(nowMs: number = Date.now()): Persiste
 }
 
 export function clearActiveRouteDestination(): void {
+  cachedFullRoute = null;
+  cachedFullRouteKey = '';
   try {
     localStorage.removeItem(ACTIVE_ROUTE_STORAGE_KEY);
   } catch {
     // Ignore
   }
+  emitActiveRouteUpdated();
 }
 
 export interface UpcomingRouteSignMatch {

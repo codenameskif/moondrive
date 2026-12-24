@@ -119,6 +119,8 @@ export interface SecondaryTabsProps {
   onOpenDevicePairing?: (tab?: 'bluetooth' | 'obd' | 'tpms') => void;
   onOpenFirstRunWizard?: () => void;
   onToggleDemoObd: () => void;
+  demoTripActive?: boolean;
+  onToggleDemoTrip?: () => void;
   onOpenTelemetryModal: () => void;
   onConnectWsCan: (url: string) => void;
   onDisconnectCan: () => void;
@@ -179,6 +181,8 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
   onOpenDevicePairing,
   onOpenFirstRunWizard,
   onToggleDemoObd,
+  demoTripActive = false,
+  onToggleDemoTrip,
   onOpenTelemetryModal,
   onConnectWsCan,
   onDisconnectCan,
@@ -666,6 +670,8 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
         platformVendorBadge={platformVendorBadge}
         onRequestDefaultLauncher={onRequestDefaultLauncher}
         onUpdateSettings={onUpdateSettings}
+        demoTripActive={demoTripActive}
+        onToggleDemoTrip={onToggleDemoTrip}
       />
     );
   }
@@ -711,6 +717,8 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
         onTriggerTpmsReconnect={onTriggerTpmsReconnect}
         onOpenDevicePairing={onOpenDevicePairing}
         onToggleDemoObd={onToggleDemoObd}
+        demoTripActive={demoTripActive}
+        onToggleDemoTrip={onToggleDemoTrip}
         onOpenTelemetryModal={onOpenTelemetryModal}
         onConnectWsCan={onConnectWsCan}
         onDisconnectCan={onDisconnectCan}

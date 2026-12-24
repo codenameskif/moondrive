@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import React from 'react';
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../data/defaults';

@@ -142,7 +142,7 @@ export const EngineWarmupWidget = React.memo<EngineWarmupWidgetProps>(({
  key={mark}
  aria-hidden="true"
  style={{ left: `${mark}%` }}
- className="pointer-events-none absolute top-0 bottom-0 w-[1.5px] -translate-x-1/2 bg-[#F4F5F7]/85 dark:bg-[#21232A]/85"
+ className="pointer-events-none absolute top-0 bottom-0 w-[1.5px] -translate-x-1/2 bg-[#F6F6F6]/85 dark:bg-[#121212]/85"
  />
  ))}
  </div>

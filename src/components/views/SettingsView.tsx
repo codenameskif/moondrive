@@ -187,6 +187,8 @@ interface SettingsViewProps {
   onOpenDevicePairing?: (tab?: DevicePairingTab) => void;
   onOpenFirstRunWizard?: () => void;
   onToggleDemoObd: () => void;
+  demoTripActive?: boolean;
+  onToggleDemoTrip?: () => void;
   onOpenTelemetryModal: () => void;
   onConnectWsCan: (url: string) => void;
   onDisconnectCan: () => void;
@@ -257,6 +259,8 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   onOpenDevicePairing,
   onOpenFirstRunWizard,
   onToggleDemoObd,
+  demoTripActive = false,
+  onToggleDemoTrip,
   onOpenTelemetryModal,
   onConnectWsCan,
   onDisconnectCan,
@@ -536,7 +540,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                   className={`min-h-[48px] px-3.5 rounded-xl flex items-center gap-2.5 text-left text-xs sm:text-sm font-medium car-transition cursor-pointer whitespace-nowrap shrink-0 ${
                     active
                       ? 'md-dock-btn-active'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-[#333742]/80'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-white/[0.06]'
                   }`}
                 >
                   {item.icon}
@@ -562,7 +566,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('Поиск по настройкам…')}
               aria-label={t('Поиск по настройкам')}
-              className="w-full h-11 pl-10 pr-10 rounded-xl bg-zinc-50 dark:bg-[#333742] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:bg-zinc-100 dark:focus:bg-[#3a3f4b] [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:appearance-none [&::-ms-clear]:hidden"
+              className="w-full h-11 pl-10 pr-10 rounded-xl bg-zinc-100/80 dark:bg-[#222222] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:bg-zinc-100 dark:focus:bg-[#282828] [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:appearance-none [&::-ms-clear]:hidden"
             />
             {searchQuery.length > 0 && (
               <button
@@ -584,18 +588,18 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                     key={item.id}
                     type="button"
                     onClick={() => handleSelectSearchResult(item)}
-                    className="w-full min-h-[56px] px-4 py-3 rounded-xl bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-100 dark:hover:bg-[#3a3f4b] text-left flex items-center justify-between gap-3 cursor-pointer car-transition"
+                    className="w-full min-h-[56px] px-4 py-3 rounded-xl bg-zinc-50 dark:bg-[#222222] hover:bg-zinc-100 dark:hover:bg-[#282828] text-left flex items-center justify-between gap-3 cursor-pointer car-transition"
                   >
                     <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
                       {t(item.titleKey)}
                     </span>
-                    <span className="text-xs font-medium px-2.5 py-1 rounded-lg bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 shrink-0">
+                    <span className="text-xs font-medium px-2.5 py-1 rounded-lg bg-zinc-200/80 dark:bg-white/[0.08] text-zinc-700 dark:text-zinc-200 shrink-0">
                       {t(item.categoryLabelKey)}
                     </span>
                   </button>
                 ))
               ) : (
-                <div className="p-6 rounded-xl bg-zinc-50 dark:bg-[#333742] text-center text-sm text-zinc-500 dark:text-zinc-400">
+                <div className="p-6 rounded-xl bg-zinc-50 dark:bg-[#222222] text-center text-sm text-zinc-500 dark:text-zinc-400">
                   {t('Ничего не найдено по запросу «{}»', trimmedQuery)}
                 </div>
               )}
@@ -698,6 +702,8 @@ export const SettingsView = React.memo<SettingsViewProps>(({
               onOpenDevicePairing={onOpenDevicePairing}
               onOpenFirstRunWizard={onOpenFirstRunWizard}
               onToggleDemoObd={onToggleDemoObd}
+              demoTripActive={demoTripActive}
+              onToggleDemoTrip={onToggleDemoTrip}
               onOpenTelemetryModal={onOpenTelemetryModal}
               onConnectWsCan={onConnectWsCan}
               onDisconnectCan={onDisconnectCan}

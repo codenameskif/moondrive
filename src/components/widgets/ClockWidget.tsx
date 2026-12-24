@@ -190,7 +190,7 @@ const AnalogDial: React.FC<AnalogDialProps> = ({
         cx="50"
         cy="50"
         r="48.5"
-        className="fill-zinc-200/90 dark:fill-[#111319]"
+        className="fill-zinc-200/90 dark:fill-[#121212]"
       />
       <circle
         cx="50"
@@ -206,7 +206,7 @@ const AnalogDial: React.FC<AnalogDialProps> = ({
         cx="50"
         cy="50"
         r="44.8"
-        className="fill-zinc-50 dark:fill-[#191d26]"
+        className="fill-zinc-50 dark:fill-[#1A1A1A]"
       />
       <circle cx="50" cy="50" r="44.8" fill={`url(#${sheenId})`} />
 
@@ -377,14 +377,14 @@ const AnalogDial: React.FC<AnalogDialProps> = ({
           cx="50"
           cy="58.5"
           r="2.1"
-          className="fill-zinc-50 dark:fill-[#191d26]"
+          className="fill-zinc-50 dark:fill-[#1A1A1A]"
           style={{ stroke: 'var(--accent-color)' }}
           strokeWidth="1.15"
         />
       </g>
 
       {/* Multi-layer central pinion cap */}
-      <circle cx="50" cy="50" r="3.6" className="fill-zinc-900 dark:fill-[#0f1117]" />
+      <circle cx="50" cy="50" r="3.6" className="fill-zinc-900 dark:fill-[#101010]" />
       <circle cx="50" cy="50" r="2.2" style={{ fill: 'var(--accent-color)' }} />
       <circle cx="50" cy="50" r="0.85" className="fill-white" />
     </svg>
@@ -511,7 +511,7 @@ export const ClockWidget = React.memo<ClockWidgetProps>(({
  onClick={onOpenCalendar}
  title={t('Открыть календарь')}
  aria-label={t('Открыть календарь')}
- className="h-8 px-2.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-[#333742] car-transition cursor-pointer"
+ className="h-8 px-2.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.08] car-transition cursor-pointer"
  >
  <CalendarDays className="w-3.5 h-3.5"/>
  </button>
@@ -522,7 +522,7 @@ export const ClockWidget = React.memo<ClockWidgetProps>(({
  title={mode === 'digital' ? t('Аналоговые') : t('Цифровые')}
  aria-label={t('Переключить вид часов')}
  aria-pressed={mode === 'analog'}
- className={`h-7 rounded-lg inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-[#333742] car-transition cursor-pointer ${
+ className={`h-7 rounded-lg inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.08] car-transition cursor-pointer ${
  isFull ? 'px-2.5 h-8 rounded-xl' : 'px-1.5'
  }`}
  >

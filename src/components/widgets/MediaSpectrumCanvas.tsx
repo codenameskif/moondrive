@@ -187,7 +187,7 @@ interface ThemeTokens {
 
 function readThemeTokens(): ThemeTokens {
  const root = document.documentElement;
- const accent = getComputedStyle(root).getPropertyValue('--accent-color').trim() || '#B4343A';
+ const accent = getComputedStyle(root).getPropertyValue('--accent-color').trim() || '#E8613D';
  const isDark = root.classList.contains('dark');
  return { accent, isDark };
 }
@@ -251,7 +251,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  const curveYRef = useRef<Float32Array>(new Float32Array(48));
  const echoYRef = useRef<Float32Array>(new Float32Array(48));
  const peakYRef = useRef<Float32Array>(new Float32Array(48));
- const themeRef = useRef<ThemeTokens>({ accent: '#B4343A', isDark: false });
+ const themeRef = useRef<ThemeTokens>({ accent: '#E8613D', isDark: false });
 
  const renderStateRef = useRef({
  panelMode,
@@ -300,7 +300,6 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  const ctx: CanvasRenderingContext2D = rawCtx;
 
  const freqBins = new Uint8Array(new ArrayBuffer(128));
- const waveBins = new Uint8Array(new ArrayBuffer(128));
  const maxDpr = variant === 'panel' ? 1.5 : 1.25;
  const minFrameMs = 31; // ~30 fps keeps visualizer smooth with minimal GPU/Skia pressure
 
@@ -536,7 +535,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  }
  }
 
- const { bass, mid, high } = computeBandSummary(levels, bandCount);
+ const { bass, mid } = computeBandSummary(levels, bandCount);
  if (st.isPlaying && !st.reduceMotion) {
  horizonPhase = (horizonPhase + dtSec * (0.48 + bass * 1.65)) % 1;
  orbitPhaseA = (orbitPhaseA + dtSec * (0.34 + bass * 1.05)) % (Math.PI * 2);

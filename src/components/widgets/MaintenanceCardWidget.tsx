@@ -142,8 +142,8 @@ export const MaintenanceCardWidget = React.memo<MaintenanceCardWidgetProps>(({
  : isColumn
  ? 'p-3.5 sm:p-4 gap-3'
  : isExpandedStyle
- ? 'p-3.5 gap-2.5'
- : 'p-3 gap-2'
+ ? 'p-3.5 lg:p-4 gap-2.5'
+ : 'p-3 lg:p-3.5 gap-2'
  }`}
  >
  {/* Header */}

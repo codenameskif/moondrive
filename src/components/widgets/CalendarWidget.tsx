@@ -322,10 +322,10 @@ export const CalendarWidget = React.memo<CalendarWidgetProps>(({
  aria-label={t('Календарь')}
  className={`h-full md-card overflow-hidden flex flex-col select-none ${
  isColumn
- ? 'p-3 gap-2'
+ ? 'p-3.5 sm:p-4 gap-2'
  : isExpandedStyle
- ? 'min-h-[172px] md:min-h-0 px-3 pt-2.5 pb-2 gap-1.5'
- : 'min-h-[144px] md:min-h-0 px-2.5 pt-2 pb-1.5 gap-1'
+ ? 'min-h-[172px] md:min-h-0 p-3.5 lg:p-4 gap-2'
+ : 'min-h-[144px] md:min-h-0 p-3 lg:p-3.5 gap-1.5'
  }`}
  >
  {monthNav}

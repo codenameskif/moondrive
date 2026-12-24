@@ -5,6 +5,7 @@ import {
   Gauge,
   Info,
   Maximize2,
+  Navigation,
   Play,
   PlugZap,
   Plus,
@@ -29,7 +30,6 @@ import type {
 import { t } from '../../../../utils/i18n';
 import { getNativeBridge } from '../../../../utils/nativeBridge';
 import { ToggleSwitch } from '../../../ToggleSwitch';
-import { ToggleCard } from './ToggleCard';
 
 export interface ConnectionsTabProps {
   settings: LauncherSettings;
@@ -75,6 +75,8 @@ export interface ConnectionsTabProps {
   onTriggerTpmsReconnect?: () => void;
   onOpenDevicePairing?: (tab?: 'bluetooth' | 'obd' | 'tpms') => void;
   onToggleDemoObd: () => void;
+  demoTripActive?: boolean;
+  onToggleDemoTrip?: () => void;
   onOpenTelemetryModal: () => void;
   onConnectWsCan: (url: string) => void;
   onDisconnectCan: () => void;
@@ -120,6 +122,8 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
   onTriggerTpmsReconnect,
   onOpenDevicePairing,
   onToggleDemoObd,
+  demoTripActive = false,
+  onToggleDemoTrip,
   onOpenTelemetryModal,
   onConnectWsCan,
   onDisconnectCan,
@@ -148,7 +152,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                   <button
                     type="button"
                     onClick={() => onToggleHardware('wifiEnabled')}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-semibold text-zinc-800 dark:text-zinc-200 cursor-pointer"
+                    className="min-h-[40px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#222222] text-xs font-semibold text-zinc-800 dark:text-zinc-200 cursor-pointer"
                   >
                     {t('Настройки Wi-Fi ОС')}
                   </button>
@@ -177,7 +181,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                 </div>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] ">
+                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#222222] ">
                   <div className="text-zinc-500 dark:text-zinc-400">{t('Текущий статус сети ОС')}</div>
                   <div className="font-mono-tabular font-semibold text-sm mt-1">
                     {network.online ? t('В сети') : t('Нет подключения')}
@@ -190,7 +194,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                     )}
                   </div>
                 </div>
-                <label className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
+                <label className="p-3 rounded-xl bg-zinc-50 dark:bg-[#222222] block">
                   <span className="text-zinc-500 dark:text-zinc-400 block">{t('Имя сети (SSID)')}</span>
                   <input
                     type="text"
@@ -229,7 +233,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                   <button
                     type="button"
                     onClick={handleRefreshAndroidBluetooth}
-                    className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium cursor-pointer"
+                    className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#222222] text-xs font-medium cursor-pointer"
                   >
                     {t('Обновить из Android')}
                   </button>
@@ -237,7 +241,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                     <button
                       type="button"
                       onClick={() => getNativeBridge()?.openSystemSettings?.('bluetooth')}
-                      className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium cursor-pointer"
+                      className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#222222] text-xs font-medium cursor-pointer"
                     >
                       {t('Настройки BT ОС')}
                     </button>
@@ -246,7 +250,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                     <button
                       type="button"
                       onClick={() => onToggleHardware('bluetoothEnabled')}
-                      className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-semibold text-zinc-800 dark:text-zinc-200 cursor-pointer"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#222222] text-xs font-semibold text-zinc-800 dark:text-zinc-200 cursor-pointer"
                     >
                       {t('Панель BT ОС')}
                     </button>
@@ -261,7 +265,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
               </div>
 
               {isNativeAndroid && (
-                <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2 text-xs">
+                <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#222222] space-y-2 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                       {t('Состояние ГУ и MCU')}
@@ -293,7 +297,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                 (headUnitPlatform?.fytMcuDetected ||
                   headUnitPlatform?.topwayBtDetected ||
                   headUnitPlatform?.mtcDetected) && (
-                  <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] flex items-start gap-2.5 text-xs">
+                  <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#222222] flex items-start gap-2.5 text-xs">
                     <Info className="w-4 h-4 text-zinc-500 dark:text-zinc-400 shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <div className="font-semibold text-zinc-900 dark:text-zinc-100">
@@ -307,7 +311,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                 )}
 
               {btProbeMsg && (
-                <div className="text-xs text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-[#333742] p-2.5 rounded-xl">
+                <div className="text-xs text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-[#222222] p-2.5 rounded-xl">
                   {btProbeMsg}
                 </div>
               )}
@@ -334,14 +338,14 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                       <button
                         type="button"
                         onClick={() => handleBtConnectionClick(dev.name, dev.address || dev.id, false)}
-                        className="min-h-[40px] px-3.5 rounded-lg bg-white dark:bg-[#333742] text-zinc-700 dark:text-zinc-200 font-medium cursor-pointer shrink-0"
+                        className="min-h-[40px] px-3.5 rounded-lg bg-white dark:bg-[#222222] text-zinc-700 dark:text-zinc-200 font-medium cursor-pointer shrink-0"
                       >
                         {t('Отключить')}
                       </button>
                     </div>
                   ))
                 ) : (
-                  <div className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#222222] text-xs text-zinc-500 dark:text-zinc-400">
                     {t('Нет фактически подключённых Bluetooth-устройств')}
                   </div>
                 )}
@@ -358,7 +362,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                     .map((dev) => (
                       <div
                         key={dev.id}
-                        className="min-h-[52px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-[#333742] flex items-center justify-between gap-2 text-xs"
+                        className="min-h-[52px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-[#222222] flex items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
                           <div className="font-semibold truncate">{dev.name}</div>
@@ -376,7 +380,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                       </div>
                     ))
                 ) : (
-                  <div className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#333742] text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#222222] text-xs text-zinc-500 dark:text-zinc-400">
                     {isNativeAndroid
                       ? t('Нет спаренных устройств в Android')
                       : t('Список спаренных устройств доступен только внутри Android APK')}
@@ -396,7 +400,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                     placeholder={t('Добавить профиль (напр. ELM327 или Телефон)')}
                     value={savedBtInput}
                     onChange={(e) => setSavedBtInput(e.target.value)}
-                    className="flex-1 min-h-[42px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] text-xs focus:outline-none"
+                    className="flex-1 min-h-[42px] px-3 rounded-xl bg-zinc-50 dark:bg-[#222222] text-xs focus:outline-none"
                   />
                   <button
                     type="button"
@@ -406,7 +410,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                       onSaveBtDevice(trimmed);
                       setSavedBtInput('');
                     }}
-                    className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#222222] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{t('Сохранить')}</span>
@@ -417,7 +421,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                     {savedBtDevices.map((dev) => (
                       <div
                         key={dev.id}
-                        className="min-h-[48px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex items-center justify-between gap-2 text-xs"
+                        className="min-h-[48px] px-3.5 rounded-xl bg-zinc-50 dark:bg-[#222222] flex items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
                           <div className="font-semibold truncate">{dev.name}</div>
@@ -440,7 +444,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                             <button
                               type="button"
                               onClick={() => setConfirmAction(null)}
-                              className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#22252D] text-xs font-medium cursor-pointer"
+                              className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#1A1A1A] text-xs font-medium cursor-pointer"
                             >
                               {t('Отмена')}
                             </button>
@@ -506,6 +510,25 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                   )}
                   {canStatus.source === 'demo-emu' ? t('Остановить демо') : t('Демо OBD-II')}
                 </button>
+                {onToggleDemoTrip && (
+                  <button
+                    type="button"
+                    onClick={onToggleDemoTrip}
+                    className={`min-h-[42px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                      demoTripActive
+                        ? 'text-white'
+                        : 'bg-zinc-100 dark:bg-[#222222] text-zinc-900 dark:text-zinc-100'
+                    }`}
+                    style={
+                      demoTripActive
+                        ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }
+                        : undefined
+                    }
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    {demoTripActive ? t('Остановить демо-поездку') : t('Демо-поездка (OBD + GPS)')}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onConnectSerialObd}
@@ -517,7 +540,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                 <button
                   type="button"
                   onClick={onConnectBleObd}
-                  className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#222222] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Bluetooth className="w-3.5 h-3.5" />
                   {isNativeAndroid ? 'OBD-II BT / BLE (ELM327)' : 'OBD-II BLE (ELM327)'}
@@ -525,7 +548,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                 <button
                   type="button"
                   onClick={onOpenTelemetryModal}
-                  className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#222222] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
                   {t('Консоль OBD-II')}
@@ -534,7 +557,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                   <button
                     type="button"
                     onClick={onDisconnectCan}
-                    className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-[var(--accent-color)] cursor-pointer"
+                    className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#222222] text-xs font-medium text-[var(--accent-color)] cursor-pointer"
                   >
                     {t('Отключить')}
                   </button>
@@ -546,7 +569,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                   value={wsUrlInput}
                   onChange={(e) => setWsUrlInput(e.target.value)}
                   placeholder="ws://127.0.0.1:8765"
-                  className="flex-1 min-w-[200px] min-h-[42px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] font-mono-tabular text-xs focus:outline-none"
+                  className="flex-1 min-w-[200px] min-h-[42px] px-3 rounded-xl bg-zinc-50 dark:bg-[#222222] font-mono-tabular text-xs focus:outline-none"
                 />
                 <button
                   type="button"
@@ -555,7 +578,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                     onUpdateSettings((p) => ({ ...p, canWsUrl: trimmed }));
                     onConnectWsCan(trimmed);
                   }}
-                  className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#222222] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <PlugZap className="w-3.5 h-3.5" />
                   CAN WebSocket
@@ -569,7 +592,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                     onChange={(e) => setObdWifiInput(e.target.value)}
                     placeholder="192.168.0.10:35000"
                     aria-label={t('Адрес Wi-Fi ELM327 (host:port)')}
-                    className="flex-1 min-w-[200px] min-h-[42px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] font-mono-tabular text-xs focus:outline-none"
+                    className="flex-1 min-w-[200px] min-h-[42px] px-3 rounded-xl bg-zinc-50 dark:bg-[#222222] font-mono-tabular text-xs focus:outline-none"
                   />
                   <button
                     type="button"
@@ -578,7 +601,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                       onUpdateSettings((p) => ({ ...p, obdWifiAddress: trimmed }));
                       onConnectWifiObd(trimmed);
                     }}
-                    className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[42px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#222222] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Wifi className="w-3.5 h-3.5" />
                     OBD-II Wi-Fi (ELM327)
@@ -622,7 +645,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                       <button
                         type="button"
                         onClick={onConnectBleTpms}
-                        className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#222222] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <Bluetooth className="w-3.5 h-3.5" />
                         {t('BLE TPMS (шины)')}
@@ -634,7 +657,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                         <button
                           type="button"
                           onClick={onDisconnectBleTpms}
-                          className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-[var(--accent-color)] cursor-pointer whitespace-nowrap"
+                          className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#222222] text-xs font-medium text-[var(--accent-color)] cursor-pointer whitespace-nowrap"
                         >
                           {t('Отключить TPMS')}
                         </button>
@@ -645,7 +668,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
 
               {/* Фоновое автопереподключение OBD-II и BLE TPMS */}
               <div className="pt-3 border-t border-zinc-200/80 dark:border-zinc-700/80 space-y-2.5">
-                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
+                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#222222] flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-semibold">{t('Автопереподключение OBD-II')}</div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -678,7 +701,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                   </div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
+                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#222222] flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-semibold">{t('Автопереподключение BLE TPMS')}</div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400">

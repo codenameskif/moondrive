@@ -1,7 +1,6 @@
 import { DEFAULT_OBD_THRESHOLDS } from '../data/defaults';
 import type {
   ObdDriftSample,
-  ObdThresholdKey,
   SafetySettings,
   TempUnit,
 } from '../types/launcher';

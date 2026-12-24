@@ -191,7 +191,7 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = React.memo(
   const op = (base: number) => Math.min(0.92, Number((base * boost).toFixed(3)));
 
   if (style === 'matte-black') {
-    return <div aria-hidden="true" className="w-full h-full bg-[#121316]" />;
+    return <div aria-hidden="true" className="w-full h-full bg-[#121212]" />;
   }
 
   if (style === 'wave') {

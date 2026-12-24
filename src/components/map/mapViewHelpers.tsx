@@ -1,4 +1,3 @@
-import React from 'react';
 import {
   ArrowUp,
   Bookmark,
@@ -22,8 +21,14 @@ import { t } from '../../utils/i18n';
 export const DEFAULT_CENTER_RU = { lat: 55.751244, lng: 37.618423 };
 export const DEFAULT_CENTER_KK = { lat: 43.238949, lng: 76.889709 };
 
-export function ManeuverGlyph({ maneuver }: { maneuver: RouteManeuver | null }) {
-  const cls = 'w-6 h-6 text-white';
+export function ManeuverGlyph({
+  maneuver,
+  className = 'w-6 h-6 text-white',
+}: {
+  maneuver: RouteManeuver | null;
+  className?: string;
+}) {
+  const cls = className;
   if (!maneuver) return <ArrowUp className={cls} />;
   if (maneuver.type === 'arrive') return <Flag className={cls} />;
   if (maneuver.type === 'roundabout' || maneuver.type === 'rotary') {

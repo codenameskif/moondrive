@@ -92,7 +92,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     dayStartHour: 7,
     nightStartHour: 19,
     luxThreshold: 120,
-    accentColor: 'nothing-red',
+    accentColor: 'coral',
     reduceMotion: false,
     autoBrightness: false,
     nightOnHeadlights: true,

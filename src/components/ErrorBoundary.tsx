@@ -99,15 +99,15 @@ function ErrorFallback({
 }) {
   useLang();
   return (
-    <div className="h-screen w-screen flex items-center justify-center bg-[#F4F4F5] dark:bg-[#1B1D23] text-[#111113] dark:text-[#F4F4F6] p-6">
-      <div className="max-w-lg w-full bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-6 space-y-4">
-        <div className="flex items-center gap-3 text-[#D71921]">
+    <div className="h-screen w-screen flex items-center justify-center bg-[#F6F6F6] dark:bg-[#121212] text-[#1A1A1A] dark:text-[#FFFFFF] p-6">
+      <div className="max-w-lg w-full bg-white dark:bg-[#1A1A1A] border border-zinc-200 dark:border-zinc-700 rounded-2xl p-6 space-y-4">
+        <div className="flex items-center gap-3 text-[#E8613D]">
           <AlertTriangle className="w-6 h-6 shrink-0" />
           <h1 className="font-display text-lg font-semibold">{t('Сбой модуля MoonDrive')}</h1>
         </div>
         <p className="text-sm text-zinc-600 dark:text-zinc-400 break-words">{message}</p>
         {stack && (
-          <pre className="text-[11px] font-mono-tabular bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 rounded-xl p-3 max-h-36 overflow-auto text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-all">
+          <pre className="text-[11px] font-mono-tabular bg-zinc-100 dark:bg-[#222222] border border-zinc-200 dark:border-zinc-700 rounded-xl p-3 max-h-36 overflow-auto text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-all">
             {stack.slice(0, 600)}
           </pre>
         )}
@@ -115,7 +115,7 @@ function ErrorFallback({
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#111113] dark:bg-white text-white dark:text-[#111113] font-medium text-sm inline-flex items-center gap-2 cursor-pointer"
+            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1A1A1A] dark:bg-[#FFFFFF] text-white dark:text-[#1A1A1A] font-medium text-sm inline-flex items-center gap-2 cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
             {t('Перезагрузить лаунчер')}

@@ -20,6 +20,7 @@ const HOME_PRESET_MIGRATED_KEY = 'moondrive_home_preset_v1';
 const CHECKLIST_DOCK_MIGRATED_KEY = 'moondrive_dock_checklist_v1';
 const KZ_DEFAULT_MIGRATED_KEY = 'moondrive_kz_default_v1';
 const HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY = 'moondrive_home_compass_tpms_default_v1';
+const CORAL_PALETTE_MIGRATED_KEY = 'moondrive_coral_palette_v1';
 
 function loadLocalSettings(): LauncherSettings {
   try {
@@ -32,6 +33,7 @@ function loadLocalSettings(): LauncherSettings {
       safeLocalStorageSet(CHECKLIST_DOCK_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
       safeLocalStorageSet(KZ_DEFAULT_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
       safeLocalStorageSet(HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
+      safeLocalStorageSet(CORAL_PALETTE_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
       return DEFAULT_SETTINGS;
     }
     const parsed = JSON.parse(raw) as Partial<LauncherSettings>;
@@ -117,6 +119,19 @@ function loadLocalSettings(): LauncherSettings {
           showHomeTpms: DEFAULT_SETTINGS.launcherLayout.showHomeTpms,
         },
       };
+    }
+
+    if (!localStorage.getItem(CORAL_PALETTE_MIGRATED_KEY)) {
+      safeLocalStorageSet(CORAL_PALETTE_MIGRATED_KEY, '1', 'MIGRATION_FLAG_SAVE_ERROR');
+      if (sanitized.themeSettings.accentColor === 'nothing-red') {
+        sanitized = {
+          ...sanitized,
+          themeSettings: {
+            ...sanitized.themeSettings,
+            accentColor: DEFAULT_SETTINGS.themeSettings.accentColor,
+          },
+        };
+      }
     }
 
     return sanitized;

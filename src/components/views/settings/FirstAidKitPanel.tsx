@@ -1,15 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlertTriangle,
   Calendar,
   Check,
-  CheckCircle2,
   Clock,
   Edit3,
   Flame,
   HeartPulse,
-  HelpCircle,
   ListChecks,
   Minus,
   PhoneCall,

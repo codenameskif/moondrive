@@ -98,10 +98,10 @@ export const EngineWarmupCardWidget = React.memo<EngineWarmupCardWidgetProps>(({
  isFull
  ? 'p-5 sm:p-6 gap-5'
  : isColumn
- ? 'p-3.5 sm:p-4 gap-3.5'
+ ? 'p-3.5 sm:p-4 gap-3'
  : isExpandedStyle
- ? 'p-3.5 gap-2.5'
- : 'p-3 gap-2'
+ ? 'p-3.5 lg:p-4 gap-2.5'
+ : 'p-3 lg:p-3.5 gap-2'
  }`}
  >
  {/* Header */}
@@ -190,7 +190,7 @@ export const EngineWarmupCardWidget = React.memo<EngineWarmupCardWidgetProps>(({
                 <span
                   key={pos}
                   aria-hidden="true"
-                  className="absolute inset-y-0 w-[2px] bg-white/80 dark:bg-[#1B1E24]/80"
+                  className="absolute inset-y-0 w-[2px] bg-white/80 dark:bg-[#1A1A1A]/85"
                   style={{ left: `${pos}%` }}
                 />
               ))}
@@ -281,7 +281,7 @@ export const EngineWarmupCardWidget = React.memo<EngineWarmupCardWidgetProps>(({
                 <span
                   key={pos}
                   aria-hidden="true"
-                  className="absolute inset-y-0 w-[2px] bg-white/80 dark:bg-[#1B1E24]/80"
+                  className="absolute inset-y-0 w-[2px] bg-white/80 dark:bg-[#1A1A1A]/85"
                   style={{ left: `${pos}%` }}
                 />
               ))}

@@ -79,6 +79,8 @@ interface TopStatusBarProps {
   onOpenWeatherSettings?: () => void;
   onOpenCalendar?: () => void;
   calendarOpen?: boolean;
+  demoTripActive?: boolean;
+  onToggleDemoTrip?: () => void;
 }
 
 const OBD_ICON_IDS = new Set<StatusBarIconId>([
@@ -174,6 +176,8 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
   onOpenWeatherSettings,
   onOpenCalendar,
   calendarOpen = false,
+  demoTripActive = false,
+  onToggleDemoTrip,
 }) => {
   useLang();
   const showClock = statusBarSettings?.showClock ?? false;
@@ -715,7 +719,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
 
   const hasDateOrClock = Boolean(dateStr) || showClock;
   const hasObdMetrics = obdVisibleIds.length > 0;
-  const hasSystemContent = systemVisibleIds.length > 0 || hasDateOrClock;
+  const hasSystemContent = systemVisibleIds.length > 0 || hasDateOrClock || Boolean(demoTripActive);
 
   const obdNode = hasObdMetrics ? (
     <button
@@ -745,6 +749,19 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
         isPill ? 'gap-1 sm:gap-1.5' : 'gap-0.5 sm:gap-1'
       }`}
     >
+      {demoTripActive && (
+        <button
+          type="button"
+          onClick={onToggleDemoTrip}
+          title={t('Демо-поездка активна · Нажмите, чтобы остановить')}
+          aria-label={t('Остановить демо-поездку')}
+          className={`${isPill ? 'h-7 px-2.5 rounded-full' : 'h-6 px-2 rounded-lg'} inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide uppercase cursor-pointer car-transition shrink-0`}
+          style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" aria-hidden="true" />
+          <span>DEMO</span>
+        </button>
+      )}
       {systemVisibleIds.map((id) => renderSystemItem(id))}
 
       {hasDateOrClock && (
@@ -756,7 +773,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
           aria-expanded={canOpenCalendar ? calendarOpen : undefined}
           title={canOpenCalendar ? t('Календарь') : undefined}
           className={`${isPill ? 'h-8' : 'h-7'} flex items-center gap-2 whitespace-nowrap car-transition ${
-            systemVisibleIds.length > 0
+            systemVisibleIds.length > 0 || Boolean(demoTripActive)
               ? isPill
                 ? 'pl-3 pr-2 ml-0.5 border-l border-zinc-900/10 dark:border-white/15 rounded-r-full'
                 : 'pl-2 pr-1.5 ml-0.5 border-l border-zinc-200 dark:border-zinc-700 rounded-r-lg'

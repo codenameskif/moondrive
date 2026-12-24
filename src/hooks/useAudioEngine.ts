@@ -10,7 +10,7 @@ import { BACKUP_RESTORED_EVENT, notifyExtraStoreDirty, sanitizeFmPresets } from 
 import { buildCoverQueryParts, fetchAlbumCoverArt, getCachedCoverArt } from '../utils/coverArt';
 import { recordAppError, safeLocalStorageSet } from '../utils/errorLog';
 import { t } from '../utils/i18n';
-import { getNativeBridge, parseBridgeOperationResult, parseBridgePayload, subscribeNativeEvent } from '../utils/nativeBridge';
+import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../utils/nativeBridge';
 import {
   createInitialSpeedVolumeState,
   normalizeSpeedVolumeSettings,

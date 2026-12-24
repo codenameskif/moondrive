@@ -28,8 +28,8 @@ export const WidgetSizeButton: React.FC<WidgetSizeButtonProps> = ({
  light
  ? 'text-white/90 hover:text-white hover:bg-white/15 drop-shadow-xs'
  : isFull
- ? 'text-zinc-900 dark:text-zinc-100 hover:opacity-75'
- : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+ ? 'text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
+ : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
  }`}
  >
  {isFull ? (

@@ -572,7 +572,7 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  return (
  <div
  aria-hidden="true"
- className="relative rounded-xl bg-[#111621] p-2 h-[98px] overflow-hidden flex flex-col justify-between"
+ className="relative rounded-xl bg-[#121212] p-2 h-[98px] overflow-hidden flex flex-col justify-between"
  >
  <svg
  viewBox="0 0 220 98"
@@ -586,7 +586,7 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  <stop offset="100%" stopColor="#f59e0b" />
  </linearGradient>
  </defs>
- <g stroke="#1e2738" strokeWidth="1.5" fill="none">
+ <g stroke="#222222" strokeWidth="1.5" fill="none">
  <path d="M0 24 L220 18" />
  <path d="M0 60 L220 70" />
  <path d="M48 0 L38 98" />

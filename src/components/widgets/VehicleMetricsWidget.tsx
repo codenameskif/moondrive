@@ -496,14 +496,14 @@ export const VehicleMetricsWidget = React.memo<VehicleMetricsWidgetProps>(({
  <section
  aria-label={t('Показатели авто')}
  className={`h-full md-card overflow-hidden flex flex-col select-none ${
- isFull
- ? 'p-4 sm:p-5 gap-3'
- : isColumn
- ? 'p-3 gap-2'
- : isExpandedStyle
- ? 'min-h-[172px] md:min-h-0 p-2.5 gap-2'
- : 'min-h-[144px] md:min-h-0 p-2 gap-1.5'
- }`}
+        isFull
+          ? 'p-4 sm:p-5 gap-3'
+          : isColumn
+            ? 'p-3.5 gap-2.5'
+            : isExpandedStyle
+              ? 'min-h-[172px] md:min-h-0 p-3 gap-2'
+              : 'min-h-[144px] md:min-h-0 p-2.5 gap-1.5'
+      }`}
  >
  {(isFull || isColumn) && (
  <div className="flex items-center justify-between gap-2 shrink-0 min-h-[26px]">
@@ -706,7 +706,7 @@ export const VehicleMetricsWidget = React.memo<VehicleMetricsWidgetProps>(({
  <span
  title={t('Выбран')}
  aria-label={t('Выбран')}
- className="inline-flex items-center justify-center text-emerald-500 dark:text-emerald-400 shrink-0"
+ className="inline-flex items-center justify-center text-[var(--accent-color)] shrink-0"
  >
  <CheckCircle2 className="w-5 h-5"/>
  </span>

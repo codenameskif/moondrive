@@ -38,6 +38,7 @@ import {
 import { useAudioBrightnessController } from './hooks/useAudioBrightnessController';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { useAutoNightMode } from './hooks/useAutoNightMode';
+import { useDemoTrip } from './hooks/useDemoTrip';
 import { useGitHubUpdate } from './hooks/useGitHubUpdate';
 import { useHeadUnitHardware } from './hooks/useHeadUnitHardware';
 import { useLocalSettings } from './hooks/useLocalSettings';
@@ -280,15 +281,26 @@ function MoonDriveAppShell() {
     now,
   );
 
+  const { demoTripActive, demoGps, toggleDemoTrip } = useDemoTrip({
+    canStatus,
+    telemetrySpeedKmh: telemetry.speedKmh,
+    language: profile.systemSettings.language,
+    realGps: gps,
+    startDemoObd,
+    disconnectCan,
+  });
+
+  const activeGps = demoTripActive && demoGps ? demoGps : gps;
+
   const correctedGps = useMemo(
     () => ({
-      ...gps,
+      ...activeGps,
       speedKmh: applyGpsSpeedCorrection(
-        gps.speedKmh,
+        activeGps.speedKmh,
         profile.vehicleSettings.gpsSpeedOffsetKmh,
       ),
     }),
-    [gps, profile.vehicleSettings.gpsSpeedOffsetKmh],
+    [activeGps, profile.vehicleSettings.gpsSpeedOffsetKmh],
   );
 
   const weatherState = useWeather(correctedGps, network.online && !profile.hardwareModules.airplaneMode);
@@ -978,6 +990,7 @@ function MoonDriveAppShell() {
   }, []);
   const handleOpenMapsFromApps = useCallback(() => {
     setAppsUtility('none');
+    setExpandedWidget(null);
     setActiveScreen('map');
   }, []);
   const handleTestDrivingMode = useCallback(() => setDrivingScreenMode('test'), []);
@@ -1279,6 +1292,8 @@ function MoonDriveAppShell() {
         onOpenMaintenance={handleOpenMaintenanceSettings}
         onOpenWeatherSettings={handleOpenFullWeather}
         calendarOpen={calendarModalOpen}
+        demoTripActive={demoTripActive}
+        onToggleDemoTrip={toggleDemoTrip}
         onOpenCalendar={
           profile.statusBarSettings.openCalendarOnClockClick
             ? handleToggleCalendarModal
@@ -1633,7 +1648,7 @@ function MoonDriveAppShell() {
                       savedCityName={weatherState.savedCityName}
                       weatherData={weatherState.weather}
                       weatherLoading={weatherState.loading}
-                      gpsActive={gps.available}
+                      gpsActive={activeGps.available}
                       hasTpmsData={hasTpmsReadings(telemetry)}
                       tpmsStatus={tpmsStatus}
                       activeCategory={settingsCategory}
@@ -1671,6 +1686,8 @@ function MoonDriveAppShell() {
                       onOpenDevicePairing={handleOpenDevicePairing}
                       onOpenFirstRunWizard={() => setFirstRunSetupOpen(true)}
                       onToggleDemoObd={toggleDemoObd}
+                      demoTripActive={demoTripActive}
+                      onToggleDemoTrip={toggleDemoTrip}
                       onOpenTelemetryModal={handleOpenTelemetryModal}
                       onConnectWsCan={connectWsCan}
                       onDisconnectCan={disconnectCan}
@@ -1769,7 +1786,7 @@ function MoonDriveAppShell() {
             isNativeAndroid={isNativeAndroid}
             headUnitPlatform={headUnitPlatform}
             network={network}
-            gps={gps}
+            gps={activeGps}
             capabilities={capabilities}
             permissionsState={permissionsState}
             permissionFeedback={permissionFeedback}

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, WIDGET_CATALOG } from '../../data/defaults';
@@ -7,7 +6,7 @@ import type { GpsReading } from '../../types/launcher';
 import { setLanguage } from '../../utils/i18n';
 import { clearGpsTrack, saveGpsTrack } from '../../utils/gpsTrack';
 import { sanitizeLauncherSettings } from '../../utils/validation';
-import { MapWidget, buildMiniMapTiles, latLonToWorldPx } from './MapWidget';
+import { MapWidget, latLonToWorldPx } from './MapWidget';
 
 const SAMPLE_GPS: GpsReading = {
   available: true,
@@ -27,17 +26,23 @@ describe('MapWidget', () => {
     clearGpsTrack();
   });
 
-  it('computes Web Mercator coordinates and 3x3 Carto tile grid matching theme', () => {
+  it('computes Web Mercator coordinates and does not render Carto API-key-gated tiles', () => {
     const origin = latLonToWorldPx(0, 0, 0);
     expect(origin.x).toBeCloseTo(128, 3);
     expect(origin.y).toBeCloseTo(128, 3);
 
-    const dark = buildMiniMapTiles(51.1605, 71.4704, 15, true);
-    expect(dark.tiles).toHaveLength(9);
-    expect(dark.tiles[0].url).toContain('/dark_all/15/');
+    const { container } = render(
+      <MapWidget
+        size="compact"
+        gps={SAMPLE_GPS}
+        isDark
+        onOpenMaps={vi.fn()}
+        onCycleSize={vi.fn()}
+      />,
+    );
 
-    const light = buildMiniMapTiles(51.1605, 71.4704, 14, false);
-    expect(light.tiles[0].url).toContain('/light_all/14/');
+    const imgs = Array.from(container.querySelectorAll('img'));
+    expect(imgs.some((img) => img.src.includes('cartocdn.com'))).toBe(false);
   });
 
   it('renders compact map widget with street, speed limit, compass, and open action', () => {
@@ -77,7 +82,7 @@ describe('MapWidget', () => {
     expect(onOpenMaps).toHaveBeenCalledTimes(1);
   });
 
-  it('renders expanded full footer with track point count and button', () => {
+  it('renders expanded full footer with track point count and opens map when clicking footer or button', () => {
     const onOpenMaps = vi.fn();
     saveGpsTrack([
       { lat: 51.16, lng: 71.47, speedKmh: 30, timestamp: Date.now() - 3000 },
@@ -96,10 +101,114 @@ describe('MapWidget', () => {
       />,
     );
 
-    expect(screen.getByText(/Трек: 2 точек/)).toBeInTheDocument();
+    const trackLabel = screen.getByText(/Трек: 2 точек/);
+    expect(trackLabel).toBeInTheDocument();
     expect(screen.getByText('миль/ч')).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Открыть карту' })[0]);
+
+    fireEvent.click(trackLabel);
     expect(onOpenMaps).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Открыть карту' })[0]);
+    expect(onOpenMaps).toHaveBeenCalledTimes(2);
+  });
+
+  it('mirrors active route polyline, destination marker, and remaining ETA/distance', async () => {
+    const { clearActiveRouteDestination, saveActiveRouteDestination } = await import(
+      '../../utils/mapNavigation'
+    );
+    clearActiveRouteDestination();
+    saveActiveRouteDestination(
+      { name: 'Аэропорт', lat: 51.175, lng: 71.49 },
+      0,
+      {
+        coords: [
+          [51.1605, 71.4704],
+          [51.168, 71.48],
+          [51.175, 71.49],
+        ],
+        distanceMeters: 2400,
+        durationMillis: 4 * 60_000,
+      },
+    );
+
+    const { container } = render(
+      <MapWidget
+        size="compact"
+        gps={SAMPLE_GPS}
+        isDark
+        onOpenMaps={vi.fn()}
+        onCycleSize={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Аэропорт')).toBeInTheDocument();
+    expect(screen.getByText(/4 мин · 2\.1 км/)).toBeInTheDocument();
+    expect(container.querySelectorAll('polyline').length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelector('circle[fill="#ef4444"]')).not.toBeNull();
+
+    clearActiveRouteDestination();
+  });
+
+  it('displays turn-by-turn maneuver cue and arrival ETA on active route', async () => {
+    const { clearActiveRouteDestination, saveActiveRouteDestination } = await import(
+      '../../utils/mapNavigation'
+    );
+    clearActiveRouteDestination();
+    saveActiveRouteDestination(
+      { name: 'ТЦ Хан Шатыр', lat: 51.1325, lng: 71.4037 },
+      0,
+      {
+        coords: [
+          [51.1605, 71.4704],
+          [51.158, 71.466],
+          [51.1325, 71.4037],
+        ],
+        distanceMeters: 6200,
+        durationMillis: 9 * 60_000,
+        nextManeuver: {
+          type: 'right',
+          streetName: 'ул. Достык',
+          label: 'Поверните направо на ул. Достык',
+          distanceMeters: 420,
+          cumDistanceM: 420,
+          location: [51.158, 71.466],
+        },
+        steps: [
+          {
+            type: 'right',
+            streetName: 'ул. Достык',
+            label: 'Поверните направо на ул. Достык',
+            distanceMeters: 420,
+            cumDistanceM: 420,
+            location: [51.158, 71.466],
+          },
+          {
+            type: 'arrive',
+            streetName: 'ТЦ Хан Шатыр',
+            label: 'Вы прибыли в пункт назначения',
+            distanceMeters: 5780,
+            cumDistanceM: 6200,
+            location: [51.1325, 71.4037],
+          },
+        ],
+      },
+    );
+
+    render(
+      <MapWidget
+        size="column"
+        gps={SAMPLE_GPS}
+        isDark
+        onOpenMaps={vi.fn()}
+        onCycleSize={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/Поверните направо на ул\. Достык/)).toBeInTheDocument();
+    expect(screen.getByText(/через /)).toBeInTheDocument();
+    expect(screen.getByText(/прибытие в \d{2}:\d{2}/)).toBeInTheDocument();
+
+    clearActiveRouteDestination();
   });
 
   it('is registered in WIDGET_CATALOG and preserved by sanitizeLauncherSettings', () => {

@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   BatteryCharging,
-  Bluetooth,
   Copy,
   Download,
   FileText,
@@ -91,7 +90,6 @@ export const AboutApkTab: React.FC<AboutApkTabProps> = ({
   isNativeAndroid,
   headUnitPlatform,
   apkNotice,
-  setApkNotice,
   diagNotice,
   huDiagNotice,
   anrEndpointInput,

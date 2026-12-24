@@ -291,12 +291,6 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
     const root = document.documentElement;
     root.removeAttribute('data-ui-style');
     root.setAttribute('data-accent', themeSettings.accentColor);
-    const isReducedMotion =
-      themeSettings.reduceMotion ||
-      themeSettings.effectsMode === 'off' ||
-      (typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
     if (themeSettings.reduceMotion || themeSettings.effectsMode === 'off') {
       root.classList.add('reduce-motion');

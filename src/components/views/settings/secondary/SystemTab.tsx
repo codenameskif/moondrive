@@ -1,4 +1,5 @@
 import React from 'react';
+import { Navigation, Play, Square } from 'lucide-react';
 import {
   CURRENCY_OPTIONS,
   LANGUAGE_OPTIONS,
@@ -30,6 +31,8 @@ export interface SystemTabProps {
   platformVendorBadge: string;
   onRequestDefaultLauncher: () => NativeOperationResult;
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
+  demoTripActive?: boolean;
+  onToggleDemoTrip?: () => void;
 }
 
 export const SystemTab: React.FC<SystemTabProps> = ({
@@ -41,6 +44,8 @@ export const SystemTab: React.FC<SystemTabProps> = ({
   platformVendorBadge,
   onRequestDefaultLauncher,
   onUpdateSettings,
+  demoTripActive = false,
+  onToggleDemoTrip,
 }) => {
     return (
       <div className="space-y-5">
@@ -198,13 +203,49 @@ export const SystemTab: React.FC<SystemTabProps> = ({
               </div>
             </div>
 
+            {/* Демо-поездка */}
+            <div className="space-y-2.5 pt-4 border-t border-zinc-200/80 dark:border-zinc-700/80">
+              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#222222] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <Navigation className="w-4 h-4 text-[var(--accent-color)] shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                      {t('Демо-поездка (без OBD-адаптера)')}
+                    </div>
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                      {t('Симулирует движение по маршруту (или городу), скорость, RPM и TPMS без подключённого адаптера')}
+                    </div>
+                  </div>
+                </div>
+                {onToggleDemoTrip && (
+                  <button
+                    type="button"
+                    onClick={onToggleDemoTrip}
+                    className={`min-h-[42px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 car-transition ${
+                      demoTripActive
+                        ? ''
+                        : 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 hover:opacity-90'
+                    }`}
+                    style={
+                      demoTripActive
+                        ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }
+                        : undefined
+                    }
+                  >
+                    {demoTripActive ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                    <span>{demoTripActive ? t('Остановить') : t('Запустить')}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
             {/* Главный экран при включении */}
             <div className="space-y-2.5 pt-4 border-t border-zinc-200/80 dark:border-zinc-700/80">
               <div className="text-sm font-semibold">{t('При включении')}</div>
               <button
                 type="button"
                 onClick={() => onRequestDefaultLauncher()}
-                className="w-full min-h-[56px] p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex items-center justify-between gap-3 text-left cursor-pointer"
+                className="w-full min-h-[56px] p-3.5 rounded-xl bg-zinc-50 dark:bg-[#222222] flex items-center justify-between gap-3 text-left cursor-pointer"
               >
                 <div>
                   <div className="text-sm font-medium">{t('Лаунчер по умолчанию (HOME)')}</div>

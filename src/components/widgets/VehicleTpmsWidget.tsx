@@ -569,7 +569,7 @@ export const VehicleTpmsWidget = React.memo<VehicleTpmsWidgetProps>(({
  : 'px-2.5 pt-1.5 pb-1.5 gap-0 min-h-[144px] md:min-h-0'
  : isExpandedStyle
  ? 'p-4 gap-2 min-h-0'
- : 'p-3 gap-1.5 min-h-0'
+ : 'p-3.5 sm:p-4 gap-1.5 min-h-0'
  }`}
  >
  {/* Top Header */}
@@ -601,7 +601,7 @@ export const VehicleTpmsWidget = React.memo<VehicleTpmsWidgetProps>(({
  <button
  type="button"
  onClick={onOpenVehicleView}
- className="min-h-[32px] px-2.5 rounded-xl text-[11px] font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+ className="min-h-[32px] px-2.5 rounded-xl text-[11px] font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-white/[0.08] hover:bg-zinc-200 dark:hover:bg-white/[0.14] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
  >
  OBD/CAN
  <ChevronRight className="w-3.5 h-3.5"/>
@@ -635,7 +635,7 @@ export const VehicleTpmsWidget = React.memo<VehicleTpmsWidgetProps>(({
  </div>
 
           <div className="grid grid-cols-2 gap-2 w-full shrink-0">
-            <div className="bg-zinc-100/85 dark:bg-[#333742]/90 rounded-2xl px-3 py-2.5 text-left">
+            <div className="bg-zinc-100/85 dark:bg-white/[0.06] rounded-2xl px-3 py-2.5 text-left">
               <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Заряд / Обороты')}</div>
               <div className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">
                 {telemetry.batterySoc !== null
@@ -645,13 +645,13 @@ export const VehicleTpmsWidget = React.memo<VehicleTpmsWidgetProps>(({
                     : '—'}
               </div>
             </div>
-            <div className="bg-zinc-100/85 dark:bg-[#333742]/90 rounded-2xl px-3 py-2.5 text-left">
+            <div className="bg-zinc-100/85 dark:bg-white/[0.06] rounded-2xl px-3 py-2.5 text-left">
               <div className="text-[11px] text-zinc-600 dark:text-zinc-400">{t('Сеть 12V')}</div>
               <div className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">
                 {telemetry.voltage12v !== null ? t('{} В', telemetry.voltage12v.toFixed(1)) : t('— В')}
               </div>
             </div>
-            <div className="col-span-2 bg-zinc-100/85 dark:bg-[#333742]/90 rounded-2xl px-3 py-2 flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
+            <div className="col-span-2 bg-zinc-100/85 dark:bg-white/[0.06] rounded-2xl px-3 py-2 flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
               <span>
                 {t('Двери')}:{' '}
                 <strong className="text-zinc-900 dark:text-zinc-100">
@@ -673,7 +673,7 @@ export const VehicleTpmsWidget = React.memo<VehicleTpmsWidgetProps>(({
       {size === 'full' && (
         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[minmax(210px,0.75fr)_minmax(0,1.5fr)_minmax(210px,0.75fr)] items-center gap-4 py-2">
           <div className="grid grid-cols-2 md:grid-cols-1 gap-3">
-            <div className="p-4 rounded-2xl bg-zinc-100/85 dark:bg-[#333742]/90">
+            <div className="p-4 rounded-2xl bg-zinc-100/85 dark:bg-white/[0.06]">
               <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
                 <BatteryCharging className="w-4 h-4 text-[var(--accent-color)]" />
                 {t('Батарея / Заряд')}
@@ -686,7 +686,7 @@ export const VehicleTpmsWidget = React.memo<VehicleTpmsWidgetProps>(({
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-zinc-100/85 dark:bg-[#333742]/90">
+            <div className="p-4 rounded-2xl bg-zinc-100/85 dark:bg-white/[0.06]">
               <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
                 <Activity className="w-4 h-4 text-[var(--accent-color)]" />
                 {t('Шина CAN / OBD-II')}
@@ -719,7 +719,7 @@ export const VehicleTpmsWidget = React.memo<VehicleTpmsWidgetProps>(({
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-1 gap-3">
-            <div className="p-4 rounded-2xl bg-zinc-100/85 dark:bg-[#333742]/90">
+            <div className="p-4 rounded-2xl bg-zinc-100/85 dark:bg-white/[0.06]">
               <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
                 <Gauge className="w-4 h-4 text-[var(--accent-color)]" />
                 {t('Трансмиссия и температуры')}
@@ -735,7 +735,7 @@ export const VehicleTpmsWidget = React.memo<VehicleTpmsWidgetProps>(({
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-zinc-100/85 dark:bg-[#333742]/90">
+            <div className="p-4 rounded-2xl bg-zinc-100/85 dark:bg-white/[0.06]">
               <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Периметр и оптика CAN')}</div>
               <div className="text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                 {t('Двери')}:{' '}

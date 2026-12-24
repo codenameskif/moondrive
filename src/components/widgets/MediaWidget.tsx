@@ -513,7 +513,6 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  };
 
  const durationSec = track?.durationSec ?? 0;
- const ActiveSourceIcon = SOURCE_ICONS[activeSource];
 
  const hasListContent =
  activeSource === 'fm' ? fmPresets.length > 0 : tracks.length > 0;
@@ -1340,7 +1339,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                   <button
                     type="button"
                     onClick={onCycleSize}
-                    className="h-8 px-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200/80 dark:bg-[#333742] dark:hover:bg-[#3e4350] text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition shrink-0"
+                    className="h-8 px-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200/80 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition shrink-0"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span className="hidden lg:inline">{t('На главную')}</span>
@@ -1384,7 +1383,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                 ariaLabel={t('Пресеты эквалайзера')}
               />
 
-              <div className="rounded-2xl bg-zinc-100/80 dark:bg-[#333742]/55 p-3 space-y-2">
+              <div className="rounded-2xl bg-zinc-100/80 dark:bg-white/[0.06] p-3 space-y-2">
                 {EQ_FREQ_LABELS.map((freq, idx) => (
                   <div key={freq} className="flex items-center gap-2.5">
                     <span className="font-mono-tabular text-[11px] text-zinc-600 dark:text-zinc-400 w-14 shrink-0">
@@ -1408,7 +1407,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                 ))}
               </div>
 
-              <div className="rounded-2xl bg-zinc-100/80 dark:bg-[#333742]/55 p-3 space-y-2.5">
+              <div className="rounded-2xl bg-zinc-100/80 dark:bg-white/[0.06] p-3 space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
                     {t('Баланс (Л / П)')}
@@ -1458,7 +1457,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                     className={`p-3 rounded-xl flex items-center justify-between gap-2 car-transition ${
                       fmFrequency === p.freq
                         ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                        : 'bg-zinc-100/85 hover:bg-zinc-200/70 dark:bg-[#333742]/90 dark:hover:bg-[#3c414d] text-zinc-800 dark:text-zinc-200'
+                        : 'bg-zinc-100/85 hover:bg-zinc-200/70 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-zinc-800 dark:text-zinc-200'
                     }`}
                   >
  <button
@@ -1553,7 +1552,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                         } ${
                           isActiveItem
                             ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                            : 'bg-zinc-100/85 hover:bg-zinc-200/70 dark:bg-[#333742]/90 dark:hover:bg-[#3c414d] text-zinc-800 dark:text-zinc-200'
+                            : 'bg-zinc-100/85 hover:bg-zinc-200/70 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-zinc-800 dark:text-zinc-200'
                         }`}
                       >
                         <div className="min-w-0">
@@ -1571,7 +1570,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                 </div>
               ) : externalMediaHistory.length > 0 ? (
                 <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto car-scroll pr-1">
-                  <div className="px-3 py-2 rounded-xl bg-zinc-100/80 dark:bg-[#333742]/70 text-[11px] text-zinc-600 dark:text-zinc-400">
+                  <div className="px-3 py-2 rounded-xl bg-zinc-100/80 dark:bg-white/[0.06] text-[11px] text-zinc-600 dark:text-zinc-400">
                     {t(
                       '{} не передаёт полный плейлист — показана история прослушивания',
                       externalMedia.appName || externalMedia.packageName || t('Внешний плеер'),
@@ -1588,7 +1587,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                         className={`p-3 rounded-xl flex items-center justify-between gap-3 text-left ${
                           isCurrentHistoryItem
                             ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                            : 'bg-zinc-100/85 dark:bg-[#333742]/90 text-zinc-800 dark:text-zinc-200'
+                            : 'bg-zinc-100/85 dark:bg-[#222222] text-zinc-800 dark:text-zinc-200'
                         }`}
                       >
                         <div className="min-w-0">
@@ -1645,7 +1644,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
                     className={`p-3 rounded-xl flex items-center justify-between gap-3 text-left cursor-pointer car-transition ${
                       track && item.id === track.id
                         ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                        : 'bg-zinc-100/85 hover:bg-zinc-200/70 dark:bg-[#333742]/90 dark:hover:bg-[#3c414d] text-zinc-800 dark:text-zinc-200'
+                        : 'bg-zinc-100/85 hover:bg-zinc-200/70 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-zinc-800 dark:text-zinc-200'
                     }`}
                   >
                     <div className="min-w-0">
@@ -1682,7 +1681,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  aria-label={t('Полноэкранный визуализатор спектра звука')}
  className={`${
  modalHostEl ? 'pointer-events-auto absolute' : 'fixed'
- } inset-0 z-[45] flex flex-col justify-between gap-3 bg-[#F4F5F7] dark:bg-[#21232A] text-[#1E2024] dark:text-[#F1F2F4] p-3 sm:p-5 select-none`}
+ } inset-0 z-[45] flex flex-col justify-between gap-3 bg-[#F6F6F6] dark:bg-[#121212] text-[#1A1A1A] dark:text-[#FFFFFF] p-3 sm:p-5 select-none`}
  >
  {/* Full-Viewport Interactive Canvas Visualizer (click Canvas to collapse) */}
  <div className="flex-1 min-h-0 flex flex-col">
