@@ -833,42 +833,6 @@ export function clearActiveRouteDestination(): void {
   }
 }
 
-/**
- * Finds the nearest upcoming road sign (stop, traffic_signal, crossing_ped)
- * strictly ahead of the vehicle within maxRangeM for gentle chime feedback.
- */
-export function findClosestAheadRoadSign(
-  lat: number,
-  lon: number,
-  headingDeg: number,
-  maxRangeM = 140,
-  explicitTiles?: OsmRoadTile[],
-): OsmHazardPoint | null {
-  const hazards = explicitTiles
-    ? explicitTiles.flatMap((tile) => tile.hazards)
-    : collectVisibleOsmHazards(lat, lon, 260);
-  let best: OsmHazardPoint | null = null;
-  let bestDist = Infinity;
-
-  for (const hz of hazards) {
-    if (hz.kind !== 'stop' && hz.kind !== 'traffic_signal' && hz.kind !== 'crossing_ped') {
-      continue;
-    }
-    const dist = haversineDistanceMeters(lat, lon, hz.lat, hz.lon);
-    if (dist > maxRangeM || dist < 12) continue;
-    const bearing = computeSegmentBearingDeg(lat, lon, hz.lat, hz.lon);
-    const angleDiff = Math.abs(shortestAngleDelta(headingDeg, bearing));
-    if (angleDiff > 35) continue;
-    const lateral = dist * Math.sin((angleDiff * Math.PI) / 180);
-    if (lateral > 22) continue;
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = hz;
-    }
-  }
-  return best;
-}
-
 export interface UpcomingRouteSignMatch {
   hazard: OsmHazardPoint;
   distanceM: number;

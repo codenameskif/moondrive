@@ -193,6 +193,7 @@ export default defineConfig(() => {
       },
     },
     build: {
+      target: ['es2018', 'chrome66'],
       chunkSizeWarningLimit: 700,
       rollupOptions: {
         output: {
@@ -208,6 +209,9 @@ export default defineConfig(() => {
               if (id.includes('/lucide-react/')) {
                 return 'vendor-icons';
               }
+              if (id.includes('/maplibre-gl/') || id.includes('/pmtiles/')) {
+                return 'vendor-map';
+              }
               return undefined;
             }
             const normalized = id.replace(/\\/g, '/');
@@ -217,9 +221,11 @@ export default defineConfig(() => {
             ) {
               return 'obd-engine';
             }
+            if (normalized.includes('/src/utils/driverBriefing')) {
+              return 'driver-briefing';
+            }
             if (
               normalized.includes('/src/utils/errorLog') ||
-              normalized.includes('/src/utils/driverBriefing') ||
               normalized.includes('/src/utils/githubUpdater')
             ) {
               return 'diagnostics';

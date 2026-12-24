@@ -78,40 +78,6 @@ export const DEFAULT_DOCK_ICONS: Record<BuiltinDockItemId, DockIconKey> = {
   theme: 'moon',
 };
 
-export const DOCK_ICON_CHOICES: Array<{ key: DockIconKey; label: string }> = [
-  { key: 'music', label: 'Музыка' },
-  { key: 'disc', label: 'Диск' },
-  { key: 'headphones', label: 'Наушники' },
-  { key: 'radio', label: 'Радио' },
-  { key: 'volume', label: 'Звук' },
-  { key: 'car', label: 'Авто' },
-  { key: 'gauge', label: 'Приборы' },
-  { key: 'activity', label: 'Телеметрия' },
-  { key: 'zap', label: 'Энергия' },
-  { key: 'flame', label: 'Спорт' },
-  { key: 'phone', label: 'Телефон' },
-  { key: 'smartphone', label: 'Смартфон' },
-  { key: 'bluetooth', label: 'Bluetooth' },
-  { key: 'wifi', label: 'Wi-Fi' },
-  { key: 'map-pinned', label: 'Карта' },
-  { key: 'navigation', label: 'Маршрут' },
-  { key: 'map-pin', label: 'Точка' },
-  { key: 'compass', label: 'Компас' },
-  { key: 'cloud-sun', label: 'Погода' },
-  { key: 'camera', label: 'Камера' },
-  { key: 'grid', label: 'Сетка' },
-  { key: 'layers', label: 'Слои' },
-  { key: 'sliders', label: 'Ползунки' },
-  { key: 'settings', label: 'Шестерня' },
-  { key: 'shield', label: 'Защита' },
-  { key: 'road', label: 'Дорога' },
-  { key: 'list-checks', label: 'Чек-лист' },
-  { key: 'heart-pulse', label: 'Аптечка' },
-  { key: 'moon', label: 'Луна' },
-  { key: 'sun', label: 'Солнце' },
-  { key: 'home', label: 'Дом' },
-];
-
 export function isAndroidDockId(id: string): id is `android:${string}` {
   return id.startsWith('android:');
 }

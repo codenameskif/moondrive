@@ -16,12 +16,6 @@ export interface HomeGridPlan {
   fullWidgetId: WidgetId | null;
 }
 
-export const WIDGET_SIZE_LABELS: Record<WidgetSize, { short: string; title: string; slots: string }> = {
-  compact: { short: 'Комп.', title: 'Компактный', slots: '1 область' },
-  column: { short: 'Блок', title: 'Блок', slots: '1 колонка' },
-  full: { short: 'Весь', title: 'Весь экран', slots: '6 областей' },
-};
-
 /**
  * Packs widgets into the 3-column × 2-row (6-region) home workspace.
  * - compact: 1×1 (1 region)
@@ -172,47 +166,6 @@ export function computeHomeGridPlan(
 
   const usedSlots = columnCount * 2 + compactCount;
   return { placed, overflow, usedSlots, fullWidgetId: null };
-}
-
-export function applyWidgetSizeChange(
-  layout: LauncherLayout,
-  id: WidgetId,
-  nextSize: WidgetSize,
-): LauncherLayout {
-  const nextSizes: Record<WidgetId, WidgetSize> = { ...layout.widgetSizes };
-
-  // Ensure at most one widget has 'full' size at a time
-  if (nextSize === 'full') {
-    (Object.keys(nextSizes) as WidgetId[]).forEach((k) => {
-      if (k !== id && nextSizes[k] === 'full') {
-        nextSizes[k] = 'compact';
-      }
-    });
-  }
-  nextSizes[id] = nextSize;
-
-  let nextWidgets = [...layout.homeWidgets];
-  if (!nextWidgets.includes(id)) {
-    nextWidgets.push(id);
-  }
-
-  // If the resized widget got pushed into overflow (e.g., 6th widget resized to column),
-  // bubble it forward until it fits in the visible 6-slot grid.
-  if (nextSize === 'column') {
-    let plan = computeHomeGridPlan(nextWidgets, nextSizes);
-    let idx = nextWidgets.indexOf(id);
-    while (plan.overflow.includes(id) && idx > 0) {
-      [nextWidgets[idx - 1], nextWidgets[idx]] = [nextWidgets[idx], nextWidgets[idx - 1]];
-      idx -= 1;
-      plan = computeHomeGridPlan(nextWidgets, nextSizes);
-    }
-  }
-
-  return {
-    ...layout,
-    homeWidgets: nextWidgets,
-    widgetSizes: nextSizes,
-  };
 }
 
 export function applyHomeLayoutPreset(

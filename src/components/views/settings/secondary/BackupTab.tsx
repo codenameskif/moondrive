@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bluetooth,
   Copy,
   Download,
   FileText,
+  HardDrive,
   RotateCcw,
   Share2,
   Upload,
@@ -14,6 +15,11 @@ import type { AutoBackupMetadata } from '../../../../utils/backup';
 import type { AppErrorLogEntry } from '../../../../utils/errorLog';
 import { getAppLocale, t } from '../../../../utils/i18n';
 import { formatBytesRu } from '../../../../utils/githubUpdater';
+import {
+  getLocalDbStats,
+  optimizeLocalDb,
+  type LocalDbStats,
+} from '../../../../utils/localDb';
 import { ToggleCard } from './ToggleCard';
 
 export interface BackupTabProps {
@@ -61,6 +67,50 @@ export const BackupTab: React.FC<BackupTabProps> = ({
   onUpdateSettings,
   onResetDefaults,
 }) => {
+    const [dbStats, setDbStats] = useState<LocalDbStats | null>(null);
+    const [dbOptimizing, setDbOptimizing] = useState(false);
+    const [dbNotice, setDbNotice] = useState<string | null>(null);
+
+    useEffect(() => {
+      let active = true;
+      void getLocalDbStats()
+        .then((stats) => {
+          if (active) setDbStats(stats);
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    }, []);
+
+    const handleOptimizeNow = async () => {
+      if (dbOptimizing) return;
+      setDbOptimizing(true);
+      setDbNotice(null);
+      try {
+        const res = await optimizeLocalDb({ force: true });
+        const stats = await getLocalDbStats();
+        setDbStats(stats);
+        if (!res.ok) {
+          setDbNotice(t('Не удалось оптимизировать базу данных'));
+        } else if (res.reclaimedBytes > 0) {
+          setDbNotice(
+            t('База оптимизирована · освобождено {}', formatBytesRu(res.reclaimedBytes)),
+          );
+        } else if (res.deletedExpired > 0 || res.deletedTelemetry > 0) {
+          setDbNotice(
+            t('База очищена · удалено записей: {}', res.deletedExpired + res.deletedTelemetry),
+          );
+        } else {
+          setDbNotice(t('База уже оптимизирована'));
+        }
+      } catch {
+        setDbNotice(t('Не удалось оптимизировать базу данных'));
+      } finally {
+        setDbOptimizing(false);
+      }
+    };
+
     return (
       <div className="space-y-5">
         <div>
@@ -203,6 +253,54 @@ export const BackupTab: React.FC<BackupTabProps> = ({
                 onChange={handleImportJson}
                 className="hidden"
               />
+            </div>
+
+            {/* Локальная база данных */}
+            <div className="space-y-3 pt-4 border-t border-zinc-200/80 dark:border-zinc-700/80">
+              <div className="text-sm font-semibold">{t('Локальная база данных')}</div>
+              <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
+                <ToggleCard
+                  grouped
+                  label={t('Автооптимизация базы данных')}
+                  hint={t('Сжимать и оптимизировать SQLite при запуске в простое')}
+                  checked={sys.autoOptimizeDb !== false}
+                  onChange={(v) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      systemSettings: { ...p.systemSettings, autoOptimizeDb: v },
+                    }))
+                  }
+                />
+
+                <div className="py-3.5 px-1 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium">{t('Сжать и очистить сейчас')}</div>
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                      {dbStats
+                        ? t(
+                            'Записей телеметрии: {} · кэш карт: {}',
+                            dbStats.telemetryCount,
+                            formatBytesRu(
+                              typeof dbStats.dbFileBytes === 'number' && dbStats.dbFileBytes > 0
+                                ? dbStats.dbFileBytes
+                                : dbStats.mapCacheBytes,
+                            ),
+                          )
+                        : t('Удаление просроченного кэша и дефрагментация')}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={dbOptimizing}
+                    onClick={() => void handleOptimizeNow()}
+                    className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <HardDrive className="w-3.5 h-3.5" />
+                    {dbOptimizing ? t('Оптимизация...') : t('Сжать')}
+                  </button>
+                </div>
+              </div>
+              {dbNotice && <div className="text-xs text-zinc-500 dark:text-zinc-400">{dbNotice}</div>}
             </div>
 
             {/* Логи и диагностика */}

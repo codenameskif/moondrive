@@ -325,7 +325,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
  >
  <div className="flex items-center gap-2.5 min-w-0">
  <span className="w-8 h-8 rounded-full bg-amber-400 text-zinc-950 grid place-items-center shrink-0">
- <Sun className="w-4 h-4"/>
+ <Sun className="w-4 h-4" fill="currentColor"/>
  </span>
  <span className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
  {t('Летняя')}
@@ -383,7 +383,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
  <div
  className={`w-9 h-9 rounded-full grid place-items-center shrink-0 mt-0.5 ${statusBadgeColors(level)}`}
  >
- {isOil ? <Droplets className="w-5 h-5"/> : <Wrench className="w-5 h-5"/>}
+ {isOil ? <Droplets className="w-5 h-5" fill="currentColor"/> : <Wrench className="w-5 h-5" fill="currentColor"/>}
  </div>
  <div className="min-w-0 flex-1">
  <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -512,7 +512,7 @@ export const NearestMaintenanceModal: React.FC<NearestMaintenanceModalProps> = (
  <div
  className={`w-9 h-9 rounded-full grid place-items-center shrink-0 mt-0.5 ${statusBadgeColors(level)}`}
  >
- <Wrench className="w-5 h-5"/>
+ <Wrench className="w-5 h-5" fill="currentColor"/>
  </div>
  <div className="min-w-0 flex-1">
  <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">

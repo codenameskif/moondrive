@@ -23,11 +23,6 @@ export const RESOLUTION_PRESETS: readonly ResolutionPresetMeta[] = [
   { id: '1080x1920', width: 1080, height: 1920, formFactor: 'portrait', label: '1080 × 1920', tag: '9:16' },
 ];
 
-export const VALID_RESOLUTION_PRESETS: readonly ResolutionPreset[] = [
-  'auto',
-  ...RESOLUTION_PRESETS.map((p) => p.id),
-];
-
 export const ULTRAWIDE_ASPECT_THRESHOLD = 2.15;
 export const PORTRAIT_ASPECT_THRESHOLD = 0.9;
 

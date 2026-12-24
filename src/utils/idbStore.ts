@@ -163,6 +163,3 @@ const defaultKvStore = createKvStore();
 export const idbGet = <T>(key: string): Promise<T | undefined> => defaultKvStore.get<T>(key);
 export const idbSet = <T>(key: string, value: T): Promise<boolean> => defaultKvStore.set<T>(key, value);
 export const idbDelete = (key: string): Promise<boolean> => defaultKvStore.delete(key);
-export const idbClear = (): Promise<boolean> => defaultKvStore.clear();
-export const idbKeys = (): Promise<string[]> => defaultKvStore.keys();
-export const idbGetStats = (): Promise<KvStoreStats> => defaultKvStore.getStats();

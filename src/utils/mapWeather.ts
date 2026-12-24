@@ -106,11 +106,6 @@ export async function fetchLatestRadarFrame(
   }
 }
 
-export function resetMapWeatherCaches(): void {
-  cachedRadar = null;
-  forecastCache.clear();
-}
-
 function makeForecastCacheKey(lat: number, lng: number): string {
   // ~2 km grid bucket so minor GPS/route shifts reuse cached hourly forecast
   return `${lat.toFixed(2)},${lng.toFixed(2)}`;

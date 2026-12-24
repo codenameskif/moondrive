@@ -710,6 +710,21 @@ export interface MoonDriveNativeBridge {
   cancelUpdateDownload?: () => NativeOperationResult | string | null;
   reboot?: () => void;
   shutdown?: () => void;
+
+  // On-device SQLite (Android SQLiteOpenHelper)
+  dbAppendTelemetry?: (jsonPayload: string) => string;
+  dbQueryTelemetry?: (sinceMs: number, untilMs: number, limit: number) => string;
+  dbClearTelemetry?: () => string;
+  dbPutMapCache?: (
+    key: string,
+    kind: string,
+    payloadJson: string,
+    expiresAtMs: number,
+  ) => string;
+  dbGetMapCache?: (key: string) => string;
+  dbDeleteMapCache?: (key: string) => string;
+  dbGetStats?: () => string;
+  dbOptimize?: (force: boolean) => string;
 }
 
 /** @deprecated Use MoonDriveNativeBridge */

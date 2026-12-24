@@ -163,7 +163,7 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
  aria-label={t('Ответить')}
  className="w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white flex items-center justify-center shadow-2xl cursor-pointer car-transition"
  >
- <Phone className="w-10 h-10 sm:w-12 sm:h-12"/>
+ <Phone className="w-10 h-10 sm:w-12 sm:h-12" fill="currentColor"/>
  </button>
  <span className="text-sm sm:text-base font-semibold text-zinc-300">
  {t('Ответить')}

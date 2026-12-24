@@ -157,7 +157,7 @@ export const MaintenanceCardWidget = React.memo<MaintenanceCardWidgetProps>(({
  {nearest?.level === 'ok' ? (
  <CheckCircle2 className={isFull ? 'w-5 h-5' : 'w-4 h-4'} />
  ) : (
- <Wrench className={isFull ? 'w-5 h-5' : 'w-4 h-4'} />
+ <Wrench className={isFull ? 'w-5 h-5' : 'w-4 h-4'} fill="currentColor" />
  )}
  </span>
  <span
@@ -186,7 +186,7 @@ export const MaintenanceCardWidget = React.memo<MaintenanceCardWidgetProps>(({
                 {nearest?.level === 'ok' ? (
                   <CheckCircle2 className="w-5.5 h-5.5" />
                 ) : (
-                  <Wrench className="w-5.5 h-5.5" />
+                  <Wrench className="w-5.5 h-5.5" fill="currentColor" />
                 )}
               </span>
               <ChevronRight className="w-5 h-5 text-zinc-400 shrink-0" />

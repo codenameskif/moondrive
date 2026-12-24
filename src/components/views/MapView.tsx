@@ -2,56 +2,58 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
-  ArrowUp,
   Bookmark,
   BookmarkCheck,
   BookmarkPlus,
-  Briefcase,
   Camera,
   Clock,
   CloudFog,
   CloudLightning,
-  CloudRain,
   CloudSnow,
-  CornerUpLeft,
-  CornerUpRight,
-  Disc3,
   Droplets,
-  Flag,
-  Fuel,
-  HardDrive,
-  Home,
   LayoutGrid,
   Loader2,
-  LocateFixed,
-  MapPin,
-  Minus,
   Navigation,
   Pencil,
   Plus,
-  RotateCcw,
-  RotateCw,
   Route,
   Search,
-  SlidersHorizontal,
   Snowflake,
   SquareParking,
   Trash2,
-  Undo2,
   WifiOff,
   Wrench,
   X,
+  Disc3,
 } from 'lucide-react';
-import { ToggleTrack } from '../ToggleSwitch';
 import {
   OpenFreeVectorMap,
   type VectorRouteTarget,
   type VectorSearchPin,
   type VectorSearchPinKind,
 } from '../map/OpenFreeVectorMap';
+import { CloudRainSolid, MapPinSolid } from '../icons/SolidIcons';
 import { LaneGuidanceStrip } from '../map/LaneGuidanceStrip';
-import { NavigatorAppIcon } from '../map/NavigatorAppIcon';
+import { MapControlsRail } from '../map/MapControlsRail';
+import { MapCustomizePanel } from '../map/MapCustomizePanel';
+import {
+  DEFAULT_CENTER_KK,
+  DEFAULT_CENTER_RU,
+  ManeuverGlyph,
+  ShortcutGlyph,
+  SignToastGlyph,
+  getRoadWeatherAlertCopy,
+  getShortcutDisplayLabel,
+  type SignToastState,
+} from '../map/mapViewHelpers';
 import { OfflinePacksDialog } from '../map/OfflinePacksDialog';
+import {
+  appendGpsTrackPoint,
+  loadGpsTrack,
+  saveGpsTrack,
+  setCachedGpsTrack,
+  type GpsTrackPoint,
+} from '../../utils/gpsTrack';
 import {
   OFFLINE_PACKS_EVENT,
   isBrowserOffline,
@@ -98,6 +100,7 @@ import {
   findClosestAheadRouteCamera,
   findUpcomingSpeedLimitChange,
   formatEtaTime,
+  loadActiveRouteDestination,
   saveActiveRouteDestination,
   snapPositionToRoute,
   type OffRouteState,
@@ -107,10 +110,6 @@ import {
   DEFAULT_MAP_PREFERENCES,
   loadMapPreferences,
   saveMapPreferences,
-  type MapMarkerOffset,
-  type MapMarkerSize,
-  type MapMarkerStyle,
-  type MapPerfMode,
   type MapPreferences,
 } from '../../utils/mapPreferences';
 import { getNavigatorLabel, launchExternalNavigator } from '../../utils/navigation';
@@ -156,123 +155,13 @@ export interface MapViewProps {
   };
 }
 
-const DEFAULT_CENTER_RU = { lat: 55.751244, lng: 37.618423 };
-const DEFAULT_CENTER_KK = { lat: 43.238949, lng: 76.889709 };
-
-function ManeuverGlyph({ maneuver }: { maneuver: RouteManeuver | null }) {
-  const cls = 'w-6 h-6 text-white';
-  if (!maneuver) return <ArrowUp className={cls} />;
-  if (maneuver.type === 'arrive') return <Flag className={cls} />;
-  if (maneuver.type === 'roundabout' || maneuver.type === 'rotary') {
-    return <RotateCw className={cls} />;
-  }
-  switch (maneuver.modifier) {
-    case 'left':
-    case 'sharp left':
-    case 'slight left':
-      return <CornerUpLeft className={cls} />;
-    case 'right':
-    case 'sharp right':
-    case 'slight right':
-      return <CornerUpRight className={cls} />;
-    case 'uturn':
-      return <Undo2 className={cls} />;
-    default:
-      return <ArrowUp className={cls} />;
-  }
+interface CachedRouteSession {
+  destination: VectorRouteTarget;
+  routes: MapRouteResult[];
+  selectedRouteIndex: number;
 }
 
-function ShortcutGlyph({ kind }: { kind: MapShortcutItem['kind'] }) {
-  const cls = 'w-4 h-4 shrink-0';
-  switch (kind) {
-    case 'home':
-      return <Home className={cls} />;
-    case 'work':
-      return <Briefcase className={cls} />;
-    case 'fuel':
-      return <Fuel className={cls} />;
-    case 'repair':
-      return <Wrench className={cls} />;
-    case 'parking':
-      return <SquareParking className={cls} />;
-    case 'car_wash':
-      return <Droplets className={cls} />;
-    case 'tyres':
-      return <Disc3 className={cls} />;
-    case 'custom':
-      return <Bookmark className={cls} />;
-    default:
-      return <MapPin className={cls} />;
-  }
-}
-
-function getShortcutDisplayLabel(item: MapShortcutItem): string {
-  switch (item.id) {
-    case 'home':
-      return t('Дом');
-    case 'work':
-      return t('Работа');
-    case 'fuel':
-      return t('АЗС');
-    case 'repair':
-      return t('СТО');
-    case 'parking':
-      return t('Парковка');
-    case 'car_wash':
-      return t('Мойка');
-    case 'tyres':
-      return t('Шиномонтаж');
-    default:
-      return item.label;
-  }
-}
-
-function getRoadWeatherAlertCopy(kind: RoadWeatherAlertKind): { title: string; hint: string } {
-  switch (kind) {
-    case 'ice':
-      return {
-        title: t('Возможен гололёд'),
-        hint: t('Снизьте скорость и держите увеличенную дистанцию'),
-      };
-    case 'storm':
-      return {
-        title: t('Гроза и осадки'),
-        hint: t('Ухудшена видимость — соблюдайте дистанцию'),
-      };
-    case 'fog':
-      return {
-        title: t('Туман на дороге'),
-        hint: t('Включите ближний свет и противотуманные фары'),
-      };
-    case 'snow':
-      return {
-        title: t('Снегопад'),
-        hint: t('Избегайте резких манёвров и торможений'),
-      };
-    case 'rain':
-    default:
-      return {
-        title: t('Дождь'),
-        hint: t('Мокрый асфальт — тормозной путь увеличен'),
-      };
-  }
-}
-
-type SignToastKind = 'camera';
-
-interface SignToastState {
-  kind: SignToastKind;
-  label: string;
-  distanceM?: number;
-}
-
-function SignToastGlyph({ kind: _kind }: { kind: SignToastKind }) {
-  return (
-    <div className="w-5 h-5 rounded-full border-2 border-[#e53935] bg-white flex items-center justify-center shrink-0">
-      <Camera className="w-3 h-3 text-zinc-950" />
-    </div>
-  );
-}
+let cachedRouteSession: CachedRouteSession | null = null;
 
 export const MapView: React.FC<MapViewProps> = ({
   isDark,
@@ -327,13 +216,53 @@ export const MapView: React.FC<MapViewProps> = ({
   );
   const skipNextDebounceRef = useRef(false);
 
-  // Always start clean with quick buttons (clear any stale route from previous sessions)
-  const [destination, setDestination] = useState<VectorRouteTarget | null>(null);
-  const [routes, setRoutes] = useState<MapRouteResult[]>([]);
-  const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
-  useEffect(() => {
-    clearActiveRouteDestination();
-  }, []);
+  // Restore active route across screen switches (instant from memory) and reloads (localStorage, 24h TTL)
+  const initialRouteRef = useRef<{
+    destination: VectorRouteTarget | null;
+    routes: MapRouteResult[];
+    selectedRouteIndex: number;
+    fromMemoryWithRoutes: boolean;
+  } | null>(null);
+  if (initialRouteRef.current === null) {
+    if (cachedRouteSession) {
+      initialRouteRef.current = {
+        destination: cachedRouteSession.destination,
+        routes: cachedRouteSession.routes,
+        selectedRouteIndex: cachedRouteSession.selectedRouteIndex,
+        fromMemoryWithRoutes: cachedRouteSession.routes.length > 0,
+      };
+    } else {
+      const persisted = loadActiveRouteDestination();
+      initialRouteRef.current = persisted
+        ? {
+            destination: persisted.destination,
+            routes: [],
+            selectedRouteIndex: persisted.selectedRouteIndex,
+            fromMemoryWithRoutes: false,
+          }
+        : {
+            destination: null,
+            routes: [],
+            selectedRouteIndex: 0,
+            fromMemoryWithRoutes: false,
+          };
+    }
+  }
+  const [destination, setDestination] = useState<VectorRouteTarget | null>(
+    () => initialRouteRef.current!.destination,
+  );
+  const [routes, setRoutes] = useState<MapRouteResult[]>(
+    () => initialRouteRef.current!.routes,
+  );
+  const [selectedRouteIndex, setSelectedRouteIndex] = useState(
+    () => initialRouteRef.current!.selectedRouteIndex,
+  );
+  const skipNextRouteFetchRef = useRef(initialRouteRef.current!.fromMemoryWithRoutes);
+  const preferredRouteIndexRef = useRef(
+    initialRouteRef.current!.fromMemoryWithRoutes
+      ? 0
+      : initialRouteRef.current!.selectedRouteIndex,
+  );
   const [routeError, setRouteError] = useState<string | null>(null);
   const [rerouting, setRerouting] = useState(false);
   const [fitRouteSignal, setFitRouteSignal] = useState(0);
@@ -407,7 +336,47 @@ export const MapView: React.FC<MapViewProps> = ({
     : (manualLocation?.lng ?? fallbackCenter.lng);
   const heading = Number.isFinite(gps.headingDeg) ? (gps.headingDeg as number) : 0;
 
+  const [mapBearingDeg, setMapBearingDeg] = useState(0);
+  const [resetNorthSignal, setResetNorthSignal] = useState(0);
+  const [gpsTrack, setGpsTrack] = useState<GpsTrackPoint[]>(() => loadGpsTrack());
+  const gpsTrackLatestRef = useRef<GpsTrackPoint[]>(gpsTrack);
+  const gpsTrackUnsavedCountRef = useRef(0);
+  gpsTrackLatestRef.current = gpsTrack;
+
   const rawSpeedKmh = telemetry.speedKmh ?? gps.speedKmh ?? 0;
+
+  useEffect(() => {
+    if (!hasLiveGpsFix) return;
+    const lat = gps.latitude as number;
+    const lng = gps.longitude as number;
+    setGpsTrack((prev) => {
+      const next = appendGpsTrackPoint(prev, {
+        lat,
+        lng,
+        speedKmh: rawSpeedKmh,
+        timestamp: Date.now(),
+      });
+      if (next !== prev) {
+        setCachedGpsTrack(next);
+        gpsTrackUnsavedCountRef.current += 1;
+        if (gpsTrackUnsavedCountRef.current >= 10) {
+          gpsTrackUnsavedCountRef.current = 0;
+          saveGpsTrack(next);
+        }
+      }
+      return next;
+    });
+  }, [hasLiveGpsFix, gps.latitude, gps.longitude, rawSpeedKmh]);
+
+  useEffect(() => {
+    return () => {
+      saveGpsTrack(gpsTrackLatestRef.current);
+    };
+  }, []);
+
+  const handleResetNorth = useCallback(() => {
+    setResetNorthSignal((s) => s + 1);
+  }, []);
   const displaySpeed = convertSpeedValue(rawSpeedKmh, speedUnit, language) ?? 0;
   const speedUnitText = speedUnitLabel(speedUnit, language);
   const speedLimitKmh = osmRoadInfo?.speedLimitKmh ?? null;
@@ -726,6 +695,9 @@ export const MapView: React.FC<MapViewProps> = ({
     pickGeocodeSeqRef.current += 1;
     setBookmarkDraftOpen(false);
     bookmarkDraftDirtyRef.current = false;
+    cachedRouteSession = null;
+    skipNextRouteFetchRef.current = false;
+    preferredRouteIndexRef.current = 0;
     clearActiveRouteDestination();
     setDestination(null);
     setRoutes([]);
@@ -744,6 +716,7 @@ export const MapView: React.FC<MapViewProps> = ({
       originLng: number,
       target: VectorRouteTarget,
       isReroute: boolean,
+      preferredIndex = 0,
     ) => {
       const seq = ++routeSeqRef.current;
       if (isReroute) {
@@ -771,10 +744,12 @@ export const MapView: React.FC<MapViewProps> = ({
         return;
       }
 
+      const nextIdx =
+        preferredIndex >= 0 && preferredIndex < found.length ? preferredIndex : 0;
       setRouteError(null);
       prevSnapIdxRef.current = 0;
       setRoutes(found);
-      setSelectedRouteIndex(0);
+      setSelectedRouteIndex(nextIdx);
       if (!isReroute) {
         setFitRouteSignal((s) => s + 1);
       }
@@ -782,18 +757,30 @@ export const MapView: React.FC<MapViewProps> = ({
     [],
   );
 
-  // Persist active route destination & selected alternative for reload restoration
+  // Persist active route destination, computed geometry & selected alternative
   useEffect(() => {
     if (!destination) return;
+    cachedRouteSession = {
+      destination,
+      routes,
+      selectedRouteIndex,
+    };
     saveActiveRouteDestination(destination, selectedRouteIndex);
-  }, [destination, selectedRouteIndex]);
+  }, [destination, routes, selectedRouteIndex]);
 
-  // Fetch initial routes whenever destination changes
+  // Fetch initial routes whenever destination coordinates change (skip when restored from memory)
+  const destinationKey = destination ? `${destination.lat.toFixed(6)},${destination.lng.toFixed(6)}` : '';
   useEffect(() => {
     if (!destination) return;
-    void fetchRoutesForTarget(activeLat, activeLon, destination, false);
+    if (skipNextRouteFetchRef.current) {
+      skipNextRouteFetchRef.current = false;
+      return;
+    }
+    const preferredIdx = preferredRouteIndexRef.current;
+    preferredRouteIndexRef.current = 0;
+    void fetchRoutesForTarget(activeLat, activeLon, destination, false, preferredIdx);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [destination]);
+  }, [destinationKey]);
 
   const activeRoute = routes[selectedRouteIndex] ?? routes[0] ?? null;
 
@@ -1367,6 +1354,9 @@ export const MapView: React.FC<MapViewProps> = ({
         onPickLocation={handlePickLocation}
         searchPins={searchPins}
         onSelectSearchPin={handleSelectSearchPin}
+        gpsTrack={gpsTrack}
+        onBearingChange={setMapBearingDeg}
+        resetNorthSignal={resetNorthSignal}
       />
 
       {/* Top-Left: Search OR Active Route Guidance Card */}
@@ -1375,7 +1365,7 @@ export const MapView: React.FC<MapViewProps> = ({
         data-gesture-ignore="true"
         style={{
           left: 12 + insetLeft,
-          width: `min(${destination && !searchOpen && !assigningShortcutId ? 460 : 416}px, calc(100% - ${176 + insetLeft + insetRight}px))`,
+          width: `min(${destination && !searchOpen && !assigningShortcutId ? 460 : 416}px, calc(100% - ${236 + insetLeft + insetRight}px))`,
         }}
         className="pointer-events-none absolute top-3 z-10 flex flex-col gap-1.5"
       >
@@ -1520,7 +1510,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   onClick={() => handleSelectPlace(place)}
                   className="w-full min-h-[48px] px-3 py-2 rounded-xl flex items-start gap-2.5 text-left hover:bg-zinc-200/70 dark:hover:bg-zinc-700/60 car-transition cursor-pointer"
                 >
-                  <MapPin className="w-4 h-4 mt-0.5 text-[var(--accent-color)] shrink-0" />
+                  <MapPinSolid className="w-4 h-4 mt-0.5 text-[var(--accent-color)] shrink-0" />
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                       {place.name}
@@ -1592,7 +1582,7 @@ export const MapView: React.FC<MapViewProps> = ({
               ) : roadWeatherAlert.kind === 'snow' ? (
                 <CloudSnow className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-300" />
               ) : (
-                <CloudRain className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-300" />
+                <CloudRainSolid className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-300" />
               )}
               <div className="min-w-0 flex-1 leading-tight">
                 <div className="text-xs font-bold truncate">
@@ -1617,7 +1607,7 @@ export const MapView: React.FC<MapViewProps> = ({
         {pickMode && (
           <div className="pointer-events-auto rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-[var(--accent-color)] text-white shadow-lg">
             <div className="flex items-center gap-2 min-w-0 flex-1">
-              <MapPin className="w-4 h-4 shrink-0" />
+              <MapPinSolid className="w-4 h-4 shrink-0" />
               <span className="text-xs font-semibold leading-snug">
                 {assigningShortcut
                   ? t('{}: нажмите на карту или выберите в поиске', getShortcutDisplayLabel(assigningShortcut))
@@ -1727,7 +1717,7 @@ export const MapView: React.FC<MapViewProps> = ({
                     {followCar ? (
                       <Route className="w-5 h-5" />
                     ) : (
-                      <Navigation className="w-5 h-5" />
+                      <Navigation className="w-5 h-5" fill="currentColor" />
                     )}
                   </button>
                 )}
@@ -1858,137 +1848,39 @@ export const MapView: React.FC<MapViewProps> = ({
         )}
       </div>
 
-      {/* Top-Right Horizontal Layer & Offline Strip */}
-      <div
-        data-gesture-ignore="true"
-        style={{ right: 64 + insetRight }}
-        className="absolute top-3 z-10 flex items-center gap-2"
-      >
-        <button
-          type="button"
-          onClick={() => updateMapPrefs({ showWeatherRadar: !mapPrefs.showWeatherRadar })}
-          aria-label={t('Радар осадков')}
-          title={t('Радар осадков')}
-          aria-pressed={mapPrefs.showWeatherRadar}
-          className={`${controlBtnCls} ${
-            mapPrefs.showWeatherRadar ? 'bg-sky-500 text-white shadow-lg' : surfaceCls
-          }`}
-        >
-          <CloudRain className="w-5 h-5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setOfflineOpen((o) => !o);
-            setPrefsOpen(false);
-          }}
-          aria-label={t('Офлайн-пакеты регионов')}
-          title={t('Офлайн-пакеты регионов')}
-          aria-pressed={offlineOpen}
-          className={`${controlBtnCls} relative ${
-            offlineOpen
-              ? 'bg-[var(--accent-color)] text-white shadow-lg'
-              : isOffline
-                ? 'bg-amber-500 text-white shadow-lg'
-                : surfaceCls
-          }`}
-        >
-          {isOffline ? <WifiOff className="w-4 h-4" /> : <HardDrive className="w-4 h-4" />}
-          {!offlineOpen && !isOffline && (savedPackCount > 0 || activePmtiles !== null) && (
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500" />
-          )}
-        </button>
-      </div>
-
-      {/* Right Control Rail */}
-      <div
-        data-gesture-ignore="true"
-        style={{ right: 12 + insetRight }}
-        className="absolute top-3 z-10 flex flex-col gap-2"
-      >
-        <button
-          type="button"
-          onClick={() => setView3D((v) => !v)}
-          aria-label={t('Переключить 2D/3D')}
-          title={view3D ? t('Режим 3D') : t('Режим 2D')}
-          aria-pressed={view3D}
-          className={`${controlBtnCls} font-mono-tabular text-xs font-extrabold tracking-tight ${
-            view3D ? 'bg-[var(--accent-color)] text-white shadow-lg' : surfaceCls
-          }`}
-        >
-          {view3D ? '3D' : '2D'}
-        </button>
-
-        <div className={`rounded-2xl overflow-hidden flex flex-col ${surfaceCls}`}>
-          <button
-            type="button"
-            onClick={() => handleZoom(1)}
-            aria-label={t('Увеличить')}
-            title={t('Увеличить')}
-            className="w-11 h-11 flex items-center justify-center hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 cursor-pointer active:scale-95"
-          >
-            <Plus className="w-5 h-5" />
-          </button>
-          <div className="h-px mx-2.5 bg-zinc-300/60 dark:bg-white/10" />
-          <button
-            type="button"
-            onClick={() => handleZoom(-1)}
-            aria-label={t('Уменьшить')}
-            title={t('Уменьшить')}
-            className="w-11 h-11 flex items-center justify-center hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 cursor-pointer active:scale-95"
-          >
-            <Minus className="w-5 h-5" />
-          </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleRecenter}
-          disabled={locating}
-          aria-label={t('Моё местоположение')}
-          title={t('Моё местоположение')}
-          aria-pressed={followCar && hasGpsFix}
-          className={`${controlBtnCls} ${
-            followCar && hasGpsFix ? 'bg-[var(--accent-color)] text-white shadow-lg' : surfaceCls
-          } ${locating ? 'opacity-90' : ''}`}
-        >
-          {locating ? (
-            <Loader2 className="w-5 h-5 animate-spin" />
-          ) : (
-            <LocateFixed className="w-5 h-5" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={handleOpenExternal}
-          aria-label={t('Открыть в {}', navigatorLabel)}
-          title={t('Открыть в {}', navigatorLabel)}
-          className={`${controlBtnCls} ${surfaceCls}`}
-        >
-          <NavigatorAppIcon target={quickMapApp} size="md" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setPrefsOpen((o) => !o);
-            setOfflineOpen(false);
-          }}
-          aria-label={t('Вид и производительность')}
-          title={t('Вид и производительность')}
-          aria-pressed={prefsOpen}
-          className={`${controlBtnCls} relative ${
-            prefsOpen ? 'bg-[var(--accent-color)] text-white shadow-lg' : surfaceCls
-          }`}
-        >
-          <SlidersHorizontal className="w-4 h-4" />
-          {!prefsOpen && mapPrefs.perfMode === 'eco' && (
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500" />
-          )}
-        </button>
-      </div>
+      <MapControlsRail
+        insetRight={insetRight}
+        controlBtnCls={controlBtnCls}
+        surfaceCls={surfaceCls}
+        mapPrefs={mapPrefs}
+        offlineOpen={offlineOpen}
+        prefsOpen={prefsOpen}
+        isOffline={isOffline}
+        savedPackCount={savedPackCount}
+        hasActivePmtiles={activePmtiles !== null}
+        view3D={view3D}
+        locating={locating}
+        followCar={followCar}
+        hasGpsFix={hasGpsFix}
+        mapBearingDeg={mapBearingDeg}
+        headingDeg={heading}
+        quickMapApp={quickMapApp}
+        navigatorLabel={navigatorLabel}
+        onResetNorth={handleResetNorth}
+        onToggleWeatherRadar={() => updateMapPrefs({ showWeatherRadar: !mapPrefs.showWeatherRadar })}
+        onToggleOffline={() => {
+          setOfflineOpen((o) => !o);
+          setPrefsOpen(false);
+        }}
+        onToggleView3D={() => setView3D((v) => !v)}
+        onZoom={handleZoom}
+        onRecenter={handleRecenter}
+        onOpenExternal={handleOpenExternal}
+        onTogglePrefs={() => {
+          setPrefsOpen((o) => !o);
+          setOfflineOpen(false);
+        }}
+      />
 
       {/* Offline Region Packs & PMTiles Dialog */}
       <OfflinePacksDialog
@@ -2005,371 +1897,19 @@ export const MapView: React.FC<MapViewProps> = ({
         surfaceCls={surfaceCls}
       />
 
-      {/* Floating Marker & Performance Customization Panel */}
       {prefsOpen && (
-        <div
-          data-gesture-ignore="true"
-          role="dialog"
-          aria-label={t('Вид и производительность')}
-          style={{
-            right: 64 + insetRight,
-            maxWidth: `calc(100% - ${80 + insetLeft + insetRight}px)`,
+        <MapCustomizePanel
+          insetLeft={insetLeft}
+          insetRight={insetRight}
+          surfaceCls={surfaceCls}
+          mapPrefs={mapPrefs}
+          onUpdateMapPrefs={updateMapPrefs}
+          onResetMapPrefs={() => {
+            setMapPrefs(DEFAULT_MAP_PREFERENCES);
+            saveMapPreferences(DEFAULT_MAP_PREFERENCES);
           }}
-          className={`absolute top-[64px] z-20 w-[316px] max-h-[calc(100%-140px)] overflow-y-auto car-scroll rounded-2xl p-3.5 flex flex-col gap-3.5 ${surfaceCls}`}
-        >
-          <div className="shrink-0 flex items-center justify-between gap-2">
-            <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-              {t('Вид и производительность')}
-            </span>
-            <button
-              type="button"
-              onClick={() => setPrefsOpen(false)}
-              aria-label={t('Закрыть')}
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-white/10 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Performance Section */}
-          <div className="shrink-0 flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300">
-                {t('Производительность')}
-              </span>
-              {mapPrefs.perfMode === 'eco' && (
-                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  {t('Эконом-режим')}
-                </span>
-              )}
-            </div>
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-zinc-200/60 dark:bg-white/8">
-              {(
-                [
-                  ['auto', t('Авто')],
-                  ['eco', t('Эконом')],
-                  ['max', t('Макс')],
-                ] as Array<[MapPerfMode, string]>
-              ).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => updateMapPrefs({ perfMode: mode })}
-                  aria-pressed={mapPrefs.perfMode === mode}
-                  className={`h-9 rounded-lg text-xs font-semibold car-transition cursor-pointer ${
-                    mapPrefs.perfMode === mode
-                      ? 'bg-[var(--accent-color)] text-white shadow-sm'
-                      : 'text-zinc-700 dark:text-zinc-200 hover:bg-white/60 dark:hover:bg-white/10'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-col rounded-xl bg-zinc-200/60 dark:bg-white/8 divide-y divide-zinc-300/60 dark:divide-white/10 overflow-hidden">
-              <button
-                type="button"
-                role="switch"
-                disabled={mapPrefs.perfMode === 'eco'}
-                onClick={() => updateMapPrefs({ show3dBuildings: !mapPrefs.show3dBuildings })}
-                aria-checked={mapPrefs.perfMode !== 'eco' && mapPrefs.show3dBuildings}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-              >
-                <span>{t('3D-здания')}</span>
-                <ToggleTrack
-                  checked={mapPrefs.perfMode !== 'eco' && mapPrefs.show3dBuildings}
-                  size="sm"
-                  disabled={mapPrefs.perfMode === 'eco'}
-                />
-              </button>
-              <button
-                type="button"
-                role="switch"
-                onClick={() => updateMapPrefs({ showHouseNumbers: !mapPrefs.showHouseNumbers })}
-                aria-checked={mapPrefs.showHouseNumbers}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer"
-              >
-                <span>{t('Номера домов')}</span>
-                <ToggleTrack
-                  checked={mapPrefs.showHouseNumbers}
-                  size="sm"
-                />
-              </button>
-              <button
-                type="button"
-                role="switch"
-                disabled={mapPrefs.perfMode === 'eco'}
-                onClick={() => updateMapPrefs({ smoothAnimations: !mapPrefs.smoothAnimations })}
-                aria-checked={mapPrefs.perfMode !== 'eco' && mapPrefs.smoothAnimations}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-              >
-                <span>{t('Анимации')}</span>
-                <ToggleTrack
-                  checked={mapPrefs.perfMode !== 'eco' && mapPrefs.smoothAnimations}
-                  size="sm"
-                  disabled={mapPrefs.perfMode === 'eco'}
-                />
-              </button>
-            </div>
-          </div>
-
-          <div className="shrink-0 h-px bg-zinc-300/60 dark:bg-white/10" />
-
-          {/* Vehicle Marker Section */}
-          <div className="shrink-0 flex flex-col gap-2.5">
-            <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300">
-              {t('Маркер авто')}
-            </span>
-
-            {/* Style */}
-            <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-zinc-200/60 dark:bg-white/8">
-              {(
-                [
-                  ['prism', t('Призма')],
-                  ['arrow', t('Стрелка')],
-                  ['car', t('Авто')],
-                  ['dot', t('Точка')],
-                ] as Array<[MapMarkerStyle, string]>
-              ).map(([style, label]) => (
-                <button
-                  key={style}
-                  type="button"
-                  onClick={() => updateMapPrefs({ markerStyle: style })}
-                  aria-pressed={mapPrefs.markerStyle === style}
-                  className={`h-9 rounded-lg text-[11px] font-semibold car-transition cursor-pointer ${
-                    mapPrefs.markerStyle === style
-                      ? 'bg-[var(--accent-color)] text-white shadow-sm'
-                      : 'text-zinc-700 dark:text-zinc-200 hover:bg-white/60 dark:hover:bg-white/10'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {/* Size */}
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-zinc-600 dark:text-zinc-300">{t('Размер')}</span>
-              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-zinc-200/60 dark:bg-white/8 w-36">
-                {(
-                  [
-                    ['sm', 'S'],
-                    ['md', 'M'],
-                    ['lg', 'L'],
-                  ] as Array<[MapMarkerSize, string]>
-                ).map(([sz, label]) => (
-                  <button
-                    key={sz}
-                    type="button"
-                    onClick={() => updateMapPrefs({ markerSize: sz })}
-                    aria-pressed={mapPrefs.markerSize === sz}
-                    className={`h-8 rounded-lg text-xs font-bold car-transition cursor-pointer ${
-                      mapPrefs.markerSize === sz
-                        ? 'bg-[var(--accent-color)] text-white shadow-sm'
-                        : 'text-zinc-700 dark:text-zinc-200 hover:bg-white/60 dark:hover:bg-white/10'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Offset */}
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs text-zinc-600 dark:text-zinc-300">
-                {t('Позиция маркера')}
-              </span>
-              <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-zinc-200/60 dark:bg-white/8">
-                {(
-                  [
-                    ['center', t('Центр')],
-                    ['bottom', t('Ниже')],
-                    ['left', t('Левее')],
-                    ['right', t('Правее')],
-                  ] as Array<[MapMarkerOffset, string]>
-                ).map(([off, label]) => (
-                  <button
-                    key={off}
-                    type="button"
-                    onClick={() => updateMapPrefs({ markerOffset: off })}
-                    aria-pressed={mapPrefs.markerOffset === off}
-                    className={`h-9 rounded-lg text-[11px] font-semibold car-transition cursor-pointer ${
-                      mapPrefs.markerOffset === off
-                        ? 'bg-[var(--accent-color)] text-white shadow-sm'
-                        : 'text-zinc-700 dark:text-zinc-200 hover:bg-white/60 dark:hover:bg-white/10'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Effects toggles */}
-            <div className="flex flex-col rounded-xl bg-zinc-200/60 dark:bg-white/8 divide-y divide-zinc-300/60 dark:divide-white/10 overflow-hidden">
-              <button
-                type="button"
-                role="switch"
-                disabled={mapPrefs.perfMode === 'eco'}
-                onClick={() => updateMapPrefs({ markerGlow: !mapPrefs.markerGlow })}
-                aria-checked={mapPrefs.perfMode !== 'eco' && mapPrefs.markerGlow}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-              >
-                <span>{t('Свечение')}</span>
-                <ToggleTrack
-                  checked={mapPrefs.perfMode !== 'eco' && mapPrefs.markerGlow}
-                  size="sm"
-                  disabled={mapPrefs.perfMode === 'eco'}
-                />
-              </button>
-              <button
-                type="button"
-                role="switch"
-                disabled={mapPrefs.perfMode === 'eco'}
-                onClick={() => updateMapPrefs({ headlightBeam: !mapPrefs.headlightBeam })}
-                aria-checked={mapPrefs.perfMode !== 'eco' && mapPrefs.headlightBeam}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-              >
-                <span>{t('Луч фар')}</span>
-                <ToggleTrack
-                  checked={mapPrefs.perfMode !== 'eco' && mapPrefs.headlightBeam}
-                  size="sm"
-                  disabled={mapPrefs.perfMode === 'eco'}
-                />
-              </button>
-              <button
-                type="button"
-                role="switch"
-                disabled={mapPrefs.perfMode === 'eco' || !mapPrefs.headlightBeam}
-                onClick={() =>
-                  updateMapPrefs({ headlightBeamNightOnly: !mapPrefs.headlightBeamNightOnly })
-                }
-                aria-checked={
-                  mapPrefs.perfMode !== 'eco' &&
-                  mapPrefs.headlightBeam &&
-                  mapPrefs.headlightBeamNightOnly
-                }
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-              >
-                <span>{t('Луч фар только ночью')}</span>
-                <ToggleTrack
-                  checked={
-                    mapPrefs.perfMode !== 'eco' &&
-                    mapPrefs.headlightBeam &&
-                    mapPrefs.headlightBeamNightOnly
-                  }
-                  size="sm"
-                  disabled={mapPrefs.perfMode === 'eco' || !mapPrefs.headlightBeam}
-                />
-              </button>
-            </div>
-          </div>
-
-          <div className="shrink-0 h-px bg-zinc-300/60 dark:bg-white/10" />
-
-          {/* Navigation & Safety Layers Section */}
-          <div className="shrink-0 flex flex-col gap-2">
-            <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300">
-              {t('Навигация и безопасность')}
-            </span>
-            <div className="flex flex-col rounded-xl bg-zinc-200/60 dark:bg-white/8 divide-y divide-zinc-300/60 dark:divide-white/10 overflow-hidden">
-              <button
-                type="button"
-                role="switch"
-                onClick={() => updateMapPrefs({ showHazards: !mapPrefs.showHazards })}
-                aria-checked={mapPrefs.showHazards}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer"
-              >
-                <span>{t('Камеры и переезды')}</span>
-                <ToggleTrack checked={mapPrefs.showHazards} size="sm" />
-              </button>
-              <button
-                type="button"
-                role="switch"
-                onClick={() => updateMapPrefs({ showSharpBends: !mapPrefs.showSharpBends })}
-                aria-checked={mapPrefs.showSharpBends}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer"
-              >
-                <span>{t('Опасные повороты')}</span>
-                <ToggleTrack checked={mapPrefs.showSharpBends} size="sm" />
-              </button>
-              <button
-                type="button"
-                role="switch"
-                onClick={() => updateMapPrefs({ autoReroute: !mapPrefs.autoReroute })}
-                aria-checked={mapPrefs.autoReroute}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer"
-              >
-                <span>{t('Автоперестроение')}</span>
-                <ToggleTrack checked={mapPrefs.autoReroute} size="sm" />
-              </button>
-              <button
-                type="button"
-                role="switch"
-                onClick={() => updateMapPrefs({ autoZoom: !mapPrefs.autoZoom })}
-                aria-checked={mapPrefs.autoZoom}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer"
-              >
-                <span>{t('Авто-зум по скорости')}</span>
-                <ToggleTrack checked={mapPrefs.autoZoom} size="sm" />
-              </button>
-              <button
-                type="button"
-                role="switch"
-                onClick={() => updateMapPrefs({ flattenAtTurns: !mapPrefs.flattenAtTurns })}
-                aria-checked={mapPrefs.flattenAtTurns}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer"
-              >
-                <span>{t('2D перед манёвром')}</span>
-                <ToggleTrack checked={mapPrefs.flattenAtTurns} size="sm" />
-              </button>
-              <button
-                type="button"
-                role="switch"
-                onClick={() => updateMapPrefs({ showWeatherRadar: !mapPrefs.showWeatherRadar })}
-                aria-checked={mapPrefs.showWeatherRadar}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer"
-              >
-                <span>{t('Радар осадков')}</span>
-                <ToggleTrack checked={mapPrefs.showWeatherRadar} size="sm" />
-              </button>
-              <button
-                type="button"
-                role="switch"
-                onClick={() => updateMapPrefs({ showWeatherAlerts: !mapPrefs.showWeatherAlerts })}
-                aria-checked={mapPrefs.showWeatherAlerts}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer"
-              >
-                <span>{t('Погодные подсказки')}</span>
-                <ToggleTrack checked={mapPrefs.showWeatherAlerts} size="sm" />
-              </button>
-              <button
-                type="button"
-                role="switch"
-                onClick={() => updateMapPrefs({ soundAlerts: !mapPrefs.soundAlerts })}
-                aria-checked={mapPrefs.soundAlerts}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer"
-              >
-                <span>{t('Звук знаков и лимитов')}</span>
-                <ToggleTrack checked={mapPrefs.soundAlerts} size="sm" />
-              </button>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setMapPrefs(DEFAULT_MAP_PREFERENCES);
-              saveMapPreferences(DEFAULT_MAP_PREFERENCES);
-            }}
-            className="shrink-0 w-full min-h-[44px] px-3.5 py-2.5 rounded-xl flex items-center justify-center gap-2 text-xs font-bold text-zinc-800 dark:text-zinc-100 bg-zinc-200/75 dark:bg-white/10 ring-1 ring-inset ring-zinc-300/70 dark:ring-white/12 hover:bg-zinc-300/75 dark:hover:bg-white/16 active:scale-[0.98] car-transition cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4 shrink-0" />
-            <span>{t('Сбросить вид карты')}</span>
-          </button>
-        </div>
+          onClose={() => setPrefsOpen(false)}
+        />
       )}
 
       {/* Bottom Floating HUD: Speedometer + Limit + Street + Quick Destinations */}
@@ -2508,7 +2048,7 @@ export const MapView: React.FC<MapViewProps> = ({
                       : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
                   }`}
                 >
-                  <Bookmark className="w-3.5 h-3.5 shrink-0" />
+                  <Bookmark className="w-3.5 h-3.5 shrink-0" fill="currentColor" />
                   <span>{t('Закладки')}</span>
                 </button>
                 <button
@@ -2673,7 +2213,7 @@ export const MapView: React.FC<MapViewProps> = ({
                               title={t('В закладки')}
                               className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-500 dark:text-zinc-300 hover:bg-zinc-300/75 dark:hover:bg-white/14 cursor-pointer shrink-0"
                             >
-                              <Bookmark className="w-3.5 h-3.5" />
+                              <Bookmark className="w-3.5 h-3.5" fill="currentColor" />
                             </button>
                             <button
                               type="button"

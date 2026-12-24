@@ -9,7 +9,6 @@ import {
  CheckCircle2,
  Droplets,
  Flame,
- Fuel,
  Gauge,
  Sliders,
  Thermometer,
@@ -17,6 +16,7 @@ import {
  X,
  Zap,
 } from 'lucide-react';
+import { FuelSolid } from '../icons/SolidIcons';
 import { DEFAULT_OBD_THRESHOLDS, DEFAULT_VEHICLE_WIDGET_METRICS } from '../../data/defaults';
 import type {
  CarTelemetry,
@@ -115,7 +115,7 @@ function getMetricMeta(key: VehicleMetricKey): MetricMeta {
  label: t('Топливо'),
  pickerTitle: t('Уровень топлива (л)'),
  defaultTone: 'amber',
- renderIcon: (cls) => <Fuel className={cls} />,
+ renderIcon: (cls) => <FuelSolid className={cls} />,
  };
  case 'fuelPct':
  return {
@@ -123,7 +123,7 @@ function getMetricMeta(key: VehicleMetricKey): MetricMeta {
  label: t('Бак'),
  pickerTitle: t('Уровень топлива (%)'),
  defaultTone: 'amber',
- renderIcon: (cls) => <Fuel className={cls} />,
+ renderIcon: (cls) => <FuelSolid className={cls} />,
  };
  case 'voltage':
  return {
@@ -139,7 +139,7 @@ function getMetricMeta(key: VehicleMetricKey): MetricMeta {
  label: t('Масло'),
  pickerTitle: t('Температура масла'),
  defaultTone: 'amber',
- renderIcon: (cls) => <Flame className={cls} />,
+ renderIcon: (cls) => <Flame className={cls} fill="currentColor" />,
  };
  case 'oilPressure':
  return {
@@ -147,7 +147,7 @@ function getMetricMeta(key: VehicleMetricKey): MetricMeta {
  label: t('Давл. масла'),
  pickerTitle: t('Давление масла'),
  defaultTone: 'rose',
- renderIcon: (cls) => <Droplets className={cls} />,
+ renderIcon: (cls) => <Droplets className={cls} fill="currentColor" />,
  };
  case 'coolant':
  return {
@@ -187,7 +187,7 @@ function getMetricMeta(key: VehicleMetricKey): MetricMeta {
  label: t('Расход'),
  pickerTitle: t('Расход топлива'),
  defaultTone: 'amber',
- renderIcon: (cls) => <Droplets className={cls} />,
+ renderIcon: (cls) => <Droplets className={cls} fill="currentColor" />,
  };
  case 'load':
  return {
@@ -211,7 +211,7 @@ function getMetricMeta(key: VehicleMetricKey): MetricMeta {
  label: t('Дроссель'),
  pickerTitle: t('Положение дросселя'),
  defaultTone: 'emerald',
- renderIcon: (cls) => <Zap className={cls} />,
+ renderIcon: (cls) => <Zap className={cls} fill="currentColor" />,
  };
  case 'batterySoc':
  return {

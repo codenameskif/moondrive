@@ -6,12 +6,12 @@ import {
   HardDrive,
   Link2,
   Loader2,
-  MapPin,
   Route,
   Trash2,
   WifiOff,
   X,
 } from 'lucide-react';
+import { MapPinSolid } from '../icons/SolidIcons';
 import {
   OFFLINE_PACKS_EVENT,
   bboxAroundPoint,
@@ -397,7 +397,7 @@ export const OfflinePacksDialog: React.FC<OfflinePacksDialogProps> = ({
       <div className="shrink-0 rounded-xl p-2.5 bg-zinc-200/50 dark:bg-white/6 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold flex items-center gap-1.5 text-zinc-800 dark:text-zinc-100">
-            <MapPin className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
+            <MapPinSolid className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
             {t('Вокруг текущей точки')}
           </span>
           <span className="text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400">

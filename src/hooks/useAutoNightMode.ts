@@ -17,8 +17,6 @@ declare global {
   }
 }
 
-export const THEME_TRANSITION_DURATION_MS = 0;
-
 export function getLuxHysteresisExitThreshold(luxThreshold: number): number {
   return luxThreshold + Math.max(15, Math.round(luxThreshold * 0.15));
 }

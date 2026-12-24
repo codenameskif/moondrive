@@ -350,7 +350,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  >
  {btScanState?.scanning ? (
  <>
- <Square className="w-3.5 h-3.5"/>
+ <Square className="w-3.5 h-3.5" fill="currentColor"/>
  <span>{t('Остановить поиск')}</span>
  </>
  ) : (
@@ -637,7 +637,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  >
  {bleScanState.scanning ? (
  <>
- <Square className="w-3.5 h-3.5"/>
+ <Square className="w-3.5 h-3.5" fill="currentColor"/>
  <span>{t('Стоп поиска OBD')}</span>
  </>
  ) : (
@@ -672,7 +672,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  onClick={onToggleDemoObd}
  className="min-h-[48px] px-4 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
  >
- <Play className="w-4 h-4"/>
+ <Play className="w-4 h-4" fill="currentColor"/>
  <span>{canStatus.source === 'demo-emu' ? t('Стоп Демо') : t('Демо ELM327')}</span>
  </button>
  </div>
@@ -865,7 +865,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  >
  {tpmsScanState.scanning ? (
  <>
- <Square className="w-3.5 h-3.5"/>
+ <Square className="w-3.5 h-3.5" fill="currentColor"/>
  <span>{t('Остановить поиск TPMS')}</span>
  </>
  ) : (

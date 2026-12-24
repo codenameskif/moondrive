@@ -167,6 +167,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
       engine_warmup: 'compact',
       maintenance: 'compact',
       vehicle_health: 'compact',
+      map: 'compact',
     },
     showMapTile: false,
     showHomeCompass: false,
@@ -273,6 +274,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     touchSoundsEnabled: true,
     touchSoundStyle: 'ios',
     autoCheckUpdates: true,
+    autoOptimizeDb: true,
   },
   swipeGestures: {
     enabled: true,
@@ -370,6 +372,7 @@ export const WIDGET_CATALOG: Record<WidgetId, { title: string; subtitle: string 
   engine_warmup: { title: 'Прогрев двигателя', subtitle: 'Температура ОЖ, шкала прогрева и готовность к поездке' },
   maintenance: { title: 'Ближайшее ТО', subtitle: 'Контроль масла, резины, сервиса и напоминаний по пробегу' },
   vehicle_health: { title: 'Здоровье авто', subtitle: 'Интегральная оценка систем: ЭБУ, АКБ, ОЖ, масло, шины и смесь' },
+  map: { title: 'Карта', subtitle: 'Живая мини-карта, трек скорости, улица и маршрут' },
 };
 
 export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: string }> = {

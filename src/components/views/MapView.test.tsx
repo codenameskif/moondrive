@@ -59,6 +59,8 @@ describe('MapView', () => {
   beforeEach(async () => {
     // Тесты ищут русские подписи: язык не должен зависеть от окружения
     await setLanguage('ru');
+    window.localStorage.removeItem('moondrive:active-route:v1');
+    window.localStorage.removeItem('moondrive:gps-track:v1');
   });
 
   it('renders cleanly with WebGL fallback, HUD telemetry, shortcuts, and no pale zinc-50 tiles', () => {
@@ -86,6 +88,7 @@ describe('MapView', () => {
     expect(screen.getByText('СТО')).toBeTruthy();
     expect(screen.getByText('Парковка')).toBeTruthy();
     expect(screen.getByLabelText(/Открыть в/)).toBeTruthy();
+    expect(screen.getByLabelText(/Компас\. В Курс 90°/)).toBeTruthy();
     expect(container.querySelector('.bg-zinc-50')).toBeNull();
   });
 
@@ -228,5 +231,46 @@ describe('MapView', () => {
 
     const saved = JSON.parse(window.localStorage.getItem('moondrive:map-prefs:v1') || '{}');
     expect(saved.showWeatherRadar).toBe(false);
+  });
+
+  it('restores saved active route destination on remount until cleared', () => {
+    window.localStorage.setItem(
+      'moondrive:active-route:v1',
+      JSON.stringify({
+        destination: { name: 'Красная площадь', lat: 55.7539, lng: 37.6208 },
+        selectedRouteIndex: 0,
+        savedAt: Date.now(),
+      }),
+    );
+
+    const { unmount } = render(
+      <MapView
+        isDark
+        gps={baseGps}
+        telemetry={baseTelemetry}
+        quickMapApp="yandex"
+        language="ru"
+      />,
+    );
+
+    expect(screen.getByText('Красная площадь')).toBeTruthy();
+    unmount();
+
+    // Still present after unmount / screen switch
+    expect(window.localStorage.getItem('moondrive:active-route:v1')).toBeTruthy();
+
+    render(
+      <MapView
+        isDark
+        gps={baseGps}
+        telemetry={baseTelemetry}
+        quickMapApp="yandex"
+        language="ru"
+      />,
+    );
+    expect(screen.getByText('Красная площадь')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Сбросить маршрут'));
+    expect(window.localStorage.getItem('moondrive:active-route:v1')).toBeNull();
   });
 });

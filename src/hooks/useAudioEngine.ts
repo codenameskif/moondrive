@@ -12,7 +12,6 @@ import { recordAppError, safeLocalStorageSet } from '../utils/errorLog';
 import { t } from '../utils/i18n';
 import { getNativeBridge, parseBridgeOperationResult, parseBridgePayload, subscribeNativeEvent } from '../utils/nativeBridge';
 import {
-  computeSpeedVolumeCurveBoost,
   createInitialSpeedVolumeState,
   normalizeSpeedVolumeSettings,
   resolveSpeedForVolume,
@@ -66,23 +65,6 @@ function loadExternalMediaHistory(): ExternalMediaHistoryItem[] {
   } catch {
     return [];
   }
-}
-
-export function computeEffectiveVolume(
-  baseVolume: number,
-  speedVolumeComp: boolean,
-  speedKmh: number | null,
-  options?: { minSpeedKmh?: number; maxBoost?: number },
-): number {
-  const clampedBase = Math.min(100, Math.max(0, Math.round(baseVolume)));
-  if (clampedBase <= 0) return 0;
-  if (!speedVolumeComp || speedKmh === null || !Number.isFinite(speedKmh) || speedKmh <= 0) {
-    return clampedBase;
-  }
-  const boost = Math.round(
-    computeSpeedVolumeCurveBoost(speedKmh, options?.minSpeedKmh, options?.maxBoost),
-  );
-  return Math.min(100, clampedBase + boost);
 }
 
 export function useAudioProgress(

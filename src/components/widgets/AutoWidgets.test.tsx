@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../data/defaults';
-import type { CanBusStatus, CarTelemetry, GpsReading } from '../../types/launcher';
+import type { CanBusStatus, CarTelemetry } from '../../types/launcher';
 import { setLanguage } from '../../utils/i18n';
 import { EngineWarmupCardWidget } from './EngineWarmupCardWidget';
-import { HomeCompassWidget } from './HomeCompassWidget';
-import { HomeTpmsWidget } from './HomeTpmsWidget';
 import { MaintenanceCardWidget } from './MaintenanceCardWidget';
 import { VehicleMetricsWidget } from './VehicleMetricsWidget';
 import { VehicleTpmsWidget } from './VehicleTpmsWidget';
@@ -54,37 +52,9 @@ const CAN_STATUS: CanBusStatus = {
   error: null,
 };
 
-const GPS: GpsReading = {
-  available: true,
-  latitude: 55.75,
-  longitude: 37.61,
-  speedKmh: 65,
-  headingDeg: 90,
-  accuracyM: 5,
-  altitudeM: 140,
-  error: null,
-};
-
 describe('Auto widgets landscape & borderless polish', () => {
   beforeEach(() => {
     setLanguage('ru');
-  });
-
-  it('renders HomeTpmsWidget and HomeCompassWidget without borders or rings', () => {
-    const { container: tpmsContainer } = render(
-      <HomeTpmsWidget telemetry={TELEMETRY} tpmsUnit="bar" />,
-    );
-    expect(tpmsContainer.innerHTML).not.toContain('border-r');
-    expect(tpmsContainer.innerHTML).not.toContain('border-b');
-    expect(tpmsContainer.innerHTML).not.toContain('ring-2');
-    expect(tpmsContainer.innerHTML).toContain('text-[15px]');
-
-    const { container: compassContainer } = render(
-      <HomeCompassWidget gps={GPS} reduceMotion />,
-    );
-    expect(compassContainer.innerHTML).not.toContain('border-zinc-900/15');
-    expect(compassContainer.innerHTML).toContain('bg-zinc-900/[0.06]');
-    expect(screen.getByText(/90°/)).toBeInTheDocument();
   });
 
   it('renders VehicleTpmsWidget with enlarged digits and light-theme tonal surfaces', () => {

@@ -1,6 +1,5 @@
 import type {
   CurrencyCode,
-  FontFamilyKey,
   FontScaleIdx,
   LanguageCode,
   ObdThresholdKey,
@@ -21,12 +20,6 @@ export const FONT_SCALE_PRESETS: {
   { idx: 1, scale: 1, short: 'M', pct: '100%', label: 'Обычный' },
   { idx: 2, scale: 1.15, short: 'L', pct: '115%', label: 'Крупный' },
   { idx: 3, scale: 1.28, short: 'XL', pct: '128%', label: 'Максимум' },
-];
-
-export const FONT_FAMILY_OPTIONS: { value: FontFamilyKey; label: string; cssFont: string }[] = [
-  { value: 'oswald', label: 'Oswald', cssFont: '"Oswald", "Plus Jakarta Sans", system-ui, sans-serif' },
-  { value: 'dm-sans', label: 'DM Sans', cssFont: '"DM Sans", system-ui, -apple-system, sans-serif' },
-  { value: 'noto-sans', label: 'Noto Sans', cssFont: '"Noto Sans", system-ui, -apple-system, sans-serif' },
 ];
 
 export const STATUS_ICON_CATALOG: {

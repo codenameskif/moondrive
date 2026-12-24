@@ -349,7 +349,7 @@ export const WeatherWidget = React.memo<WeatherWidgetProps>(({
  </div>
  </div>
  <div className="rounded-xl bg-black/5 dark:bg-white/5 px-2.5 py-2 flex items-center gap-2 min-w-0">
- <Droplets className="w-3.5 h-3.5 text-zinc-500 dark:text-slate-400 shrink-0"/>
+ <Droplets className="w-3.5 h-3.5 text-zinc-500 dark:text-slate-400 shrink-0" fill="currentColor"/>
  <div className="min-w-0">
  <div className="text-[10px] text-zinc-500 dark:text-slate-400 leading-none">
  {t('Влажность')}

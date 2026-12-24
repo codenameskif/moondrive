@@ -11,6 +11,7 @@ import {
  Clock,
  Cloud,
  CloudSun,
+ Compass,
  Disc3,
  Fuel,
  LayoutGrid,
@@ -18,6 +19,7 @@ import {
  MapPinned,
  Maximize2,
  Music2,
+ Navigation,
  Phone,
  Play,
  PlusCircle,
@@ -38,6 +40,7 @@ import { useLauncherOverlay } from '../LauncherOverlayContext';
 const PICKABLE_WIDGETS: readonly WidgetId[] = [
  'media',
  'clock_weather',
+ 'map',
  'speed_trip',
  'apps',
  'clock',
@@ -560,6 +563,71 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  {t('Все системы в норме')}
  </div>
  </div>
+ </div>
+ </div>
+ );
+ }
+
+ if (widgetId === 'map') {
+ return (
+ <div
+ aria-hidden="true"
+ className="relative rounded-xl bg-[#111621] p-2 h-[98px] overflow-hidden flex flex-col justify-between"
+ >
+ <svg
+ viewBox="0 0 220 98"
+ preserveAspectRatio="xMidYMid slice"
+ className="absolute inset-0 w-full h-full pointer-events-none"
+ >
+ <defs>
+ <linearGradient id="wp-map-track" x1="0" y1="1" x2="1" y2="0">
+ <stop offset="0%" stopColor="#38bdf8" />
+ <stop offset="50%" stopColor="#34d399" />
+ <stop offset="100%" stopColor="#f59e0b" />
+ </linearGradient>
+ </defs>
+ <g stroke="#1e2738" strokeWidth="1.5" fill="none">
+ <path d="M0 24 L220 18" />
+ <path d="M0 60 L220 70" />
+ <path d="M48 0 L38 98" />
+ <path d="M126 0 L142 98" />
+ <path d="M188 0 L176 98" />
+ </g>
+ <path
+ d="M-8 78 Q58 58 106 50 T228 16"
+ stroke="#2c3a54"
+ strokeWidth="7"
+ fill="none"
+ strokeLinecap="round"
+ />
+ <path
+ d="M18 76 Q66 56 108 49 T174 28"
+ stroke="url(#wp-map-track)"
+ strokeWidth="3.5"
+ fill="none"
+ strokeLinecap="round"
+ />
+ </svg>
+ <div className="relative z-10 flex items-center justify-between gap-1">
+ <span className="inline-flex items-center gap-1 text-[9px] font-bold text-white drop-shadow-xs">
+ <MapPinned className="w-3 h-3 text-[var(--accent-color)]" />
+ {t('Карта')}
+ </span>
+ <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-black/45 text-[8px] font-mono-tabular font-semibold text-zinc-100">
+ <Compass className="w-2.5 h-2.5 text-[var(--accent-color)]" />
+ {t('СВ', { ctx: 'compass' })}
+ </span>
+ </div>
+ <div className="relative z-10 self-center w-5 h-5 rounded-full bg-[var(--accent-color)] border border-white grid place-items-center shadow-md">
+ <Navigation className="w-2.5 h-2.5 text-white fill-current rotate-45" />
+ </div>
+ <div className="relative z-10 flex items-end justify-between gap-1">
+ <span className="text-[8px] font-semibold text-zinc-200 truncate">
+ {t('пр. Мангилик Ел')}
+ </span>
+ <span className="w-4 h-4 rounded-full bg-white text-zinc-950 border-[1.5px] border-red-500 grid place-items-center text-[7px] font-mono-tabular font-bold shrink-0">
+ 60
+ </span>
  </div>
  </div>
  );

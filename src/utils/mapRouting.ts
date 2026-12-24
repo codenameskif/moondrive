@@ -1,3 +1,4 @@
+import { fetchWithResilience } from './httpClient';
 import { getAppLocale, t } from './i18n';
 import { haversineDistanceMeters } from './osmRoadData';
 
@@ -133,7 +134,7 @@ export async function searchMapPlaces(
       }
     }
     photonUrl.searchParams.set('limit', '8');
-    const res = await fetch(photonUrl.toString(), { signal: AbortSignal.timeout(7000) });
+    const res = await fetchWithResilience(photonUrl.toString(), { timeoutMs: 7000, retries: 0 });
     if (!res.ok) return [];
     const data = (await res.json()) as {
       features?: Array<{
@@ -198,7 +199,7 @@ export async function searchMapPlaces(
         nomUrl.searchParams.set('bounded', '1');
       }
     }
-    const res = await fetch(nomUrl.toString(), { signal: AbortSignal.timeout(8000) });
+    const res = await fetchWithResilience(nomUrl.toString(), { timeoutMs: 8000, retries: 0 });
     if (!res.ok) return [];
     const rows = (await res.json()) as Array<{
       display_name?: string;
@@ -247,7 +248,7 @@ export async function reverseGeocodeMapPlace(
     url.searchParams.set('zoom', '18');
     url.searchParams.set('addressdetails', '1');
     url.searchParams.set('accept-language', lang);
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(6000) });
+    const res = await fetchWithResilience(url.toString(), { timeoutMs: 6000, retries: 0 });
     if (!res.ok) return null;
     const data = (await res.json()) as {
       name?: string;
@@ -355,7 +356,7 @@ export async function computeMapRoutes(
 ): Promise<MapRouteResult[]> {
   try {
     const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destLng},${destLat}?overview=full&geometries=geojson&steps=true&alternatives=true`;
-    const res = await fetch(osrmUrl, { signal: AbortSignal.timeout(9000) });
+    const res = await fetchWithResilience(osrmUrl, { timeoutMs: 9000, retries: 0 });
     if (!res.ok) return [];
     const data = (await res.json()) as {
       routes?: Array<{
@@ -428,16 +429,6 @@ export async function computeMapRoutes(
   } catch {
     return [];
   }
-}
-
-export async function computeMapRoute(
-  originLat: number,
-  originLng: number,
-  destLat: number,
-  destLng: number,
-): Promise<MapRouteResult | null> {
-  const routes = await computeMapRoutes(originLat, originLng, destLat, destLng);
-  return routes[0] ?? null;
 }
 
 export const MAP_SHORTCUTS_STORAGE_KEY = 'moondrive:map-shortcuts:v1';

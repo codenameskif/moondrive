@@ -104,6 +104,79 @@ function loadSavedBtDevices(): BluetoothDevice[] {
 
 type GpsErrorCode = 'airplane' | 'disabled' | 'denied' | 'waiting' | 'unsupported';
 
+const GPS_SPEED_DEADZONE_KMH = 2;
+
+export function normalizeGpsSpeedKmh(rawKmh: number | null | undefined): number | null {
+  if (typeof rawKmh !== 'number' || !Number.isFinite(rawKmh) || rawKmh < 0) {
+    return null;
+  }
+  return rawKmh < GPS_SPEED_DEADZONE_KMH ? 0 : Math.round(rawKmh);
+}
+
+export function normalizeNativeGpsPatch(
+  prev: GpsReading,
+  patch: Partial<GpsReading>,
+): GpsReading {
+  const hasCoords =
+    typeof patch.latitude === 'number' &&
+    Number.isFinite(patch.latitude) &&
+    typeof patch.longitude === 'number' &&
+    Number.isFinite(patch.longitude);
+  const available = patch.available ?? (hasCoords ? true : prev.available);
+
+  let speedKmh: number | null;
+  if (!available) {
+    speedKmh = null;
+  } else if ('speedKmh' in patch) {
+    speedKmh = normalizeGpsSpeedKmh(patch.speedKmh);
+  } else if (hasCoords) {
+    speedKmh = null;
+  } else {
+    speedKmh = prev.speedKmh;
+  }
+
+  let headingDeg: number | null;
+  if (!available) {
+    headingDeg = null;
+  } else if ('headingDeg' in patch) {
+    headingDeg =
+      typeof patch.headingDeg === 'number' && Number.isFinite(patch.headingDeg)
+        ? Math.round(patch.headingDeg)
+        : null;
+  } else if (hasCoords) {
+    headingDeg = null;
+  } else {
+    headingDeg = prev.headingDeg;
+  }
+
+  return {
+    available,
+    latitude:
+      typeof patch.latitude === 'number' && Number.isFinite(patch.latitude)
+        ? Number(patch.latitude.toFixed(5))
+        : prev.latitude,
+    longitude:
+      typeof patch.longitude === 'number' && Number.isFinite(patch.longitude)
+        ? Number(patch.longitude.toFixed(5))
+        : prev.longitude,
+    headingDeg,
+    altitudeM:
+      typeof patch.altitudeM === 'number' && Number.isFinite(patch.altitudeM)
+        ? Math.round(patch.altitudeM)
+        : prev.altitudeM,
+    speedKmh,
+    accuracyM:
+      typeof patch.accuracyM === 'number' && Number.isFinite(patch.accuracyM)
+        ? Math.round(patch.accuracyM)
+        : prev.accuracyM,
+    satellites:
+      typeof patch.satellites === 'number' && Number.isFinite(patch.satellites)
+        ? Math.max(0, Math.round(patch.satellites))
+        : prev.satellites ?? null,
+    error: patch.error !== undefined ? patch.error : null,
+  };
+}
+
 export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) {
   const lang = useLang();
   const [network, setNetwork] = useState<NetworkLiveStatus>(() => readNetworkStatus());
@@ -479,30 +552,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       nativeGpsActiveRef.current = true;
       setGpsErrorCode(null);
       setGps((prev) => {
-        const next: GpsReading = {
-          available:
-            patch.available ??
-            (typeof patch.latitude === 'number' && typeof patch.longitude === 'number'
-              ? true
-              : prev.available),
-          latitude: typeof patch.latitude === 'number' ? Number(patch.latitude.toFixed(5)) : prev.latitude,
-          longitude: typeof patch.longitude === 'number' ? Number(patch.longitude.toFixed(5)) : prev.longitude,
-          headingDeg:
-            typeof patch.headingDeg === 'number' && !Number.isNaN(patch.headingDeg)
-              ? Math.round(patch.headingDeg)
-              : prev.headingDeg,
-          altitudeM: typeof patch.altitudeM === 'number' ? Math.round(patch.altitudeM) : prev.altitudeM,
-          speedKmh:
-            typeof patch.speedKmh === 'number' && patch.speedKmh >= 0
-              ? Math.round(patch.speedKmh)
-              : prev.speedKmh,
-          accuracyM: typeof patch.accuracyM === 'number' ? Math.round(patch.accuracyM) : prev.accuracyM,
-          satellites:
-            typeof patch.satellites === 'number' && Number.isFinite(patch.satellites)
-              ? Math.max(0, Math.round(patch.satellites))
-              : prev.satellites ?? null,
-          error: patch.error !== undefined ? patch.error : null,
-        };
+        const next = normalizeNativeGpsPatch(prev, patch);
         return isSameGpsReading(prev, next) ? prev : next;
       });
       return true;
@@ -538,8 +588,8 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
             altitudeM:
               typeof pos.coords.altitude === 'number' ? Math.round(pos.coords.altitude) : null,
             speedKmh:
-              typeof pos.coords.speed === 'number' && pos.coords.speed >= 0
-                ? Math.round(pos.coords.speed * 3.6)
+              typeof pos.coords.speed === 'number'
+                ? normalizeGpsSpeedKmh(pos.coords.speed * 3.6)
                 : null,
             accuracyM: Math.round(pos.coords.accuracy),
             satellites: null,

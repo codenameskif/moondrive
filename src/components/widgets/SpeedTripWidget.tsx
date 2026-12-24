@@ -338,7 +338,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  </span>
  ) : (
  <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 truncate">
- <Navigation className="w-2.5 h-2.5 shrink-0 opacity-70"/>
+ <Navigation className="w-2.5 h-2.5 shrink-0 opacity-70" fill="currentColor"/>
  <span className="truncate">{roadStreetName}</span>
  </span>
  )}

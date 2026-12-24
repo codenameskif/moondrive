@@ -43,6 +43,7 @@ import com.moondrive.launcher.system.PermissionManager
 import com.moondrive.launcher.system.SystemAudioController
 import com.moondrive.launcher.system.SystemBrightnessController
 import com.moondrive.launcher.system.SystemCapabilitiesProvider
+import com.moondrive.launcher.storage.LocalTelemetryDb
 import com.moondrive.launcher.system.WakeLockController
 import org.json.JSONArray
 import org.json.JSONObject
@@ -85,6 +86,7 @@ class MoonDriveJsBridge(
     private val webViewRef = WeakReference(webView)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val appIconCache = AppIconLruCache(APP_ICON_CACHE_MAX_ENTRIES)
+    private val localDb by lazy { LocalTelemetryDb(appContext) }
 
     private fun isCallerTrusted(): Boolean {
         if (!trustedOriginFlag()) return false
@@ -1631,6 +1633,61 @@ class MoonDriveJsBridge(
                 )
             }
         }
+    }
+
+    // =========================================================================
+    // Local On-Device SQLite Database (Telemetry Logs & Map Cache)
+    // =========================================================================
+
+    @JavascriptInterface
+    fun dbAppendTelemetry(jsonPayload: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("dbAppendTelemetry")
+        return localDb.appendTelemetry(jsonPayload ?: "").toString()
+    }
+
+    @JavascriptInterface
+    fun dbQueryTelemetry(sinceMs: Double, untilMs: Double, limit: Int): String {
+        if (!isCallerTrusted()) return untrustedResult("dbQueryTelemetry")
+        val since = if (sinceMs.isFinite() && sinceMs > 0.0) sinceMs.toLong() else null
+        val until = if (untilMs.isFinite() && untilMs > 0.0) untilMs.toLong() else null
+        return localDb.queryTelemetry(since, until, limit).toString()
+    }
+
+    @JavascriptInterface
+    fun dbClearTelemetry(): String {
+        if (!isCallerTrusted()) return untrustedResult("dbClearTelemetry")
+        return localDb.clearTelemetry().toString()
+    }
+
+    @JavascriptInterface
+    fun dbPutMapCache(key: String?, kind: String?, payloadJson: String?, expiresAtMs: Double): String {
+        if (!isCallerTrusted()) return untrustedResult("dbPutMapCache")
+        val expires = if (expiresAtMs.isFinite() && expiresAtMs > 0.0) expiresAtMs.toLong() else null
+        return localDb.putMapCache(key ?: "", kind ?: "", payloadJson ?: "", expires).toString()
+    }
+
+    @JavascriptInterface
+    fun dbGetMapCache(key: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("dbGetMapCache")
+        return localDb.getMapCache(key ?: "").toString()
+    }
+
+    @JavascriptInterface
+    fun dbDeleteMapCache(key: String?): String {
+        if (!isCallerTrusted()) return untrustedResult("dbDeleteMapCache")
+        return localDb.deleteMapCache(key ?: "").toString()
+    }
+
+    @JavascriptInterface
+    fun dbGetStats(): String {
+        if (!isCallerTrusted()) return untrustedResult("dbGetStats")
+        return localDb.getStats().toString()
+    }
+
+    @JavascriptInterface
+    fun dbOptimize(force: Boolean): String {
+        if (!isCallerTrusted()) return untrustedResult("dbOptimize")
+        return localDb.optimize(force).toString()
     }
 
     private fun classifyPackage(pkg: String): String {

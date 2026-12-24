@@ -55,6 +55,7 @@ import { EngineWarmupCardWidget } from '../widgets/EngineWarmupCardWidget';
 import { HomeEcoWidget } from '../widgets/HomeEcoWidget';
 import { HomeFirstAidWidget } from '../widgets/HomeFirstAidWidget';
 import { MaintenanceCardWidget } from '../widgets/MaintenanceCardWidget';
+import { MapWidget } from '../widgets/MapWidget';
 import { MediaWidget } from '../widgets/MediaWidget';
 import { NearestMaintenanceWidget } from '../widgets/NearestMaintenanceWidget';
 import { SpeedTripWidget } from '../widgets/SpeedTripWidget';
@@ -396,6 +397,7 @@ export const HomeView = React.memo<HomeViewProps>(({
       engine_warmup: () => onToggleExpandWidget('engine_warmup'),
       maintenance: () => onToggleExpandWidget('maintenance'),
       vehicle_health: () => onToggleExpandWidget('vehicle_health'),
+      map: () => onToggleExpandWidget('map'),
     }),
     [onToggleExpandWidget],
   );
@@ -646,6 +648,20 @@ export const HomeView = React.memo<HomeViewProps>(({
             safetySettings={safetySettings}
             tempUnit={tempUnit}
             onOpenObd={onOpenObd}
+            onCycleSize={onCycleSize}
+          />
+        );
+      case 'map':
+        return (
+          <MapWidget
+            size={size}
+            widgetStyle={widgetStyle}
+            gps={gps}
+            telemetrySpeedKmh={telemetry.speedKmh}
+            speedUnit={vehicleSettings.speedUnit}
+            osmRoadInfo={osmRoadInfo}
+            isDark={isDark}
+            onOpenMaps={onOpenMaps}
             onCycleSize={onCycleSize}
           />
         );

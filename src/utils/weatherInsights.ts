@@ -1,12 +1,10 @@
 import type { HourlyFullPoint, WeatherData } from '../hooks/useWeather';
 import type { TempUnit } from '../types/launcher';
 import { t } from './i18n';
-import { safeLocalStorageSet } from './errorLog';
 
 export type WeatherActivityMode = 'drive' | 'walk' | 'run' | 'bike';
 export type WeatherCompareMode = 'same-time' | 'peak';
 export type WeatherCompareDay = 'yesterday' | 'tomorrow';
-export type WeatherFeedbackChoice = 'colder' | 'spot-on' | 'warmer';
 
 export interface ThermalShiftInfo {
   tier: 'much-cooler' | 'cooler' | 'similar' | 'warmer' | 'much-warmer';
@@ -41,26 +39,6 @@ export interface MeaningfulShiftInfo {
   dayLabel: string;
   timeLabel: string;
   isCooler: boolean;
-}
-
-const CALIBRATION_KEY = 'moondrive_weather_feel_calibration_v1';
-
-export function loadWeatherCalibrationOffset(): number {
-  try {
-    const raw = localStorage.getItem(CALIBRATION_KEY);
-    if (!raw) return 0;
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed)) return 0;
-    return Math.max(-3, Math.min(3, Math.round(parsed)));
-  } catch {
-    return 0;
-  }
-}
-
-export function saveWeatherCalibrationOffset(offset: number): number {
-  const clamped = Math.max(-3, Math.min(3, Math.round(offset)));
-  safeLocalStorageSet(CALIBRATION_KEY, String(clamped), 'WEATHER_CAL_SAVE_ERROR');
-  return clamped;
 }
 
 export function adjustFeelsLikeForActivity(

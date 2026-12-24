@@ -9,9 +9,7 @@ import {
   Cpu,
   Droplets,
   Flame,
-  Fuel,
   Gauge,
-  MapPin,
   Moon,
   Plane,
   Radio,
@@ -25,6 +23,7 @@ import {
   Wind,
   Wrench,
 } from 'lucide-react';
+import { FuelSolid, MapPinSolid } from './icons/SolidIcons';
 import { DEFAULT_OBD_THRESHOLDS, DEFAULT_STATUS_BAR_ICON_ORDER } from '../data/defaults';
 import type { WeatherData } from '../hooks/useWeather';
 import type {
@@ -286,7 +285,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={t('Уровень топлива')}
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
-            <Fuel className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
+            <FuelSolid className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{v !== null ? `${Math.round(v)}%` : '—%'}</span>
           </span>
         );
@@ -353,7 +352,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={t('Температура масла')}
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
-            <Droplets className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
+            <Droplets className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} fill="currentColor" />
             <span>{t('Масло {}', formatObdTemp(v))}</span>
           </span>
         );
@@ -378,7 +377,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
         const v = vals.cons ?? null;
         return (
           <span key={id} title={t('Мгновенный расход')} className="inline-flex items-center gap-1">
-            <Flame className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400 shrink-0`} />
+            <Flame className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400 shrink-0`} fill="currentColor" />
             <span>{v !== null ? t('{} л', v.toFixed(1)) : t('— л')}</span>
           </span>
         );
@@ -454,7 +453,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             : 'text-zinc-600 dark:text-zinc-400'
         }`}
       >
-        <Wrench className={`${iconSizeClass} shrink-0`} />
+        <Wrench className={`${iconSizeClass} shrink-0`} fill="currentColor" />
         <span className="hidden md:inline">
           {minLeft !== null
             ? minLeft <= 0
@@ -510,7 +509,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
                 : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
-            <Bell className={`${iconSizeClass} shrink-0`} />
+            <Bell className={`${iconSizeClass} shrink-0`} fill="currentColor" />
             {totalAlerts > 0 && <span>{totalAlerts}</span>}
           </button>
         );
@@ -549,7 +548,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             className={`${iconBtnHeightClass} inline-flex items-center gap-1.5 ${weatherTextClass} font-mono-tabular text-zinc-700 dark:text-zinc-300 ${pillHoverClass} car-transition cursor-pointer`}
           >
             {hardware.airplaneMode ? (
-              <Plane className={`${iconSizeClass} text-[var(--accent-color)]`} />
+              <Plane className={`${iconSizeClass} text-[var(--accent-color)]`} fill="currentColor" />
             ) : (
               <>
                 <Signal
@@ -630,7 +629,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={gpsTitle}
             className={`${iconBtnHeightClass} inline-flex items-center gap-1 ${sysTextClass} font-mono-tabular ${pillHoverClass} car-transition cursor-pointer`}
           >
-            <MapPin
+            <MapPinSolid
               className={`${iconSizeClass} shrink-0 ${
                 gpsActive
                   ? weakSignal

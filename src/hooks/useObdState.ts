@@ -9,8 +9,11 @@ import type {
   ObdLogEntry,
   TpmsBridgeStatus,
 } from '../types/launcher';
+import { appendTelemetryLog } from '../utils/localDb';
 import { createInitialObdState } from '../utils/obdDiagnostics';
 import { appendDriftSample } from '../utils/obdSmartDiagnostics';
+
+const TELEMETRY_LOG_INTERVAL_MS = 10_000;
 
 export interface TripTrackerState {
   startMs: number | null;
@@ -208,6 +211,7 @@ export function useObdState({
   const obdHistoryRef = useRef<Record<string, number[]>>({});
   const obdDriftHistoryRef = useRef<Record<string, ObdDriftSample[]>>({});
   const tripTrackerRef = useRef<TripTrackerState>(createInitialTripTracker());
+  const lastTelemetryPersistRef = useRef<number>(0);
 
   const appendLog = useCallback((kind: ObdLogEntry['kind'], msg: string, src: ObdLogEntry['src'] = 'app') => {
     setObdState((prev) => {
@@ -258,8 +262,29 @@ export function useObdState({
 
       evaluateThresholdAlerts(samples);
       evaluateDriftAlerts(nextValues, nextHistory, nextDriftHistory);
+
+      if (!isDemoActive() && nowMs - lastTelemetryPersistRef.current >= TELEMETRY_LOG_INTERVAL_MS) {
+        const hasNumericSample =
+          typeof nextValues.spd === 'number' ||
+          typeof nextValues.rpm === 'number' ||
+          typeof nextValues.tmp === 'number' ||
+          typeof nextValues.volt === 'number' ||
+          typeof nextValues.fuel === 'number';
+        if (hasNumericSample) {
+          lastTelemetryPersistRef.current = nowMs;
+          void appendTelemetryLog({
+            ts: nowMs,
+            source: hasActiveTransport() ? 'obd' : 'can',
+            speedKmh: nextValues.spd ?? null,
+            rpm: nextValues.rpm ?? null,
+            coolantC: nextValues.tmp ?? null,
+            voltageV: nextValues.volt ?? null,
+            fuelPct: nextValues.fuel ?? null,
+          });
+        }
+      }
     },
-    [evaluateDriftAlerts, evaluateThresholdAlerts, isDemoActive],
+    [evaluateDriftAlerts, evaluateThresholdAlerts, hasActiveTransport, isDemoActive],
   );
 
   const mergeTelemetry = useCallback(

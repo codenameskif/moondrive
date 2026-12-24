@@ -332,6 +332,39 @@ describe('SettingsView separate top-level categories', () => {
     expect(screen.getByRole('radio', { name: 'Диагностика' })).toHaveAttribute('aria-checked', 'true');
   });
 
+  it('toggles autoOptimizeDb in Копия и сброс tab and renders manual compact button', () => {
+    const onUpdateSettings = vi.fn();
+    function InteractiveBackupHarness() {
+      const [category, setCategory] = useState<SettingsCategory>('view');
+      const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+      const handleUpdate = (updater: (prev: typeof DEFAULT_SETTINGS) => typeof DEFAULT_SETTINGS) => {
+        onUpdateSettings(updater);
+        setSettings((prev) => updater(prev));
+      };
+      return (
+        <SettingsView
+          {...makeSettingsViewProps(category, setCategory)}
+          settings={settings}
+          onUpdateSettings={handleUpdate}
+        />
+      );
+    }
+
+    render(<InteractiveBackupHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Копия и сброс' }));
+
+    expect(screen.getByText('Локальная база данных')).toBeInTheDocument();
+    const dbSwitch = screen.getByRole('switch', { name: /Автооптимизация базы данных/i });
+    expect(dbSwitch).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(dbSwitch);
+    expect(onUpdateSettings).toHaveBeenCalledTimes(1);
+    const updater = onUpdateSettings.mock.calls[0][0] as (
+      prev: typeof DEFAULT_SETTINGS,
+    ) => typeof DEFAULT_SETTINGS;
+    expect(updater(DEFAULT_SETTINGS).systemSettings.autoOptimizeDb).toBe(false);
+    expect(screen.getByRole('button', { name: 'Сжать' })).toBeInTheDocument();
+  });
+
   it('renders Жесты tab without swap/split controls, expands single active zone to 100%, switches sensitivity, and indexes in search', () => {
     const onUpdateSettings = vi.fn();
     function InteractiveGesturesHarness() {

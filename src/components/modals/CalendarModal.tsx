@@ -450,7 +450,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
  onClick={onOpenMaintenance}
  className="min-h-[32px] px-2.5 rounded-lg bg-white dark:bg-[#333742] text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer car-transition"
  >
- <Wrench className="w-3.5 h-3.5"/>
+ <Wrench className="w-3.5 h-3.5" fill="currentColor"/>
  {t('Обслуживание')}
  </button>
  <button

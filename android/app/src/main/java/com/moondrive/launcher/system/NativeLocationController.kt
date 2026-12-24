@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.moondrive.launcher.bridge.BridgeResult
 import com.moondrive.launcher.bridge.NativeEventDispatcher
@@ -40,6 +41,9 @@ class NativeLocationController(
     private var lastLocation: Location? = null
 
     @Volatile
+    private var lastLocationIsSeed = false
+
+    @Volatile
     private var lastSatelliteCount: Int? = null
 
     private var gnssCallback: GnssStatus.Callback? = null
@@ -47,6 +51,7 @@ class NativeLocationController(
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             lastLocation = location
+            lastLocationIsSeed = false
             emitCurrentReading()
         }
 
@@ -118,6 +123,7 @@ class NativeLocationController(
                 ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
             if (seed != null) {
                 lastLocation = seed
+                lastLocationIsSeed = true
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && gnssCallback == null) {
                 val cb = object : GnssStatus.Callback() {
@@ -168,17 +174,46 @@ class NativeLocationController(
                 put("error", "Поиск спутников GPS...")
             }
         }
+        val ageMs = locationAgeMs(loc)
+        val isFreshLiveFix = !lastLocationIsSeed && ageMs in 0L..MAX_SPEED_FIX_AGE_MS
+        val isNetworkFix = loc.provider == LocationManager.NETWORK_PROVIDER
+        val accuracyOk = !loc.hasAccuracy() || loc.accuracy <= MAX_SPEED_ACCURACY_M
+        val allowMotionTelemetry = isFreshLiveFix && !isNetworkFix && accuracyOk
+
         return JSONObject().apply {
             put("available", true)
             put("latitude", loc.latitude)
             put("longitude", loc.longitude)
-            if (loc.hasBearing()) put("headingDeg", loc.bearing.toDouble())
+            if (allowMotionTelemetry && loc.hasBearing() && !loc.bearing.isNaN() && !loc.bearing.isInfinite()) {
+                put("headingDeg", loc.bearing.toDouble())
+            } else {
+                put("headingDeg", JSONObject.NULL)
+            }
             if (loc.hasAltitude()) put("altitudeM", loc.altitude)
-            if (loc.hasSpeed()) put("speedKmh", (loc.speed * 3.6))
+            if (allowMotionTelemetry && loc.hasSpeed() && !loc.speed.isNaN() && !loc.speed.isInfinite() && loc.speed >= 0f) {
+                val rawKmh = loc.speed * 3.6
+                put("speedKmh", if (rawKmh < SPEED_DEADZONE_KMH) 0.0 else rawKmh)
+            } else {
+                put("speedKmh", JSONObject.NULL)
+            }
             if (loc.hasAccuracy()) put("accuracyM", loc.accuracy.toDouble())
             if (satCount != null) put("satellites", satCount)
             put("error", JSONObject.NULL)
         }
+    }
+
+    private fun locationAgeMs(loc: Location): Long {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            val nanos = loc.elapsedRealtimeNanos
+            if (nanos > 0L) {
+                val diffNanos = SystemClock.elapsedRealtimeNanos() - nanos
+                return if (diffNanos >= 0L) diffNanos / 1_000_000L else Long.MAX_VALUE
+            }
+        }
+        val t = loc.time
+        if (t <= 0L) return Long.MAX_VALUE
+        val diffMs = System.currentTimeMillis() - t
+        return if (diffMs >= 0L) diffMs else Long.MAX_VALUE
     }
 
     private fun emitCurrentReading() {
@@ -214,5 +249,11 @@ class NativeLocationController(
                 Manifest.permission.ACCESS_COARSE_LOCATION,
             ) == PackageManager.PERMISSION_GRANTED ||
             permissionManager.isGranted(PermissionManager.KEY_LOCATION)
+    }
+
+    companion object {
+        private const val MAX_SPEED_FIX_AGE_MS = 15_000L
+        private const val MAX_SPEED_ACCURACY_M = 50f
+        private const val SPEED_DEADZONE_KMH = 2.0
     }
 }

@@ -518,7 +518,7 @@ export const ContactsWidget = React.memo<ContactsWidgetProps>(({
  }}
  className="h-9 px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer car-transition"
  >
- <Phone className="w-3.5 h-3.5 text-[var(--accent-color)]"/>
+ <Phone className="w-3.5 h-3.5 text-[var(--accent-color)]" fill="currentColor"/>
  <span>{t('Открыть телефон')}</span>
  </button>
  ) : (

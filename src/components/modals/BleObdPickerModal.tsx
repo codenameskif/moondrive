@@ -138,7 +138,7 @@ export const BleObdPickerModal: React.FC<BleObdPickerModalProps> = ({
  disabled={isBusy}
  className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold flex items-center gap-2 disabled:opacity-50 car-transition cursor-pointer"
  >
- <Square className="w-3.5 h-3.5"/>
+ <Square className="w-3.5 h-3.5" fill="currentColor"/>
  {t('Остановить')}
  </button>
  ) : (

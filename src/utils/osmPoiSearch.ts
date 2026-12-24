@@ -1,4 +1,5 @@
 import type { OsmNearbyPoi, OsmPoiKind } from '../types/launcher';
+import { fetchWithResilience } from './httpClient';
 import { t } from './i18n';
 import { haversineDistanceMeters, OVERPASS_ENDPOINTS } from './osmRoadData';
 
@@ -222,16 +223,16 @@ export async function fetchNearbyOsmPois(
   const query = buildOverpassPoiQuery(lat, lon, 12000);
   const promise = (async (): Promise<OsmPoiCacheCell | null> => {
     for (const endpoint of OVERPASS_ENDPOINTS) {
-      const controller = new AbortController();
-      const timeoutId = globalThis.setTimeout(() => controller.abort(), 9000);
       try {
-        const response = await fetch(endpoint, {
+        const response = await fetchWithResilience(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
           },
           body: `data=${encodeURIComponent(query)}`,
-          signal: controller.signal,
+          timeoutMs: 9000,
+          retries: 1,
+          retryDelayMs: 400,
         });
         if (!response.ok) continue;
         const json = (await response.json()) as { elements?: OverpassPoiElement[] };
@@ -248,8 +249,6 @@ export async function fetchNearbyOsmPois(
         return cell;
       } catch {
         // Try next mirror
-      } finally {
-        globalThis.clearTimeout(timeoutId);
       }
     }
     failedPoiCooldown.set(key, Date.now());
@@ -440,16 +439,16 @@ export async function fetchQuickMapPois(
   const query = buildQuickPoiOverpassQuery(lat, lon, kind, radiusM);
   const promise = (async (): Promise<QuickMapPoiResult[]> => {
     for (const endpoint of OVERPASS_ENDPOINTS) {
-      const controller = new AbortController();
-      const timeoutId = globalThis.setTimeout(() => controller.abort(), 9000);
       try {
-        const response = await fetch(endpoint, {
+        const response = await fetchWithResilience(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
           },
           body: `data=${encodeURIComponent(query)}`,
-          signal: controller.signal,
+          timeoutMs: 9000,
+          retries: 1,
+          retryDelayMs: 400,
         });
         if (!response.ok) continue;
         const json = (await response.json()) as { elements?: OverpassPoiElement[] };
@@ -466,8 +465,6 @@ export async function fetchQuickMapPois(
         return items;
       } catch {
         // Try next Overpass mirror
-      } finally {
-        globalThis.clearTimeout(timeoutId);
       }
     }
     return [];

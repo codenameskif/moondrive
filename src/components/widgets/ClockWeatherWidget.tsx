@@ -2,13 +2,13 @@ import React from 'react';
 import {
  Compass,
  Droplets,
- MapPin,
  Maximize2,
  RefreshCw,
  TrendingDown,
  TrendingUp,
  Wind,
 } from 'lucide-react';
+import { MapPinSolid } from '../icons/SolidIcons';
 import type { WeatherData } from '../../hooks/useWeather';
 import { describeWmoCode } from '../../hooks/useWeather';
 import type { GpsReading, HomeWidgetStyle, TempUnit, WidgetSize } from '../../types/launcher';
@@ -336,7 +336,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
 
  <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
  <span className="inline-flex items-center gap-1 truncate">
- <MapPin className="w-3 h-3 text-[var(--accent-color)] shrink-0"/>
+ <MapPinSolid className="w-3 h-3 text-[var(--accent-color)] shrink-0"/>
  <span className="truncate">
  {weather ? weather.locationLabel : t('Город в настройках')}
  </span>
@@ -423,7 +423,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  </div>
  </div>
  <div className="flex items-center gap-1.5 min-w-0">
- <Droplets className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0"/>
+ <Droplets className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" fill="currentColor"/>
  <div className="min-w-0">
  <div className="text-[10px] text-zinc-600 dark:text-zinc-400 leading-tight">{t('Влажность')}</div>
  <div className="font-mono-tabular text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate">

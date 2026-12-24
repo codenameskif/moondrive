@@ -955,7 +955,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   className="min-h-[56px] p-3 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-left flex items-center justify-between gap-2.5 cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <Plane className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
+                    <Plane className="w-4 h-4 text-[var(--accent-color)] shrink-0" fill="currentColor" />
                     <div className="min-w-0">
                       <div className="text-xs font-semibold truncate">{t('Режим полёта')}</div>
                       <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
@@ -1130,7 +1130,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 />
 
                 <QuickSliderRow
-                  icon={<Sun className="w-5 h-5" />}
+                  icon={<Sun className="w-5 h-5" fill="currentColor" />}
                   value={audio.brightness}
                   min={5}
                   max={100}
@@ -1226,7 +1226,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                       : 'bg-zinc-50 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
                   }`}
                 >
-                  {isDark ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
+                  {isDark ? <Moon className="w-5 h-5" fill="currentColor" /> : <Sun className="w-5 h-5" fill="currentColor" />}
                   <span className="text-[11px] font-medium truncate max-w-full">{themeLabel}</span>
                 </button>
 

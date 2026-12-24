@@ -5,7 +5,6 @@ import {
   Cloud,
   CloudFog,
   CloudLightning,
-  CloudRain,
   CloudSnow,
   CloudSun,
   Disc3,
@@ -18,6 +17,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { CloudRainSolid } from './icons/SolidIcons';
 import { useNow } from '../hooks/useNow';
 import type { WeatherData } from '../hooks/useWeather';
 import { describeWmoCode } from '../hooks/useWeather';
@@ -93,14 +93,14 @@ interface DrivingSpeedScreenProps {
 const UNLOCK_HOLD_MS = 1500;
 
 function renderWeatherIcon(code: number | undefined, isDay: boolean, className: string) {
-  if (code === undefined) return <Cloud className={className} />;
-  if (code === 0) return isDay ? <Sun className={className} /> : <Moon className={className} />;
+  if (code === undefined) return <Cloud className={className} fill="currentColor" />;
+  if (code === 0) return isDay ? <Sun className={className} fill="currentColor" /> : <Moon className={className} fill="currentColor" />;
   if (code === 1 || code === 2) return <CloudSun className={className} />;
   if (code === 45 || code === 48) return <CloudFog className={className} />;
-  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return <CloudRain className={className} />;
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return <CloudRainSolid className={className} />;
   if ((code >= 71 && code <= 77) || code === 85 || code === 86) return <CloudSnow className={className} />;
   if (code >= 95 && code <= 99) return <CloudLightning className={className} />;
-  return <Cloud className={className} />;
+  return <Cloud className={className} fill="currentColor" />;
 }
 
 export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
@@ -709,7 +709,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
                   )}
                   {streetName && (
                     <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-zinc-300 truncate min-w-0">
-                      <Navigation className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
+                      <Navigation className="w-3.5 h-3.5 shrink-0 text-zinc-400" fill="currentColor" />
                       <span className="truncate">{streetName}</span>
                     </span>
                   )}
@@ -729,7 +729,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
                 )}
                 {streetName && (
                   <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-300 truncate max-w-[260px] sm:max-w-[380px]">
-                    <Navigation className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
+                    <Navigation className="w-3.5 h-3.5 shrink-0 text-zinc-400" fill="currentColor" />
                     <span className="truncate">{streetName}</span>
                   </span>
                 )}

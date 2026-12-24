@@ -58,6 +58,11 @@ import {
   wrapMdCacheUrl,
   type ActivePmtilesArchive,
 } from '../../utils/offlineMapCache';
+import {
+  buildGpsTrackGeoJson,
+  buildGpsTrackLineGradient,
+  type GpsTrackPoint,
+} from '../../utils/gpsTrack';
 import { t } from '../../utils/i18n';
 
 export interface VectorRouteTarget {
@@ -612,6 +617,9 @@ export interface OpenFreeVectorMapProps {
   onPickLocation?: (lat: number, lng: number, label?: string) => void;
   searchPins?: VectorSearchPin[];
   onSelectSearchPin?: (pin: VectorSearchPin) => void;
+  gpsTrack?: GpsTrackPoint[];
+  onBearingChange?: (bearingDeg: number) => void;
+  resetNorthSignal?: number;
 }
 
 export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
@@ -646,6 +654,9 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   onPickLocation,
   searchPins = [],
   onSelectSearchPin,
+  gpsTrack = [],
+  onBearingChange,
+  resetNorthSignal = 0,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -679,11 +690,16 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   const pmtilesAppliedKeyRef = useRef<string | null>(null);
   const radarTileUrlRef = useRef<string | null>(null);
   const radarUrlRef = useRef<string | null>(null);
+  const gpsTrackRef = useRef<GpsTrackPoint[]>(gpsTrack);
+  const bearingChangeRef = useRef(onBearingChange);
+  const lastEmittedBearingRef = useRef<number | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [hazardTick, setHazardTick] = useState(0);
   const [radarUrl, setRadarUrl] = useState<string | null>(null);
 
   radarUrlRef.current = radarUrl;
+  gpsTrackRef.current = gpsTrack;
+  bearingChangeRef.current = onBearingChange;
   activePmtilesRef.current = activePmtiles;
   activeRouteCoordsRef.current =
     destination && routes.length > 0
@@ -939,6 +955,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     const candidates = [
       'ofm-alt-routes-casing',
       'ofm-route-done-core',
+      'ofm-gps-track-casing',
+      'ofm-route-shadow',
       'ofm-route-casing',
       'ofm-sharp-bends-casing',
       'ofm-hazards-layer',
@@ -951,6 +969,85 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       if (map.getLayer(id)) return id;
     }
     return undefined;
+  };
+
+  const findGpsTrackBeforeLayerId = (map: MapLibreMap): string | undefined => {
+    const candidates = [
+      'ofm-route-shadow',
+      'ofm-route-glow',
+      'ofm-route-casing',
+      'ofm-route-core',
+      'ofm-sharp-bends-casing',
+      'ofm-next-turn-arrow',
+      'ofm-hazards-road-offroute',
+      'ofm-hazards-road-onroute',
+      'ofm-hazards-layer',
+    ];
+    for (const id of candidates) {
+      if (map.getLayer(id)) return id;
+    }
+    return undefined;
+  };
+
+  const syncGpsTrackLayer = (map: MapLibreMap, track: GpsTrackPoint[]) => {
+    if (!styleReadyRef.current) return;
+    const feature = buildGpsTrackGeoJson(track);
+    const hasLine = feature.geometry.coordinates.length >= 2;
+    const isDarkTheme = themeRef.current === 'dark';
+
+    if (!hasLine) {
+      const src = map.getSource('ofm-gps-track') as GeoJSONSource | undefined;
+      src?.setData(feature);
+      return;
+    }
+
+    const gradientExpr = buildGpsTrackLineGradient(track, isDarkTheme);
+    if (!map.getSource('ofm-gps-track')) {
+      const beforeId = findGpsTrackBeforeLayerId(map);
+      map.addSource('ofm-gps-track', {
+        type: 'geojson',
+        lineMetrics: true,
+        data: feature,
+      });
+      map.addLayer(
+        {
+          id: 'ofm-gps-track-casing',
+          type: 'line',
+          source: 'ofm-gps-track',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': isDarkTheme ? '#020617' : '#ffffff',
+            'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 5.2, 12, 7.6, 16, 10.2, 19, 12.6],
+            'line-opacity': isDarkTheme ? 0.56 : 0.72,
+          },
+        },
+        beforeId,
+      );
+      map.addLayer(
+        {
+          id: 'ofm-gps-track-core',
+          type: 'line',
+          source: 'ofm-gps-track',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-gradient': gradientExpr as never,
+            'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 3.0, 12, 4.8, 16, 6.8, 19, 8.6],
+            'line-opacity': 0.94,
+          },
+        },
+        beforeId,
+      );
+    } else {
+      const src = map.getSource('ofm-gps-track') as GeoJSONSource | undefined;
+      src?.setData(feature);
+      if (map.getLayer('ofm-gps-track-casing')) {
+        map.setPaintProperty('ofm-gps-track-casing', 'line-color', isDarkTheme ? '#020617' : '#ffffff');
+        map.setPaintProperty('ofm-gps-track-casing', 'line-opacity', isDarkTheme ? 0.56 : 0.72);
+      }
+      if (map.getLayer('ofm-gps-track-core')) {
+        map.setPaintProperty('ofm-gps-track-core', 'line-gradient', gradientExpr as never);
+      }
+    }
   };
 
   const syncRadarLayer = (map: MapLibreMap, url: string | null) => {
@@ -1288,6 +1385,13 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       src?.setData({ type: 'FeatureCollection', features: arrowFeatures });
     }
 
+    if (map.getLayer('ofm-gps-track-casing') && map.getLayer('ofm-route-shadow')) {
+      map.moveLayer('ofm-gps-track-casing', 'ofm-route-shadow');
+    }
+    if (map.getLayer('ofm-gps-track-core') && map.getLayer('ofm-route-shadow')) {
+      map.moveLayer('ofm-gps-track-core', 'ofm-route-shadow');
+    }
+
     for (const id of [
       'ofm-hazards-road-offroute',
       'ofm-hazards-road-onroute',
@@ -1508,11 +1612,22 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       const c = map.getCenter();
       syncHazardLayer(map, c.lat, c.lng);
       syncRouteOverlay(map);
+      syncGpsTrackLayer(map, gpsTrackRef.current);
       syncRadarLayer(map, radarUrlRef.current);
       syncActivePmtilesOverlay(map, activePmtilesRef.current);
     };
+    const emitBearing = () => {
+      const cb = bearingChangeRef.current;
+      if (!cb) return;
+      const rounded = Math.round(map.getBearing());
+      if (lastEmittedBearingRef.current !== rounded) {
+        lastEmittedBearingRef.current = rounded;
+        cb(rounded);
+      }
+    };
     const onDragStart = () => userDragRef.current();
     const onMoveEnd = () => {
+      emitBearing();
       if (!styleReadyRef.current || !prefsRef.current.showHazards) return;
       const c = map.getCenter();
       syncHazardLayer(map, c.lat, c.lng);
@@ -1573,8 +1688,10 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
 
     map.on('style.load', onStyleLoad);
     map.on('dragstart', onDragStart);
+    map.on('rotate', emitBearing);
     map.on('moveend', onMoveEnd);
     map.on('click', onClick);
+    emitBearing();
     window.addEventListener('moondrive:osm-cache-updated', onCacheUpdated);
 
     const ro =
@@ -1640,6 +1757,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     if (activePmtilesRef.current) {
       syncActivePmtilesOverlay(map, activePmtilesRef.current);
     }
+    syncGpsTrackLayer(map, gpsTrackRef.current);
   }, [theme]);
 
   // Live car marker customization (style, size, glow, beam, night-only beam, theme)
@@ -1859,6 +1977,22 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     const nextZoom = Math.max(2, Math.min(19.5, map.getZoom() + zoomRequest.delta));
     map.easeTo({ zoom: nextZoom, duration });
   }, [renderCfg.effectiveAnimations, zoomRequest]);
+
+  // Reset map bearing smoothly back to North-up when compass button is tapped
+  useEffect(() => {
+    if (resetNorthSignal <= 0 || !mapRef.current) return;
+    const duration = renderCfg.effectiveAnimations ? 360 : 0;
+    viewTransitionUntilRef.current = Date.now() + (duration ? 420 : 0);
+    mapRef.current.easeTo({ bearing: 0, duration });
+  }, [renderCfg.effectiveAnimations, resetNorthSignal]);
+
+  // Keep recorded speed-gradient GPS track synced on the map
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReadyRef.current) return;
+    syncGpsTrackLayer(map, gpsTrack);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gpsTrack]);
 
   // Render upcoming posted speed limit change sign directly on the route line
   useEffect(() => {

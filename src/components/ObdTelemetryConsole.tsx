@@ -549,7 +549,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 : undefined
             }
           >
-            {isDemo ? <Square className="w-3.5 h-3.5 shrink-0" /> : <Play className="w-3.5 h-3.5 shrink-0" />}
+            {isDemo ? <Square className="w-3.5 h-3.5 shrink-0" fill="currentColor" /> : <Play className="w-3.5 h-3.5 shrink-0" fill="currentColor" />}
             {isDemo ? t('Остановить демо') : t('Демо OBD-II')}
           </button>
 
@@ -653,7 +653,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
               {
                 id: 'custom',
                 label: t('Свои PID ({})', customPids.length),
-                icon: <Wrench className="w-4 h-4 shrink-0" />,
+                icon: <Wrench className="w-4 h-4 shrink-0" fill="currentColor" />,
               },
               {
                 id: 'log',
@@ -705,7 +705,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                   className="min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
                 >
-                  <Play className="w-4 h-4" />
+                  <Play className="w-4 h-4" fill="currentColor" />
                   {t('Запустить Демо OBD-II')}
                 </button>
               </div>
@@ -1075,7 +1075,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                   className="min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }}
                 >
-                  <Play className="w-4 h-4" />
+                  <Play className="w-4 h-4" fill="currentColor" />
                   {t('Запустить Демо OBD-II')}
                 </button>
               </div>

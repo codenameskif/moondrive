@@ -118,29 +118,6 @@ export function playHazardAlertBeep(): void {
   });
 }
 
-/** Gentle, unobtrusive single-tone chime for map road signs and speed limit drops. */
-export function playSoftNavChime(): void {
-  withResumedAlertAudioContext((ctx) => {
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(660, now);
-    osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
-    gain.gain.setValueAtTime(0.0005, now);
-    gain.gain.exponentialRampToValueAtTime(0.065, now + 0.018);
-    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.22);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.onended = () => {
-      osc.disconnect();
-      gain.disconnect();
-    };
-    osc.start(now);
-    osc.stop(now + 0.24);
-  });
-}
-
 export function playFatigueReminderBeep(): void {
   withResumedAlertAudioContext((ctx) => {
     const now = ctx.currentTime;

@@ -587,28 +587,6 @@ export function formatReleaseDateRu(iso: string): string {
   });
 }
 
-export function formatCheckedTimeRu(timestamp: number): string {
-  if (!Number.isFinite(timestamp) || timestamp <= 0) return t('Ещё не проверялось');
-  const date = new Date(timestamp);
-  const now = new Date();
-  const sameDay =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate();
-  const locale = getAppLocale();
-  const timeStr = date.toLocaleTimeString(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  if (sameDay) {
-    return t('Сегодня в {}', timeStr);
-  }
-  return `${date.toLocaleDateString(locale, {
-    day: 'numeric',
-    month: 'short',
-  })}, ${timeStr}`;
-}
-
 const LANG_MARKER_RE = /^\s*\[\]\(#lang-([a-zA-Z]{2})\)\s*$/;
 const AERO_LANG_HEADERS: Array<{ lang: 'ru' | 'en' | 'kk'; re: RegExp }> = [
   { lang: 'ru', re: /^(?:русский|russian)$/i },

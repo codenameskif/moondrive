@@ -1,11 +1,20 @@
 import type { OsmHazardAlert, OsmHazardKind, OsmRoadMatch } from '../types/launcher';
+import { fetchWithResilience } from './httpClient';
+import { isIndexedDbAvailable } from './idbStore';
+import { deleteMapCache, getMapCache, hasNativeSqliteBridge, putMapCache } from './localDb';
 
 export const OSM_TILE_STEP_DEG = 0.02;
 export const OSM_TILE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const OSM_MAX_CACHED_TILES = 28;
 const OSM_MAX_CACHE_BYTES = 1_600_000;
+const OSM_DB_MAX_CACHED_TILES = 120;
+const OSM_DB_MAX_CACHE_BYTES = 8_000_000;
 const OSM_TILE_KEY_PREFIX = 'moondrive_osm_tile_v2:';
 const OSM_INDEX_STORAGE_KEY = 'moondrive_osm_index_v2';
+const OSM_DB_INDEX_KEY = 'osm:road-index:v2';
+const OSM_DB_TILE_PREFIX = 'osm:tile:v2:';
+const OSM_DB_INDEX_KIND = 'osm_index';
+const OSM_DB_TILE_KIND = 'osm_tile';
 const LEGACY_OSM_TILE_KEY_PREFIX = 'moondrive_osm_tile_v1:';
 const LEGACY_OSM_INDEX_STORAGE_KEY = 'moondrive_osm_index_v1';
 
@@ -64,8 +73,14 @@ interface OverpassElement {
 }
 
 const memoryTileCache = new Map<string, OsmRoadTile>();
+let memoryTileIndex: OsmTileIndexEntry[] = [];
+let legacyOsmMigrated = false;
 const inFlightFetches = new Map<string, Promise<OsmRoadTile | null>>();
 const failedTileCooldown = new Map<string, number>();
+
+function shouldUseLocalDb(): boolean {
+  return hasNativeSqliteBridge() || isIndexedDbAvailable();
+}
 
 const HIGHWAY_PRIORITY: Record<string, number> = {
   motorway: 6,
@@ -418,6 +433,9 @@ export function parseOverpassResponseToTile(
 }
 
 function readTileIndex(): OsmTileIndexEntry[] {
+  if (memoryTileIndex.length > 0) {
+    return memoryTileIndex;
+  }
   const storage = getStorage();
   if (!storage) return [];
   try {
@@ -425,20 +443,48 @@ function readTileIndex(): OsmTileIndexEntry[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    const valid = parsed.filter(
       (item): item is OsmTileIndexEntry =>
         Boolean(item && typeof item.key === 'string' && typeof item.fetchedAt === 'number'),
     );
+    memoryTileIndex = valid;
+    return valid;
   } catch {
     return [];
   }
 }
 
 function writeTileIndex(entries: OsmTileIndexEntry[]): void {
+  memoryTileIndex = entries;
+  if (shouldUseLocalDb()) {
+    void putMapCache(OSM_DB_INDEX_KEY, OSM_DB_INDEX_KIND, entries, OSM_TILE_TTL_MS);
+    return;
+  }
   const storage = getStorage();
   if (!storage) return;
   try {
     storage.setItem(OSM_INDEX_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // Ignore
+  }
+}
+
+function removeLegacyOsmStorageKeys(): void {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    const toRemove: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (k && (k.startsWith(OSM_TILE_KEY_PREFIX) || k.startsWith(LEGACY_OSM_TILE_KEY_PREFIX))) {
+        toRemove.push(k);
+      }
+    }
+    for (const k of toRemove) {
+      storage.removeItem(k);
+    }
+    storage.removeItem(OSM_INDEX_STORAGE_KEY);
+    storage.removeItem(LEGACY_OSM_INDEX_STORAGE_KEY);
   } catch {
     // Ignore
   }
@@ -473,22 +519,52 @@ export function getCachedOsmTile(key: string, now: number = Date.now()): OsmRoad
 
 export function saveOsmTileToCache(tile: OsmRoadTile): void {
   memoryTileCache.set(tile.key, tile);
+  const nowTs = Date.now();
+  const useDb = shouldUseLocalDb();
+  const maxTiles = useDb ? OSM_DB_MAX_CACHED_TILES : OSM_MAX_CACHED_TILES;
+  const maxBytes = useDb ? OSM_DB_MAX_CACHE_BYTES : OSM_MAX_CACHE_BYTES;
+
+  if (useDb) {
+    try {
+      const serialized = JSON.stringify(tile);
+      const entryBytes = serialized.length * 2;
+      const index = readTileIndex().filter((item) => item.key !== tile.key);
+      index.push({ key: tile.key, fetchedAt: tile.fetchedAt, lastUsedAt: nowTs, bytes: entryBytes });
+      index.sort((a, b) => (a.lastUsedAt ?? a.fetchedAt) - (b.lastUsedAt ?? b.fetchedAt));
+
+      let totalBytes = index.reduce((sum, item) => sum + (item.bytes || 0), 0);
+      while ((index.length > maxTiles || totalBytes > maxBytes) && index.length > 1) {
+        const oldest = index.shift();
+        if (!oldest) break;
+        totalBytes -= oldest.bytes || 0;
+        memoryTileCache.delete(oldest.key);
+        void deleteMapCache(`${OSM_DB_TILE_PREFIX}${oldest.key}`);
+      }
+
+      void putMapCache(`${OSM_DB_TILE_PREFIX}${tile.key}`, OSM_DB_TILE_KIND, tile, OSM_TILE_TTL_MS);
+      writeTileIndex(index);
+      if (legacyOsmMigrated) {
+        removeLegacyOsmStorageKeys();
+      }
+      notifyOsmCacheUpdated();
+    } catch {
+      // Memory cache still holds the tile for current session
+    }
+    return;
+  }
+
   const storage = getStorage();
   if (!storage) return;
 
-  const nowTs = Date.now();
   try {
     const serialized = JSON.stringify(tile);
     const entryBytes = serialized.length * 2;
-    let index = readTileIndex().filter((item) => item.key !== tile.key);
+    const index = readTileIndex().filter((item) => item.key !== tile.key);
     index.push({ key: tile.key, fetchedAt: tile.fetchedAt, lastUsedAt: nowTs, bytes: entryBytes });
     index.sort((a, b) => (a.lastUsedAt ?? a.fetchedAt) - (b.lastUsedAt ?? b.fetchedAt));
 
     let totalBytes = index.reduce((sum, item) => sum + (item.bytes || 0), 0);
-    while (
-      (index.length > OSM_MAX_CACHED_TILES || totalBytes > OSM_MAX_CACHE_BYTES) &&
-      index.length > 1
-    ) {
+    while ((index.length > maxTiles || totalBytes > maxBytes) && index.length > 1) {
       const oldest = index.shift();
       if (!oldest) break;
       totalBytes -= oldest.bytes || 0;
@@ -529,6 +605,107 @@ export function saveOsmTileToCache(tile: OsmRoadTile): void {
   }
 }
 
+/**
+ * Hydrates OSM road tiles from native Android SQLite / IndexedDB into memory and
+ * performs a one-time migration of any legacy localStorage tiles.
+ */
+export async function hydrateOsmRoadCacheFromLocalDb(now: number = Date.now()): Promise<number> {
+  if (!shouldUseLocalDb()) return 0;
+
+  let loadedCount = 0;
+  try {
+    const dbIndex = await getMapCache<OsmTileIndexEntry[]>(OSM_DB_INDEX_KEY);
+    if (Array.isArray(dbIndex) && dbIndex.length > 0) {
+      const validIndex: OsmTileIndexEntry[] = [];
+      for (const entry of dbIndex) {
+        if (!entry || typeof entry.key !== 'string' || typeof entry.fetchedAt !== 'number') {
+          continue;
+        }
+        if (now - entry.fetchedAt > OSM_TILE_TTL_MS) {
+          void deleteMapCache(`${OSM_DB_TILE_PREFIX}${entry.key}`);
+          continue;
+        }
+        const tile = await getMapCache<OsmRoadTile>(`${OSM_DB_TILE_PREFIX}${entry.key}`);
+        if (
+          tile &&
+          tile.key === entry.key &&
+          Array.isArray(tile.ways) &&
+          Array.isArray(tile.hazards) &&
+          now - tile.fetchedAt <= OSM_TILE_TTL_MS
+        ) {
+          memoryTileCache.set(tile.key, tile);
+          validIndex.push(entry);
+          loadedCount += 1;
+        } else {
+          void deleteMapCache(`${OSM_DB_TILE_PREFIX}${entry.key}`);
+        }
+      }
+      memoryTileIndex = validIndex;
+      if (validIndex.length !== dbIndex.length) {
+        await putMapCache(OSM_DB_INDEX_KEY, OSM_DB_INDEX_KIND, validIndex, OSM_TILE_TTL_MS);
+      }
+      removeLegacyOsmStorageKeys();
+      legacyOsmMigrated = true;
+      if (loadedCount > 0) notifyOsmCacheUpdated();
+      return loadedCount;
+    }
+
+    // One-time migration from legacy localStorage keys
+    const storage = getStorage();
+    if (!storage) {
+      legacyOsmMigrated = true;
+      return 0;
+    }
+    const legacyIndexRaw = storage.getItem(OSM_INDEX_STORAGE_KEY);
+    if (!legacyIndexRaw) {
+      legacyOsmMigrated = true;
+      return 0;
+    }
+    const parsedLegacy = JSON.parse(legacyIndexRaw);
+    if (!Array.isArray(parsedLegacy)) {
+      removeLegacyOsmStorageKeys();
+      legacyOsmMigrated = true;
+      return 0;
+    }
+
+    const migratedIndex: OsmTileIndexEntry[] = [];
+    for (const entry of parsedLegacy) {
+      if (!entry || typeof entry.key !== 'string' || typeof entry.fetchedAt !== 'number') continue;
+      if (now - entry.fetchedAt > OSM_TILE_TTL_MS) continue;
+      const rawTile = storage.getItem(`${OSM_TILE_KEY_PREFIX}${entry.key}`);
+      if (!rawTile) continue;
+      try {
+        const tile = JSON.parse(rawTile) as OsmRoadTile;
+        if (!tile || tile.key !== entry.key || !Array.isArray(tile.ways) || !Array.isArray(tile.hazards)) {
+          continue;
+        }
+        memoryTileCache.set(tile.key, tile);
+        await putMapCache(`${OSM_DB_TILE_PREFIX}${tile.key}`, OSM_DB_TILE_KIND, tile, OSM_TILE_TTL_MS);
+        migratedIndex.push({
+          key: tile.key,
+          fetchedAt: tile.fetchedAt,
+          lastUsedAt: typeof entry.lastUsedAt === 'number' ? entry.lastUsedAt : tile.fetchedAt,
+          bytes: typeof entry.bytes === 'number' ? entry.bytes : rawTile.length * 2,
+        });
+        loadedCount += 1;
+      } catch {
+        // Skip corrupt tile
+      }
+    }
+
+    memoryTileIndex = migratedIndex;
+    if (migratedIndex.length > 0) {
+      await putMapCache(OSM_DB_INDEX_KEY, OSM_DB_INDEX_KIND, migratedIndex, OSM_TILE_TTL_MS);
+    }
+    removeLegacyOsmStorageKeys();
+    legacyOsmMigrated = true;
+    if (loadedCount > 0) notifyOsmCacheUpdated();
+  } catch {
+    // Keep memory cache usable even if migration fails
+  }
+  return loadedCount;
+}
+
 export function getOsmCacheStats(): OsmCacheStats {
   const index = readTileIndex();
   if (index.length > 0) {
@@ -545,32 +722,19 @@ export function getOsmCacheStats(): OsmCacheStats {
 }
 
 export function clearOsmTileCache(): void {
+  const previousIndex = [...memoryTileIndex];
   memoryTileCache.clear();
+  memoryTileIndex = [];
   failedTileCooldown.clear();
-  const storage = getStorage();
-  if (storage) {
-    try {
-      const index = readTileIndex();
-      for (const item of index) {
-        storage.removeItem(`${OSM_TILE_KEY_PREFIX}${item.key}`);
-      }
-      // Sweep any orphaned keys
-      const toRemove: string[] = [];
-      for (let i = 0; i < storage.length; i++) {
-        const k = storage.key(i);
-        if (k && (k.startsWith(OSM_TILE_KEY_PREFIX) || k.startsWith(LEGACY_OSM_TILE_KEY_PREFIX))) {
-          toRemove.push(k);
-        }
-      }
-      for (const k of toRemove) {
-        storage.removeItem(k);
-      }
-      storage.removeItem(OSM_INDEX_STORAGE_KEY);
-      storage.removeItem(LEGACY_OSM_INDEX_STORAGE_KEY);
-    } catch {
-      // Ignore
+
+  if (shouldUseLocalDb()) {
+    for (const item of previousIndex) {
+      void deleteMapCache(`${OSM_DB_TILE_PREFIX}${item.key}`);
     }
+    void deleteMapCache(OSM_DB_INDEX_KEY);
   }
+
+  removeLegacyOsmStorageKeys();
   notifyOsmCacheUpdated();
 }
 
@@ -591,16 +755,16 @@ export async function fetchAndCacheOsmTile(key: string): Promise<OsmRoadTile | n
 
   const promise = (async (): Promise<OsmRoadTile | null> => {
     for (const endpoint of OVERPASS_ENDPOINTS) {
-      const controller = new AbortController();
-      const timeoutId = globalThis.setTimeout(() => controller.abort(), 9000);
       try {
-        const response = await fetch(endpoint, {
+        const response = await fetchWithResilience(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
           },
           body: `data=${encodeURIComponent(query)}`,
-          signal: controller.signal,
+          timeoutMs: 9000,
+          retries: 1,
+          retryDelayMs: 400,
         });
         if (!response.ok) {
           continue;
@@ -612,8 +776,6 @@ export async function fetchAndCacheOsmTile(key: string): Promise<OsmRoadTile | n
         return tile;
       } catch {
         // Try next mirror
-      } finally {
-        globalThis.clearTimeout(timeoutId);
       }
     }
     failedTileCooldown.set(key, Date.now());

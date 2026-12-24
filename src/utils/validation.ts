@@ -201,7 +201,7 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'moon',
   'sun',
 ];
-const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather', 'contacts', 'eco', 'vehicle_metrics', 'calendar', 'engine_warmup', 'maintenance', 'vehicle_health'];
+const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather', 'contacts', 'eco', 'vehicle_metrics', 'calendar', 'engine_warmup', 'maintenance', 'vehicle_health', 'map'];
 const VALID_VEHICLE_METRIC_KEYS: VehicleMetricKey[] = [
   'range',
   'fuelLiters',
@@ -1084,6 +1084,9 @@ export function sanitizeLauncherSettings(
           : defaults.systemSettings.touchSoundStyle ?? 'ios',
       autoCheckUpdates: Boolean(
         input.systemSettings?.autoCheckUpdates ?? defaults.systemSettings.autoCheckUpdates ?? true,
+      ),
+      autoOptimizeDb: Boolean(
+        input.systemSettings?.autoOptimizeDb ?? defaults.systemSettings.autoOptimizeDb ?? true,
       ),
     },
     swipeGestures: {

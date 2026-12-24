@@ -54,7 +54,8 @@ export type WidgetId =
   | 'calendar'
   | 'engine_warmup'
   | 'maintenance'
-  | 'vehicle_health';
+  | 'vehicle_health'
+  | 'map';
 
 export type VehicleMetricKey =
   | 'range'
@@ -429,6 +430,7 @@ export interface SystemSettings {
   touchSoundsEnabled?: boolean;
   touchSoundStyle?: TouchSoundStyle;
   autoCheckUpdates?: boolean;
+  autoOptimizeDb?: boolean;
 }
 
 export interface ThemeSettings {
