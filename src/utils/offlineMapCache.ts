@@ -333,6 +333,25 @@ function rewriteTileJsonTiles(raw: Record<string, unknown>): Record<string, unkn
   return next;
 }
 
+function safeCachePutResponse(
+  cacheName: string,
+  url: string,
+  body: ArrayBuffer | string,
+  sourceHeaders: Headers,
+): void {
+  if (typeof caches === 'undefined') return;
+  const headers = new Headers();
+  const contentType = sourceHeaders.get('content-type');
+  if (contentType) headers.set('content-type', contentType);
+  const response = new Response(body, { status: 200, headers });
+  void caches
+    .open(cacheName)
+    .then((cache) => cache.put(url, response))
+    .catch(() => {
+      // Ignore AbortError / QuotaExceededError on opportunistic live caching
+    });
+}
+
 let protocolsRegistered = false;
 let pmtilesProtocolInstance: Protocol | null = null;
 
@@ -396,20 +415,20 @@ export function ensureOfflineMapProtocols(): { pmtilesProtocol: Protocol } {
           throw new Error(`HTTP ${res.status}`);
         }
 
-        if (typeof caches !== 'undefined') {
-          try {
-            const cache = await caches.open(LIVE_TILE_CACHE_NAME);
-            void cache.put(realUrl, res.clone());
-          } catch {
-            // Ignore quota errors on opportunistic live caching
-          }
-        }
-
         if (wantJson) {
-          const json = (await res.json()) as Record<string, unknown>;
+          const text = await res.text();
+          if (res.status === 200) {
+            safeCachePutResponse(LIVE_TILE_CACHE_NAME, realUrl, text, res.headers);
+          }
+          const json = JSON.parse(text) as Record<string, unknown>;
           return { data: rewriteTileJsonTiles(json) };
         }
-        return { data: await res.arrayBuffer() };
+        const buf = await res.arrayBuffer();
+        if (res.status === 200) {
+          // Copy buffer before returning so MapLibre worker transfer cannot detach cached bytes
+          safeCachePutResponse(LIVE_TILE_CACHE_NAME, realUrl, buf.slice(0), res.headers);
+        }
+        return { data: buf };
       } catch (err) {
         if (cachedResponse) {
           if (wantJson) {

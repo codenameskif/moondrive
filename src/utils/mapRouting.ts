@@ -233,6 +233,66 @@ export async function searchMapPlaces(
   }
 }
 
+export async function reverseGeocodeMapPlace(
+  lat: number,
+  lon: number,
+): Promise<{ name: string; address?: string } | null> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const lang = getAppLocale().split('-')[0] || 'ru';
+  try {
+    const url = new URL('https://nominatim.openstreetmap.org/reverse');
+    url.searchParams.set('format', 'jsonv2');
+    url.searchParams.set('lat', lat.toFixed(6));
+    url.searchParams.set('lon', lon.toFixed(6));
+    url.searchParams.set('zoom', '18');
+    url.searchParams.set('addressdetails', '1');
+    url.searchParams.set('accept-language', lang);
+    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(6000) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      name?: string;
+      display_name?: string;
+      address?: {
+        amenity?: string;
+        shop?: string;
+        building?: string;
+        road?: string;
+        house_number?: string;
+        neighbourhood?: string;
+        suburb?: string;
+        city?: string;
+        town?: string;
+        village?: string;
+      };
+    };
+    const addr = data.address;
+    const streetLine = [addr?.road, addr?.house_number].filter(Boolean).join(', ');
+    const displayFirst = (data.display_name || '').split(',')[0]?.trim();
+    const name =
+      data.name?.trim() ||
+      addr?.amenity?.trim() ||
+      addr?.shop?.trim() ||
+      streetLine ||
+      addr?.neighbourhood?.trim() ||
+      addr?.suburb?.trim() ||
+      addr?.city?.trim() ||
+      addr?.town?.trim() ||
+      addr?.village?.trim() ||
+      displayFirst;
+    if (!name) return null;
+    const shortAddress =
+      [
+        streetLine && streetLine !== name ? streetLine : undefined,
+        addr?.city || addr?.town || addr?.village,
+      ]
+        .filter(Boolean)
+        .join(', ') || data.display_name || undefined;
+    return { name, address: shortAddress };
+  } catch {
+    return null;
+  }
+}
+
 interface RawOsrmIntersection {
   lanes?: Array<{
     indications?: string[];
@@ -408,7 +468,7 @@ export function loadMapShortcuts(): MapShortcutItem[] {
         (BUILTIN_POI_SHORTCUT_IDS as readonly string[]).includes(item.id) &&
         !existingIds.has(item.id),
     );
-    return [...existing, ...missingBuiltins].slice(0, 8);
+    return [...existing, ...missingBuiltins].slice(0, 24);
   } catch {
     return DEFAULT_MAP_SHORTCUTS;
   }

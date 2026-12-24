@@ -3,8 +3,11 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUp,
+  Bookmark,
+  BookmarkCheck,
+  BookmarkPlus,
   Briefcase,
-  Check,
+  Camera,
   Clock,
   CloudFog,
   CloudLightning,
@@ -18,6 +21,7 @@ import {
   Fuel,
   HardDrive,
   Home,
+  LayoutGrid,
   Loader2,
   LocateFixed,
   MapPin,
@@ -64,6 +68,7 @@ import {
   loadRecentDestinations,
   removeRecentDestination,
   resolveLaneGuidanceForManeuver,
+  reverseGeocodeMapPlace,
   saveMapShortcuts,
   saveRecentDestination,
   searchMapPlaces,
@@ -89,15 +94,15 @@ import {
   computeNextTurnArrow,
   detectSharpBends,
   evaluateOffRoute,
-  findClosestAheadRoadSign,
-  findClosestAheadRouteSign,
+  findClosestAheadCamera,
+  findClosestAheadRouteCamera,
   findUpcomingSpeedLimitChange,
   formatEtaTime,
   saveActiveRouteDestination,
   snapPositionToRoute,
   type OffRouteState,
 } from '../../utils/mapNavigation';
-import { playHazardAlertBeep, playSoftNavChime } from '../../utils/soundAlert';
+import { playHazardAlertBeep, playSpeedLimitBeep } from '../../utils/soundAlert';
 import {
   DEFAULT_MAP_PREFERENCES,
   loadMapPreferences,
@@ -144,6 +149,11 @@ export interface MapViewProps {
   quickMapApp: QuickMapAppTarget;
   speedUnit?: SpeedUnitMode;
   language?: LanguageCode;
+  contentInset?: {
+    left?: number;
+    right?: number;
+    bottom?: number;
+  };
 }
 
 const DEFAULT_CENTER_RU = { lat: 55.751244, lng: 37.618423 };
@@ -189,6 +199,8 @@ function ShortcutGlyph({ kind }: { kind: MapShortcutItem['kind'] }) {
       return <Droplets className={cls} />;
     case 'tyres':
       return <Disc3 className={cls} />;
+    case 'custom':
+      return <Bookmark className={cls} />;
     default:
       return <MapPin className={cls} />;
   }
@@ -246,7 +258,7 @@ function getRoadWeatherAlertCopy(kind: RoadWeatherAlertKind): { title: string; h
   }
 }
 
-type SignToastKind = 'stop' | 'traffic_signal' | 'crossing_ped' | 'limit';
+type SignToastKind = 'camera';
 
 interface SignToastState {
   kind: SignToastKind;
@@ -254,51 +266,11 @@ interface SignToastState {
   distanceM?: number;
 }
 
-function SignToastGlyph({ kind }: { kind: SignToastKind }) {
-  if (kind === 'stop') {
-    return (
-      <span
-        aria-hidden="true"
-        className="w-5 h-5 rounded-md bg-red-600 text-white text-[7px] font-black tracking-tighter flex items-center justify-center shrink-0 ring-1 ring-white/80"
-      >
-        STOP
-      </span>
-    );
-  }
-  if (kind === 'traffic_signal') {
-    return (
-      <span
-        aria-hidden="true"
-        className="w-5 h-5 rounded-md bg-zinc-900 flex flex-col items-center justify-center gap-[1.5px] shrink-0 ring-1 ring-white/25"
-      >
-        <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-      </span>
-    );
-  }
-  if (kind === 'crossing_ped') {
-    return (
-      <span
-        aria-hidden="true"
-        className="w-5 h-5 rounded-md bg-sky-600 text-white flex items-center justify-center shrink-0 ring-1 ring-white/75"
-      >
-        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="none">
-          <path d="M8 2.5L14 13H2L8 2.5Z" fill="#ffffff" />
-          <rect x="4.5" y="10.2" width="1.6" height="2" rx="0.3" fill="#0f172a" />
-          <rect x="7.2" y="10.2" width="1.6" height="2" rx="0.3" fill="#0f172a" />
-          <rect x="9.9" y="10.2" width="1.6" height="2" rx="0.3" fill="#0f172a" />
-        </svg>
-      </span>
-    );
-  }
+function SignToastGlyph({ kind: _kind }: { kind: SignToastKind }) {
   return (
-    <span
-      aria-hidden="true"
-      className="w-5 h-5 rounded-full bg-white text-zinc-950 border-[2.5px] border-[#e53935] flex items-center justify-center text-[8px] font-black shrink-0"
-    >
-      !
-    </span>
+    <div className="w-5 h-5 rounded-full border-2 border-[#e53935] bg-white flex items-center justify-center shrink-0">
+      <Camera className="w-3 h-3 text-zinc-950" />
+    </div>
   );
 }
 
@@ -315,7 +287,11 @@ export const MapView: React.FC<MapViewProps> = ({
   quickMapApp,
   speedUnit,
   language,
+  contentInset,
 }) => {
+  const insetLeft = contentInset?.left ?? 0;
+  const insetRight = contentInset?.right ?? 0;
+  const insetBottom = contentInset?.bottom ?? 0;
   useLang();
 
   const [view3D, setView3D] = useState(defaultView3D);
@@ -325,14 +301,26 @@ export const MapView: React.FC<MapViewProps> = ({
   const [pickMode, setPickMode] = useState(false);
 
   const [shortcuts, setShortcuts] = useState<MapShortcutItem[]>(() => loadMapShortcuts());
-  const [editingShortcuts, setEditingShortcuts] = useState(false);
+  const [placesMenuOpen, setPlacesMenuOpen] = useState(false);
+  const [placesMenuTab, setPlacesMenuTab] = useState<'bookmarks' | 'history'>('bookmarks');
+  const [addingBookmark, setAddingBookmark] = useState(false);
+  const [newBookmarkName, setNewBookmarkName] = useState('');
+  const [bookmarkDraftOpen, setBookmarkDraftOpen] = useState(false);
+  const [bookmarkDraftName, setBookmarkDraftName] = useState('');
+  const bookmarkDraftDirtyRef = useRef(false);
+  const pickGeocodeSeqRef = useRef(0);
+  const [assigningShortcutId, setAssigningShortcutId] = useState<string | null>(null);
   const [shortcutNotice, setShortcutNotice] = useState<string | null>(null);
+  const placesMenuRef = useRef<HTMLDivElement | null>(null);
+  const suppressNextMapPickRef = useRef(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<MapPlaceResult[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [searchPerformed, setSearchPerformed] = useState(false);
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const [activePinKind, setActivePinKind] = useState<VectorSearchPinKind>('search');
   const [recentDestinations, setRecentDestinations] = useState<RecentDestinationItem[]>(() =>
     loadRecentDestinations(),
@@ -429,12 +417,11 @@ export const MapView: React.FC<MapViewProps> = ({
   const speedLimitZone: 'none' | 'ok' | 'warn' | 'crit' =
     speedLimitDelta === null
       ? 'none'
-      : speedLimitDelta > 10
+      : speedLimitDelta >= 10
         ? 'crit'
-        : speedLimitDelta > 5
+        : speedLimitDelta >= 5
           ? 'warn'
           : 'ok';
-  const isOverSpeed = speedLimitZone === 'warn' || speedLimitZone === 'crit';
 
   const navigatorLabel = useMemo(() => getNavigatorLabel(quickMapApp), [quickMapApp]);
 
@@ -608,18 +595,61 @@ export const MapView: React.FC<MapViewProps> = ({
     return () => clearTimeout(timer);
   }, [runSearch, searchQuery]);
 
-  const handleSelectPlace = useCallback((place: MapPlaceResult) => {
-    setRecentDestinations(saveRecentDestination(place));
-    setDestination({
-      name: place.name,
-      address: place.address,
-      lat: place.lat,
-      lng: place.lng,
-    });
-    setSearchOpen(false);
-    setPickMode(false);
-    setFollowCar(false);
+  const updateShortcuts = useCallback((next: MapShortcutItem[]) => {
+    setShortcuts(next);
+    saveMapShortcuts(next);
   }, []);
+
+  const assigningShortcut = useMemo(
+    () => (assigningShortcutId ? shortcuts.find((s) => s.id === assigningShortcutId) ?? null : null),
+    [assigningShortcutId, shortcuts],
+  );
+
+  const saveAssignedShortcut = useCallback(
+    (shortcutId: string, lat: number, lng: number, address?: string) => {
+      const target = shortcuts.find((s) => s.id === shortcutId);
+      const next = shortcuts.map((s) =>
+        s.id === shortcutId ? { ...s, lat, lng, address } : s,
+      );
+      updateShortcuts(next);
+      setAssigningShortcutId(null);
+      setPlacesMenuOpen(false);
+      setPickMode(false);
+      setSearchOpen(false);
+      setSearchQuery('');
+      setSearchResults([]);
+      setSearchPerformed(false);
+      if (target) {
+        showNotice(t('Точка «{}» сохранена', getShortcutDisplayLabel(target)));
+      } else {
+        showNotice(t('Сохранена текущая точка'));
+      }
+    },
+    [shortcuts, showNotice, updateShortcuts],
+  );
+
+  const handleSelectPlace = useCallback(
+    (place: MapPlaceResult) => {
+      pickGeocodeSeqRef.current += 1;
+      setBookmarkDraftOpen(false);
+      bookmarkDraftDirtyRef.current = false;
+      if (assigningShortcutId) {
+        saveAssignedShortcut(assigningShortcutId, place.lat, place.lng, place.address ?? place.name);
+        return;
+      }
+      setRecentDestinations(saveRecentDestination(place));
+      setDestination({
+        name: place.name,
+        address: place.address,
+        lat: place.lat,
+        lng: place.lng,
+      });
+      setSearchOpen(false);
+      setPickMode(false);
+      setFollowCar(false);
+    },
+    [assigningShortcutId, saveAssignedShortcut],
+  );
 
   const searchPins = useMemo<VectorSearchPin[]>(() => {
     if (!searchOpen || destination || searchResults.length === 0) return [];
@@ -645,19 +675,57 @@ export const MapView: React.FC<MapViewProps> = ({
     [handleSelectPlace],
   );
 
-  const handlePickLocation = useCallback((lat: number, lng: number) => {
-    setDestination({
-      name: t('Точка на карте'),
-      address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
-      lat,
-      lng,
-    });
-    setPickMode(false);
-    setFollowCar(false);
-  }, []);
+  const handlePickLocation = useCallback(
+    (lat: number, lng: number, label?: string) => {
+      if (suppressNextMapPickRef.current) {
+        suppressNextMapPickRef.current = false;
+        return;
+      }
+      const trimmedLabel = label?.trim() || '';
+      const coordsLabel = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      if (assigningShortcutId) {
+        saveAssignedShortcut(assigningShortcutId, lat, lng, trimmedLabel || coordsLabel);
+        return;
+      }
+      const seq = ++pickGeocodeSeqRef.current;
+      setBookmarkDraftOpen(false);
+      bookmarkDraftDirtyRef.current = false;
+      setDestination({
+        name: trimmedLabel || t('Точка на карте'),
+        address: coordsLabel,
+        lat,
+        lng,
+      });
+      setPickMode(false);
+      setFollowCar(false);
+
+      void reverseGeocodeMapPlace(lat, lng).then((resolved) => {
+        if (pickGeocodeSeqRef.current !== seq || !resolved) return;
+        const resolvedName = trimmedLabel || resolved.name;
+        setDestination((prev) => {
+          if (!prev) return prev;
+          if (Math.abs(prev.lat - lat) > 0.00005 || Math.abs(prev.lng - lng) > 0.00005) {
+            return prev;
+          }
+          return {
+            ...prev,
+            name: resolvedName,
+            address: resolved.address ?? prev.address,
+          };
+        });
+        if (!bookmarkDraftDirtyRef.current) {
+          setBookmarkDraftName((prev) => (prev.trim() ? prev : resolvedName));
+        }
+      });
+    },
+    [assigningShortcutId, saveAssignedShortcut],
+  );
 
   const handleClearRoute = useCallback(() => {
     routeSeqRef.current += 1;
+    pickGeocodeSeqRef.current += 1;
+    setBookmarkDraftOpen(false);
+    bookmarkDraftDirtyRef.current = false;
     clearActiveRouteDestination();
     setDestination(null);
     setRoutes([]);
@@ -799,16 +867,17 @@ export const MapView: React.FC<MapViewProps> = ({
     return computeActiveGuidance(activeRoute, routeSnap, totalPolylineDistM, sharpBends);
   }, [activeRoute, routeSnap, totalPolylineDistM, sharpBends]);
 
-  const arrivalForecast = useMemo(() => {
-    if (!destination || destHourlyPoints.length === 0) return null;
-    const etaOffsetMs = guidance?.remainingDurationMs ?? activeRoute?.durationMillis ?? 0;
-    return pickForecastForTimestamp(destHourlyPoints, Date.now() + etaOffsetMs);
-  }, [destination, destHourlyPoints, guidance?.remainingDurationMs, activeRoute?.durationMillis]);
-
   const displayTempUnit = tempUnitLabel(tempUnit);
-  const formattedArrivalTemp = arrivalForecast
-    ? `${Math.round(convTemp(arrivalForecast.temperatureC, tempUnit)) > 0 && tempUnit === 'c' ? '+' : ''}${Math.round(convTemp(arrivalForecast.temperatureC, tempUnit))}${displayTempUnit}`
-    : null;
+  const currentTempSource =
+    weather && Number.isFinite(weather.temperatureC)
+      ? weather.temperatureC
+      : Number.isFinite(telemetry.outsideTempC)
+        ? telemetry.outsideTempC
+        : null;
+  const formattedCurrentTemp =
+    currentTempSource !== null
+      ? `${Math.round(convTemp(currentTempSource, tempUnit)) > 0 && tempUnit === 'c' ? '+' : ''}${Math.round(convTemp(currentTempSource, tempUnit))}${displayTempUnit}`
+      : null;
 
   // Automatically close the active route card shortly after arrival
   useEffect(() => {
@@ -836,106 +905,76 @@ export const MapView: React.FC<MapViewProps> = ({
     );
   }, [activeRoute, routeSnap, routeCumDist, speedLimitKmh, osmCacheTick]);
 
-  // Soft chime on approaching road signs (STOP, traffic signal, ped crossing) or speed limit drops
-  useEffect(() => {
-    if (!mapPrefs.soundAlerts || !hasLiveGpsFix || rawSpeedKmh < 10) return;
-    const now = Date.now();
-    if (now - softChimeAtRef.current < 12_000) return;
-
-    let triggerKey: string | null = null;
-    let nextToast: SignToastState | null = null;
-    if (
-      upcomingLimitSign &&
-      speedLimitKmh !== null &&
-      upcomingLimitSign.limitKmh < speedLimitKmh &&
-      upcomingLimitSign.distanceM <= 220
-    ) {
-      triggerKey = `lim:${upcomingLimitSign.limitKmh}:${upcomingLimitSign.point[0].toFixed(3)},${upcomingLimitSign.point[1].toFixed(3)}`;
-      const limVal = convertSpeedValue(upcomingLimitSign.limitKmh, speedUnit, language);
-      nextToast = {
-        kind: 'limit',
-        label: `${t('лимит')} ${limVal ?? upcomingLimitSign.limitKmh}`,
-        distanceM: upcomingLimitSign.distanceM,
-      };
-    } else if (mapPrefs.showHazards) {
-      let matchedKind: 'stop' | 'traffic_signal' | 'crossing_ped' | null = null;
-      let matchedId: string | null = null;
-      let matchedDist: number | undefined;
-
-      if (activeRoute && routeSnap && routeSnap.distanceM <= 45 && routeCumDist.length >= 2) {
-        const routeSign = findClosestAheadRouteSign(
-          activeRoute.coords,
-          routeCumDist,
-          routeSnap.progressM,
-          routeSnap.segmentIndex,
-          175,
-        );
-        if (
-          routeSign &&
-          (routeSign.hazard.kind === 'stop' ||
-            routeSign.hazard.kind === 'traffic_signal' ||
-            routeSign.hazard.kind === 'crossing_ped')
-        ) {
-          matchedKind = routeSign.hazard.kind;
-          matchedId = routeSign.hazard.id;
-          matchedDist = routeSign.distanceM;
-        }
-      } else {
-        const sign = findClosestAheadRoadSign(activeLat, activeLon, heading, 140);
-        if (
-          sign &&
-          (sign.kind === 'stop' ||
-            sign.kind === 'traffic_signal' ||
-            sign.kind === 'crossing_ped')
-        ) {
-          matchedKind = sign.kind;
-          matchedId = sign.id;
-        }
-      }
-
-      if (matchedId && matchedKind) {
-        triggerKey = `sign:${matchedId}`;
-        const label =
-          matchedKind === 'stop'
-            ? t('Знак STOP')
-            : matchedKind === 'traffic_signal'
-              ? t('Светофор')
-              : t('Пешеходный переход');
-        nextToast = { kind: matchedKind, label, distanceM: matchedDist };
-      }
+  const upcomingCamera = useMemo(() => {
+    if (!mapPrefs.showHazards || !hasLiveGpsFix) return null;
+    void osmCacheTick;
+    if (activeRoute && routeSnap && routeSnap.distanceM <= 45 && routeCumDist.length >= 2) {
+      return findClosestAheadRouteCamera(
+        activeRoute.coords,
+        routeCumDist,
+        routeSnap.progressM,
+        routeSnap.segmentIndex,
+        600,
+      );
     }
+    if (rawSpeedKmh < 5) return null;
+    return findClosestAheadCamera(activeLat, activeLon, heading, 500);
+  }, [
+    mapPrefs.showHazards,
+    hasLiveGpsFix,
+    osmCacheTick,
+    activeRoute,
+    routeSnap,
+    routeCumDist,
+    rawSpeedKmh,
+    activeLat,
+    activeLon,
+    heading,
+  ]);
 
-    if (!triggerKey || !nextToast || softChimeSeenRef.current.has(triggerKey)) return;
+  // Sound alerts strictly for speed cameras and overspeed (fixed +5 yellow / +10 red)
+  const overspeedAlertAtRef = useRef(0);
+  const prevSpeedZoneRef = useRef<'none' | 'ok' | 'warn' | 'crit'>('none');
+
+  useEffect(() => {
+    if (!mapPrefs.soundAlerts || !hasLiveGpsFix || !upcomingCamera) return;
+    if (upcomingCamera.distanceM > 300) return;
+    const now = Date.now();
+    const triggerKey = `cam:${upcomingCamera.hazard.id}`;
+    if (softChimeSeenRef.current.has(triggerKey) || now - softChimeAtRef.current < 8_000) return;
     softChimeSeenRef.current.add(triggerKey);
     if (softChimeSeenRef.current.size > 80) {
       const first = softChimeSeenRef.current.values().next().value;
       if (first) softChimeSeenRef.current.delete(first);
     }
     softChimeAtRef.current = now;
-    playSoftNavChime();
-    setSignToast(nextToast);
+    playHazardAlertBeep();
+    setSignToast({
+      kind: 'camera',
+      label: t('Камера'),
+      distanceM: upcomingCamera.distanceM,
+    });
     if (signToastTimerRef.current) clearTimeout(signToastTimerRef.current);
     signToastTimerRef.current = setTimeout(() => {
       setSignToast(null);
       signToastTimerRef.current = null;
     }, 4000);
-  }, [
-    mapPrefs.soundAlerts,
-    mapPrefs.showHazards,
-    hasLiveGpsFix,
-    rawSpeedKmh,
-    activeLat,
-    activeLon,
-    heading,
-    activeRoute,
-    routeSnap,
-    routeCumDist,
-    upcomingLimitSign,
-    speedLimitKmh,
-    speedUnit,
-    language,
-    osmCacheTick,
-  ]);
+  }, [mapPrefs.soundAlerts, hasLiveGpsFix, upcomingCamera]);
+
+  useEffect(() => {
+    const prevZone = prevSpeedZoneRef.current;
+    prevSpeedZoneRef.current = speedLimitZone;
+    if (!mapPrefs.soundAlerts || !hasLiveGpsFix) return;
+    const enteredWarn = speedLimitZone === 'warn' && prevZone !== 'warn' && prevZone !== 'crit';
+    const enteredCrit = speedLimitZone === 'crit' && prevZone !== 'crit';
+    const now = Date.now();
+    const repeatCrit =
+      speedLimitZone === 'crit' && now - overspeedAlertAtRef.current >= 15_000;
+    if (!enteredWarn && !enteredCrit && !repeatCrit) return;
+    if (now - overspeedAlertAtRef.current < 4_000) return;
+    overspeedAlertAtRef.current = now;
+    playSpeedLimitBeep();
+  }, [mapPrefs.soundAlerts, hasLiveGpsFix, speedLimitZone]);
 
   const displayUpcomingLimit =
     upcomingLimitSign !== null
@@ -1036,37 +1075,24 @@ export const MapView: React.FC<MapViewProps> = ({
     launchExternalNavigator(quickMapApp, targetLat, targetLon);
   }, [activeLat, activeLon, destination, hasGpsFix, quickMapApp]);
 
-  const updateShortcuts = useCallback((next: MapShortcutItem[]) => {
-    setShortcuts(next);
-    saveMapShortcuts(next);
+  const startAssigningShortcut = useCallback((item: MapShortcutItem) => {
+    setAssigningShortcutId(item.id);
+    setPlacesMenuOpen(false);
+    setPickMode(true);
+    setSearchOpen(false);
   }, []);
 
   const handleShortcutClick = useCallback(
     (item: MapShortcutItem) => {
-      if (editingShortcuts) {
-        if (item.searchQuery) return;
-        const targetLat = destination ? destination.lat : hasGpsFix ? activeLat : null;
-        const targetLng = destination ? destination.lng : hasGpsFix ? activeLon : null;
-        if (targetLat === null || targetLng === null) {
-          showNotice(t('Нажмите на карту или задайте точку в поиске'));
-          return;
-        }
-        const next = shortcuts.map((s) =>
-          s.id === item.id
-            ? {
-                ...s,
-                lat: targetLat,
-                lng: targetLng,
-                address: destination?.address ?? destination?.name,
-              }
-            : s,
-        );
-        updateShortcuts(next);
-        showNotice(t('Сохранена текущая точка'));
+      setPlacesMenuOpen(false);
+      if (assigningShortcutId === item.id) {
+        setAssigningShortcutId(null);
+        setPickMode(false);
         return;
       }
 
       if (item.lat !== null && item.lng !== null && Number.isFinite(item.lat) && Number.isFinite(item.lng)) {
+        setAssigningShortcutId(null);
         setDestination({
           name: getShortcutDisplayLabel(item),
           address: item.address,
@@ -1080,6 +1106,7 @@ export const MapView: React.FC<MapViewProps> = ({
       }
 
       if (item.searchQuery) {
+        setAssigningShortcutId(null);
         const q =
           item.id === 'fuel'
             ? t('АЗС')
@@ -1109,11 +1136,61 @@ export const MapView: React.FC<MapViewProps> = ({
         return;
       }
 
-      setEditingShortcuts(true);
-      setPickMode(true);
-      showNotice(t('Нажмите на карту или задайте точку в поиске'));
+      startAssigningShortcut(item);
     },
-    [activeLat, activeLon, destination, editingShortcuts, hasGpsFix, runNearbyPoiSearch, runSearch, shortcuts, showNotice, updateShortcuts],
+    [assigningShortcutId, runNearbyPoiSearch, runSearch, startAssigningShortcut],
+  );
+
+  useEffect(() => {
+    if (!placesMenuOpen) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      if (placesMenuRef.current && !placesMenuRef.current.contains(e.target as Node)) {
+        suppressNextMapPickRef.current = true;
+        window.setTimeout(() => {
+          suppressNextMapPickRef.current = false;
+        }, 400);
+        setPlacesMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPlacesMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [placesMenuOpen]);
+
+  useEffect(() => {
+    if (!searchFocused) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+    };
+  }, [searchFocused]);
+
+  const savedPlaceShortcuts = useMemo(
+    () => shortcuts.filter((item) => !item.searchQuery),
+    [shortcuts],
+  );
+  const primaryBarShortcuts = useMemo(
+    () => shortcuts.filter((item) => item.id === 'home' || item.id === 'work'),
+    [shortcuts],
+  );
+  const allPoiShortcuts = useMemo(
+    () => shortcuts.filter((item) => Boolean(item.searchQuery)),
+    [shortcuts],
   );
 
   const handleClearShortcutCoord = useCallback(
@@ -1127,12 +1204,128 @@ export const MapView: React.FC<MapViewProps> = ({
     [shortcuts, showNotice, updateShortcuts],
   );
 
+  const handleDeleteCustomShortcut = useCallback(
+    (id: string) => {
+      const next = shortcuts.filter((s) => s.id !== id);
+      updateShortcuts(next);
+      showNotice(t('Точка очищена'));
+    },
+    [shortcuts, showNotice, updateShortcuts],
+  );
+
+  const handleStartNewBookmark = useCallback(() => {
+    const label = newBookmarkName.trim();
+    if (!label) return;
+    const newItem: MapShortcutItem = {
+      id: `custom-${Date.now()}`,
+      label,
+      kind: 'custom',
+      lat: null,
+      lng: null,
+    };
+    updateShortcuts([...shortcuts, newItem]);
+    setNewBookmarkName('');
+    setAddingBookmark(false);
+    setAssigningShortcutId(newItem.id);
+    setPlacesMenuOpen(false);
+    setPickMode(true);
+    setSearchOpen(false);
+  }, [newBookmarkName, shortcuts, updateShortcuts]);
+
+  const handleBookmarkRecent = useCallback(
+    (place: Pick<RecentDestinationItem, 'name' | 'lat' | 'lng' | 'address'>) => {
+      const exists = shortcuts.some(
+        (s) =>
+          s.lat !== null &&
+          s.lng !== null &&
+          Math.abs(s.lat - place.lat) < 0.0002 &&
+          Math.abs(s.lng - place.lng) < 0.0002,
+      );
+      if (exists) {
+        showNotice(t('Точка «{}» сохранена', place.name));
+        return;
+      }
+      const newItem: MapShortcutItem = {
+        id: `custom-${Date.now()}`,
+        label: place.name,
+        kind: 'custom',
+        lat: place.lat,
+        lng: place.lng,
+        address: place.address,
+      };
+      updateShortcuts([...shortcuts, newItem]);
+      showNotice(t('Точка «{}» сохранена', place.name));
+    },
+    [shortcuts, showNotice, updateShortcuts],
+  );
+
+  const savedBookmarkForDestination = useMemo(() => {
+    if (!destination) return null;
+    return (
+      shortcuts.find(
+        (s) =>
+          s.lat !== null &&
+          s.lng !== null &&
+          Math.abs(s.lat - destination.lat) < 0.0002 &&
+          Math.abs(s.lng - destination.lng) < 0.0002,
+      ) ?? null
+    );
+  }, [destination, shortcuts]);
+
+  const isDestinationBookmarked = Boolean(savedBookmarkForDestination);
+
+  const handleToggleBookmarkDraft = useCallback(() => {
+    if (!destination) return;
+    if (bookmarkDraftOpen) {
+      setBookmarkDraftOpen(false);
+      return;
+    }
+    bookmarkDraftDirtyRef.current = false;
+    const initialName =
+      savedBookmarkForDestination?.label ||
+      (destination.name !== t('Точка на карте') ? destination.name : '');
+    setBookmarkDraftName(initialName);
+    setBookmarkDraftOpen(true);
+  }, [bookmarkDraftOpen, destination, savedBookmarkForDestination]);
+
+  const handleSaveBookmarkDraft = useCallback(() => {
+    if (!destination) return;
+    const name = bookmarkDraftName.trim();
+    if (!name) return;
+    if (savedBookmarkForDestination && savedBookmarkForDestination.kind === 'custom') {
+      const next = shortcuts.map((s) =>
+        s.id === savedBookmarkForDestination.id
+          ? { ...s, label: name, address: destination.address ?? s.address }
+          : s,
+      );
+      updateShortcuts(next);
+    } else if (
+      savedBookmarkForDestination &&
+      savedBookmarkForDestination.label.trim().toLowerCase() === name.toLowerCase()
+    ) {
+      // Already saved as Home/Work with this label — do not create a duplicate.
+    } else {
+      const newItem: MapShortcutItem = {
+        id: `custom-${Date.now()}`,
+        label: name,
+        kind: 'custom',
+        lat: destination.lat,
+        lng: destination.lng,
+        address: destination.address,
+      };
+      updateShortcuts([...shortcuts, newItem]);
+    }
+    setBookmarkDraftOpen(false);
+    bookmarkDraftDirtyRef.current = false;
+    showNotice(t('Точка «{}» сохранена', name));
+  }, [bookmarkDraftName, destination, savedBookmarkForDestination, shortcuts, showNotice, updateShortcuts]);
+
   const handleUserDrag = useCallback(() => {
     setFollowCar(false);
   }, []);
 
   const surfaceCls =
-    'bg-white/92 dark:bg-[#1f232c]/92 text-zinc-900 dark:text-zinc-100 shadow-[0_8px_28px_rgba(15,23,42,0.16)] dark:shadow-[0_10px_32px_rgba(0,0,0,0.48)] backdrop-blur-md';
+    'bg-white/94 dark:bg-[#19202d]/92 text-zinc-900 dark:text-zinc-100 shadow-[0_8px_28px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_34px_rgba(0,0,0,0.52)] backdrop-blur-md';
 
   const controlBtnCls =
     'w-11 h-11 rounded-2xl flex items-center justify-center car-transition cursor-pointer active:scale-95';
@@ -1176,59 +1369,88 @@ export const MapView: React.FC<MapViewProps> = ({
         onSelectSearchPin={handleSelectSearchPin}
       />
 
-      {/* Top-Left: Search & Active Route Guidance Card */}
+      {/* Top-Left: Search OR Active Route Guidance Card */}
       <div
+        ref={searchContainerRef}
         data-gesture-ignore="true"
-        className="pointer-events-none absolute top-3 left-3 z-10 flex flex-col gap-2 w-[min(430px,calc(100%-176px))]"
+        style={{
+          left: 12 + insetLeft,
+          width: `min(${destination && !searchOpen && !assigningShortcutId ? 460 : 416}px, calc(100% - ${176 + insetLeft + insetRight}px))`,
+        }}
+        className="pointer-events-none absolute top-3 z-10 flex flex-col gap-1.5"
       >
-        {/* Search Input */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void runSearch(searchQuery);
-          }}
-          className={`pointer-events-auto relative flex items-center gap-2 rounded-2xl px-3 h-12 ${surfaceCls}`}
-        >
-          <Search className="w-5 h-5 text-zinc-500 dark:text-zinc-400 shrink-0" />
-          <input
-            type="text"
-            value={searchQuery}
-            onFocus={() => {
-              if (searchResults.length > 0 || searchPerformed || recentDestinations.length > 0) {
-                setSearchOpen(true);
-              }
+        {/* Search Input (collapses into the route card while a route is active) */}
+        {(!destination || searchOpen || Boolean(assigningShortcutId)) && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void runSearch(searchQuery);
             }}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              if (!e.target.value.trim()) {
-                setSearchOpen(false);
-                setSearchResults([]);
-                setSearchPerformed(false);
-              }
-            }}
-            placeholder={t('Поиск адреса или места...')}
-            aria-label={t('Поиск адреса или места...')}
-            className="flex-1 min-w-0 bg-transparent text-sm font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 outline-none"
-          />
-          {searchLoading && (
-            <Loader2 className="w-4 h-4 text-[var(--accent-color)] animate-spin shrink-0" />
-          )}
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setSearchResults([]);
-                setSearchPerformed(false);
-                setSearchOpen(false);
+            className={`pointer-events-auto relative flex items-center gap-2 rounded-2xl px-3 h-12 ${surfaceCls}`}
+          >
+            <Search className="w-5 h-5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onFocus={() => {
+                setSearchFocused(true);
+                if (searchResults.length > 0 || searchPerformed || recentDestinations.length > 0) {
+                  setSearchOpen(true);
+                }
               }}
-              aria-label={t('Очистить поиск')}
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 cursor-pointer shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </form>
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                if (!e.target.value.trim()) {
+                  setSearchOpen(false);
+                  setSearchResults([]);
+                  setSearchPerformed(false);
+                }
+              }}
+              placeholder={t('Поиск адреса или места...')}
+              aria-label={t('Поиск адреса или места...')}
+              className="flex-1 min-w-0 bg-transparent text-sm font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 outline-none"
+            />
+            {searchLoading && (
+              <Loader2 className="w-4 h-4 text-[var(--accent-color)] animate-spin shrink-0" />
+            )}
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSearchResults([]);
+                  setSearchPerformed(false);
+                  setSearchOpen(false);
+                }}
+                aria-label={t('Очистить поиск')}
+                className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </form>
+        )}
+
+        {/* Quick Nearby Category Chips (appear directly under the focused search bar) */}
+        {searchFocused && !searchQuery.trim() && allPoiShortcuts.length > 0 && (!destination || searchOpen || Boolean(assigningShortcutId)) && (
+          <div className={`pointer-events-auto rounded-2xl p-1.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto car-scroll ${surfaceCls}`}>
+            {allPoiShortcuts.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setSearchFocused(false);
+                  handleShortcutClick(item);
+                }}
+                className="flex-auto h-9 px-2.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-100 bg-zinc-200/60 dark:bg-white/8 hover:bg-zinc-300/75 dark:hover:bg-white/15 car-transition cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+              >
+                <ShortcutGlyph kind={item.kind} />
+                <span>{getShortcutDisplayLabel(item)}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Search Results / Recent Destinations Dropdown */}
         {searchOpen && !searchQuery.trim() && recentDestinations.length > 0 && (
@@ -1391,89 +1613,183 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
           )}
 
-        {/* Pick Mode Banner */}
+        {/* Pick / Assign Shortcut Mode Banner */}
         {pickMode && (
-          <div className={`pointer-events-auto rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 bg-[var(--accent-color)] text-white shadow-lg`}>
-            <div className="flex items-center gap-2 min-w-0">
+          <div className="pointer-events-auto rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-[var(--accent-color)] text-white shadow-lg">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <MapPin className="w-4 h-4 shrink-0" />
-              <span className="text-xs sm:text-sm font-semibold truncate">
-                {t('Нажмите на карту, чтобы выбрать точку')}
+              <span className="text-xs font-semibold leading-snug">
+                {assigningShortcut
+                  ? t('{}: нажмите на карту или выберите в поиске', getShortcutDisplayLabel(assigningShortcut))
+                  : t('Нажмите на карту, чтобы выбрать точку')}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setPickMode(false)}
-              className="px-2.5 py-1 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-semibold cursor-pointer shrink-0"
-            >
-              {t('Отменить')}
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {assigningShortcut && hasGpsFix && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    saveAssignedShortcut(
+                      assigningShortcut.id,
+                      activeLat,
+                      activeLon,
+                      osmRoadInfo?.streetName || `${activeLat.toFixed(5)}, ${activeLon.toFixed(5)}`,
+                    )
+                  }
+                  className="px-2.5 py-1 rounded-xl bg-white text-[var(--accent-color)] hover:bg-white/90 text-xs font-bold cursor-pointer shrink-0"
+                >
+                  {t('Текущее GPS')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setPickMode(false);
+                  setAssigningShortcutId(null);
+                }}
+                className="px-2.5 py-1 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-semibold cursor-pointer shrink-0"
+              >
+                {t('Отменить')}
+              </button>
+            </div>
           </div>
         )}
 
         {/* Shortcut Notice */}
         {shortcutNotice && !pickMode && (
-          <div className={`pointer-events-auto rounded-2xl px-3.5 py-2 text-xs font-semibold ${surfaceCls}`}>
+          <div className={`pointer-events-auto rounded-2xl px-3 py-1.5 text-xs font-semibold ${surfaceCls}`}>
             {shortcutNotice}
           </div>
         )}
 
         {/* Active Route Guidance Card */}
         {destination && (
-          <div className={`pointer-events-auto rounded-2xl p-3.5 flex flex-col gap-2.5 ${surfaceCls}`}>
-            <div className="flex items-start gap-3">
+          <div className={`pointer-events-auto rounded-2xl px-3.5 py-3 flex flex-col gap-2 ${surfaceCls}`}>
+            <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-[var(--accent-color)] flex items-center justify-center shrink-0 shadow-md">
                 <ManeuverGlyph maneuver={guidance?.nextManeuver ?? activeRoute?.nextManeuver ?? null} />
               </div>
-              <div className="flex-1 min-w-0">
-                {guidance?.distanceToNextTurnM !== null && guidance?.distanceToNextTurnM !== undefined && !guidance.arrived && (
-                  <div className="text-xs sm:text-sm font-extrabold text-[var(--accent-color)] font-mono-tabular leading-tight">
-                    {t('через {}', formatRouteDistance(guidance.distanceToNextTurnM))}
-                  </div>
-                )}
-                <div className="text-sm font-bold leading-snug text-zinc-900 dark:text-zinc-100 line-clamp-2">
-                  {guidance?.arrived
-                    ? t('Вы прибываете в пункт назначения')
-                    : guidance?.nextManeuver
-                      ? guidance.nextManeuver.label
-                      : destination.name}
+              <div className="flex-1 min-w-0 leading-snug">
+                <div className="flex items-baseline gap-1.5 min-w-0">
+                  {guidance?.distanceToNextTurnM !== null && guidance?.distanceToNextTurnM !== undefined && !guidance.arrived && (
+                    <span className="text-sm font-extrabold text-[var(--accent-color)] font-mono-tabular shrink-0">
+                      {t('через {}', formatRouteDistance(guidance.distanceToNextTurnM))}
+                    </span>
+                  )}
+                  <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
+                    {guidance?.arrived
+                      ? t('Вы прибываете в пункт назначения')
+                      : guidance?.nextManeuver
+                        ? guidance.nextManeuver.label
+                        : destination.name}
+                  </span>
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-zinc-600 dark:text-zinc-300 font-mono-tabular">
+                <div className="mt-1 flex items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300 font-mono-tabular min-w-0">
                   {rerouting ? (
-                    <span className="font-sans text-[var(--accent-color)] flex items-center gap-1">
-                      <Loader2 className="w-3 h-3 animate-spin" />
+                    <span className="font-sans text-[var(--accent-color)] flex items-center gap-1 truncate">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                       {t('Перестроение маршрута...')}
                     </span>
                   ) : activeRoute && guidance ? (
-                    <>
+                    <div className="flex items-center gap-1 whitespace-nowrap shrink-0">
                       <span>{formatRouteDuration(guidance.remainingDurationMs)}</span>
-                      <span>·</span>
+                      <span className="opacity-50">·</span>
                       <span>{formatRouteDistance(guidance.remainingDistanceM)}</span>
                       {!guidance.arrived && formatEtaTime(guidance.remainingDurationMs) && (
                         <>
-                          <span>·</span>
+                          <span className="opacity-50">·</span>
                           <span>{formatEtaTime(guidance.remainingDurationMs)}</span>
                         </>
                       )}
-                    </>
+                    </div>
                   ) : routeError ? (
-                    <span className="text-amber-600 dark:text-amber-400 font-sans">
+                    <span className="text-amber-600 dark:text-amber-400 font-sans truncate">
                       {routeError}
                     </span>
                   ) : (
-                    <span className="font-sans opacity-80">{t('Загрузка маршрута...')}</span>
+                    <span className="font-sans opacity-80 truncate">{t('Загрузка маршрута...')}</span>
                   )}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={handleClearRoute}
-                aria-label={t('Сбросить маршрут')}
-                title={t('Сбросить маршрут')}
-                className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/80 dark:hover:bg-zinc-700/70 cursor-pointer shrink-0 active:scale-95"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {activeRoute && (
+                  <button
+                    type="button"
+                    onClick={handleToggleGuidanceView}
+                    aria-label={followCar ? t('Обзор') : t('Вести')}
+                    title={followCar ? t('Обзор') : t('Вести')}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
+                      followCar
+                        ? 'bg-zinc-200/80 dark:bg-white/12 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-300/80 dark:hover:bg-white/18'
+                        : 'bg-[var(--accent-color)] text-white hover:opacity-92'
+                    }`}
+                  >
+                    {followCar ? (
+                      <Route className="w-5 h-5" />
+                    ) : (
+                      <Navigation className="w-5 h-5" />
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleToggleBookmarkDraft}
+                  aria-label={t('В закладки')}
+                  title={t('В закладки')}
+                  aria-expanded={bookmarkDraftOpen}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
+                    isDestinationBookmarked || bookmarkDraftOpen
+                      ? 'bg-[var(--accent-color)]/16 text-[var(--accent-color)] hover:bg-[var(--accent-color)]/24'
+                      : 'bg-zinc-200/80 dark:bg-white/12 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-300/80 dark:hover:bg-white/18'
+                  }`}
+                >
+                  {isDestinationBookmarked ? (
+                    <BookmarkCheck className="w-5 h-5" />
+                  ) : (
+                    <BookmarkPlus className="w-5 h-5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearRoute}
+                  aria-label={t('Сбросить маршрут')}
+                  title={t('Сбросить маршрут')}
+                  className="w-10 h-10 rounded-full bg-zinc-200/80 dark:bg-white/12 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-300/80 dark:hover:bg-white/18 flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
+
+            {bookmarkDraftOpen && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSaveBookmarkDraft();
+                }}
+                className="flex items-center gap-1.5 pt-0.5"
+              >
+                <input
+                  type="text"
+                  autoFocus
+                  value={bookmarkDraftName}
+                  onChange={(e) => {
+                    bookmarkDraftDirtyRef.current = true;
+                    setBookmarkDraftName(e.target.value);
+                  }}
+                  placeholder={t('Название закладки')}
+                  aria-label={t('Название закладки')}
+                  className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-zinc-200/75 dark:bg-white/10 text-xs font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!bookmarkDraftName.trim()}
+                  className="h-9 px-3 rounded-xl bg-[var(--accent-color)] text-white text-xs font-bold disabled:opacity-45 cursor-pointer shrink-0 active:scale-95"
+                >
+                  {t('Сохранить')}
+                </button>
+              </form>
+            )}
 
             {/* Lane Guidance (from OSRM intersections[].lanes within 500 m) */}
             {(() => {
@@ -1487,7 +1803,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
             {/* Route Progress Bar */}
             {activeRoute && guidance && guidance.progressPct > 0 && (
-              <div className="h-2 w-full rounded-full bg-zinc-200/80 dark:bg-white/10 overflow-hidden">
+              <div className="h-1 w-full rounded-full bg-zinc-200/80 dark:bg-white/10 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-[var(--accent-color)] transition-[width] duration-300"
                   style={{ width: `${Math.min(100, Math.max(2, guidance.progressPct))}%` }}
@@ -1495,36 +1811,10 @@ export const MapView: React.FC<MapViewProps> = ({
               </div>
             )}
 
-            {/* Arrival Weather Forecast Strip */}
-            {arrivalForecast && formattedArrivalTemp && (
-              <div
-                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-semibold ${
-                  arrivalForecast.isHazardous
-                    ? 'bg-sky-500/14 dark:bg-sky-500/18 text-sky-900 dark:text-sky-200'
-                    : 'bg-zinc-200/55 dark:bg-white/6 text-zinc-700 dark:text-zinc-200'
-                }`}
-              >
-                <span className={arrivalForecast.isHazardous ? 'text-sky-500 dark:text-sky-300 shrink-0' : 'text-zinc-500 dark:text-zinc-300 shrink-0'}>
-                  {renderWeatherGlyph(arrivalForecast.weatherCode, arrivalForecast.isDay, 'w-4 h-4')}
-                </span>
-                <span className="truncate flex-1 min-w-0">
-                  {t('В точке прибытия')}: {describeWmoCode(arrivalForecast.weatherCode)}
-                </span>
-                <span className="font-mono-tabular font-bold shrink-0">
-                  {formattedArrivalTemp}
-                </span>
-                {arrivalForecast.precipProbPct >= 20 && (
-                  <span className="font-mono-tabular text-[11px] opacity-80 shrink-0">
-                    {arrivalForecast.precipProbPct}%
-                  </span>
-                )}
-              </div>
-            )}
-
             {/* Sharp Bend Warning Banner */}
             {mapPrefs.showSharpBends && guidance?.upcomingBend && (
-              <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-amber-500/18 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-xs font-bold">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500" />
+              <div className="flex items-center gap-2 px-2 py-1 rounded-xl bg-amber-500/18 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[11px] font-bold">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-500" />
                 <span className="flex-1 min-w-0 truncate">
                   {t('Опасный поворот')} · {guidance.upcomingBend.comfortSpeedKmh} {speedUnitText}
                 </span>
@@ -1536,7 +1826,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
             {/* Alternative Routes Selector */}
             {routes.length > 1 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {routes.map((r, idx) => {
                   const isActive = idx === selectedRouteIndex;
                   const deltaMin = Math.round((r.durationMillis - routes[0].durationMillis) / 60_000);
@@ -1546,7 +1836,7 @@ export const MapView: React.FC<MapViewProps> = ({
                       type="button"
                       onClick={() => handleSelectRouteIndex(idx)}
                       aria-pressed={isActive}
-                      className={`h-9 sm:h-10 px-3 rounded-xl text-xs font-bold font-mono-tabular flex items-center gap-1.5 shrink-0 car-transition cursor-pointer active:scale-95 ${
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-bold font-mono-tabular flex items-center gap-1 shrink-0 car-transition cursor-pointer active:scale-95 ${
                         isActive
                           ? 'bg-[var(--accent-color)] text-white shadow-sm'
                           : 'bg-zinc-200/70 dark:bg-white/8 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-300/70 dark:hover:bg-white/14'
@@ -1564,41 +1854,6 @@ export const MapView: React.FC<MapViewProps> = ({
                 })}
               </div>
             )}
-
-            {/* Actions: Follow/Overview + External Navigator */}
-            {activeRoute && (
-              <div className="flex items-center justify-between gap-2 pt-2 bg-zinc-200/50 dark:bg-white/6 -mx-1 px-2.5 py-2 rounded-xl">
-                <button
-                  type="button"
-                  onClick={handleToggleGuidanceView}
-                  className={`px-3 h-9 rounded-xl text-xs font-bold flex items-center gap-1.5 car-transition cursor-pointer shrink-0 ${
-                    followCar
-                      ? 'bg-zinc-300/75 dark:bg-white/12 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-300 dark:hover:bg-white/18'
-                      : 'bg-[var(--accent-color)] text-white hover:opacity-92'
-                  }`}
-                >
-                  {followCar ? (
-                    <>
-                      <Route className="w-3.5 h-3.5" />
-                      <span>{t('Обзор')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Navigation className="w-3.5 h-3.5" />
-                      <span>{t('Вести')}</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleOpenExternal}
-                  className="px-3 h-9 rounded-xl bg-zinc-900/10 dark:bg-white/12 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-900/18 dark:hover:bg-white/18 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 min-w-0"
-                >
-                  <NavigatorAppIcon target={quickMapApp} size="sm" />
-                  <span className="truncate">{t('Открыть в {}', navigatorLabel)}</span>
-                </button>
-              </div>
-            )}
           </div>
         )}
       </div>
@@ -1606,7 +1861,8 @@ export const MapView: React.FC<MapViewProps> = ({
       {/* Top-Right Horizontal Layer & Offline Strip */}
       <div
         data-gesture-ignore="true"
-        className="absolute right-[64px] top-3 z-10 flex items-center gap-2"
+        style={{ right: 64 + insetRight }}
+        className="absolute top-3 z-10 flex items-center gap-2"
       >
         <button
           type="button"
@@ -1648,7 +1904,8 @@ export const MapView: React.FC<MapViewProps> = ({
       {/* Right Control Rail */}
       <div
         data-gesture-ignore="true"
-        className="absolute right-3 top-3 z-10 flex flex-col gap-2"
+        style={{ right: 12 + insetRight }}
+        className="absolute top-3 z-10 flex flex-col gap-2"
       >
         <button
           type="button"
@@ -1705,19 +1962,6 @@ export const MapView: React.FC<MapViewProps> = ({
 
         <button
           type="button"
-          onClick={() => setPickMode((p) => !p)}
-          aria-label={t('Выбрать точку на карте')}
-          title={t('Выбрать точку на карте')}
-          aria-pressed={pickMode}
-          className={`${controlBtnCls} ${
-            pickMode ? 'bg-[var(--accent-color)] text-white shadow-lg' : surfaceCls
-          }`}
-        >
-          <MapPin className="w-5 h-5" />
-        </button>
-
-        <button
-          type="button"
           onClick={handleOpenExternal}
           aria-label={t('Открыть в {}', navigatorLabel)}
           title={t('Открыть в {}', navigatorLabel)}
@@ -1767,7 +2011,11 @@ export const MapView: React.FC<MapViewProps> = ({
           data-gesture-ignore="true"
           role="dialog"
           aria-label={t('Вид и производительность')}
-          className={`absolute right-[64px] top-[64px] z-20 w-[min(316px,calc(100%-80px))] max-h-[calc(100%-140px)] overflow-y-auto car-scroll rounded-2xl p-3.5 flex flex-col gap-3.5 ${surfaceCls}`}
+          style={{
+            right: 64 + insetRight,
+            maxWidth: `calc(100% - ${80 + insetLeft + insetRight}px)`,
+          }}
+          className={`absolute top-[64px] z-20 w-[316px] max-h-[calc(100%-140px)] overflow-y-auto car-scroll rounded-2xl p-3.5 flex flex-col gap-3.5 ${surfaceCls}`}
         >
           <div className="shrink-0 flex items-center justify-between gap-2">
             <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
@@ -2127,7 +2375,12 @@ export const MapView: React.FC<MapViewProps> = ({
       {/* Bottom Floating HUD: Speedometer + Limit + Street + Quick Destinations */}
       <div
         data-gesture-ignore="true"
-        className="pointer-events-none absolute bottom-3 left-3 right-3 z-10 flex items-end justify-between gap-2.5 flex-wrap sm:flex-nowrap"
+        style={{
+          left: 12 + insetLeft,
+          right: 12 + insetRight,
+          bottom: 12 + insetBottom,
+        }}
+        className="pointer-events-none absolute z-10 flex items-end justify-between gap-2.5 flex-wrap sm:flex-nowrap"
       >
         <div className="flex flex-col items-start gap-2 shrink-0">
           {signToast && (
@@ -2146,132 +2399,362 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
           )}
 
-          {/* Live Speed & Limit Badge */}
-          <div className={`pointer-events-auto rounded-2xl px-3.5 py-2 flex items-center gap-3 shrink-0 ${surfaceCls}`}>
-          <div className="flex items-baseline gap-1">
-            <span
-              className={`font-display font-bold text-3xl sm:text-[34px] leading-none font-mono-tabular transition-colors duration-300 ${
-                speedLimitZone === 'crit'
-                  ? 'text-rose-500'
-                  : speedLimitZone === 'warn'
-                    ? 'text-amber-500'
-                    : 'text-zinc-900 dark:text-zinc-100'
-              }`}
-            >
-              {displaySpeed}
-            </span>
-            <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
-              {speedUnitText}
-            </span>
-          </div>
+          {/* Overlapping Circular Speed & Limit Badges + Camera Pill + Backgroundless Weather */}
+          <div className="flex flex-col items-start gap-2 shrink-0">
+            <div className="flex items-center gap-3.5 shrink-0">
+              <div className="pointer-events-auto flex items-center shrink-0 select-none">
+                <div
+                  title={`${displaySpeed} ${speedUnitText}`}
+                  className="w-16 h-16 rounded-full bg-white text-zinc-950 shadow-[0_8px_24px_rgba(0,0,0,0.22)] dark:shadow-[0_8px_26px_rgba(0,0,0,0.48)] flex items-center justify-center font-display text-[26px] font-black leading-none font-mono-tabular shrink-0 relative z-0"
+                >
+                  {displaySpeed}
+                </div>
 
-          {displaySpeedLimit !== null && (
-            <div
-              title={t('лимит')}
-              data-speed-zone={speedLimitZone}
-              className={`w-11 h-11 rounded-full bg-white text-zinc-950 border-[3.5px] border-[#e53935] flex items-center justify-center font-mono-tabular text-[15px] font-black shrink-0 transition-[box-shadow,transform] duration-300 ${
-                speedLimitZone === 'crit'
-                  ? 'ring-2 ring-rose-500 shadow-[0_0_0_5px_rgba(244,63,94,0.42)] motion-safe:animate-pulse'
-                  : speedLimitZone === 'warn'
-                    ? 'ring-2 ring-amber-400 shadow-[0_0_0_4px_rgba(245,158,11,0.36)]'
-                    : 'ring-2 ring-emerald-500/85 shadow-[0_0_0_3px_rgba(16,185,129,0.26)]'
-              }`}
-            >
-              {displaySpeedLimit}
-            </div>
-          )}
-
-          {upcomingLimitSign !== null && displayUpcomingLimit !== null && (
-            <div
-              title={t('Следующий лимит скорости')}
-              className="flex items-center gap-1 pl-0.5 shrink-0"
-            >
-              <ArrowRight className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
-              <div className="w-8 h-8 rounded-full bg-white/95 text-zinc-900 border-[2.8px] border-[#e53935]/85 flex items-center justify-center font-mono-tabular text-[11px] font-black shadow-sm shrink-0">
-                {displayUpcomingLimit}
+                {displaySpeedLimit !== null && (
+                  <div
+                    title={t('лимит')}
+                    data-speed-zone={speedLimitZone}
+                    className={`-ml-3 relative z-10 w-16 h-16 rounded-full flex items-center justify-center font-mono-tabular text-[24px] font-black leading-none shrink-0 transition-[background-color,border-color,color,box-shadow] duration-300 ${
+                      speedLimitZone === 'crit'
+                        ? 'bg-[#e53935] text-white border-[5px] border-[#d32f2f] shadow-[0_0_26px_rgba(229,57,53,0.82),0_6px_18px_rgba(0,0,0,0.28)] motion-safe:animate-pulse'
+                        : speedLimitZone === 'warn'
+                          ? 'bg-amber-400 text-zinc-950 border-[5px] border-amber-500 shadow-[0_0_22px_rgba(245,158,11,0.68),0_6px_18px_rgba(0,0,0,0.24)]'
+                          : 'bg-white text-zinc-950 border-[5px] border-[#e53935] shadow-[0_8px_22px_rgba(0,0,0,0.22)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
+                    }`}
+                  >
+                    {displaySpeedLimit}
+                  </div>
+                )}
               </div>
-              <span className="text-[10px] font-bold font-mono-tabular text-zinc-600 dark:text-zinc-300">
-                {formatRouteDistance(upcomingLimitSign.distanceM)}
-              </span>
-            </div>
-          )}
 
-          {osmRoadInfo?.streetName && (
-            <div className="hidden md:block max-w-[180px] text-xs font-semibold text-zinc-700 dark:text-zinc-300 truncate">
-              {osmRoadInfo.streetName}
+              {(formattedCurrentTemp || osmRoadInfo?.streetName) && (
+                <div className="flex flex-col items-start gap-0.5 text-zinc-900 dark:text-zinc-100 drop-shadow-[0_1px_6px_rgba(255,255,255,0.85)] dark:drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] select-none min-w-0">
+                  {formattedCurrentTemp && (
+                    <div
+                      title={weather ? describeWmoCode(weather.weatherCode) : t('Температура')}
+                      className="flex items-center gap-1.5 shrink-0"
+                    >
+                      {weather && renderWeatherGlyph(weather.weatherCode, weather.isDay, 'w-5 h-5 shrink-0 opacity-90')}
+                      <span className="font-mono-tabular text-lg font-bold leading-none">
+                        {formattedCurrentTemp}
+                      </span>
+                    </div>
+                  )}
+                  {osmRoadInfo?.streetName && (
+                    <span className="hidden md:block max-w-[180px] text-xs font-semibold opacity-85 truncate">
+                      {osmRoadInfo.streetName}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
-          )}
+
+            {(upcomingCamera !== null || (upcomingLimitSign !== null && displayUpcomingLimit !== null)) && (
+              <div className="pointer-events-auto flex items-center gap-2 shrink-0 select-none">
+                {upcomingCamera !== null && (
+                  <div
+                    title={t('Камера')}
+                    className="rounded-full bg-white text-zinc-950 pl-2 pr-3.5 py-1.5 shadow-[0_8px_22px_rgba(0,0,0,0.22)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)] flex items-center gap-2 shrink-0"
+                  >
+                    <div className="w-7 h-7 rounded-full border-[2.5px] border-[#e53935] bg-white flex items-center justify-center shrink-0">
+                      <Camera className="w-3.5 h-3.5 text-zinc-950" />
+                    </div>
+                    <span className="font-mono-tabular text-base font-bold leading-none whitespace-nowrap">
+                      {formatRouteDistance(upcomingCamera.distanceM)}
+                    </span>
+                  </div>
+                )}
+
+                {upcomingLimitSign !== null && displayUpcomingLimit !== null && (
+                  <div
+                    title={t('Следующий лимит скорости')}
+                    className="rounded-full bg-white text-zinc-950 pl-2 pr-3 py-1.5 shadow-[0_8px_22px_rgba(0,0,0,0.22)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)] flex items-center gap-1.5 shrink-0"
+                  >
+                    <ArrowRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                    <div className="w-7 h-7 rounded-full bg-white text-zinc-950 border-[2.5px] border-[#e53935] flex items-center justify-center font-mono-tabular text-[11px] font-black shrink-0">
+                      {displayUpcomingLimit}
+                    </div>
+                    <span className="font-mono-tabular text-sm font-bold leading-none whitespace-nowrap">
+                      {formatRouteDistance(upcomingLimitSign.distanceM)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Quick-Destination Shortcuts Strip */}
-        <div
-          className={`pointer-events-auto flex items-center gap-1 p-1 rounded-2xl max-w-full ${surfaceCls}`}
-        >
-          <div className="flex items-center gap-1 overflow-x-auto max-w-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {shortcuts.map((item) => {
+        {/* Compact Quick-Destination Pill + Expandable Places Popover */}
+        <div ref={placesMenuRef} className="pointer-events-auto relative shrink-0">
+          {placesMenuOpen && (
+            <div
+              role="dialog"
+              aria-label={t('Места и точки')}
+              className={`absolute bottom-full right-0 mb-2 w-[300px] max-w-[calc(100vw-32px)] rounded-2xl p-2.5 flex flex-col gap-2.5 ${surfaceCls}`}
+            >
+              {/* Top 2-button Tab Switcher: Закладки | История */}
+              <div
+                role="tablist"
+                className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-zinc-200/70 dark:bg-white/8"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={placesMenuTab === 'bookmarks'}
+                  onClick={() => setPlacesMenuTab('bookmarks')}
+                  className={`h-8 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 car-transition cursor-pointer ${
+                    placesMenuTab === 'bookmarks'
+                      ? 'bg-[var(--accent-color)] text-white shadow-sm'
+                      : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Bookmark className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t('Закладки')}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={placesMenuTab === 'history'}
+                  onClick={() => {
+                    setPlacesMenuTab('history');
+                    setAddingBookmark(false);
+                  }}
+                  className={`h-8 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 car-transition cursor-pointer ${
+                    placesMenuTab === 'history'
+                      ? 'bg-[var(--accent-color)] text-white shadow-sm'
+                      : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t('История')}</span>
+                </button>
+              </div>
+
+              {placesMenuTab === 'bookmarks' ? (
+                <>
+                  <div className="flex flex-col gap-1 max-h-[210px] overflow-y-auto car-scroll">
+                    {savedPlaceShortcuts.map((item) => {
+                      const hasSavedCoords =
+                        item.lat !== null &&
+                        item.lng !== null &&
+                        Number.isFinite(item.lat) &&
+                        Number.isFinite(item.lng);
+                      const label = getShortcutDisplayLabel(item);
+                      const isCustom = item.kind === 'custom';
+                      return (
+                        <div
+                          key={item.id}
+                          className="flex items-center gap-2 px-1.5 py-1 rounded-xl hover:bg-zinc-200/45 dark:hover:bg-white/6"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleShortcutClick(item)}
+                            className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                          >
+                            <div className="w-7 h-7 rounded-lg bg-zinc-200/75 dark:bg-white/10 flex items-center justify-center shrink-0">
+                              <ShortcutGlyph kind={item.kind} />
+                            </div>
+                            <div className="min-w-0 flex-1 leading-tight">
+                              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                                {label}
+                              </div>
+                              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                                {hasSavedCoords
+                                  ? item.address || `${item.lat!.toFixed(4)}, ${item.lng!.toFixed(4)}`
+                                  : t('Не задана')}
+                              </div>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => startAssigningShortcut(item)}
+                            aria-label={t('Изменить {}', label)}
+                            title={t('Изменить {}', label)}
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-300/75 dark:hover:bg-white/14 cursor-pointer shrink-0"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          {(hasSavedCoords || isCustom) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                isCustom
+                                  ? handleDeleteCustomShortcut(item.id)
+                                  : handleClearShortcutCoord(item.id)
+                              }
+                              aria-label={t('Очистить точку')}
+                              title={t('Очистить точку')}
+                              className="w-8 h-8 rounded-lg flex items-center justify-center text-red-500 hover:bg-red-500/15 cursor-pointer shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {addingBookmark ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleStartNewBookmark();
+                      }}
+                      className="flex items-center gap-1.5 pt-1"
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        value={newBookmarkName}
+                        onChange={(e) => setNewBookmarkName(e.target.value)}
+                        placeholder={t('Название закладки')}
+                        aria-label={t('Название закладки')}
+                        className="flex-1 min-w-0 h-9 px-2.5 rounded-xl bg-zinc-200/75 dark:bg-white/10 text-xs font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!newBookmarkName.trim()}
+                        className="h-9 px-2.5 rounded-xl bg-[var(--accent-color)] text-white text-xs font-bold disabled:opacity-45 cursor-pointer shrink-0"
+                      >
+                        {t('Сохранить')}
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAddingBookmark(true)}
+                      className="h-9 px-2.5 rounded-xl bg-zinc-200/55 dark:bg-white/7 hover:bg-zinc-300/70 dark:hover:bg-white/14 text-xs font-semibold text-zinc-800 dark:text-zinc-100 flex items-center justify-center gap-1.5 car-transition cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t('Добавить закладку')}</span>
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  {recentDestinations.length === 0 ? (
+                    <div className="py-6 text-center text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                      {t('История поездок пуста')}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-col gap-1 max-h-[240px] overflow-y-auto car-scroll">
+                        {recentDestinations.map((place, idx) => (
+                          <div
+                            key={`hist-${place.lat}-${place.lng}-${idx}`}
+                            className="flex items-center gap-1.5 px-1.5 py-1 rounded-xl hover:bg-zinc-200/45 dark:hover:bg-white/6"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleSelectPlace(place);
+                                setPlacesMenuOpen(false);
+                              }}
+                              className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                            >
+                              <div className="w-7 h-7 rounded-lg bg-zinc-200/75 dark:bg-white/10 flex items-center justify-center text-zinc-500 dark:text-zinc-300 shrink-0">
+                                <Clock className="w-3.5 h-3.5" />
+                              </div>
+                              <div className="min-w-0 flex-1 leading-tight">
+                                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                                  {place.name}
+                                </div>
+                                {place.address && (
+                                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                                    {place.address}
+                                  </div>
+                                )}
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleBookmarkRecent(place)}
+                              aria-label={t('В закладки')}
+                              title={t('В закладки')}
+                              className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-500 dark:text-zinc-300 hover:bg-zinc-300/75 dark:hover:bg-white/14 cursor-pointer shrink-0"
+                            >
+                              <Bookmark className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRecentDestinations(removeRecentDestination(place.lat, place.lng))
+                              }
+                              aria-label={t('Удалить из истории')}
+                              title={t('Удалить из истории')}
+                              className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 hover:text-red-500 hover:bg-red-500/12 cursor-pointer shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearRecentDestinations();
+                          setRecentDestinations([]);
+                        }}
+                        className="h-8 rounded-xl text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-red-500 hover:bg-red-500/10 car-transition cursor-pointer"
+                      >
+                        {t('Очистить историю')}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className={`flex items-center gap-0.5 p-1 rounded-2xl ${surfaceCls}`}>
+            {primaryBarShortcuts.map((item) => {
               const hasSavedCoords =
                 item.lat !== null &&
                 item.lng !== null &&
                 Number.isFinite(item.lat) &&
                 Number.isFinite(item.lng);
-              const isEditableTarget = !item.searchQuery;
+              const isAssigningThis = assigningShortcutId === item.id;
               return (
-                <div key={item.id} className="flex items-center shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleShortcutClick(item)}
-                    className={`h-11 px-3.5 rounded-xl flex items-center gap-2 text-xs sm:text-sm font-semibold whitespace-nowrap car-transition cursor-pointer active:scale-95 ${
-                      editingShortcuts && isEditableTarget
-                        ? 'bg-[var(--accent-color)] text-white'
-                        : 'text-zinc-800 dark:text-zinc-100 hover:bg-zinc-200/75 dark:hover:bg-white/10'
-                    } ${
-                      editingShortcuts && isEditableTarget && hasSavedCoords
-                        ? 'rounded-r-none pr-2.5'
-                        : ''
-                    }`}
-                  >
-                    <ShortcutGlyph kind={item.kind} />
-                    <span>{getShortcutDisplayLabel(item)}</span>
-                    {!editingShortcuts && hasSavedCoords && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-color)] shrink-0" />
-                    )}
-                  </button>
-                  {editingShortcuts && isEditableTarget && hasSavedCoords && (
-                    <button
-                      type="button"
-                      onClick={() => handleClearShortcutCoord(item.id)}
-                      aria-label={t('Очистить точку')}
-                      title={t('Очистить точку')}
-                      className="h-11 w-9 rounded-r-xl bg-red-500/90 hover:bg-red-500 text-white flex items-center justify-center cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleShortcutClick(item)}
+                  className={`h-10 px-2.5 sm:px-3 rounded-xl flex items-center gap-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap car-transition cursor-pointer active:scale-95 shrink-0 ${
+                    isAssigningThis
+                      ? 'bg-[var(--accent-color)] text-white ring-2 ring-white/60'
+                      : 'text-zinc-800 dark:text-zinc-100 hover:bg-zinc-200/75 dark:hover:bg-white/10'
+                  }`}
+                >
+                  <ShortcutGlyph kind={item.kind} />
+                  <span>{getShortcutDisplayLabel(item)}</span>
+                  {!isAssigningThis && hasSavedCoords && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-color)] shrink-0" />
                   )}
-                </div>
+                </button>
               );
             })}
+
+            <span
+              aria-hidden="true"
+              className="w-px h-5 mx-0.5 bg-zinc-300/70 dark:bg-white/12 shrink-0"
+            />
+
+            <button
+              type="button"
+              onClick={() => setPlacesMenuOpen((o) => !o)}
+              aria-label={t('Ещё места')}
+              title={t('Ещё места')}
+              aria-expanded={placesMenuOpen}
+              className={`h-10 px-2.5 rounded-xl flex items-center gap-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap car-transition cursor-pointer active:scale-95 shrink-0 ${
+                placesMenuOpen
+                  ? 'bg-[var(--accent-color)] text-white'
+                  : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/75 dark:hover:bg-white/10'
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4 shrink-0" />
+              <span>{t('Ещё')}</span>
+            </button>
           </div>
-
-          <span
-            aria-hidden="true"
-            className="w-px h-6 bg-zinc-300/70 dark:bg-white/12 shrink-0"
-          />
-
-          <button
-            type="button"
-            onClick={() => setEditingShortcuts((e) => !e)}
-            aria-label={editingShortcuts ? t('Готово') : t('Редактировать точки')}
-            title={editingShortcuts ? t('Готово') : t('Редактировать точки')}
-            aria-pressed={editingShortcuts}
-            className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 car-transition cursor-pointer active:scale-95 ${
-              editingShortcuts
-                ? 'bg-[var(--accent-color)] text-white'
-                : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/75 dark:hover:bg-white/10'
-            }`}
-          >
-            {editingShortcuts ? <Check className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
-          </button>
         </div>
       </div>
     </section>

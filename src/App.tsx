@@ -1212,6 +1212,37 @@ function MoonDriveAppShell() {
     />
   );
 
+  const isMapFullscreenDock = activeScreen === 'map';
+  const dockSizePx =
+    (profile.themeSettings.dockStyle ?? 'm3-expressive') === 'm3-expressive' ? 58 : 52;
+  const mapDockInset = useMemo(
+    () =>
+      isMapFullscreenDock
+        ? {
+            left: dockPosition === 'left' ? dockSizePx : 0,
+            right: dockPosition === 'right' ? dockSizePx : 0,
+            bottom: dockPosition === 'bottom' ? dockSizePx : 0,
+          }
+        : undefined,
+    [isMapFullscreenDock, dockPosition, dockSizePx],
+  );
+  const renderedDockNode = isMapFullscreenDock ? (
+    <div
+      data-dock-over-map="true"
+      className={`pointer-events-auto absolute z-20 flex ${
+        dockPosition === 'left'
+          ? 'inset-y-0 left-0'
+          : dockPosition === 'right'
+            ? 'inset-y-0 right-0'
+            : 'inset-x-0 bottom-0'
+      }`}
+    >
+      {dockNode}
+    </div>
+  ) : (
+    dockNode
+  );
+
   const isPillStatusBar =
     profile.statusBarSettings.enabled !== false &&
     profile.statusBarSettings.style === 'pill';
@@ -1287,7 +1318,7 @@ function MoonDriveAppShell() {
                 />
               </div>
             )}
-            {dockPosition === 'left' && dockNode}
+            {dockPosition === 'left' && renderedDockNode}
 
             <div className="relative z-10 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
               <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
@@ -1521,6 +1552,7 @@ function MoonDriveAppShell() {
                       quickMapApp={profile.mapWeatherSettings.quickMapApp}
                       speedUnit={profile.vehicleSettings.speedUnit}
                       language={profile.systemSettings.language}
+                      contentInset={mapDockInset}
                     />
                   )}
 
@@ -1656,7 +1688,7 @@ function MoonDriveAppShell() {
               </ScreenTransition>
               </main>
             </div>
-            {dockPosition !== 'left' && dockNode}
+            {dockPosition !== 'left' && renderedDockNode}
           </div>
 
           {drivingScreenMode !== 'closed' && (

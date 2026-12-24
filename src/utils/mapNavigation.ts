@@ -937,3 +937,103 @@ export function findClosestAheadRouteSign(
     distanceM: Math.max(10, Math.round(bestAhead / 10) * 10),
   };
 }
+
+/**
+ * Finds the nearest upcoming speed camera strictly ahead of the vehicle
+ * within maxRangeM along the current heading (free-drive mode).
+ */
+export function findClosestAheadCamera(
+  lat: number,
+  lon: number,
+  headingDeg: number,
+  maxRangeM = 500,
+  explicitTiles?: OsmRoadTile[],
+): UpcomingRouteSignMatch | null {
+  const hazards = explicitTiles
+    ? explicitTiles.flatMap((tile) => tile.hazards)
+    : collectVisibleOsmHazards(lat, lon, maxRangeM + 150);
+  let best: OsmHazardPoint | null = null;
+  let bestDist = Infinity;
+
+  for (const hz of hazards) {
+    if (hz.kind !== 'camera') continue;
+    const dist = haversineDistanceMeters(lat, lon, hz.lat, hz.lon);
+    if (dist > maxRangeM || dist < 5) continue;
+    const bearing = computeSegmentBearingDeg(lat, lon, hz.lat, hz.lon);
+    const angleDiff = Math.abs(shortestAngleDelta(headingDeg, bearing));
+    if (angleDiff > 40) continue;
+    const lateral = dist * Math.sin((angleDiff * Math.PI) / 180);
+    if (lateral > 32) continue;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = hz;
+    }
+  }
+
+  if (!best) return null;
+  return {
+    hazard: best,
+    distanceM: Math.max(10, Math.round(bestDist / 10) * 10),
+  };
+}
+
+/**
+ * Finds the nearest upcoming speed camera strictly along the active route
+ * polyline ahead of the vehicle's progress.
+ */
+export function findClosestAheadRouteCamera(
+  coords: [number, number][],
+  cumDist: number[],
+  progressM: number,
+  segmentIndex = 0,
+  maxRangeM = 600,
+  explicitTiles?: OsmRoadTile[],
+): UpcomingRouteSignMatch | null {
+  if (coords.length < 2 || cumDist.length < coords.length) return null;
+  const totalLen = cumDist[cumDist.length - 1];
+  const fromM = Math.max(0, progressM + 5);
+  const toM = Math.min(totalLen, progressM + maxRangeM);
+  if (toM <= fromM) return null;
+
+  const corridorKeys = getRouteCorridorTileKeys(coords, cumDist, progressM, maxRangeM + 200);
+  const hazards: OsmHazardPoint[] = explicitTiles
+    ? explicitTiles.flatMap((tile) => tile.hazards)
+    : (() => {
+        const seen = new Set<string>();
+        const out: OsmHazardPoint[] = [];
+        for (const k of corridorKeys) {
+          const tile = getCachedOsmTile(k);
+          if (!tile) continue;
+          for (const hz of tile.hazards) {
+            if (hz.kind !== 'camera') continue;
+            if (seen.has(hz.id)) continue;
+            seen.add(hz.id);
+            out.push(hz);
+          }
+        }
+        return out;
+      })();
+
+  let best: OsmHazardPoint | null = null;
+  let bestAhead = Infinity;
+  const searchStart = Math.max(0, segmentIndex - 1);
+
+  for (const hz of hazards) {
+    if (hz.kind !== 'camera') continue;
+    const snap = snapPositionToRoute(coords, cumDist, hz.lat, hz.lon, searchStart, null);
+    if (!snap || snap.distanceM > 32) continue;
+    const aheadM = snap.progressM - progressM;
+    if (aheadM < 5 || aheadM > maxRangeM) continue;
+    if (aheadM < bestAhead) {
+      bestAhead = aheadM;
+      best = hz;
+    }
+  }
+
+  if (!best) return null;
+  return {
+    hazard: best,
+    distanceM: Math.max(10, Math.round(bestAhead / 10) * 10),
+  };
+}
+

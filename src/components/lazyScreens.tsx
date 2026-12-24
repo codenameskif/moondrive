@@ -9,7 +9,16 @@ function lazyScreen<M, P extends object>(
   importer: () => Promise<M>,
   pick: (module: M) => ComponentType<P>,
 ) {
-  const loader = () => importer().then((m) => ({ default: pick(m) }));
+  const loader = async () => {
+    try {
+      const m = await importer();
+      return { default: pick(m) };
+    } catch {
+      await new Promise((r) => setTimeout(r, 300));
+      const m = await importer();
+      return { default: pick(m) };
+    }
+  };
   const Lazy = lazy(loader);
   const Wrapped = (props: P) => (
     <Suspense fallback={null}>

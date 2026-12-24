@@ -239,23 +239,41 @@
 
 .md-bottomdock {
   background-color: var(--md-chrome-bg);
-  border-top: 1px solid var(--md-chrome-border);
+  border-top: none;
   backdrop-filter: var(--md-chrome-blur);
   -webkit-backdrop-filter: var(--md-chrome-blur);
 }
 
 .md-sidedock-left {
   background-color: var(--md-chrome-bg);
-  border-right: 1px solid var(--md-chrome-border);
+  border-right: none;
   backdrop-filter: var(--md-chrome-blur);
   -webkit-backdrop-filter: var(--md-chrome-blur);
 }
 
 .md-sidedock-right {
   background-color: var(--md-chrome-bg);
-  border-left: 1px solid var(--md-chrome-border);
+  border-left: none;
   backdrop-filter: var(--md-chrome-blur);
   -webkit-backdrop-filter: var(--md-chrome-blur);
+}
+
+[data-dock-over-map="true"] .md-sidedock-left,
+[data-dock-over-map="true"] .md-sidedock-right,
+[data-dock-over-map="true"] .md-bottomdock,
+[data-dock-over-map="true"] .m3e-dock-island {
+  background-color: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+.dark [data-dock-over-map="true"] .md-sidedock-left,
+.dark [data-dock-over-map="true"] .md-sidedock-right,
+.dark [data-dock-over-map="true"] .md-bottomdock,
+.dark [data-dock-over-map="true"] .m3e-dock-island {
+  background-color: rgba(16, 21, 31, 0.68);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 
 .md-card {
@@ -344,8 +362,8 @@
 /* Pure-black AMOLED surfaces & calm borderless elevation */
 .dark.amoled .md-topbar-pill,
 .dark.amoled .m3e-dock-island {
-  background-color: rgba(14, 14, 18, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background-color: rgba(14, 14, 18, 0.88);
+  border: none;
   box-shadow: none;
 }
 

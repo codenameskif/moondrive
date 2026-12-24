@@ -85,22 +85,44 @@ function getThemePalette(theme: 'dark' | 'light') {
   const isDark = theme === 'dark';
   return {
     isDark,
-    cBg: isDark ? '#181b22' : '#eef1f6',
-    cLand: isDark ? '#1e222b' : '#e5e9f0',
-    cPark: isDark ? '#192b24' : '#d5ead2',
-    cWater: isDark ? '#172e47' : '#a9d3e2',
-    cBuilding: isDark ? '#272c38' : '#d5dce6',
-    cBound: isDark ? '#3d4456' : '#b2b9c7',
-    cCasing: isDark ? '#11141a' : '#cbd2de',
-    cMinor: isDark ? '#2e3442' : '#ffffff',
-    cSecondary: isDark ? '#3d4558' : '#fef7dc',
-    cMajor: isDark ? '#54607b' : '#f7d88b',
-    cMotorwayCasing: isDark ? '#143163' : '#d9822b',
-    cMotorway: isDark ? '#3b82f6' : '#f3a64b',
-    cText: isDark ? '#e6e9f2' : '#232836',
-    cTextMuted: isDark ? '#9aa2b5' : '#535b6e',
-    cHalo: isDark ? '#14171e' : '#ffffff',
+    cBg: isDark ? '#10151f' : '#f2f0eb',
+    cLand: isDark ? '#161d2b' : '#eae7e0',
+    cPark: isDark ? '#163128' : '#cbe8c4',
+    cWater: isDark ? '#112f4c' : '#9fd3f0',
+    cBuilding: isDark ? '#263042' : '#dcd9d0',
+    cBound: isDark ? '#3a4559' : '#b7b3a8',
+    cCasing: isDark ? '#0a0e16' : '#c6c2b8',
+    cMinor: isDark ? '#2b3547' : '#ffffff',
+    cSecondary: isDark ? '#414f69' : '#fff1c2',
+    cMajor: isDark ? '#5c6f94' : '#ffd57a',
+    cMotorwayCasing: isDark ? '#173673' : '#d97706',
+    cMotorway: isDark ? '#3b82f6' : '#f59e0b',
+    cText: isDark ? '#eef2ff' : '#1e2430',
+    cTextMuted: isDark ? '#98a6c0' : '#4f596d',
+    cHalo: isDark ? '#0d1119' : '#ffffff',
   };
+}
+
+function getPoiColorExpr(isDark: boolean): unknown[] {
+  return [
+    'match',
+    ['get', 'class'],
+    ['restaurant', 'cafe', 'fast_food', 'bar', 'bakery'],
+    isDark ? '#f6b26b' : '#b45309',
+    ['hospital', 'doctors', 'dentist', 'pharmacy'],
+    isDark ? '#f48fb1' : '#be185d',
+    ['park', 'garden', 'zoo', 'camp_site', 'cemetery'],
+    isDark ? '#81c784' : '#15803d',
+    ['fuel', 'car', 'car_repair', 'parking'],
+    isDark ? '#90caf9' : '#1d4ed8',
+    ['shop', 'grocery', 'clothing_store', 'electronics', 'mall', 'alcohol_shop', 'supermarket'],
+    isDark ? '#a5b4fc' : '#4338ca',
+    ['school', 'college', 'university', 'library', 'museum', 'theatre', 'cinema', 'attraction'],
+    isDark ? '#ce93d8' : '#7e22ce',
+    ['bus', 'rail', 'ferry', 'airport', 'entrance'],
+    isDark ? '#4dd0e1' : '#0e7490',
+    isDark ? '#b4bccf' : '#475569',
+  ];
 }
 
 function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecification {
@@ -311,7 +333,8 @@ function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecification {
       minzoom: 14,
       paint: {
         'fill-extrusion-color': p.cBuilding,
-        'fill-extrusion-opacity': p.isDark ? 0.78 : 0.72,
+        'fill-extrusion-opacity': p.isDark ? 0.84 : 0.8,
+        'fill-extrusion-vertical-gradient': true,
         'fill-extrusion-height': [
           'interpolate',
           ['linear'],
@@ -362,7 +385,7 @@ function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecification {
       paint: {
         'text-color': p.cText,
         'text-halo-color': p.cHalo,
-        'text-halo-width': 1.5,
+        'text-halo-width': 1.8,
       },
     },
     {
@@ -400,6 +423,29 @@ function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecification {
         'text-color': p.cText,
         'text-halo-color': p.cHalo,
         'text-halo-width': 1.6,
+      },
+    },
+    {
+      id: 'poi-labels',
+      type: 'symbol',
+      source: 'ofm',
+      'source-layer': 'poi',
+      minzoom: 14,
+      filter: ['any', ['has', 'name:ru'], ['has', 'name:latin'], ['has', 'name']],
+      layout: {
+        'text-field': labelTextExpr as unknown as string,
+        'text-font': ['Noto Sans Regular'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10, 16, 11.5, 18, 12.5],
+        'text-max-width': 9,
+        'text-padding': 4,
+        'text-allow-overlap': false,
+        'symbol-sort-key': ['coalesce', ['get', 'rank'], 100],
+      },
+      paint: {
+        'text-color': getPoiColorExpr(p.isDark) as unknown as string,
+        'text-halo-color': p.cHalo,
+        'text-halo-width': 1.7,
+        'text-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 14.5, 0.92, 16, 1],
       },
     },
   ];
@@ -444,7 +490,7 @@ function applyVectorThemeColors(map: MapLibreMap, theme: 'dark' | 'light'): void
   set('roads-major', 'line-color', p.cMajor);
   set('roads-motorway', 'line-color', p.cMotorway);
   set('buildings-3d', 'fill-extrusion-color', p.cBuilding);
-  set('buildings-3d', 'fill-extrusion-opacity', p.isDark ? 0.78 : 0.72);
+  set('buildings-3d', 'fill-extrusion-opacity', p.isDark ? 0.84 : 0.8);
   set('house-numbers', 'text-color', p.cTextMuted);
   set('house-numbers', 'text-halo-color', p.cHalo);
   set('ofm-pmtiles-housenumbers', 'text-color', p.cTextMuted);
@@ -455,6 +501,10 @@ function applyVectorThemeColors(map: MapLibreMap, theme: 'dark' | 'light'): void
   set('place-suburb', 'text-halo-color', p.cHalo);
   set('place-city', 'text-color', p.cText);
   set('place-city', 'text-halo-color', p.cHalo);
+  if (map.getLayer('poi-labels')) {
+    map.setPaintProperty('poi-labels', 'text-color', getPoiColorExpr(p.isDark) as unknown as string);
+    map.setPaintProperty('poi-labels', 'text-halo-color', p.cHalo);
+  }
 }
 
 function applyAtmosphereAndLight(
@@ -466,9 +516,9 @@ function applyAtmosphereAndLight(
   try {
     map.setLight({
       anchor: 'viewport',
-      color: isDark ? '#c7d2fe' : '#ffffff',
-      intensity: isEco ? 0.25 : isDark ? 0.42 : 0.56,
-      position: [1.25, 210, 34],
+      color: isDark ? '#c7d2fe' : '#fffdf7',
+      intensity: isEco ? 0.28 : isDark ? 0.48 : 0.62,
+      position: [1.3, 215, 36],
     });
   } catch {
     // Ignore on unsupported backends
@@ -559,7 +609,7 @@ export interface OpenFreeVectorMapProps {
   preferences?: MapPreferences;
   activePmtiles?: ActivePmtilesArchive | null;
   flyToBoundsRequest?: { seq: number; bbox: [number, number, number, number] } | null;
-  onPickLocation?: (lat: number, lng: number) => void;
+  onPickLocation?: (lat: number, lng: number, label?: string) => void;
   searchPins?: VectorSearchPin[];
   onSelectSearchPin?: (pin: VectorSearchPin) => void;
 }
@@ -1467,9 +1517,42 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       const c = map.getCenter();
       syncHazardLayer(map, c.lat, c.lng);
     };
+    const getPickedPoiLabel = (point: { x: number; y: number }): string | undefined => {
+      if (!map.getLayer('poi-labels')) return undefined;
+      const pad = 24;
+      const features = map.queryRenderedFeatures(
+        [
+          [point.x - pad, point.y - pad],
+          [point.x + pad, point.y + pad],
+        ],
+        { layers: ['poi-labels'] },
+      );
+      if (!features || features.length === 0) return undefined;
+      let bestLabel: string | undefined;
+      let bestDist = Number.POSITIVE_INFINITY;
+      for (const feat of features) {
+        const props = feat.properties as Record<string, unknown> | undefined;
+        if (!props) continue;
+        const raw = props['name:ru'] ?? props['name:latin'] ?? props.name;
+        if (typeof raw !== 'string') continue;
+        const trimmed = raw.trim();
+        if (!trimmed) continue;
+        let dist = 0;
+        if (feat.geometry?.type === 'Point' && Array.isArray(feat.geometry.coordinates)) {
+          const [fx, fy] = feat.geometry.coordinates as [number, number];
+          const projected = map.project([fx, fy]);
+          dist = Math.hypot(projected.x - point.x, projected.y - point.y);
+        }
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestLabel = trimmed;
+        }
+      }
+      return bestLabel;
+    };
     const onClick = (e: MapMouseEvent) => {
       if (pickRef.current.pickMode && pickRef.current.onPickLocation) {
-        pickRef.current.onPickLocation(e.lngLat.lat, e.lngLat.lng);
+        pickRef.current.onPickLocation(e.lngLat.lat, e.lngLat.lng, getPickedPoiLabel(e.point));
         return;
       }
       if (selectRouteRef.current && map.getLayer('ofm-alt-routes-core')) {
@@ -1479,7 +1562,11 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         const idx = hits?.[0]?.properties?.routeIndex;
         if (typeof idx === 'number' && Number.isFinite(idx)) {
           selectRouteRef.current(idx);
+          return;
         }
+      }
+      if (pickRef.current.onPickLocation) {
+        pickRef.current.onPickLocation(e.lngLat.lat, e.lngLat.lng, getPickedPoiLabel(e.point));
       }
     };
     const onCacheUpdated = () => setHazardTick((v) => v + 1);

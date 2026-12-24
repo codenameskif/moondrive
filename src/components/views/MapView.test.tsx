@@ -80,13 +80,16 @@ describe('MapView', () => {
     expect(screen.getByText('Тверская улица')).toBeTruthy();
     expect(screen.getByText('Дом')).toBeTruthy();
     expect(screen.getByText('Работа')).toBeTruthy();
+    expect(screen.queryByText('АЗС')).toBeNull();
+    fireEvent.focus(screen.getByLabelText('Поиск адреса или места...'));
     expect(screen.getByText('АЗС')).toBeTruthy();
     expect(screen.getByText('СТО')).toBeTruthy();
+    expect(screen.getByText('Парковка')).toBeTruthy();
     expect(screen.getByLabelText(/Открыть в/)).toBeTruthy();
     expect(container.querySelector('.bg-zinc-50')).toBeNull();
   });
 
-  it('toggles 2D/3D mode and pick-on-map banner', () => {
+  it('toggles 2D/3D mode without standalone pick-on-map button', () => {
     render(
       <MapView
         isDark={false}
@@ -105,15 +108,10 @@ describe('MapView', () => {
     fireEvent.click(viewToggle);
     expect(viewToggle.textContent).toBe('2D');
 
-    const pickToggle = screen.getByLabelText('Выбрать точку на карте');
-    fireEvent.click(pickToggle);
-    expect(screen.getByText('Нажмите на карту, чтобы выбрать точку')).toBeTruthy();
-
-    fireEvent.click(screen.getByText('Отменить'));
-    expect(screen.queryByText('Нажмите на карту, чтобы выбрать точку')).toBeNull();
+    expect(screen.queryByLabelText('Выбрать точку на карте')).toBeNull();
   });
 
-  it('toggles shortcut edit mode without crashing', () => {
+  it('opens Places menu and starts assigning Home shortcut cleanly', () => {
     vi.spyOn(window.localStorage.__proto__, 'setItem');
     render(
       <MapView
@@ -125,11 +123,16 @@ describe('MapView', () => {
       />,
     );
 
-    const editBtn = screen.getByLabelText('Редактировать точки');
-    fireEvent.click(editBtn);
-    expect(screen.getByLabelText('Готово')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('Готово'));
-    expect(screen.getByLabelText('Редактировать точки')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Ещё места'));
+    expect(screen.getByRole('dialog', { name: 'Места и точки' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Закладки' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'История' }));
+    expect(screen.getByText('История поездок пуста')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Закладки' }));
+    fireEvent.click(screen.getByLabelText('Изменить Дом'));
+    expect(screen.getByText('Дом: нажмите на карту или выберите в поиске')).toBeTruthy();
+    fireEvent.click(screen.getByText('Отменить'));
+    expect(screen.queryByText('Дом: нажмите на карту или выберите в поиске')).toBeNull();
   });
 
   it('exposes my location button and shows notice when geolocation is unavailable', () => {
