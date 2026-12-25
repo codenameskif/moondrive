@@ -347,16 +347,6 @@ export const MapCustomizePanel = React.memo<MapCustomizePanelProps>(({
         <button
           type="button"
           role="switch"
-          onClick={() => onUpdateMapPrefs({ showWeatherRadar: !mapPrefs.showWeatherRadar })}
-          aria-checked={mapPrefs.showWeatherRadar}
-          className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer"
-        >
-          <span>{t('Радар осадков')}</span>
-          <ToggleTrack checked={mapPrefs.showWeatherRadar} size="sm" />
-        </button>
-        <button
-          type="button"
-          role="switch"
           onClick={() => onUpdateMapPrefs({ showWeatherAlerts: !mapPrefs.showWeatherAlerts })}
           aria-checked={mapPrefs.showWeatherAlerts}
           className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-3 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-white/50 dark:hover:bg-white/6 car-transition cursor-pointer"

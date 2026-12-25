@@ -11,7 +11,6 @@ import {
 import type { QuickMapAppTarget } from '../../types/launcher';
 import { t } from '../../utils/i18n';
 import type { MapPreferences } from '../../utils/mapPreferences';
-import { CloudRainSolid } from '../icons/SolidIcons';
 import { MapCompassBadge } from './MapCompassBadge';
 import { NavigatorAppIcon } from './NavigatorAppIcon';
 
@@ -34,7 +33,6 @@ export interface MapControlsRailProps {
   quickMapApp: QuickMapAppTarget;
   navigatorLabel: string;
   onResetNorth: () => void;
-  onToggleWeatherRadar: () => void;
   onToggleOffline: () => void;
   onToggleView3D: () => void;
   onZoom: (delta: 1 | -1) => void;
@@ -62,7 +60,6 @@ export const MapControlsRail = React.memo<MapControlsRailProps>(({
   quickMapApp,
   navigatorLabel,
   onResetNorth,
-  onToggleWeatherRadar,
   onToggleOffline,
   onToggleView3D,
   onZoom,
@@ -84,19 +81,6 @@ export const MapControlsRail = React.memo<MapControlsRailProps>(({
         surfaceCls={surfaceCls}
         onResetNorth={onResetNorth}
       />
-
-      <button
-        type="button"
-        onClick={onToggleWeatherRadar}
-        aria-label={t('Радар осадков')}
-        title={t('Радар осадков')}
-        aria-pressed={mapPrefs.showWeatherRadar}
-        className={`${controlBtnCls} ${
-          mapPrefs.showWeatherRadar ? 'bg-sky-500 text-white shadow-lg' : surfaceCls
-        }`}
-      >
-        <CloudRainSolid className="w-5 h-5" />
-      </button>
 
       <button
         type="button"

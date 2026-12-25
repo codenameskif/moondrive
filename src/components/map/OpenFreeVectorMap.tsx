@@ -47,9 +47,6 @@ import {
   type MapPreferences,
 } from '../../utils/mapPreferences';
 import {
-  fetchLatestRadarFrame,
-} from '../../utils/mapWeather';
-import {
   ensureOfflineMapProtocols,
   type ActivePmtilesArchive,
 } from '../../utils/offlineMapCache';
@@ -260,16 +257,12 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   const activeRouteCoordsRef = useRef<[number, number][]>([]);
   const activePmtilesRef = useRef<ActivePmtilesArchive | null>(null);
   const pmtilesAppliedKeyRef = useRef<string | null>(null);
-  const radarTileUrlRef = useRef<string | null>(null);
-  const radarUrlRef = useRef<string | null>(null);
   const gpsTrackRef = useRef<GpsTrackPoint[]>(gpsTrack);
   const bearingChangeRef = useRef(onBearingChange);
   const lastEmittedBearingRef = useRef<number | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [hazardTick, setHazardTick] = useState(0);
-  const [radarUrl, setRadarUrl] = useState<string | null>(null);
 
-  radarUrlRef.current = radarUrl;
   gpsTrackRef.current = gpsTrack;
   bearingChangeRef.current = onBearingChange;
   activePmtilesRef.current = activePmtiles;
@@ -325,12 +318,6 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     ]) {
       if (map.getSource(srcId)) map.removeSource(srcId);
     }
-  };
-
-  const removeRadarLayer = (map: MapLibreMap) => {
-    if (map.getLayer('ofm-radar-layer')) map.removeLayer('ofm-radar-layer');
-    if (map.getSource('ofm-radar')) map.removeSource('ofm-radar');
-    radarTileUrlRef.current = null;
   };
 
   const removePmtilesLayers = (map: MapLibreMap) => {
@@ -620,44 +607,6 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         map.setPaintProperty('ofm-gps-track-core', 'line-gradient', gradientExpr as never);
       }
     }
-  };
-
-  const syncRadarLayer = (map: MapLibreMap, url: string | null) => {
-    if (!styleReadyRef.current) return;
-    if (!url || !prefsRef.current.showWeatherRadar) {
-      removeRadarLayer(map);
-      return;
-    }
-    if (radarTileUrlRef.current === url && map.getLayer('ofm-radar-layer')) {
-      map.setPaintProperty(
-        'ofm-radar-layer',
-        'raster-opacity',
-        themeRef.current === 'dark' ? 0.56 : 0.44,
-      );
-      return;
-    }
-    removeRadarLayer(map);
-    const beforeId = findRadarBeforeLayerId(map);
-    map.addSource('ofm-radar', {
-      type: 'raster',
-      tiles: [url],
-      tileSize: 256,
-      maxzoom: 7,
-    });
-    map.addLayer(
-      {
-        id: 'ofm-radar-layer',
-        type: 'raster',
-        source: 'ofm-radar',
-        paint: {
-          'raster-opacity': themeRef.current === 'dark' ? 0.56 : 0.44,
-          'raster-fade-duration': 300,
-          'raster-resampling': 'linear',
-        },
-      },
-      beforeId,
-    );
-    radarTileUrlRef.current = url;
   };
 
   const syncRouteOverlay = (map: MapLibreMap) => {
@@ -1185,7 +1134,6 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       syncHazardLayer(map, c.lat, c.lng);
       syncRouteOverlay(map);
       syncGpsTrackLayer(map, gpsTrackRef.current);
-      syncRadarLayer(map, radarUrlRef.current);
       syncActivePmtilesOverlay(map, activePmtilesRef.current);
     };
     const emitBearing = () => {
@@ -1322,9 +1270,6 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     if (map.getLayer('ofm-route-glow')) {
       map.setPaintProperty('ofm-route-glow', 'line-color', theme === 'dark' ? '#60a5fa' : '#3b82f6');
       map.setPaintProperty('ofm-route-glow', 'line-opacity', theme === 'dark' ? 0.42 : 0.2);
-    }
-    if (map.getLayer('ofm-radar-layer')) {
-      map.setPaintProperty('ofm-radar-layer', 'raster-opacity', theme === 'dark' ? 0.56 : 0.44);
     }
     if (activePmtilesRef.current) {
       syncActivePmtilesOverlay(map, activePmtilesRef.current);
@@ -1650,41 +1595,6 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preferences.showHazards, hazardTick, destination, routes, selectedRouteIndex]);
 
-  // Fetch & refresh RainViewer precipitation radar tiles (every 5 min while enabled)
-  useEffect(() => {
-    if (!preferences.showWeatherRadar) {
-      setRadarUrl(null);
-      const map = mapRef.current;
-      if (map && styleReadyRef.current) {
-        removeRadarLayer(map);
-      }
-      return;
-    }
-
-    let cancelled = false;
-    const loadFrame = (force: boolean) => {
-      void fetchLatestRadarFrame(force).then((frame) => {
-        if (cancelled) return;
-        setRadarUrl(frame?.tileUrlTemplate ?? null);
-      });
-    };
-
-    loadFrame(false);
-    const interval = setInterval(() => loadFrame(true), 5 * 60_000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [preferences.showWeatherRadar]);
-
-  // Sync RainViewer radar raster layer strictly underneath route & label layers
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !styleReadyRef.current) return;
-    syncRadarLayer(map, radarUrl);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [radarUrl, preferences.showWeatherRadar]);
-
   // Destination marker & route layers
   useEffect(() => {
     const map = mapRef.current;
@@ -1868,8 +1778,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       tag.style.whiteSpace = 'nowrap';
       tag.style.padding = '1px 6px';
       tag.style.borderRadius = '6px';
-      tag.style.background = themeRef.current === 'dark' ? 'rgba(24,27,34,0.9)' : 'rgba(255,255,255,0.92)';
-      tag.style.color = themeRef.current === 'dark' ? '#f4f4f5' : '#18181b';
+      tag.style.background = themeRef.current === 'dark' ? 'rgba(22,26,31,0.92)' : 'rgba(255,255,255,0.92)';
+      tag.style.color = themeRef.current === 'dark' ? '#F4F2ED' : '#18181b';
       tag.style.fontSize = '10px';
       tag.style.fontWeight = '700';
       tag.style.boxShadow = '0 2px 6px rgba(0,0,0,0.28)';
@@ -1926,7 +1836,6 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         {[
           activePmtiles ? 'PMTiles' : '© OpenFreeMap',
           'OSM',
-          ...(preferences.showWeatherRadar && radarUrl ? ['RainViewer'] : []),
         ].join(' · ')}
       </span>
     </div>

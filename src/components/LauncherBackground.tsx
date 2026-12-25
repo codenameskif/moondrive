@@ -1,6 +1,6 @@
 import React from 'react';
-import dragonDarkBgUrl from '../assets/images/moondrive_dragon_sharp_dark_v2.jpg';
-import dragonLightBgUrl from '../assets/images/moondrive_dragon_sharp_light_v2.jpg';
+import dragonDarkBgUrl from '../assets/images/dragon_japan_dark_1798201892905.jpg';
+import dragonLightBgUrl from '../assets/images/dragon_japan_light_1798201894107.jpg';
 import type { BackgroundStyle } from '../types/launcher';
 
 interface LauncherBackgroundProps {
@@ -171,6 +171,336 @@ const ORBIT_STARS: Array<[number, number, number, number]> = Array.from({ length
   return [x, y, r, a];
 });
 
+interface SakuraBlossomProps {
+  x: number;
+  y: number;
+  scale?: number;
+  rotate?: number;
+  petalFill: string;
+  petalEdge?: string;
+  centerFill: string;
+  opacity?: number;
+}
+
+const SAKURA_PETAL_PATH =
+  'M 0 0 C -3.8 -2.8 -6.6 -7.4 -5.2 -12.6 C -4.2 -16 -1.8 -16.8 0 -14.2 C 1.8 -16.8 4.2 -16 5.2 -12.6 C 6.6 -7.4 3.8 -2.8 0 0 Z';
+
+const SakuraBlossom: React.FC<SakuraBlossomProps> = ({
+  x,
+  y,
+  scale = 1,
+  rotate = 0,
+  petalFill,
+  petalEdge,
+  centerFill,
+  opacity = 1,
+}) => (
+  <g transform={`translate(${x} ${y}) rotate(${rotate}) scale(${scale})`} opacity={opacity}>
+    {[0, 72, 144, 216, 288].map((deg) => (
+      <path
+        key={deg}
+        d={SAKURA_PETAL_PATH}
+        transform={`rotate(${deg})`}
+        fill={petalFill}
+        stroke={petalEdge}
+        strokeWidth={petalEdge ? 0.55 : undefined}
+        strokeLinejoin="round"
+      />
+    ))}
+    <circle cx={0} cy={0} r={2.2} fill={centerFill} opacity={0.92} />
+    {[0, 60, 120, 180, 240, 300].map((deg) => {
+      const rad = (deg * Math.PI) / 180;
+      const sx = Math.cos(rad) * 4.4;
+      const sy = Math.sin(rad) * 4.4;
+      return (
+        <g key={deg}>
+          <line x1={0} y1={0} x2={sx} y2={sy} stroke={centerFill} strokeWidth={0.55} opacity={0.8} />
+          <circle cx={sx} cy={sy} r={0.75} fill={centerFill} />
+        </g>
+      );
+    })}
+  </g>
+);
+
+const SAKURA_BLOSSOMS: Array<[number, number, number, number, number?]> = [
+  // Top-left sweeping branch
+  [44, 48, 0.92, -16],
+  [92, 34, 0.74, 22],
+  [136, 46, 0.98, 12],
+  [184, 34, 0.68, -28],
+  [218, 58, 0.84, 34],
+  [252, 78, 0.58, 18],
+  [168, 72, 0.62, -12],
+  [76, 86, 0.68, 28],
+  [272, 28, 0.54, -8, 0.88],
+  // Mid-right asymmetric branch
+  [1238, 258, 0.9, 14],
+  [1198, 274, 0.72, -24],
+  [1168, 294, 0.94, 28],
+  [1132, 306, 0.6, -12],
+  [1216, 308, 0.66, 38],
+  [1106, 326, 0.5, 8, 0.86],
+];
+
+const SAKURA_BUDS: Array<[number, number, number, number]> = [
+  [308, 24, 0.78, 42],
+  [288, 66, 0.72, 118],
+  [116, 94, 0.72, 134],
+  [34, 82, 0.66, 152],
+  [1262, 288, 0.74, -120],
+  [1146, 268, 0.68, -58],
+  [1090, 316, 0.66, -104],
+];
+
+const DRIFTING_PETALS: Array<[number, number, number, number, number]> = [
+  [364, 98, 0.62, 118, 0.72],
+  [292, 146, 0.54, -142, 0.58],
+  [148, 154, 0.58, 64, 0.64],
+  [106, 262, 0.48, -48, 0.48],
+  [448, 44, 0.46, 86, 0.44],
+  [1028, 212, 0.52, -124, 0.56],
+  [1062, 376, 0.6, 136, 0.62],
+  [1182, 368, 0.5, -72, 0.5],
+  [932, 548, 0.48, 152, 0.36],
+  [318, 524, 0.52, -108, 0.38],
+];
+
+interface DragonJapaneseOverlayProps {
+  theme: 'light' | 'dark';
+  uid: string;
+  preview: boolean;
+  isDriving: boolean;
+}
+
+const DragonJapaneseOverlay: React.FC<DragonJapaneseOverlayProps> = ({
+  theme,
+  uid,
+  preview,
+  isDriving,
+}) => {
+  const isDark = theme === 'dark';
+  const patId = `seigaiha-${theme}-${uid}`;
+  const maskId = `seigaiha-mask-${theme}-${uid}`;
+  const gTL = `seigaiha-gtl-${theme}-${uid}`;
+  const gTR = `seigaiha-gtr-${theme}-${uid}`;
+  const gBL = `seigaiha-gbl-${theme}-${uid}`;
+  const gBR = `seigaiha-gbr-${theme}-${uid}`;
+  const gB = `seigaiha-gb-${theme}-${uid}`;
+
+  const waveStroke = isDark ? '#d8e0e6' : '#2f353b';
+  const waveAccentStroke = isDark ? '#c45662' : '#9c3a44';
+  const waveOpacity = preview ? (isDark ? 0.24 : 0.22) : isDriving ? (isDark ? 0.13 : 0.11) : isDark ? 0.2 : 0.16;
+
+  const branchStroke = isDark ? '#2b333a' : '#24292e';
+  const branchHighlight = isDark ? '#8c9ca8' : '#4a525a';
+  const branchOpacity = preview ? 0.94 : isDriving ? 0.54 : 0.82;
+
+  const petalFill = isDark ? '#b8505b' : '#cf6f7b';
+  const petalEdge = isDark ? '#e69ea6' : '#8f343e';
+  const petalCenter = isDark ? '#e3c083' : '#b88b47';
+  const blossomOpacity = preview ? 0.95 : isDriving ? 0.58 : 0.84;
+
+  // Classic Seigaiha concentric arcs (tile 72x36, staggered rows of 4 concentric arcs).
+  const renderWaveFan = (cx: number, cy: number, key: string, accent = false) => {
+    const color = accent ? waveAccentStroke : waveStroke;
+    return (
+      <g key={key} transform={`translate(${cx} ${cy})`} fill="none" stroke={color}>
+        <path d="M -36 0 A 36 36 0 0 1 36 0" strokeWidth={1.15} opacity={0.82} />
+        <path d="M -27 0 A 27 27 0 0 1 27 0" strokeWidth={0.95} opacity={0.62} />
+        <path d="M -18 0 A 18 18 0 0 1 18 0" strokeWidth={0.85} opacity={0.48} />
+        <path d="M -9 0 A 9 9 0 0 1 9 0" strokeWidth={0.8} opacity={0.38} />
+      </g>
+    );
+  };
+
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 1280 720"
+      preserveAspectRatio="xMidYMid slice"
+      className="w-full h-full select-none pointer-events-none"
+    >
+      <defs>
+        <pattern
+          id={patId}
+          width={72}
+          height={36}
+          patternUnits="userSpaceOnUse"
+        >
+          {/* Back row fans */}
+          {renderWaveFan(0, 18, 'b0')}
+          {renderWaveFan(72, 18, 'b1')}
+          {/* Staggered middle row fans */}
+          {renderWaveFan(36, 36, 'm0', true)}
+          {/* Foreground lower wrap */}
+          {renderWaveFan(0, 54, 'f0')}
+          {renderWaveFan(72, 54, 'f1')}
+        </pattern>
+
+        <radialGradient id={gBL} cx="14%" cy="94%" r="36%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity={0.92} />
+          <stop offset="52%" stopColor="#ffffff" stopOpacity={0.5} />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity={0} />
+        </radialGradient>
+        <radialGradient id={gBR} cx="94%" cy="94%" r="28%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity={0.72} />
+          <stop offset="55%" stopColor="#ffffff" stopOpacity={0.28} />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity={0} />
+        </radialGradient>
+        <radialGradient id={gTL} cx="6%" cy="8%" r="24%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity={0.78} />
+          <stop offset="58%" stopColor="#ffffff" stopOpacity={0.28} />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity={0} />
+        </radialGradient>
+        <radialGradient id={gTR} cx="95%" cy="10%" r="20%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity={0.55} />
+          <stop offset="60%" stopColor="#ffffff" stopOpacity={0.18} />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity={0} />
+        </radialGradient>
+        <linearGradient id={gB} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity={0} />
+          <stop offset="62%" stopColor="#ffffff" stopOpacity={0} />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity={0.52} />
+        </linearGradient>
+
+        <mask id={maskId}>
+          <rect width={1280} height={720} fill="#000000" />
+          <rect width={1280} height={720} fill={`url(#${gBL})`} />
+          <rect width={1280} height={720} fill={`url(#${gBR})`} />
+          <rect width={1280} height={720} fill={`url(#${gTL})`} />
+          <rect width={1280} height={720} fill={`url(#${gTR})`} />
+          <rect width={1280} height={720} fill={`url(#${gB})`} />
+        </mask>
+      </defs>
+
+      {/* Masked Seigaiha wave tapestry along calm outer margins */}
+      <rect
+        width={1280}
+        height={720}
+        fill={`url(#${patId})`}
+        mask={`url(#${maskId})`}
+        opacity={waveOpacity}
+      />
+
+      {/* Top-left sakura branch silhouette */}
+      <g opacity={branchOpacity} strokeLinecap="round" strokeLinejoin="round">
+        <path
+          d="M -18 58 C 28 50, 74 36, 132 42 C 178 46, 212 62, 260 80"
+          fill="none"
+          stroke={branchStroke}
+          strokeWidth={isDark ? 6.5 : 5.5}
+        />
+        <path
+          d="M -18 58 C 28 50, 74 36, 132 42 C 178 46, 212 62, 260 80"
+          fill="none"
+          stroke={branchHighlight}
+          strokeWidth={1.3}
+          opacity={isDark ? 0.55 : 0.35}
+          transform="translate(0 -1.5)"
+        />
+        <path
+          d="M 142 42 C 188 26, 240 20, 304 25"
+          fill="none"
+          stroke={branchStroke}
+          strokeWidth={isDark ? 3.2 : 2.6}
+        />
+        <path
+          d="M 76 40 C 86 60, 102 76, 118 93"
+          fill="none"
+          stroke={branchStroke}
+          strokeWidth={isDark ? 2.6 : 2.1}
+        />
+        <path
+          d="M 218 62 C 242 58, 266 60, 286 66"
+          fill="none"
+          stroke={branchStroke}
+          strokeWidth={isDark ? 2 : 1.7}
+        />
+        <path
+          d="M 26 52 C 30 66, 33 74, 34 81"
+          fill="none"
+          stroke={branchStroke}
+          strokeWidth={isDark ? 1.8 : 1.5}
+        />
+      </g>
+
+      {/* Mid-right asymmetric sakura branch silhouette */}
+      <g opacity={branchOpacity * 0.94} strokeLinecap="round" strokeLinejoin="round">
+        <path
+          d="M 1298 242 C 1252 252, 1212 272, 1168 294 C 1138 308, 1114 316, 1086 320"
+          fill="none"
+          stroke={branchStroke}
+          strokeWidth={isDark ? 5.2 : 4.4}
+        />
+        <path
+          d="M 1298 242 C 1252 252, 1212 272, 1168 294 C 1138 308, 1114 316, 1086 320"
+          fill="none"
+          stroke={branchHighlight}
+          strokeWidth={1.1}
+          opacity={isDark ? 0.5 : 0.3}
+          transform="translate(0 -1.2)"
+        />
+        <path
+          d="M 1206 276 C 1184 266, 1164 264, 1144 269"
+          fill="none"
+          stroke={branchStroke}
+          strokeWidth={isDark ? 2.2 : 1.9}
+        />
+        <path
+          d="M 1236 262 C 1246 276, 1254 283, 1262 288"
+          fill="none"
+          stroke={branchStroke}
+          strokeWidth={isDark ? 2 : 1.7}
+        />
+      </g>
+
+      {/* Cherry blossom buds */}
+      <g opacity={blossomOpacity}>
+        {SAKURA_BUDS.map(([x, y, scale, rotate], idx) => (
+          <path
+            key={idx}
+            d="M 0 0 C -3 -2 -3.4 -6.8 0 -10.5 C 3.4 -6.8 3 -2 0 0 Z"
+            transform={`translate(${x} ${y}) rotate(${rotate}) scale(${scale})`}
+            fill={petalFill}
+            stroke={petalEdge}
+            strokeWidth={0.5}
+          />
+        ))}
+      </g>
+
+      {/* Notched 5-petal sakura blossoms */}
+      <g opacity={blossomOpacity}>
+        {SAKURA_BLOSSOMS.map(([x, y, scale, rotate, opVal], idx) => (
+          <SakuraBlossom
+            key={idx}
+            x={x}
+            y={y}
+            scale={scale}
+            rotate={rotate}
+            petalFill={petalFill}
+            petalEdge={petalEdge}
+            centerFill={petalCenter}
+            opacity={opVal ?? 1}
+          />
+        ))}
+      </g>
+
+      {/* Gently drifting sakura petals in the open margins */}
+      <g opacity={preview ? 0.92 : isDriving ? 0.45 : 0.72}>
+        {DRIFTING_PETALS.map(([x, y, scale, rotate, opVal], idx) => (
+          <path
+            key={idx}
+            d={SAKURA_PETAL_PATH}
+            transform={`translate(${x} ${y}) rotate(${rotate}) scale(${scale})`}
+            fill={petalFill}
+            opacity={opVal}
+          />
+        ))}
+      </g>
+    </svg>
+  );
+};
+
 export const LauncherBackground: React.FC<LauncherBackgroundProps> = React.memo(({
   style,
   variant = 'home',
@@ -203,20 +533,28 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = React.memo(
           src={dragonLightBgUrl}
           alt=""
           referrerPolicy="no-referrer"
-          className={`block dark:hidden w-full h-full object-cover object-[58%_45%] select-none pointer-events-none ${
-            preview ? 'opacity-100' : isDriving ? 'opacity-58' : 'opacity-82'
+          className={`block dark:hidden w-full h-full object-cover object-[52%_44%] select-none pointer-events-none brightness-[0.91] ${
+            preview ? 'opacity-96' : isDriving ? 'opacity-52' : 'opacity-72'
           }`}
         />
+        <div className="block dark:hidden pointer-events-none absolute inset-0">
+          <DragonJapaneseOverlay theme="light" uid={uid} preview={preview} isDriving={isDriving} />
+        </div>
         {preview ? (
-          <div className="block dark:hidden pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(242,242,240,0)_56%,rgba(242,242,240,0.18)_100%)]" />
+          <div className="block dark:hidden pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(17,22,25,0.08)_56%,rgba(17,22,25,0.18)_100%)]" />
         ) : (
           <>
             <div
               className={`block dark:hidden pointer-events-none absolute inset-0 ${
-                isDriving ? 'bg-[#f2f2f0]/38' : 'bg-[#f2f2f0]/18'
+                isDriving ? 'bg-[#111619]/14' : 'bg-[#111619]/10'
               }`}
             />
-            <div className="block dark:hidden pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(242,242,240,0.16)_0%,rgba(242,242,240,0)_22%,rgba(242,242,240,0.14)_68%,rgba(242,242,240,0.52)_100%)]" />
+            <div
+              className={`block dark:hidden pointer-events-none absolute inset-0 ${
+                isDriving ? 'bg-[#f2f2f0]/30' : 'bg-[#f2f2f0]/12'
+              }`}
+            />
+            <div className="block dark:hidden pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(242,242,240,0.12)_0%,rgba(242,242,240,0)_22%,rgba(242,242,240,0.1)_68%,rgba(242,242,240,0.44)_100%)]" />
           </>
         )}
 
@@ -225,20 +563,23 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = React.memo(
           src={dragonDarkBgUrl}
           alt=""
           referrerPolicy="no-referrer"
-          className={`hidden dark:block w-full h-full object-cover object-[58%_45%] select-none pointer-events-none ${
-            preview ? 'opacity-100' : isDriving ? 'opacity-58' : 'opacity-82'
+          className={`hidden dark:block w-full h-full object-cover object-[52%_44%] select-none pointer-events-none ${
+            preview ? 'opacity-88' : isDriving ? 'opacity-44' : 'opacity-64'
           }`}
         />
+        <div className="hidden dark:block pointer-events-none absolute inset-0">
+          <DragonJapaneseOverlay theme="dark" uid={uid} preview={preview} isDriving={isDriving} />
+        </div>
         {preview ? (
-          <div className="hidden dark:block pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(17,22,25,0)_56%,rgba(17,22,25,0.2)_100%)]" />
+          <div className="hidden dark:block pointer-events-none absolute inset-0 bg-[#111619]/22 bg-[radial-gradient(ellipse_at_center,rgba(17,22,25,0)_52%,rgba(17,22,25,0.38)_100%)]" />
         ) : (
           <>
             <div
               className={`hidden dark:block pointer-events-none absolute inset-0 ${
-                isDriving ? 'bg-[#111619]/38' : 'bg-[#111619]/18'
+                isDriving ? 'bg-[#111619]/56' : 'bg-[#111619]/38'
               }`}
             />
-            <div className="hidden dark:block pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(17,22,25,0.22)_0%,rgba(17,22,25,0)_22%,rgba(17,22,25,0.1)_68%,rgba(17,22,25,0.52)_100%)]" />
+            <div className="hidden dark:block pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(17,22,25,0.36)_0%,rgba(17,22,25,0)_22%,rgba(17,22,25,0.22)_68%,rgba(17,22,25,0.66)_100%)]" />
           </>
         )}
       </div>

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { WeatherData } from '../hooks/useWeather';
 import {
-  buildRainViewerTileUrl,
   evaluateRoadWeatherAlert,
   parseDestinationHourlyResponse,
-  parseRainViewerResponse,
   pickForecastForTimestamp,
 } from './mapWeather';
 
@@ -27,31 +25,6 @@ function makeWeather(overrides: Partial<WeatherData>): WeatherData {
 }
 
 describe('mapWeather', () => {
-  it('builds RainViewer tile URLs cleanly and parses the latest radar frame', () => {
-    expect(buildRainViewerTileUrl('https://tilecache.rainviewer.com/', 'v2/radar/1700000000')).toBe(
-      'https://tilecache.rainviewer.com/v2/radar/1700000000/256/{z}/{x}/{y}/2/1_1.png',
-    );
-
-    const frame = parseRainViewerResponse({
-      host: 'https://tilecache.rainviewer.com',
-      radar: {
-        past: [
-          { time: 1700000000, path: '/v2/radar/1700000000' },
-          { time: 1700000600, path: '/v2/radar/1700000600' },
-        ],
-      },
-    });
-    expect(frame).toEqual({
-      host: 'https://tilecache.rainviewer.com',
-      path: '/v2/radar/1700000600',
-      timeSec: 1700000600,
-      tileUrlTemplate:
-        'https://tilecache.rainviewer.com/v2/radar/1700000600/256/{z}/{x}/{y}/2/1_1.png',
-    });
-
-    expect(parseRainViewerResponse({ host: 'https://x', radar: { past: [] } })).toBeNull();
-  });
-
   it('parses Open-Meteo hourly forecast and picks the closest arrival hour', () => {
     const points = parseDestinationHourlyResponse({
       hourly: {

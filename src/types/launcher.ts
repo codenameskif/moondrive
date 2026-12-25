@@ -14,6 +14,7 @@ export type DockPosition = 'bottom' | 'left' | 'right';
 export type AccentColor =
   | 'coral'
   | 'nothing-red'
+  | 'amber'
   | 'periwinkle'
   | 'ocean-slate'
   | 'deep-teal'

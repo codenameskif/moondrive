@@ -86,7 +86,12 @@ describe('MapView', () => {
     fireEvent.focus(screen.getByLabelText('Поиск адреса или места...'));
     expect(screen.getByText('АЗС')).toBeTruthy();
     expect(screen.getByText('СТО')).toBeTruthy();
+    expect(screen.getByText('Мойка')).toBeTruthy();
     expect(screen.getByText('Парковка')).toBeTruthy();
+    expect(screen.queryByText('Шиномонтаж')).toBeNull();
+    expect(screen.getByText('Здесь появятся места, куда вы ездите')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Свернуть поиск'));
+    expect(screen.queryByText('АЗС')).toBeNull();
     expect(screen.getByLabelText(/Открыть в/)).toBeTruthy();
     expect(screen.getByLabelText(/Компас\. В Курс 90°/)).toBeTruthy();
     expect(container.querySelector('.bg-zinc-50')).toBeNull();
@@ -223,14 +228,6 @@ describe('MapView', () => {
     expect(screen.getByText('Возможен гололёд')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Скрыть предупреждение'));
     expect(screen.queryByText('Возможен гололёд')).toBeNull();
-
-    const radarBtn = screen.getByLabelText('Радар осадков');
-    expect(radarBtn.getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(radarBtn);
-    expect(radarBtn.getAttribute('aria-pressed')).toBe('false');
-
-    const saved = JSON.parse(window.localStorage.getItem('moondrive:map-prefs:v1') || '{}');
-    expect(saved.showWeatherRadar).toBe(false);
   });
 
   it('restores saved active route destination on remount until cleared', () => {

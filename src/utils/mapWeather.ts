@@ -1,13 +1,6 @@
 import { fetchWithResilience } from './httpClient';
 import type { WeatherData } from '../hooks/useWeather';
 
-export interface RainViewerFrame {
-  host: string;
-  path: string;
-  timeSec: number;
-  tileUrlTemplate: string;
-}
-
 export interface DestinationHourlyPoint {
   timeIso: string;
   timestampMs: number;
@@ -40,71 +33,9 @@ export interface RoadWeatherAlert {
   hintKey: string;
 }
 
-const RAINVIEWER_API_URL = 'https://api.rainviewer.com/public/weather-maps.json';
-const RAINVIEWER_CACHE_TTL_MS = 5 * 60_000;
 const FORECAST_CACHE_TTL_MS = 10 * 60_000;
 
-let cachedRadar: { frame: RainViewerFrame | null; fetchedAt: number } | null = null;
 const forecastCache = new Map<string, { points: DestinationHourlyPoint[]; fetchedAt: number }>();
-
-/** Build a RainViewer 256px raster tile URL template (universal blue palette, smooth, snow). */
-export function buildRainViewerTileUrl(host: string, path: string): string {
-  const cleanHost = host.replace(/\/+$/, '');
-  const cleanPath = path.startsWith('/') ? path : `/${path}`;
-  return `${cleanHost}${cleanPath}/256/{z}/{x}/{y}/2/1_1.png`;
-}
-
-/** Extract the latest radar frame from RainViewer weather-maps.json payload. */
-export function parseRainViewerResponse(payload: unknown): RainViewerFrame | null {
-  if (!payload || typeof payload !== 'object') return null;
-  const obj = payload as {
-    host?: unknown;
-    radar?: { past?: Array<{ time?: unknown; path?: unknown }> };
-  };
-  const host = typeof obj.host === 'string' && obj.host.trim() ? obj.host.trim() : '';
-  const past = Array.isArray(obj.radar?.past) ? obj.radar.past : [];
-  if (!host || past.length === 0) return null;
-
-  const latest = past[past.length - 1];
-  if (!latest || typeof latest.path !== 'string' || !latest.path.trim()) return null;
-  const timeSec = typeof latest.time === 'number' && Number.isFinite(latest.time) ? latest.time : 0;
-  const path = latest.path.trim();
-
-  return {
-    host,
-    path,
-    timeSec,
-    tileUrlTemplate: buildRainViewerTileUrl(host, path),
-  };
-}
-
-/** Fetch the latest RainViewer precipitation radar frame with a 5-minute in-memory cache. */
-export async function fetchLatestRadarFrame(
-  force = false,
-  signal?: AbortSignal,
-): Promise<RainViewerFrame | null> {
-  const now = Date.now();
-  if (!force && cachedRadar && now - cachedRadar.fetchedAt < RAINVIEWER_CACHE_TTL_MS) {
-    return cachedRadar.frame;
-  }
-
-  try {
-    const res = await fetchWithResilience(RAINVIEWER_API_URL, {
-      signal,
-      timeoutMs: 7000,
-      retries: 1,
-    });
-    if (!res.ok) {
-      return cachedRadar?.frame ?? null;
-    }
-    const json = (await res.json()) as unknown;
-    const frame = parseRainViewerResponse(json);
-    cachedRadar = { frame, fetchedAt: now };
-    return frame;
-  } catch {
-    return cachedRadar?.frame ?? null;
-  }
-}
 
 function makeForecastCacheKey(lat: number, lng: number): string {
   // ~2 km grid bucket so minor GPS/route shifts reuse cached hourly forecast

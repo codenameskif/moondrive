@@ -1242,7 +1242,7 @@ function MoonDriveAppShell() {
   const renderedDockNode = isMapFullscreenDock ? (
     <div
       data-dock-over-map="true"
-      className={`pointer-events-auto absolute z-20 flex ${
+      className={`dark pointer-events-auto absolute z-20 flex ${
         dockPosition === 'left'
           ? 'inset-y-0 left-0'
           : dockPosition === 'right'

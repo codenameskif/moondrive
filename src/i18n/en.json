@@ -908,6 +908,7 @@
   "Звук недоступен, музыка не играет": "Mute unavailable, nothing playing",
   "Звуковой сигнал при приближении к камере или переезду": "Proximity sound alert for cameras and crossings",
   "Звуковой сигнал приближения": "Proximity alert sound",
+  "Здесь появятся места, куда вы ездите": "Places you drive to show up here",
   "Здоровье авто": "Vehicle Health",
   "Зима · 30 мин": "Winter · 30 min",
   "Зимние шины": "Winter tires",
@@ -2233,10 +2234,9 @@
   "Рабочая температура в норме": "Operating temperature OK",
   "Равномерная скорость в пределах знаков делает дальнюю дорогу спокойнее и экономичнее": "Steady speed within limits makes long trips calmer and more efficient",
   "Радар": "Radar",
-  "Радар осадков": "Precipitation radar",
-  "Радар осадков на карте": "Precipitation radar overlay",
   "Раз в {} дн.": "Every {} days",
   "Развернуть виджет на весь экран": "Expand widget fullscreen",
+  "Развернуть поиск": "Expand search",
   "Разворот": "Make a U-turn",
   "Разговор HFP": "HFP call active",
   "Разгон": "Accel",
@@ -2377,6 +2377,7 @@
   "Свайп влево / вправо — треки": "Swipe left / right — tracks",
   "Свайп дальше": "Swipe further",
   "Свернуть описание": "Collapse notes",
+  "Свернуть поиск": "Collapse search",
   "Свернуть полноэкранный визуализатор": "Exit fullscreen visualizer",
   "Свет": "Lights",
   "Свет: авто": "Lights: auto",
@@ -3118,5 +3119,6 @@
   "Запустить": "Start",
   "прибытие в {}": "arrive {}",
   "Дракон": "Dragon",
-  "Тушь, волны и коралловый акцент": "Ink, waves and a coral accent"
+  "Тушь, волны и коралловый акцент": "Ink, waves and a coral accent",
+  "Янтарный": "Amber"
 }

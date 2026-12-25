@@ -16,7 +16,6 @@ import {
   Pencil,
   Plus,
   Route,
-  Search,
   Snowflake,
   Trash2,
   WifiOff,
@@ -32,6 +31,7 @@ import { CloudRainSolid, MapPinSolid } from '../icons/SolidIcons';
 import { LaneGuidanceStrip } from '../map/LaneGuidanceStrip';
 import { MapControlsRail } from '../map/MapControlsRail';
 import { MapCustomizePanel } from '../map/MapCustomizePanel';
+import { MapSearchCard } from '../map/MapSearchCard';
 import {
   DEFAULT_CENTER_KK,
   DEFAULT_CENTER_RU,
@@ -1182,10 +1182,12 @@ export const MapView: React.FC<MapViewProps> = ({
     () => shortcuts.filter((item) => item.id === 'home' || item.id === 'work'),
     [shortcuts],
   );
-  const allPoiShortcuts = useMemo(
-    () => shortcuts.filter((item) => Boolean(item.searchQuery)),
-    [shortcuts],
-  );
+  const quickSearchPoiShortcuts = useMemo(() => {
+    const order = ['fuel', 'repair', 'car_wash', 'parking'] as const;
+    return order
+      .map((id) => shortcuts.find((item) => item.id === id))
+      .filter((item): item is MapShortcutItem => Boolean(item));
+  }, [shortcuts]);
 
   const handleClearShortcutCoord = useCallback(
     (id: string) => {
@@ -1376,162 +1378,74 @@ export const MapView: React.FC<MapViewProps> = ({
         }}
         className="dark pointer-events-none absolute top-3 z-10 flex flex-col gap-1.5"
       >
-        {/* Search Input (collapses into the route card while a route is active) */}
+        {/* Unified Search Card (collapses into the route card while a route is active) */}
         {(!destination || searchOpen || Boolean(assigningShortcutId)) && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void runSearch(searchQuery);
+          <MapSearchCard
+            searchQuery={searchQuery}
+            searchFocused={searchFocused}
+            searchOpen={searchOpen}
+            searchLoading={searchLoading}
+            searchPerformed={searchPerformed}
+            searchResults={searchResults}
+            recentDestinations={recentDestinations}
+            poiShortcuts={quickSearchPoiShortcuts}
+            onQueryChange={(value) => {
+              setSearchQuery(value);
+              if (!value.trim()) {
+                setSearchOpen(false);
+                setSearchResults([]);
+                setSearchPerformed(false);
+              }
             }}
-            className={`pointer-events-auto relative flex items-center gap-2 rounded-2xl px-3 h-12 ${surfaceCls}`}
-          >
-            <Search className="w-5 h-5 text-zinc-500 dark:text-zinc-400 shrink-0" />
-            <input
-              type="text"
-              value={searchQuery}
-              onFocus={() => {
+            onSubmit={(query) => {
+              void runSearch(query);
+            }}
+            onFocus={() => {
+              setSearchFocused(true);
+              if (searchResults.length > 0 || searchPerformed) {
+                setSearchOpen(true);
+              }
+            }}
+            onToggleExpand={() => {
+              const trimmed = searchQuery.trim();
+              const isExpanded =
+                (searchFocused && !trimmed) ||
+                (searchOpen &&
+                  Boolean(trimmed) &&
+                  (searchResults.length > 0 || (searchPerformed && !searchLoading)));
+              if (isExpanded) {
+                setSearchFocused(false);
+                setSearchOpen(false);
+              } else {
                 setSearchFocused(true);
-                if (searchResults.length > 0 || searchPerformed || recentDestinations.length > 0) {
+                if (trimmed && (searchResults.length > 0 || searchPerformed)) {
                   setSearchOpen(true);
                 }
-              }}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                if (!e.target.value.trim()) {
-                  setSearchOpen(false);
-                  setSearchResults([]);
-                  setSearchPerformed(false);
-                }
-              }}
-              placeholder={t('Поиск адреса или места...')}
-              aria-label={t('Поиск адреса или места...')}
-              className="flex-1 min-w-0 bg-transparent text-sm font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 outline-none"
-            />
-            {searchLoading && (
-              <Loader2 className="w-4 h-4 text-[var(--accent-color)] animate-spin shrink-0" />
-            )}
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setSearchResults([]);
-                  setSearchPerformed(false);
-                  setSearchOpen(false);
-                }}
-                aria-label={t('Очистить поиск')}
-                className="w-8 h-8 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </form>
-        )}
-
-        {/* Quick Nearby Category Chips (appear directly under the focused search bar) */}
-        {searchFocused && !searchQuery.trim() && allPoiShortcuts.length > 0 && (!destination || searchOpen || Boolean(assigningShortcutId)) && (
-          <div className={`pointer-events-auto rounded-2xl p-1.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto car-scroll ${surfaceCls}`}>
-            {allPoiShortcuts.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  setSearchFocused(false);
-                  handleShortcutClick(item);
-                }}
-                className="flex-auto h-9 px-2.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-100 bg-zinc-200/60 dark:bg-white/8 hover:bg-zinc-300/75 dark:hover:bg-white/15 car-transition cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
-              >
-                <ShortcutGlyph kind={item.kind} />
-                <span>{getShortcutDisplayLabel(item)}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Search Results / Recent Destinations Dropdown */}
-        {searchOpen && !searchQuery.trim() && recentDestinations.length > 0 && (
-          <div className={`pointer-events-auto rounded-2xl p-1.5 max-h-[42vh] overflow-y-auto car-scroll flex flex-col gap-0.5 ${surfaceCls}`}>
-            <div className="px-2.5 py-1.5 flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
-                {t('Недавние поездки')}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  clearRecentDestinations();
-                  setRecentDestinations([]);
-                  setSearchOpen(false);
-                }}
-                className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
-              >
-                {t('Очистить')}
-              </button>
-            </div>
-            {recentDestinations.map((place, idx) => (
-              <div
-                key={`recent-${place.lat}-${place.lng}-${idx}`}
-                className="flex items-center gap-1 rounded-xl hover:bg-zinc-200/70 dark:hover:bg-zinc-700/60 car-transition"
-              >
-                <button
-                  type="button"
-                  onClick={() => handleSelectPlace(place)}
-                  className="flex-1 min-w-0 min-h-[48px] px-3 py-2 flex items-start gap-2.5 text-left cursor-pointer"
-                >
-                  <Clock className="w-4 h-4 mt-0.5 text-zinc-400 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                      {place.name}
-                    </div>
-                    {place.address && (
-                      <div className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
-                        {place.address}
-                      </div>
-                    )}
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRecentDestinations(removeRecentDestination(place.lat, place.lng))}
-                  aria-label={t('Удалить из истории')}
-                  className="w-9 h-9 mr-1 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-100 hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer shrink-0"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {searchOpen && (searchResults.length > 0 || (searchPerformed && !searchLoading)) && (
-          <div className={`pointer-events-auto rounded-2xl p-1.5 max-h-[42vh] overflow-y-auto car-scroll flex flex-col gap-0.5 ${surfaceCls}`}>
-            {searchResults.length === 0 ? (
-              <div className="px-3 py-3 text-sm text-zinc-500 dark:text-zinc-400 text-center">
-                {t('Ничего не найдено')}
-              </div>
-            ) : (
-              searchResults.map((place, idx) => (
-                <button
-                  key={`${place.lat}-${place.lng}-${idx}`}
-                  type="button"
-                  onClick={() => handleSelectPlace(place)}
-                  className="w-full min-h-[48px] px-3 py-2 rounded-xl flex items-start gap-2.5 text-left hover:bg-zinc-200/70 dark:hover:bg-zinc-700/60 car-transition cursor-pointer"
-                >
-                  <MapPinSolid className="w-4 h-4 mt-0.5 text-[var(--accent-color)] shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                      {place.name}
-                    </div>
-                    {place.address && (
-                      <div className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
-                        {place.address}
-                      </div>
-                    )}
-                  </div>
-                </button>
-              ))
-            )}
-          </div>
+              }
+            }}
+            onClearQuery={() => {
+              setSearchQuery('');
+              setSearchResults([]);
+              setSearchPerformed(false);
+              setSearchOpen(false);
+              setSearchFocused(true);
+            }}
+            onShortcutClick={(item) => {
+              setSearchFocused(false);
+              handleShortcutClick(item);
+            }}
+            onSelectPlace={(place) => {
+              setSearchFocused(false);
+              handleSelectPlace(place);
+            }}
+            onClearRecent={() => {
+              clearRecentDestinations();
+              setRecentDestinations([]);
+            }}
+            onRemoveRecent={(lat, lng) => {
+              setRecentDestinations(removeRecentDestination(lat, lng));
+            }}
+          />
         )}
 
         {/* Wrong-Way One-Way Road Warning Banner */}
@@ -1874,7 +1788,6 @@ export const MapView: React.FC<MapViewProps> = ({
         quickMapApp={quickMapApp}
         navigatorLabel={navigatorLabel}
         onResetNorth={handleResetNorth}
-        onToggleWeatherRadar={() => updateMapPrefs({ showWeatherRadar: !mapPrefs.showWeatherRadar })}
         onToggleOffline={() => {
           setOfflineOpen((o) => !o);
           setPrefsOpen(false);

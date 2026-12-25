@@ -439,7 +439,7 @@ export const RoadChecklistView: React.FC<RoadChecklistViewProps> = ({
   const strokeDashoffset = circumference * (1 - progressRatio);
 
   const summaryAccentColor =
-    critCount > 0 ? '#ef4444' : allChecked ? '#10b981' : 'var(--accent-color)';
+    critCount > 0 ? 'var(--md-danger, #ef4444)' : allChecked ? 'var(--md-ok, #10b981)' : 'var(--accent-color)';
 
   const summaryTitle =
     critCount > 0

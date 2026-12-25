@@ -19,7 +19,6 @@ export interface MapPreferences {
   autoReroute: boolean;
   autoZoom: boolean;
   flattenAtTurns: boolean;
-  showWeatherRadar: boolean;
   showWeatherAlerts: boolean;
   soundAlerts: boolean;
 }
@@ -42,7 +41,6 @@ export const DEFAULT_MAP_PREFERENCES: MapPreferences = {
   autoReroute: true,
   autoZoom: true,
   flattenAtTurns: true,
-  showWeatherRadar: true,
   showWeatherAlerts: true,
   soundAlerts: true,
 };
@@ -125,10 +123,6 @@ export function loadMapPreferences(): MapPreferences {
         typeof parsed.flattenAtTurns === 'boolean'
           ? parsed.flattenAtTurns
           : DEFAULT_MAP_PREFERENCES.flattenAtTurns,
-      showWeatherRadar:
-        typeof parsed.showWeatherRadar === 'boolean'
-          ? parsed.showWeatherRadar
-          : DEFAULT_MAP_PREFERENCES.showWeatherRadar,
       showWeatherAlerts:
         typeof parsed.showWeatherAlerts === 'boolean'
           ? parsed.showWeatherAlerts

@@ -92,6 +92,7 @@ const VALID_CAR_BRAND_LOGOS: CarBrandLogoId[] = [
 const VALID_ACCENTS: AccentColor[] = [
   'coral',
   'nothing-red',
+  'amber',
   'periwinkle',
   'ocean-slate',
   'deep-teal',

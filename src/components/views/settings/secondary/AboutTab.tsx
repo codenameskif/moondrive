@@ -137,12 +137,6 @@ const LICENSE_GROUPS: LicenseGroup[] = [
     title: () => t('Погода и данные'),
     items: [
       {
-        name: 'RainViewer',
-        license: 'Public API',
-        url: 'https://www.rainviewer.com/',
-        note: () => t('Радар осадков на карте'),
-      },
-      {
         name: 'Open-Meteo',
         license: 'CC BY 4.0',
         url: 'https://open-meteo.com/',
