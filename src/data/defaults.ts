@@ -278,8 +278,8 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
   },
   swipeGestures: {
     enabled: true,
-    leftZoneAction: 'brightness',
-    rightZoneAction: 'volume',
+    leftZoneAction: 'volume',
+    rightZoneAction: 'brightness',
     horizontalAction: 'track',
     zoneSplit: 'half',
     sensitivity: 'medium',

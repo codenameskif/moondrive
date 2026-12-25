@@ -296,7 +296,7 @@ export const OfflinePacksDialog: React.FC<OfflinePacksDialogProps> = ({
       data-gesture-ignore="true"
       role="dialog"
       aria-label={t('Офлайн-пакеты регионов')}
-      className={`absolute right-[64px] top-[64px] z-20 w-[min(340px,calc(100%-80px))] max-h-[calc(100%-140px)] overflow-y-auto car-scroll rounded-2xl p-3.5 flex flex-col gap-3 ${surfaceCls}`}
+      className={`dark absolute right-[68px] top-[68px] z-20 w-[min(340px,calc(100%-84px))] max-h-[calc(100%-144px)] overflow-y-auto car-scroll rounded-2xl p-3.5 flex flex-col gap-3 ${surfaceCls}`}
     >
       {/* Header */}
       <div className="shrink-0 flex items-center justify-between gap-2">
@@ -533,7 +533,7 @@ export const OfflinePacksDialog: React.FC<OfflinePacksDialogProps> = ({
               value={pmtilesUrlInput}
               onChange={(e) => setPmtilesUrlInput(e.target.value)}
               placeholder="https://.../region.pmtiles"
-              className="flex-1 min-w-0 h-9 px-2.5 rounded-xl bg-white/85 dark:bg-black/25 text-xs outline-none ring-1 ring-inset ring-zinc-300/70 dark:ring-white/12"
+              className="flex-1 min-w-0 h-9 px-2.5 rounded-xl bg-white/10 text-zinc-100 placeholder:text-zinc-400 text-xs outline-none"
             />
             <button
               type="submit"

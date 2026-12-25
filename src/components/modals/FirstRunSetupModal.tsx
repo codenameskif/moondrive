@@ -157,7 +157,7 @@ export const FirstRunSetupModal: React.FC<FirstRunSetupModalProps> = ({
  onClick={(e) => e.stopPropagation()}
  >
  {/* Header */}
-        <div className="px-4 sm:px-5 pt-3.5 sm:pt-4 pb-3 space-y-3 shrink-0 bg-zinc-50/75 dark:bg-[#333742]/45 border-b border-zinc-200/80 dark:border-zinc-700/80">
+        <div className="px-4 sm:px-5 pt-3.5 sm:pt-4 pb-3 space-y-3 shrink-0 bg-zinc-50/75 dark:bg-[#333742]/45">
  <div className="flex items-center justify-between gap-3">
  <div className="flex items-center gap-2.5 min-w-0">
  <div
@@ -402,7 +402,7 @@ export const FirstRunSetupModal: React.FC<FirstRunSetupModalProps> = ({
  </div>
 
  {/* Footer */}
-        <div className="px-4 sm:px-5 py-3 shrink-0 bg-zinc-50/75 dark:bg-[#333742]/45 border-t border-zinc-200/80 dark:border-zinc-700/80 flex items-center justify-between gap-3">
+        <div className="px-4 sm:px-5 py-3 shrink-0 bg-zinc-50/75 dark:bg-[#333742]/45 flex items-center justify-between gap-3">
  {step === 1 ? (
  <button
  type="button"

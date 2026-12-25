@@ -331,7 +331,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
  onClick={(e) => e.stopPropagation()}
  >
  {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 pb-2 border-b border-zinc-200 dark:border-zinc-700/80">
+        <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 pb-2">
  <div className="min-w-0 flex items-center gap-2.5">
  <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center shrink-0">
  <Gauge
@@ -399,7 +399,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
  {/* Scrollable Content */}
  <div className="flex-1 min-h-0 overflow-y-auto car-scroll flex flex-col gap-2.5 sm:gap-3 pr-0.5">
  {tpmsStatus?.error && (
- <div className="shrink-0 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+ <div className="shrink-0 rounded-xl bg-rose-500/12 px-3.5 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500"/>
  <span>{tpmsStatus.error}</span>
  </div>
@@ -433,7 +433,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
  {/* 4-Wheel Detailed Grid + Central Schematic */}
  <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(230px,0.88fr)_minmax(0,1fr)] items-stretch gap-3 md:gap-0 md:flex-1 md:min-h-0">
  {/* Left Side Wheels */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 md:grid-rows-2 divide-y sm:divide-y-0 sm:divide-x md:divide-x-0 md:divide-y divide-zinc-200 dark:divide-zinc-700/80 md:border-r md:border-zinc-200 md:dark:border-zinc-700/80 md:pr-4 min-h-0 md:h-full">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 md:grid-rows-2 divide-y sm:divide-y-0 sm:divide-x md:divide-x-0 md:divide-y divide-zinc-200/60 dark:divide-zinc-700/50 md:pr-4 min-h-0 md:h-full">
  {renderWheelCard('fl', 'top')}
  {renderWheelCard('rl', 'bottom')}
  </div>
@@ -450,7 +450,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
  />
  </div>
 
-                <div className="shrink-0 w-full pt-2 border-t border-zinc-200/80 dark:border-zinc-700/80 grid grid-cols-2 gap-2 text-center">
+                <div className="shrink-0 w-full pt-2 grid grid-cols-2 gap-2 text-center">
  <div>
  <div className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400">
  {t('Разница перед')}
@@ -484,7 +484,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
  </div>
 
  {/* Right Side Wheels */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 md:grid-rows-2 divide-y sm:divide-y-0 sm:divide-x md:divide-x-0 md:divide-y divide-zinc-200 dark:divide-zinc-700/80 md:border-l md:border-zinc-200 md:dark:border-zinc-700/80 md:pl-4 min-h-0 md:h-full">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 md:grid-rows-2 divide-y sm:divide-y-0 sm:divide-x md:divide-x-0 md:divide-y divide-zinc-200/60 dark:divide-zinc-700/50 md:pl-4 min-h-0 md:h-full">
  {renderWheelCard('fr', 'top')}
  {renderWheelCard('rr', 'bottom')}
  </div>
@@ -492,7 +492,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
  </div>
 
  {/* Footer: Threshold Reference & Actions */}
-        <div className="shrink-0 pt-2 border-t border-zinc-200 dark:border-zinc-700/80 flex flex-wrap items-center justify-between gap-2">
+        <div className="shrink-0 pt-2 flex flex-wrap items-center justify-between gap-2">
  <p className="text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400">
  {thresholdLegend}
  </p>

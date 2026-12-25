@@ -353,7 +353,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header + Quick Hardware Switch Strip + Tab Selector */}
-        <div className="px-4 sm:px-5 pt-3.5 sm:pt-4 pb-3 space-y-3 shrink-0 bg-zinc-50/70 dark:bg-[#333742]/40 border-b border-zinc-200/80 dark:border-zinc-700/80">
+        <div className="px-4 sm:px-5 pt-3.5 sm:pt-4 pb-3 space-y-3 shrink-0 bg-zinc-50/70 dark:bg-[#333742]/40">
           <div className="flex items-center justify-between gap-3">
             <h2 className="font-display text-base sm:text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
               {t('Центр подключений')}
@@ -363,7 +363,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
               onClick={handleClose}
               aria-label={t('Закрыть')}
               title={t('Закрыть')}
-              className="min-w-[44px] min-h-[44px] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#333742] hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0 car-transition cursor-pointer"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#333742] hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0 car-transition cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -374,10 +374,10 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
               role="switch"
               aria-checked={hardware.bluetoothEnabled && !hardware.airplaneMode}
               onClick={handleToggleBt}
-              className={`min-h-[56px] px-3 py-2 rounded-2xl border text-left flex items-center justify-between gap-2 car-transition cursor-pointer ${
+              className={`min-h-[56px] px-3 py-2 rounded-2xl text-left flex items-center justify-between gap-2 car-transition cursor-pointer ${
                 hardware.bluetoothEnabled && !hardware.airplaneMode
-                  ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                  : 'bg-white dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700'
+                  ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                  : 'bg-white dark:bg-[#333742] text-zinc-800 dark:text-zinc-200'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -399,10 +399,10 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
               role="switch"
               aria-checked={wifiConnected && !hardware.airplaneMode}
               onClick={handleToggleWifi}
-              className={`min-h-[56px] px-3 py-2 rounded-2xl border text-left flex items-center justify-between gap-2 car-transition cursor-pointer ${
+              className={`min-h-[56px] px-3 py-2 rounded-2xl text-left flex items-center justify-between gap-2 car-transition cursor-pointer ${
                 wifiConnected && !hardware.airplaneMode
-                  ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                  : 'bg-white dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700'
+                  ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                  : 'bg-white dark:bg-[#333742] text-zinc-800 dark:text-zinc-200'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -430,10 +430,10 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   ? openNativePanelOrSettings('internet')
                   : onToggleHardware('gsmEnabled')
               }
-              className={`min-h-[56px] px-3 py-2 rounded-2xl border text-left flex items-center gap-2.5 car-transition cursor-pointer ${
+              className={`min-h-[56px] px-3 py-2 rounded-2xl text-left flex items-center gap-2.5 car-transition cursor-pointer ${
                 network.online && hardware.gsmEnabled && !hardware.airplaneMode
-                  ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                  : 'bg-white dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700'
+                  ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                  : 'bg-white dark:bg-[#333742] text-zinc-800 dark:text-zinc-200'
               }`}
             >
               <Signal className="w-4 h-4 shrink-0" />
@@ -450,10 +450,10 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('vehicle')}
-              className={`min-h-[56px] px-3 py-2 rounded-2xl border text-left flex items-center gap-2.5 car-transition cursor-pointer ${
+              className={`min-h-[56px] px-3 py-2 rounded-2xl text-left flex items-center gap-2.5 car-transition cursor-pointer ${
                 canStatus.connected
-                  ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                  : 'bg-white dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700'
+                  ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                  : 'bg-white dark:bg-[#333742] text-zinc-800 dark:text-zinc-200'
               }`}
             >
               <Activity className="w-4 h-4 shrink-0" />
@@ -508,7 +508,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
           className="flex-1 min-h-0 overflow-y-auto car-scroll p-4 sm:p-5 space-y-4"
         >
           {displayBanner && (
-            <div className="px-3.5 py-2 rounded-2xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-700 dark:text-zinc-300 flex items-center justify-between gap-2">
+            <div className="px-3.5 py-2 rounded-2xl bg-zinc-100 dark:bg-[#333742] text-xs text-zinc-700 dark:text-zinc-300 flex items-center justify-between gap-2">
               <span className="min-w-0">{displayBanner}</span>
               <button
                 type="button"
@@ -557,7 +557,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => onRefreshBluetooth()}
-                    className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     {t('Обновить')}
@@ -569,7 +569,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                         handleClose();
                         onOpenDevicePairing('bluetooth');
                       }}
-                      className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-900 dark:text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-semibold text-zinc-900 dark:text-zinc-100 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <Bluetooth className="w-3.5 h-3.5" />
                       {t('Мастер устройств (BT · OBD · TPMS)')}
@@ -579,7 +579,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     <button
                       type="button"
                       onClick={() => openNativePanelOrSettings('bluetooth')}
-                      className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       {t('Настройки BT ОС')}
@@ -589,7 +589,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
               </div>
 
               {isNativeAndroid && capabilities.canAccessBluetooth === false && (
-                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-300">
+                <div className="p-3.5 rounded-2xl bg-amber-500/12 flex items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-300">
                   <span>{t('Для списка и поиска Bluetooth-устройств требуется разрешение Android')}</span>
                   <button
                     type="button"
@@ -608,7 +608,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   (headUnitPlatform?.btProfilesReady &&
                     (!headUnitPlatform.btProfilesReady.a2dpProxyReady ||
                       !headUnitPlatform.btProfilesReady.headsetProxyReady))) && (
-                  <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-[#333742]/80 border border-zinc-200 dark:border-zinc-700 flex items-start gap-2.5 text-xs text-zinc-700 dark:text-zinc-300">
+                  <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-[#333742]/80 flex items-start gap-2.5 text-xs text-zinc-700 dark:text-zinc-300">
                     <Info className="w-4 h-4 shrink-0 mt-0.5 text-zinc-500 dark:text-zinc-400" />
                     <div className="min-w-0 space-y-1">
                       <div className="font-semibold text-zinc-900 dark:text-zinc-100">
@@ -636,7 +636,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 </div>
 
                 {sortedPaired.length > 0 ? (
-                  <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80 border border-zinc-200 dark:border-zinc-700 rounded-2xl overflow-hidden bg-zinc-50/70 dark:bg-[#333742]/50">
+                  <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80 rounded-2xl overflow-hidden bg-zinc-50/70 dark:bg-[#333742]/50">
                     {sortedPaired.map((dev) => {
                       const targetAddr = dev.address || dev.id;
                       const typeLabel = getBtTypeLabel(dev.type);
@@ -650,7 +650,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                               className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                                 dev.connected
                                   ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                                  : 'bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-zinc-600 dark:text-zinc-300'
+                                  : 'bg-white dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300'
                               }`}
                             >
                               {dev.connected ? (
@@ -693,7 +693,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                               onClick={() => onConnectBtDevice(targetAddr, !dev.connected)}
                               className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap ${
                                 dev.connected
-                                  ? 'bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-zinc-800 dark:text-zinc-200'
+                                  ? 'bg-white dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200'
                                   : 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
                               }`}
                             >
@@ -716,7 +716,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     })}
                   </div>
                 ) : (
-                  <div className="px-4 py-5 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-left text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                  <div className="px-4 py-5 rounded-2xl bg-zinc-100/80 dark:bg-[#333742]/45 text-left text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
                     {isNativeAndroid
                       ? t('В Android нет спаренных Bluetooth-устройств. Нажмите «Найти устройства» для сопряжения.')
                       : t('Список спаренных Android Bluetooth-устройств доступен внутри APK.')}
@@ -736,7 +736,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 </div>
 
                 {btScanState?.discovered && btScanState.discovered.length > 0 ? (
-                  <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80 border border-zinc-200 dark:border-zinc-700 rounded-2xl overflow-hidden bg-white dark:bg-[#333742]/30">
+                  <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80 rounded-2xl overflow-hidden bg-white dark:bg-[#333742]/30">
                     {btScanState.discovered.map((dev) => {
                       const typeLabel = getBtTypeLabel(dev.type);
                       return (
@@ -783,7 +783,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     })}
                   </div>
                 ) : (
-                  <div className="px-4 py-4 rounded-2xl bg-zinc-50 dark:bg-[#333742]/50 border border-zinc-200 dark:border-zinc-700 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                  <div className="px-4 py-4 rounded-2xl bg-zinc-50 dark:bg-[#333742]/50 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
                     {btScanState?.scanning
                       ? t('Идёт поиск Bluetooth-устройств поблизости...')
                       : t('Нажмите «Найти устройства», чтобы обнаружить телефоны, наушники или OBD-адаптеры без выхода из лаунчера.')}
@@ -797,7 +797,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
           {activeTab === 'wifi' && (
             <div className="space-y-4">
               {/* Current Wi-Fi Card + Floating Panel Triggers */}
-              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0 space-y-1">
                   <div className="text-xs text-zinc-600 dark:text-zinc-400">
                     {t('Текущее подключение Wi-Fi')}
@@ -848,7 +848,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                       <button
                         type="button"
                         onClick={() => openNativePanelOrSettings('wifi')}
-                        className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <Wifi className="w-3.5 h-3.5" />
                         {wifiState?.panelAvailable ? t('Панель Wi-Fi ОС') : t('Настройки Wi-Fi')}
@@ -856,7 +856,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                       <button
                         type="button"
                         onClick={() => openNativePanelOrSettings('internet')}
-                        className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <Signal className="w-3.5 h-3.5" />
                         {wifiState?.panelAvailable ? t('Панель Интернета') : t('Сеть ОС')}
@@ -867,7 +867,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
               </div>
 
               {isNativeAndroid && wifiState && !wifiState.locationPermissionGranted && (
-                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-300">
+                <div className="p-3.5 rounded-2xl bg-amber-500/12 flex items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-300">
                   <span>{t('Android скрывает список Wi-Fi сетей и имя SSID без разрешения на геолокацию')}</span>
                   <button
                     type="button"
@@ -885,7 +885,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   {t('Сети Wi-Fi поблизости ({})', wifiState?.networks?.length ?? 0)}
                 </div>
                 {wifiState?.networks && wifiState.networks.length > 0 ? (
-                  <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80 border border-zinc-200 dark:border-zinc-700 rounded-2xl overflow-hidden bg-white dark:bg-[#333742]/30">
+                  <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80 rounded-2xl overflow-hidden bg-white dark:bg-[#333742]/30">
                     {wifiState.networks.map((net) => (
                       <button
                         key={net.ssid}
@@ -919,7 +919,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <div className="px-4 py-4 rounded-2xl bg-zinc-50 dark:bg-[#333742]/50 border border-zinc-200 dark:border-zinc-700 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                  <div className="px-4 py-4 rounded-2xl bg-zinc-50 dark:bg-[#333742]/50 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
                     {isNativeAndroid
                       ? t('Нажмите «Сканировать» или откройте «Панель Wi-Fi ОС» для выбора и подключения к сети.')
                       : t('Список доступных сетей Wi-Fi отображается в Android APK.')}
@@ -932,7 +932,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => openNativePanelOrSettings('hotspot')}
-                  className="min-h-[56px] p-3 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-left flex items-center gap-2.5 cursor-pointer"
+                  className="min-h-[56px] p-3 rounded-2xl bg-zinc-50 dark:bg-[#333742] text-left flex items-center gap-2.5 cursor-pointer"
                 >
                   <Radio className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
                   <div className="min-w-0">
@@ -952,7 +952,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                       ? openNativePanelOrSettings('internet')
                       : onToggleHardware('airplaneMode')
                   }
-                  className="min-h-[56px] p-3 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-left flex items-center justify-between gap-2.5 cursor-pointer"
+                  className="min-h-[56px] p-3 rounded-2xl bg-zinc-50 dark:bg-[#333742] text-left flex items-center justify-between gap-2.5 cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Plane className="w-4 h-4 text-[var(--accent-color)] shrink-0" fill="currentColor" />
@@ -969,7 +969,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => openNativePanelOrSettings('location')}
-                  className="min-h-[56px] p-3 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-left flex items-center gap-2.5 cursor-pointer"
+                  className="min-h-[56px] p-3 rounded-2xl bg-zinc-50 dark:bg-[#333742] text-left flex items-center gap-2.5 cursor-pointer"
                 >
                   <Compass className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
                   <div className="min-w-0">
@@ -986,7 +986,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
           {/* TAB 3: OBD-II & VEHICLE MODULES */}
           {activeTab === 'vehicle' && (
             <div className="space-y-4">
-              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0 space-y-1">
                   <div className="text-xs text-zinc-600 dark:text-zinc-400">
                     {t('Адаптер автомобиля OBD-II / CAN')}
@@ -1031,7 +1031,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                         handleClose();
                         onOpenDevicePairing('obd');
                       }}
-                      className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-semibold text-zinc-900 dark:text-zinc-100 cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-semibold text-zinc-900 dark:text-zinc-100 cursor-pointer whitespace-nowrap"
                     >
                       {t('Мастер OBD · TPMS')}
                     </button>
@@ -1040,7 +1040,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     <button
                       type="button"
                       onClick={onDisconnectCan}
-                      className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer whitespace-nowrap"
                     >
                       {t('Отключить')}
                     </button>
@@ -1048,7 +1048,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-3">
+              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-xs text-zinc-600 dark:text-zinc-400">{t('Спутниковая навигация GPS')}</div>
                   <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5 font-mono-tabular">
@@ -1067,14 +1067,14 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => openNativePanelOrSettings('location')}
-                  className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   {t('Настройки GPS')}
                 </button>
               </div>
 
               {isNativeAndroid && (
-                <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2">
+                <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
                       {t('Платформа ГУ и MCU')}
@@ -1084,13 +1084,13 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#22252D]">
                       <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('Чип / плата')}</div>
                       <div className="font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5 truncate">
                         {headUnitPlatform?.platformChip || t('Стандартный Android')}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#22252D]">
                       <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('Сигнал габаритов (ILL)')}</div>
                       <div className="font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5">
                         {headUnitPlatform?.headlightsOn === true
@@ -1100,7 +1100,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                             : t('Авто / не задан')}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#22252D] border border-zinc-200 dark:border-zinc-700">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#22252D]">
                       <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('Питание ACC')}</div>
                       <div className="font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5">
                         {headUnitPlatform?.accPowered === true
@@ -1154,7 +1154,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 )}
 
                 {isNativeAndroid && capabilities.batteryOptimizationIgnored === false && (
-                  <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-3 text-xs">
+                  <div className="p-3 rounded-2xl bg-amber-500/12 flex items-center justify-between gap-3 text-xs">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <BatteryCharging className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                       <div className="min-w-0">
@@ -1211,7 +1211,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     handleClose();
                     onDisplayOff();
                   }}
-                  className="min-h-[82px] p-2.5 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
+                  className="min-h-[82px] p-2.5 rounded-2xl bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
                 >
                   <MonitorOff className="w-5 h-5" />
                   <span className="text-[11px] font-medium truncate max-w-full">{t('Экран выкл.')}</span>
@@ -1220,10 +1220,10 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 <button
                   type="button"
                   onClick={cycleThemeMode}
-                  className={`min-h-[82px] p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
+                  className={`min-h-[82px] p-2.5 rounded-2xl flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
                     isDark
-                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                      : 'bg-zinc-50 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
+                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                      : 'bg-zinc-50 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
                   }`}
                 >
                   {isDark ? <Moon className="w-5 h-5" fill="currentColor" /> : <Sun className="w-5 h-5" fill="currentColor" />}
@@ -1236,7 +1236,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     handleClose();
                     onOpenSettings();
                   }}
-                  className="min-h-[82px] p-2.5 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
+                  className="min-h-[82px] p-2.5 rounded-2xl bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
                 >
                   <Settings className="w-5 h-5" />
                   <span className="text-[11px] font-medium truncate max-w-full">{t('Настройки')}</span>
@@ -1247,10 +1247,10 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   onClick={() =>
                     setPendingPowerAction((prev) => (prev === 'reboot' ? null : 'reboot'))
                   }
-                  className={`min-h-[82px] p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
+                  className={`min-h-[82px] p-2.5 rounded-2xl flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
                     pendingPowerAction === 'reboot'
-                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
-                      : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200'
+                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                      : 'bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200'
                   }`}
                 >
                   <RotateCw className="w-5 h-5" />
@@ -1262,17 +1262,16 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   onClick={() =>
                     setPendingPowerAction((prev) => (prev === 'shutdown' ? null : 'shutdown'))
                   }
-                  className={`min-h-[82px] p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer col-span-2 sm:col-span-1 ${
+                  className={`min-h-[82px] p-2.5 rounded-2xl flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer col-span-2 sm:col-span-1 ${
                     pendingPowerAction === 'shutdown'
                       ? ''
-                      : 'bg-zinc-50 dark:bg-[#333742] border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
+                      : 'bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
                   }`}
                   style={
                     pendingPowerAction === 'shutdown'
                       ? {
                           backgroundColor: 'var(--accent-color)',
                           color: 'var(--accent-contrast)',
-                          borderColor: 'var(--accent-color)',
                         }
                       : undefined
                   }
@@ -1295,7 +1294,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
               </div>
 
               {pendingPowerAction && (
-                <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
+                <div className="p-3 rounded-2xl bg-zinc-100 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100">
                     {pendingPowerAction === 'reboot'
                       ? t('Перезагрузить головное устройство?')
@@ -1305,7 +1304,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setPendingPowerAction(null)}
-                      className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                      className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
                       {t('Отмена')}
                     </button>

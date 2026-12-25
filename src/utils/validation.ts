@@ -51,7 +51,6 @@ import type {
 
 const VALID_THEME_MODES: ThemeMode[] = ['auto-time', 'light', 'dark'];
 const VALID_BACKGROUND_STYLES: BackgroundStyle[] = [
-  'matte-black',
   'aero',
   'wave',
   'circuit',
@@ -60,6 +59,7 @@ const VALID_BACKGROUND_STYLES: BackgroundStyle[] = [
   'radar',
   'horizon',
   'orbit',
+  'dragon',
 ];
 const VALID_DOCK_STYLES: DockStyle[] = ['classic', 'm3-expressive'];
 const VALID_DOCK_POSITIONS: DockPosition[] = ['bottom', 'left', 'right'];
@@ -1101,12 +1101,12 @@ export function sanitizeLauncherSettings(
         input.swipeGestures?.leftZoneAction &&
         VALID_VERTICAL_SWIPE_ACTIONS.includes(input.swipeGestures.leftZoneAction)
           ? input.swipeGestures.leftZoneAction
-          : (defaults.swipeGestures?.leftZoneAction ?? 'brightness'),
+          : (defaults.swipeGestures?.leftZoneAction ?? 'volume'),
       rightZoneAction:
         input.swipeGestures?.rightZoneAction &&
         VALID_VERTICAL_SWIPE_ACTIONS.includes(input.swipeGestures.rightZoneAction)
           ? input.swipeGestures.rightZoneAction
-          : (defaults.swipeGestures?.rightZoneAction ?? 'volume'),
+          : (defaults.swipeGestures?.rightZoneAction ?? 'brightness'),
       horizontalAction:
         input.swipeGestures?.horizontalAction &&
         VALID_HORIZONTAL_SWIPE_ACTIONS.includes(input.swipeGestures.horizontalAction)

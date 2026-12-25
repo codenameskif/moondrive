@@ -205,7 +205,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
  onClick={(e) => e.stopPropagation()}
  >
  {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-zinc-200/80 dark:border-zinc-700/80 shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 shrink-0">
  <div className="flex items-center gap-2.5 min-w-0">
  <span
  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
@@ -325,9 +325,9 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
  cell.isToday || isSelected
  ? ''
  : hasWinterTire
- ? 'bg-sky-500/14 border border-sky-500/45'
+ ? 'bg-sky-500/18'
  : hasSummerTire
- ? 'bg-amber-500/14 border border-amber-500/45'
+ ? 'bg-amber-500/18'
  : 'hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70';
 
  const textClass =
@@ -535,7 +535,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
  )}
 
  {/* Add Reminder Form */}
-              <div className="pt-1.5 border-t border-zinc-200/80 dark:border-zinc-700/80 space-y-2">
+              <div className="pt-1.5 space-y-2">
  <div className="flex flex-wrap items-center gap-1.5">
  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mr-0.5">
  {t('Быстро:')}

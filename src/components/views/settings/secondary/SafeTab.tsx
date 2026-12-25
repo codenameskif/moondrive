@@ -388,31 +388,6 @@ export const SafeTab: React.FC<SafeTabProps> = ({
             }
           />
 
-          {(() => {
-            const isEcoEnabled = safety.ecoScoreEnabled ?? true;
-            const isBottomRowPreset = settings.launcherLayout.homePreset === 'bottom-row';
-            const canShowHomeEco = isEcoEnabled && isBottomRowPreset;
-            const ecoHint = !isEcoEnabled
-              ? t('Сначала включите «Оценка плавности вождения (Eco-score)»')
-              : !isBottomRowPreset
-                ? t('Доступно только для «Макет 1 · Три виджета внизу»')
-                : t('Прозрачный виджет в верхней зоне главного экрана без фона и рамки');
-            return (
-              <ToggleCard
-                label={t('Показывать Эко-рейтинг на главном экране')}
-                hint={ecoHint}
-                disabled={!canShowHomeEco}
-                checked={canShowHomeEco && settings.launcherLayout.showHomeEco}
-                onChange={(showHomeEco) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    launcherLayout: { ...p.launcherLayout, showHomeEco },
-                  }))
-                }
-              />
-            );
-          })()}
-
           <ToggleCard
             label={t('Таймер усталости с напоминанием об отдыхе')}
             hint={t(

@@ -213,7 +213,7 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  </div>
  </div>
  </div>
-          <div className="grid grid-cols-3 gap-1.5 border-t border-zinc-100 dark:border-zinc-700/80 pt-1.5 shrink-0">
+          <div className="grid grid-cols-3 gap-1.5 pt-1.5 shrink-0">
  <div className="min-w-0">
  <div className="text-[8px] text-zinc-500 dark:text-zinc-400 leading-none truncate">
  {t('Топливо')}

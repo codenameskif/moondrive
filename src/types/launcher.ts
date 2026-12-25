@@ -1,6 +1,5 @@
 export type ThemeMode = 'auto-time' | 'light' | 'dark';
 export type BackgroundStyle =
-  | 'matte-black'
   | 'aero'
   | 'wave'
   | 'circuit'
@@ -8,7 +7,8 @@ export type BackgroundStyle =
   | 'hex'
   | 'radar'
   | 'horizon'
-  | 'orbit';
+  | 'orbit'
+  | 'dragon';
 export type DockStyle = 'classic' | 'm3-expressive';
 export type DockPosition = 'bottom' | 'left' | 'right';
 export type AccentColor =

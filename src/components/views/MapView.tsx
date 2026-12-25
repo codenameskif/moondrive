@@ -1319,10 +1319,10 @@ export const MapView: React.FC<MapViewProps> = ({
   }, []);
 
   const surfaceCls =
-    'bg-white/94 dark:bg-[#19202d]/92 text-zinc-900 dark:text-zinc-100 shadow-[0_8px_28px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_34px_rgba(0,0,0,0.52)] backdrop-blur-md';
+    'bg-[#0d1118]/74 text-zinc-100 shadow-[0_10px_30px_rgba(0,0,0,0.42)] backdrop-blur-md';
 
   const controlBtnCls =
-    'w-11 h-11 rounded-2xl flex items-center justify-center car-transition cursor-pointer active:scale-95';
+    'w-12 h-12 rounded-2xl flex items-center justify-center car-transition cursor-pointer active:scale-95';
 
   return (
     <section
@@ -1372,9 +1372,9 @@ export const MapView: React.FC<MapViewProps> = ({
         data-gesture-ignore="true"
         style={{
           left: 12 + insetLeft,
-          width: `min(${destination && !searchOpen && !assigningShortcutId ? 460 : 416}px, calc(100% - ${236 + insetLeft + insetRight}px))`,
+          width: `min(${destination && !searchOpen && !assigningShortcutId ? 460 : 416}px, calc(100% - ${244 + insetLeft + insetRight}px))`,
         }}
-        className="pointer-events-none absolute top-3 z-10 flex flex-col gap-1.5"
+        className="dark pointer-events-none absolute top-3 z-10 flex flex-col gap-1.5"
       >
         {/* Search Input (collapses into the route card while a route is active) */}
         {(!destination || searchOpen || Boolean(assigningShortcutId)) && (
@@ -1570,14 +1570,14 @@ export const MapView: React.FC<MapViewProps> = ({
           !pickMode && (
             <div
               role="status"
-              className={`pointer-events-auto rounded-2xl px-3 py-2 flex items-center gap-2.5 backdrop-blur-md shadow-[0_6px_22px_rgba(15,23,42,0.14)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.4)] ${
+              className={`pointer-events-auto rounded-2xl px-3 py-2 flex items-center gap-2.5 backdrop-blur-md shadow-[0_10px_28px_rgba(0,0,0,0.38)] ${
                 roadWeatherAlert.kind === 'ice'
-                  ? 'bg-sky-500/20 dark:bg-sky-500/24 text-sky-950 dark:text-sky-100 ring-1 ring-inset ring-sky-400/45'
+                  ? 'bg-sky-950/78 text-sky-100'
                   : roadWeatherAlert.kind === 'storm'
-                    ? 'bg-indigo-500/20 dark:bg-indigo-500/24 text-indigo-950 dark:text-indigo-100 ring-1 ring-inset ring-indigo-400/40'
+                    ? 'bg-indigo-950/78 text-indigo-100'
                     : roadWeatherAlert.kind === 'fog'
-                      ? 'bg-amber-500/18 dark:bg-amber-500/22 text-amber-950 dark:text-amber-100 ring-1 ring-inset ring-amber-400/35'
-                      : 'bg-white/88 dark:bg-[#1f232c]/88 text-zinc-800 dark:text-zinc-100 ring-1 ring-inset ring-zinc-300/60 dark:ring-white/10'
+                      ? 'bg-amber-950/78 text-amber-100'
+                      : 'bg-[#0d1118]/76 text-zinc-100'
               }`}
             >
               {roadWeatherAlert.kind === 'ice' ? (
@@ -1927,7 +1927,7 @@ export const MapView: React.FC<MapViewProps> = ({
           right: 12 + insetRight,
           bottom: 12 + insetBottom,
         }}
-        className="pointer-events-none absolute z-10 flex items-end justify-between gap-2.5 flex-wrap sm:flex-nowrap"
+        className="dark pointer-events-none absolute z-10 flex items-end justify-between gap-2.5 flex-wrap sm:flex-nowrap"
       >
         <div className="flex flex-col items-start gap-2 shrink-0">
           {signToast && (
@@ -1975,20 +1975,20 @@ export const MapView: React.FC<MapViewProps> = ({
               </div>
 
               {(formattedCurrentTemp || osmRoadInfo?.streetName) && (
-                <div className="flex flex-col items-start gap-0.5 text-zinc-900 dark:text-zinc-100 drop-shadow-[0_1px_6px_rgba(255,255,255,0.85)] dark:drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] select-none min-w-0">
+                <div className="flex flex-col items-start gap-1 select-none min-w-0">
                   {formattedCurrentTemp && (
                     <div
                       title={weather ? describeWmoCode(weather.weatherCode) : t('Температура')}
-                      className="flex items-center gap-1.5 shrink-0"
+                      className="flex items-center gap-1.5 shrink-0 rounded-full bg-black/55 text-white backdrop-blur-md px-3 py-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.28)]"
                     >
-                      {weather && renderWeatherGlyph(weather.weatherCode, weather.isDay, 'w-5 h-5 shrink-0 opacity-90')}
-                      <span className="font-mono-tabular text-lg font-bold leading-none">
+                      {weather && renderWeatherGlyph(weather.weatherCode, weather.isDay, 'w-5 h-5 shrink-0 text-white/95')}
+                      <span className="font-mono-tabular text-base font-bold leading-none whitespace-nowrap">
                         {formattedCurrentTemp}
                       </span>
                     </div>
                   )}
                   {osmRoadInfo?.streetName && (
-                    <span className="hidden md:block max-w-[180px] text-xs font-semibold opacity-85 truncate">
+                    <span className="hidden md:block max-w-[180px] rounded-full bg-black/55 text-white/95 backdrop-blur-md px-2.5 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.28)] text-xs font-semibold truncate">
                       {osmRoadInfo.streetName}
                     </span>
                   )}
@@ -2268,8 +2268,8 @@ export const MapView: React.FC<MapViewProps> = ({
                   onClick={() => handleShortcutClick(item)}
                   className={`h-10 px-2.5 sm:px-3 rounded-xl flex items-center gap-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap car-transition cursor-pointer active:scale-95 shrink-0 ${
                     isAssigningThis
-                      ? 'bg-[var(--accent-color)] text-white ring-2 ring-white/60'
-                      : 'text-zinc-800 dark:text-zinc-100 hover:bg-zinc-200/75 dark:hover:bg-white/10'
+                      ? 'bg-[var(--accent-color)] text-white'
+                      : 'text-zinc-100 hover:bg-white/10'
                   }`}
                 >
                   <ShortcutGlyph kind={item.kind} />

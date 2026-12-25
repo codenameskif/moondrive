@@ -1,4 +1,6 @@
 import React from 'react';
+import dragonDarkBgUrl from '../assets/images/moondrive_dragon_sharp_dark_v2.jpg';
+import dragonLightBgUrl from '../assets/images/moondrive_dragon_sharp_light_v2.jpg';
 import type { BackgroundStyle } from '../types/launcher';
 
 interface LauncherBackgroundProps {
@@ -190,8 +192,57 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = React.memo(
         : 0.54;
   const op = (base: number) => Math.min(0.92, Number((base * boost).toFixed(3)));
 
-  if (style === 'matte-black') {
-    return <div aria-hidden="true" className="w-full h-full bg-[#121212]" />;
+  if (style === 'dragon') {
+    return (
+      <div
+        aria-hidden="true"
+        className="relative w-full h-full overflow-hidden bg-[#f2f2f0] dark:bg-[#111619]"
+      >
+        {/* Light Theme Sumi-e Dragon */}
+        <img
+          src={dragonLightBgUrl}
+          alt=""
+          referrerPolicy="no-referrer"
+          className={`block dark:hidden w-full h-full object-cover object-[58%_45%] select-none pointer-events-none ${
+            preview ? 'opacity-100' : isDriving ? 'opacity-58' : 'opacity-82'
+          }`}
+        />
+        {preview ? (
+          <div className="block dark:hidden pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(242,242,240,0)_56%,rgba(242,242,240,0.18)_100%)]" />
+        ) : (
+          <>
+            <div
+              className={`block dark:hidden pointer-events-none absolute inset-0 ${
+                isDriving ? 'bg-[#f2f2f0]/38' : 'bg-[#f2f2f0]/18'
+              }`}
+            />
+            <div className="block dark:hidden pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(242,242,240,0.16)_0%,rgba(242,242,240,0)_22%,rgba(242,242,240,0.14)_68%,rgba(242,242,240,0.52)_100%)]" />
+          </>
+        )}
+
+        {/* Dark Theme Ink-Wave Dragon */}
+        <img
+          src={dragonDarkBgUrl}
+          alt=""
+          referrerPolicy="no-referrer"
+          className={`hidden dark:block w-full h-full object-cover object-[58%_45%] select-none pointer-events-none ${
+            preview ? 'opacity-100' : isDriving ? 'opacity-58' : 'opacity-82'
+          }`}
+        />
+        {preview ? (
+          <div className="hidden dark:block pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(17,22,25,0)_56%,rgba(17,22,25,0.2)_100%)]" />
+        ) : (
+          <>
+            <div
+              className={`hidden dark:block pointer-events-none absolute inset-0 ${
+                isDriving ? 'bg-[#111619]/38' : 'bg-[#111619]/18'
+              }`}
+            />
+            <div className="hidden dark:block pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(17,22,25,0.22)_0%,rgba(17,22,25,0)_22%,rgba(17,22,25,0.1)_68%,rgba(17,22,25,0.52)_100%)]" />
+          </>
+        )}
+      </div>
+    );
   }
 
   if (style === 'wave') {

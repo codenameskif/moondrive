@@ -74,8 +74,8 @@ export const MapControlsRail = React.memo<MapControlsRailProps>(({
     {/* Top-Right Horizontal Compass, Layer & Offline Strip */}
     <div
       data-gesture-ignore="true"
-      style={{ right: 64 + insetRight }}
-      className="absolute top-3 z-10 flex items-center gap-2"
+      style={{ right: 68 + insetRight }}
+      className="dark absolute top-3 z-10 flex items-center gap-2"
     >
       <MapCompassBadge
         mapBearingDeg={mapBearingDeg}
@@ -123,7 +123,7 @@ export const MapControlsRail = React.memo<MapControlsRailProps>(({
     <div
       data-gesture-ignore="true"
       style={{ right: 12 + insetRight }}
-      className="absolute top-3 z-10 flex flex-col gap-2"
+      className="dark absolute top-3 z-10 flex flex-col gap-2"
     >
       <button
         type="button"
@@ -144,17 +144,17 @@ export const MapControlsRail = React.memo<MapControlsRailProps>(({
           onClick={() => onZoom(1)}
           aria-label={t('Увеличить')}
           title={t('Увеличить')}
-          className="w-11 h-11 flex items-center justify-center hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 cursor-pointer active:scale-95"
+          className="w-12 h-12 flex items-center justify-center hover:bg-white/12 cursor-pointer active:scale-95"
         >
           <Plus className="w-5 h-5" />
         </button>
-        <div className="h-px mx-2.5 bg-zinc-300/60 dark:bg-white/10" />
+        <div className="h-px mx-2.5 bg-white/12" />
         <button
           type="button"
           onClick={() => onZoom(-1)}
           aria-label={t('Уменьшить')}
           title={t('Уменьшить')}
-          className="w-11 h-11 flex items-center justify-center hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 cursor-pointer active:scale-95"
+          className="w-12 h-12 flex items-center justify-center hover:bg-white/12 cursor-pointer active:scale-95"
         >
           <Minus className="w-5 h-5" />
         </button>

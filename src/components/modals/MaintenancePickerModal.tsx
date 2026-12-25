@@ -227,7 +227,7 @@ export const MaintenancePickerModal: React.FC<MaintenancePickerModalProps> = ({
  {/* Свой пункт */}
  <form
  onSubmit={handleAddCustom}
-          className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-700/80 flex flex-wrap sm:flex-nowrap items-center gap-2"
+          className="mt-3 pt-3 flex flex-wrap sm:flex-nowrap items-center gap-2"
  >
  <input
  type="text"

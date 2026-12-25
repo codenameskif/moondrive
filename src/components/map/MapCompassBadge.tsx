@@ -36,8 +36,8 @@ export const MapCompassBadge = React.memo<MapCompassBadgeProps>(
         onClick={onResetNorth}
         aria-label={ariaLabel}
         title={ariaLabel}
-        className={`h-11 rounded-2xl px-2.5 flex items-center gap-1.5 car-transition cursor-pointer active:scale-95 shrink-0 ${surfaceCls} ${
-          isRotated ? 'ring-2 ring-[var(--accent-color)]/70' : ''
+        className={`h-12 rounded-2xl px-3 flex items-center gap-2 car-transition cursor-pointer active:scale-95 shrink-0 ${surfaceCls} ${
+          isRotated ? 'text-[var(--accent-color)]' : ''
         }`}
       >
         <svg

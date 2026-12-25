@@ -36,8 +36,8 @@ interface GesturesTabProps {
 
 const FALLBACK_GESTURES: SwipeGesturesSettings = DEFAULT_SETTINGS.swipeGestures ?? {
   enabled: true,
-  leftZoneAction: 'brightness',
-  rightZoneAction: 'volume',
+  leftZoneAction: 'volume',
+  rightZoneAction: 'brightness',
   horizontalAction: 'track',
   zoneSplit: 'half',
   sensitivity: 'medium',

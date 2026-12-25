@@ -32,8 +32,8 @@ export type GestureHudState =
 
 const DEFAULT_GESTURE_CONFIG: SwipeGesturesSettings = {
   enabled: true,
-  leftZoneAction: 'brightness',
-  rightZoneAction: 'volume',
+  leftZoneAction: 'volume',
+  rightZoneAction: 'brightness',
   horizontalAction: 'track',
   zoneSplit: 'half',
   sensitivity: 'medium',

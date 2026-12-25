@@ -277,7 +277,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  onClick={(e) => e.stopPropagation()}
  >
  {/* Header + Segmented Switch */}
-        <div className="px-4 sm:px-5 pt-3.5 sm:pt-4 pb-3 space-y-3 shrink-0 bg-zinc-50/80 dark:bg-[#333742]/45 border-b border-zinc-200 dark:border-zinc-700/80">
+        <div className="px-4 sm:px-5 pt-3.5 sm:pt-4 pb-3 space-y-3 shrink-0 bg-zinc-50/80 dark:bg-[#333742]/45">
  <div className="flex items-center justify-between gap-3">
  <div className="flex items-center gap-2.5 min-w-0">
  <div className="w-10 h-10 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center shrink-0">
@@ -436,7 +436,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  })}
  </div>
  ) : (
-                  <div className="px-4 py-4 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="px-4 py-4 rounded-2xl bg-zinc-100/80 dark:bg-[#333742]/45 text-xs text-zinc-500 dark:text-zinc-400">
  {btScanState?.scanning
  ? t('Поиск Bluetooth-устройств поблизости...')
  : t('Нажмите «Найти устройства» для поиска телефонов, гарнитур и адаптеров OBD-II.')}
@@ -511,7 +511,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  })}
  </div>
  ) : (
-                  <div className="px-4 py-4 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="px-4 py-4 rounded-2xl bg-zinc-100/80 dark:bg-[#333742]/45 text-xs text-zinc-500 dark:text-zinc-400">
  {isNativeAndroid
  ? t('Нет спаренных устройств Android Bluetooth.')
  : t('Системное сопряжение Bluetooth выполняется внутри Android APK.')}
@@ -612,7 +612,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  </div>
  </div>
 
-                <div className="pt-2 border-t border-zinc-200/80 dark:border-zinc-700/80 flex items-center justify-between gap-3">
+                <div className="pt-2 flex items-center justify-between gap-3">
  <div className="min-w-0">
  <div className="text-xs font-semibold">{t('Автопереподключение OBD-II')}</div>
  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -764,7 +764,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  })}
  </div>
  ) : (
-                    <div className="px-4 py-4 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-xs text-zinc-500 dark:text-zinc-400">
+                    <div className="px-4 py-4 rounded-2xl bg-zinc-100/80 dark:bg-[#333742]/45 text-xs text-zinc-500 dark:text-zinc-400">
  {bleScanState.scanning
  ? t('Поиск BLE / SPP адаптеров ELM327...')
  : t('Нажмите «Найти BLE / BT OBD», чтобы выбрать адаптер ELM327 и запомнить его для автоподключения.')}
@@ -822,7 +822,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  </div>
 
  {/* Live 4-Tire Readout Strip */}
-                <div className="grid grid-cols-4 gap-2 pt-2 border-t border-zinc-200/80 dark:border-zinc-700/80">
+                <div className="grid grid-cols-4 gap-2 pt-2">
  {(['fl', 'fr', 'rl', 'rr'] as const).map((corner) => {
  const labels = { fl: t('ПЛ'), fr: t('ПП'), rl: t('ЗЛ'), rr: t('ЗП') };
  const val = telemetry.tiresBar[corner];
@@ -840,7 +840,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  })}
  </div>
 
-                <div className="pt-2 border-t border-zinc-200/80 dark:border-zinc-700/80 flex items-center justify-between gap-3">
+                <div className="pt-2 flex items-center justify-between gap-3">
  <div className="min-w-0">
  <div className="text-xs font-semibold">{t('Автопереподключение BLE TPMS')}</div>
  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -934,7 +934,7 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
  })}
  </div>
  ) : (
-                    <div className="px-4 py-4 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-xs text-zinc-500 dark:text-zinc-400">
+                    <div className="px-4 py-4 rounded-2xl bg-zinc-100/80 dark:bg-[#333742]/45 text-xs text-zinc-500 dark:text-zinc-400">
  {tpmsScanState.scanning
  ? t('Поиск BLE TPMS поблизости...')
  : t('Нажмите «Найти датчики BLE TPMS» рядом с приёмником или колёсными датчиками.')}

@@ -230,7 +230,7 @@
 
 .md-topbar {
   background-color: var(--md-chrome-bg);
-  border-bottom: 1px solid var(--md-chrome-border);
+  border-bottom: none;
   backdrop-filter: var(--md-chrome-blur);
   -webkit-backdrop-filter: var(--md-chrome-blur);
 }
@@ -288,23 +288,30 @@
 [data-dock-over-map="true"] .md-sidedock-right,
 [data-dock-over-map="true"] .md-bottomdock,
 [data-dock-over-map="true"] .m3e-dock-island {
-  background-color: rgba(255, 255, 255, 0.72);
+  background-color: rgba(13, 17, 24, 0.72);
+  color: #f4f4f5;
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+[data-dock-over-map="true"] .md-sidedock-left button:not(.m3e-dock-btn-active):not(.md-dock-btn-active),
+[data-dock-over-map="true"] .md-sidedock-right button:not(.m3e-dock-btn-active):not(.md-dock-btn-active),
+[data-dock-over-map="true"] .md-bottomdock button:not(.m3e-dock-btn-active):not(.md-dock-btn-active) {
+  color: rgba(244, 244, 245, 0.85);
 }
 
 .dark [data-dock-over-map="true"] .md-sidedock-left,
 .dark [data-dock-over-map="true"] .md-sidedock-right,
 .dark [data-dock-over-map="true"] .md-bottomdock,
 .dark [data-dock-over-map="true"] .m3e-dock-island {
-  background-color: rgba(18, 18, 18, 0.78);
+  background-color: rgba(13, 17, 24, 0.76);
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 
 .md-card {
   background-color: var(--md-card-bg);
-  border: var(--md-card-border-width, 1px) solid var(--md-card-border);
+  border: none;
   border-radius: var(--md-card-radius);
   box-shadow: var(--md-card-shadow);
   backdrop-filter: var(--md-card-blur);
@@ -313,7 +320,7 @@
 
 .md-card-lg {
   background-color: var(--md-card-bg);
-  border: var(--md-card-border-width, 1px) solid var(--md-card-border);
+  border: none;
   border-radius: var(--md-card-radius-lg);
   box-shadow: var(--md-card-shadow);
   backdrop-filter: var(--md-card-blur);
@@ -351,7 +358,7 @@
 
 .md-tile {
   background-color: var(--md-tile-bg);
-  border: 1px solid var(--md-tile-border);
+  border: none;
 }
 
 .md-tile-hover:hover {

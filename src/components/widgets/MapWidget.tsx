@@ -541,11 +541,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
       {/* Top Header inside map viewport */}
       <div className="absolute inset-x-0 top-0 z-20 p-3 flex items-center justify-between gap-2 pointer-events-none">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span
-            className={`w-6 h-6 rounded-lg backdrop-blur-sm grid place-items-center shrink-0 ${
-              isDark ? 'bg-black/45' : 'bg-white/85 shadow-xs'
-            }`}
-          >
+          <span className="w-6 h-6 rounded-lg bg-black/55 backdrop-blur-md grid place-items-center shrink-0">
             {hasActiveRoute ? (
               <Route className="w-3.5 h-3.5 text-[var(--accent-color)]" />
             ) : (
@@ -553,20 +549,12 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
             )}
           </span>
           <span
-            className={`text-xs font-bold tracking-tight truncate ${
-              isDark ? 'text-white drop-shadow-xs' : 'text-zinc-900'
-            }`}
+            className={`text-xs font-bold tracking-tight truncate px-2 py-0.5 rounded-lg bg-black/55 text-white backdrop-blur-md`}
           >
             {t('Карта')}
           </span>
           {size === 'compact' && routeMetricsLabel && (
-            <span
-              className={`px-2 py-0.5 rounded-lg text-[10px] font-mono-tabular font-semibold backdrop-blur-sm truncate ${
-                isDark
-                  ? 'bg-[#1A1A1A]/85 text-zinc-100'
-                  : 'bg-white/90 text-zinc-900 shadow-xs'
-              }`}
-            >
+            <span className="px-2 py-0.5 rounded-lg text-[10px] font-mono-tabular font-semibold bg-black/58 text-white backdrop-blur-md truncate">
               {routeMetricsLabel}
               {routeEtaMetrics?.etaTimeText ? ` · ${routeEtaMetrics.etaTimeText}` : ''}
             </span>
@@ -576,11 +564,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
         <div className="flex items-center gap-1.5 pointer-events-none">
           <span
             title={t('Компас')}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-mono-tabular font-semibold backdrop-blur-sm pointer-events-none ${
-              isDark
-                ? 'bg-[#1A1A1A]/80 text-zinc-100'
-                : 'bg-white/85 text-zinc-800 shadow-xs'
-            }`}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-mono-tabular font-semibold bg-black/58 text-white backdrop-blur-md pointer-events-none"
           >
             <Compass
               className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0"
@@ -672,13 +656,9 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
               </span>
             )}
             {displaySpeed !== null && (
-              <span
-                className={`px-2 py-1 rounded-lg text-xs font-mono-tabular font-bold backdrop-blur-sm ${
-                  isDark ? 'bg-[#1A1A1A]/85 text-white' : 'bg-white/90 text-zinc-900 shadow-xs'
-                }`}
-              >
+              <span className="px-2 py-1 rounded-lg text-xs font-mono-tabular font-bold bg-black/58 text-white backdrop-blur-md">
                 {displaySpeed}{' '}
-                <span className="text-[10px] font-medium opacity-75">{speedUnitText}</span>
+                <span className="text-[10px] font-medium opacity-80">{speedUnitText}</span>
               </span>
             )}
           </div>

@@ -187,7 +187,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                   }
                   className={`p-3.5 rounded-xl text-left cursor-pointer car-transition space-y-2.5 ${
                     selected
-                      ? 'bg-zinc-100 dark:bg-[#262626] ring-1 ring-[var(--accent-color)]/45'
+                      ? 'bg-zinc-100 dark:bg-[#262626]'
                       : 'bg-zinc-50/90 dark:bg-[#1E1E1E] hover:bg-zinc-100/70 dark:hover:bg-[#252525]'
                   }`}
                 >
@@ -271,7 +271,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                     }
                     className={`p-3.5 rounded-xl text-left cursor-pointer car-transition space-y-2.5 ${
                       selected
-                        ? 'bg-zinc-100 dark:bg-[#262626] ring-1 ring-[var(--accent-color)]/45'
+                        ? 'bg-zinc-100 dark:bg-[#262626]'
                         : 'bg-zinc-50/90 dark:bg-[#1E1E1E] hover:bg-zinc-100/70 dark:hover:bg-[#252525]'
                     }`}
                   >
@@ -319,14 +319,14 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
           {(() => {
             const bgOptions = [
               {
-                id: 'matte-black' as BackgroundStyle,
-                title: t('Без фона'),
-                desc: t('Чёрный матовый'),
-              },
-              {
                 id: 'orbit' as BackgroundStyle,
                 title: t('Орбита'),
                 desc: t('Сферические орбиты и спутники'),
+              },
+              {
+                id: 'dragon' as BackgroundStyle,
+                title: t('Дракон'),
+                desc: t('Тушь, волны и коралловый акцент'),
               },
               {
                 id: 'aero' as BackgroundStyle,
@@ -387,7 +387,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                       }
                       className={`p-2 rounded-xl text-left flex flex-col gap-2 cursor-pointer car-transition ${
                         selected
-                          ? 'bg-zinc-100 dark:bg-[#262626] ring-1 ring-[var(--accent-color)]/45'
+                          ? 'bg-zinc-100 dark:bg-[#262626]'
                           : 'bg-zinc-50/90 dark:bg-[#1E1E1E] hover:bg-zinc-100/70 dark:hover:bg-[#252525]'
                       }`}
                     >
@@ -471,7 +471,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                       }
                       className={`p-3.5 rounded-xl text-left cursor-pointer car-transition space-y-2.5 ${
                         selected
-                          ? 'bg-zinc-100 dark:bg-[#262626] ring-1 ring-[var(--accent-color)]/45'
+                          ? 'bg-zinc-100 dark:bg-[#262626]'
                           : 'bg-zinc-50/90 dark:bg-[#1E1E1E] hover:bg-zinc-100/70 dark:hover:bg-[#252525]'
                       }`}
                     >
@@ -603,7 +603,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                       }
                       className={`p-3.5 rounded-xl text-left cursor-pointer car-transition space-y-2.5 ${
                         selected
-                          ? 'bg-zinc-100 dark:bg-[#262626] ring-1 ring-[var(--accent-color)]/45'
+                          ? 'bg-zinc-100 dark:bg-[#262626]'
                           : 'bg-zinc-50/90 dark:bg-[#1E1E1E] hover:bg-zinc-100/70 dark:hover:bg-[#252525]'
                       }`}
                     >
@@ -999,7 +999,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                   }
                   className={`min-h-[44px] px-3 rounded-xl flex items-center justify-between gap-2 text-xs font-medium cursor-pointer car-transition ${
                     selected
-                      ? 'bg-zinc-100 dark:bg-[#262626] ring-1 ring-[var(--accent-color)]/45'
+                      ? 'bg-zinc-100 dark:bg-[#262626]'
                       : 'bg-zinc-50/90 dark:bg-[#1E1E1E] hover:bg-zinc-100/70 dark:hover:bg-[#252525]'
                   }`}
                 >

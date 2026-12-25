@@ -207,7 +207,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
  {problem.detail}
  </div>
  {problem.highlights && problem.highlights.length > 0 && (
-                      <ul className="mt-1.5 pt-1.5 border-t border-zinc-200/70 dark:border-zinc-700/60 space-y-1">
+                      <ul className="mt-1.5 pt-1.5 space-y-1">
  {problem.highlights.map((item, idx) => (
  <li
  key={`${problem.id}-h-${idx}`}
@@ -283,7 +283,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
  )}
 
  {hasFatigueControls && (
-                      <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-700/60 flex flex-wrap items-center gap-2">
+                      <div className="pt-2 flex flex-wrap items-center gap-2">
  {onMarkRested && (
  <button
  type="button"
@@ -312,7 +312,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
  )}
 
  {nearbyPoiEnabled && problem.poiKind && (
-                      <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-700/60 space-y-1.5">
+                      <div className="pt-2 space-y-1.5">
  <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
  <span>{poiHeading}</span>
  {navigatorLabel && <span>{navigatorLabel}</span>}

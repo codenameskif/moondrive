@@ -210,7 +210,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
  </div>
 
  {/* Footer Actions (large 44px+ driving-safe touch targets) */}
-        <div className="mt-4 pt-3 border-t border-zinc-200 dark:border-zinc-700/80 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="mt-4 pt-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
  <div className="flex flex-wrap items-center gap-2">
  <button
  type="button"

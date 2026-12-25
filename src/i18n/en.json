@@ -243,7 +243,6 @@
   "Бедная топливная смесь по второму ряду цилиндров (Bank 2): слишком много лишнего воздуха или нехватка топлива. В паре с P0171 почти всегда указывает на общую причину до разделения коллектора.": "Lean fuel mixture on Bank 2: too much unmetered air or insufficient fuel. Paired with P0171, it almost always points to a shared intake or fuel supply issue.",
   "Без логотипа": "No logo",
   "Без срока: {}": "Undated: {}",
-  "Без фона": "No background",
   "Без BLE": "No BLE",
   "Безопасное проведение искусственного дыхания при СЛР (минимум 2 шт.).": "Safe rescue breathing during CPR (min. 2 pcs).",
   "Безопасное разрезание плотной одежды и бинтов с тупым концом.": "Safely cutting thick clothing and bandages with blunt tips.",
@@ -757,7 +756,6 @@
   "Доступно для тем «Тёмная» и «Авто»": "Available for \"Dark\" and \"Auto\" themes",
   "Доступно обновление MoonDrive": "MoonDrive update available",
   "Доступно только внутри собранного Android APK": "Available only in compiled Android APK",
-  "Доступно только для «Макет 1 · Три виджета внизу»": "Available only for \"Layout 1 · Three widgets at bottom\"",
   "Доступные рядом ({})": "Available nearby ({})",
   "Дрейф": "Drifting",
   "Дроссель": "Throttle",
@@ -2000,7 +1998,6 @@
   "Показывать только если подключено": "Show only when connected",
   "Показывать фоновый опрос": "Show background polling",
   "Показывать часы": "Show clock",
-  "Показывать Эко-рейтинг на главном экране": "Show Eco-rating on Home screen",
   "Покрывало спасательное изотермическое (160 × 210 см)": "Emergency thermal space blanket (160 × 210 cm)",
   "Полиция": "Police",
   "Полная резервная копия восстановлена (настройки, ТО, контакты, радио, BT и чек-лист)": "Full backup restored (settings, maintenance, contacts, radio, BT, and checklist)",
@@ -2191,7 +2188,6 @@
   "Продолжать движение можно без ограничений. Проверьте крышку бака и клапан адсорбера в свободное время.": "Safe to continue driving without limits. Inspect the gas cap and purge valve at your convenience.",
   "Продолжать поездку можно в спокойном режиме без полной нагрузки и длительной езды на высоких оборотах. Запланируйте проверку впуска и топливоподачи в ближайшее время.": "You can continue driving gently without full load or sustained high RPM. Schedule an intake and fuel-delivery inspection soon.",
   "Проехал": "Distance",
-  "Прозрачный виджет в верхней зоне главного экрана без фона и рамки": "Borderless transparent widget in the upper Home screen zone",
   "Производительность": "Performance",
   "Пропуски зажигания": "Misfire",
   "Пропуски зажигания (несколько цилиндров)": "Random/multiple cylinder misfire detected",
@@ -2518,7 +2514,6 @@
   "Смещение смеси к обеднению: +{}%": "Fuel trim drifting lean: +{}%",
   "Смещение смеси к обогащению: {}%": "Fuel trim drifting rich: {}%",
   "Смотреть": "View",
-  "Сначала включите «Оценка плавности вождения (Eco-score)»": "Enable \"Smooth driving score (Eco-score)\" first",
   "Сначала включите «Пауза медиа при засыпании ГУ (MCU)»": "Enable \"Pause media on head unit sleep (MCU)\" first",
   "Сначала включите «Показывать строку состояния»": "Enable \"Show status bar\" first",
   "снег": "snow",
@@ -2927,7 +2922,6 @@
   "через {} ч": "in {}h",
   "Через панель ОС": "Via OS panel",
   "Через сколько непрерывного движения предложить остановку": "Suggest a rest stop after continuous driving for",
-  "Чёрный матовый": "Matte black",
   "Чип / плата": "Chip / board",
   "Чипсет": "Chipset",
   "Чисто чёрный фон (AMOLED)": "Pure black background (AMOLED)",
@@ -3122,6 +3116,7 @@
   "Демо-поездка (без OBD-адаптера)": "Demo trip (no OBD adapter)",
   "Симулирует движение по маршруту (или городу), скорость, RPM и TPMS без подключённого адаптера": "Simulates route (or city) driving, speed, RPM, and TPMS without an adapter",
   "Запустить": "Start",
-  "прибытие в {}": "arrive {}"
+  "прибытие в {}": "arrive {}",
+  "Дракон": "Dragon",
+  "Тушь, волны и коралловый акцент": "Ink, waves and a coral accent"
 }
-

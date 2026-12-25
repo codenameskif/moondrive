@@ -819,7 +819,7 @@ export const HomeView = React.memo<HomeViewProps>(({
                 : isUltrawide
                   ? 'col-span-full row-start-1 flex items-center justify-between gap-3.5 px-2 py-1 min-w-0'
                   : 'col-span-full md:row-start-1 flex flex-col justify-between gap-2 px-1.5 sm:px-2 lg:px-2.5 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2 min-w-0'
-            } ${backgroundStyle === 'matte-black' ? 'dark text-zinc-100' : ''}`}
+            }`}
           >
             {isUltrawide ? (
               <>
