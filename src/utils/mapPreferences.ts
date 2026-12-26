@@ -178,7 +178,8 @@ export function resolveMapRenderConfig(
   const effectiveGlow = isEco ? false : prefs.markerGlow;
   const effectiveBeam = isEco ? false : prefs.headlightBeam;
 
-  const fadeDurationMs = isEco || !effectiveAnimations ? 0 : isCoarsePointer ? 0 : 140;
+  // Не 0: иначе MapLibre пересчитывает все подписи целиком в одном кадре, без разбиения на части
+  const fadeDurationMs = 100;
   const pixelRatioCap = isEco ? 1 : isMax ? 2 : isCoarsePointer ? 1.25 : 2;
 
   return {

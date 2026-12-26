@@ -1822,10 +1822,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         Math.abs(map.getZoom() - dynamicCameraTarget.zoom) > 0.28;
 
       if (posMoved || bearingMoved || pitchMoved || zoomMoved) {
-        const useAnim = resolveMapRenderConfig(
-          prefsRef.current,
-          isCoarsePointerRef.current,
-        ).effectiveAnimations;
+        // Слежение за машиной всегда плавное: с jumpTo карта при GPS раз в секунду двигается рывками
         const camOpts = {
           center: [effectiveLon, effectiveLat] as [number, number],
           padding: getFollowPadding(),
@@ -1833,11 +1830,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
           ...(zoomMoved && dynamicCameraTarget ? { zoom: dynamicCameraTarget.zoom } : {}),
           ...(shouldRotate ? { bearing: effectiveHeading } : {}),
         };
-        if (useAnim) {
-          map.easeTo({ ...camOpts, duration: 480 });
-        } else {
-          map.jumpTo(camOpts);
-        }
+        map.easeTo({ ...camOpts, duration: 480 });
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
