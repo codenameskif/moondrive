@@ -1,7 +1,6 @@
 import {
   ArrowUp,
   Bookmark,
-  Briefcase,
   Camera,
   CornerUpLeft,
   CornerUpRight,
@@ -15,7 +14,7 @@ import {
   Undo2,
   Wrench,
 } from 'lucide-react';
-import { FuelSolid, HomeSolid, MapPinSolid } from '../icons/SolidIcons';
+import { BriefcaseSolid, FuelSolid, HomeSolid, MapPinSolid } from '../icons/SolidIcons';
 import type { MapShortcutItem, RouteManeuver } from '../../utils/mapRouting';
 import type { RoadWeatherAlertKind } from '../../utils/mapWeather';
 import { t } from '../../utils/i18n';
@@ -52,13 +51,73 @@ export function ManeuverGlyph({
   }
 }
 
-export function ShortcutGlyph({ kind }: { kind: MapShortcutItem['kind'] }) {
-  const cls = 'w-4 h-4 shrink-0';
+export function getShortcutIconColorClass(kind: MapShortcutItem['kind']): string {
+  switch (kind) {
+    case 'home':
+      return 'text-blue-500 dark:text-blue-400';
+    case 'work':
+      return 'text-amber-500 dark:text-amber-400';
+    case 'fuel':
+      return 'text-sky-500 dark:text-sky-400';
+    case 'repair':
+      return 'text-orange-500 dark:text-orange-400';
+    case 'parking':
+      return 'text-indigo-500 dark:text-indigo-400';
+    case 'car_wash':
+      return 'text-cyan-500 dark:text-cyan-400';
+    case 'tyres':
+      return 'text-slate-600 dark:text-slate-300';
+    case 'pharmacy':
+      return 'text-emerald-500 dark:text-emerald-400';
+    case 'hospital':
+      return 'text-rose-500 dark:text-rose-400';
+    case 'custom':
+    default:
+      return 'text-[var(--accent-color)]';
+  }
+}
+
+export function getShortcutBadgeBgClass(kind: MapShortcutItem['kind']): string {
+  switch (kind) {
+    case 'home':
+      return 'bg-blue-500/12 dark:bg-blue-400/18';
+    case 'work':
+      return 'bg-amber-500/14 dark:bg-amber-400/18';
+    case 'fuel':
+      return 'bg-sky-500/12 dark:bg-sky-400/18';
+    case 'repair':
+      return 'bg-orange-500/12 dark:bg-orange-400/18';
+    case 'parking':
+      return 'bg-indigo-500/12 dark:bg-indigo-400/18';
+    case 'car_wash':
+      return 'bg-cyan-500/12 dark:bg-cyan-400/18';
+    case 'tyres':
+      return 'bg-slate-500/12 dark:bg-slate-400/18';
+    case 'pharmacy':
+      return 'bg-emerald-500/12 dark:bg-emerald-400/18';
+    case 'hospital':
+      return 'bg-rose-500/12 dark:bg-rose-400/18';
+    case 'custom':
+    default:
+      return 'bg-zinc-200/75 dark:bg-white/10';
+  }
+}
+
+export function ShortcutGlyph({
+  kind,
+  colored = true,
+  className = 'w-4 h-4 shrink-0',
+}: {
+  kind: MapShortcutItem['kind'];
+  colored?: boolean;
+  className?: string;
+}) {
+  const cls = `${className}${colored ? ` ${getShortcutIconColorClass(kind)}` : ''}`;
   switch (kind) {
     case 'home':
       return <HomeSolid className={cls} />;
     case 'work':
-      return <Briefcase className={cls} />;
+      return <BriefcaseSolid className={cls} />;
     case 'fuel':
       return <FuelSolid className={cls} />;
     case 'repair':

@@ -33,11 +33,11 @@ export const MapCompassBadge = React.memo<MapCompassBadgeProps>(
         onClick={onResetNorth}
         aria-label={ariaLabel}
         title={ariaLabel}
-        className={`w-[52px] h-[52px] rounded-full flex items-center justify-center car-transition cursor-pointer active:scale-95 shrink-0 ${surfaceCls}`}
+        className={`w-[40px] h-[40px] rounded-full flex items-center justify-center car-transition cursor-pointer active:scale-95 shrink-0 ${surfaceCls}`}
       >
         <svg
-          width="24"
-          height="24"
+          width="19"
+          height="19"
           viewBox="0 0 28 28"
           aria-hidden="true"
           className="shrink-0"

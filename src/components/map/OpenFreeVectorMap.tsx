@@ -13,6 +13,7 @@ import {
   shortestAngleDelta,
   type MapRouteResult,
 } from '../../utils/mapRouting';
+import { AltRouteCardsOverlay } from './AltRouteCardsOverlay';
 import {
   buildRouteCumulativeDistances,
   collectVisibleOsmHazards,
@@ -30,8 +31,10 @@ import {
   fetchAndCacheOsmTile,
   getCachedOsmTile,
 } from '../../utils/osmRoadData';
+import { loadSpeedCamerasIndex } from '../../utils/speedCamerasIndex';
 import {
   CAMERA_ICON_ID,
+  RED_LIGHT_CAMERA_ICON_ID,
   CROSSING_ICON_ID,
   PED_CROSSING_ICON_ID,
   ROUTE_CHEVRON_ICON_ID,
@@ -271,6 +274,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   const carMarkerRef = useRef<Marker | null>(null);
   const carMarkerElRef = useRef<HTMLDivElement | null>(null);
   const destMarkerRef = useRef<Marker | null>(null);
@@ -517,7 +521,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': p.cCasing,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.8, 12, 5, 16, 12],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 2.0, 12, 7.0, 16, 18.0],
         },
       },
       beforeId,
@@ -531,7 +535,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': p.cMajor,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1, 12, 3.2, 16, 8.5],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.2, 12, 4.8, 16, 13.2],
         },
       },
       beforeId,
@@ -1316,7 +1320,9 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
           onRoute,
           icon:
             hz.kind === 'camera'
-              ? CAMERA_ICON_ID
+              ? hz.isRedLight
+                ? RED_LIGHT_CAMERA_ICON_ID
+                : CAMERA_ICON_ID
               : hz.kind === 'crossing'
                 ? CROSSING_ICON_ID
                 : hz.kind === 'stop'
@@ -1461,6 +1467,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     }
 
     mapRef.current = map;
+    setMapInstance(map);
 
     const initialCfg = resolveMapRenderConfig(prefsRef.current, isCoarsePointerRef.current);
     const initialPx = getMarkerPixelSize(prefsRef.current.markerSize);
@@ -1585,6 +1592,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     map.on('click', onClick);
     emitBearing();
     window.addEventListener('moondrive:osm-cache-updated', onCacheUpdated);
+    void loadSpeedCamerasIndex();
 
     const ro =
       typeof ResizeObserver !== 'undefined'
@@ -1608,6 +1616,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       carMarkerRef.current?.remove();
       map.remove();
       mapRef.current = null;
+      setMapInstance(null);
       carMarkerRef.current = null;
       carMarkerElRef.current = null;
       destMarkerRef.current = null;
@@ -1868,8 +1877,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         dynamicCameraTarget && prefsRef.current.autoZoom
           ? dynamicCameraTarget.zoom
           : destination
-            ? view3D ? 16.0 : 15.0
-            : view3D ? 15.6 : 14.5;
+            ? view3D ? 17.0 : 15.8
+            : view3D ? 16.6 : 15.4;
       mapRef.current.easeTo({
         center: [effectiveLon, effectiveLat],
         padding: getFollowPadding(),
@@ -2263,6 +2272,14 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       <div
         ref={containerRef}
         className={`w-full h-full ${pickMode ? 'cursor-crosshair' : ''}`}
+      />
+      <AltRouteCardsOverlay
+        map={mapInstance}
+        routes={routes}
+        selectedRouteIndex={selectedRouteIndex}
+        onSelectRouteIndex={onSelectRouteIndex}
+        theme={theme}
+        enabled={Boolean(destination && routes.length > 1 && !pickMode)}
       />
       <span className="pointer-events-none absolute bottom-[68px] right-3 z-[1] text-[10px] font-medium text-zinc-700/80 dark:text-zinc-300/70 bg-white/65 dark:bg-[#181b22]/60 backdrop-blur-sm px-2 py-0.5 rounded-lg">
         {[

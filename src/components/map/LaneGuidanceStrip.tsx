@@ -1,5 +1,6 @@
 import React from 'react';
 import type { RouteLaneItem } from '../../utils/mapRouting';
+import type { SmartLaneSource } from '../../utils/laneChoice';
 import { t, useLang } from '../../utils/i18n';
 
 function renderLaneArrowPath(indication: string): React.ReactNode {
@@ -104,16 +105,23 @@ function getLaneHintLabel(lanes: RouteLaneItem[]): string | null {
 
 export interface LaneGuidanceStripProps {
   lanes: RouteLaneItem[];
+  source?: SmartLaneSource;
 }
 
-export const LaneGuidanceStrip: React.FC<LaneGuidanceStripProps> = ({ lanes }) => {
+export const LaneGuidanceStrip: React.FC<LaneGuidanceStripProps> = ({ lanes, source }) => {
   useLang();
   if (lanes.length === 0) return null;
 
-  const hintLabel = getLaneHintLabel(lanes);
+  const baseHint = getLaneHintLabel(lanes);
+  const hintLabel =
+    source === 'through'
+      ? baseHint
+        ? `${t('Прямо')} · ${baseHint}`
+        : t('Двигайтесь прямо')
+      : baseHint;
 
   return (
-    <div className="rounded-xl bg-[#0f2942] dark:bg-[#0d1f33] px-2.5 pt-2 pb-1.5 shadow-inner flex flex-col gap-1.5">
+    <div className="pointer-events-auto self-start rounded-2xl bg-[#0f2942] dark:bg-[#0d1f33] px-3 pt-2.5 pb-2 shadow-[0_12px_28px_rgba(0,0,0,0.28)] flex flex-col gap-1.5">
       <div
         role="list"
         aria-label={t('Рекомендуемые полосы движения')}
@@ -133,20 +141,20 @@ export const LaneGuidanceStrip: React.FC<LaneGuidanceStripProps> = ({ lanes }) =
               key={`${idx}-${lane.indications.join(',')}`}
               role="listitem"
               aria-current={isActive ? 'true' : undefined}
-              className={`relative flex-1 min-w-[36px] max-w-[84px] h-11 px-1.5 flex items-center justify-center ${
-                idx > 0 ? 'border-l border-dashed border-sky-200/25' : ''
+              className={`relative flex-1 min-w-[46px] max-w-[78px] h-12 px-2 flex items-center justify-center ${
+                idx > 0 ? 'border-l border-dashed border-sky-200/30' : ''
               } ${
                 isActive
-                  ? 'text-white bg-gradient-to-t from-sky-400/28 via-sky-400/14 to-transparent rounded-md shadow-[inset_0_0_16px_rgba(56,189,248,0.28)]'
+                  ? 'text-white bg-gradient-to-t from-sky-400/30 via-sky-400/15 to-transparent rounded-lg shadow-[inset_0_0_16px_rgba(56,189,248,0.3)]'
                   : 'text-sky-100/38'
               }`}
             >
               <svg
                 viewBox="0 0 24 24"
-                className={`${isActive ? 'w-7 h-7 drop-shadow-[0_0_8px_rgba(125,211,252,0.7)]' : 'w-6 h-6'}`}
+                className={`${isActive ? 'w-8 h-8 drop-shadow-[0_0_8px_rgba(125,211,252,0.75)]' : 'w-6 h-6'}`}
                 fill="none"
                 stroke="currentColor"
-                strokeWidth={isActive ? 2.6 : 1.9}
+                strokeWidth={isActive ? 2.7 : 2}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden="true"
@@ -159,14 +167,14 @@ export const LaneGuidanceStrip: React.FC<LaneGuidanceStripProps> = ({ lanes }) =
                 {renderLaneArrowPath(primary)}
               </svg>
               {isActive && (
-                <span className="absolute bottom-0.5 left-2 right-2 h-[3px] rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]" />
+                <span className="absolute bottom-0.5 left-2 right-2 h-[3.5px] rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
               )}
             </div>
           );
         })}
       </div>
       {hintLabel && (
-        <div className="text-center text-[11px] font-bold tracking-wide text-sky-50/92 leading-tight">
+        <div className="text-center text-xs font-bold tracking-wide text-sky-50 leading-tight px-1">
           {hintLabel}
         </div>
       )}

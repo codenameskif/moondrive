@@ -100,6 +100,7 @@ interface HomeViewProps {
   startupBriefingDone?: boolean;
   onStartupBriefingDone?: () => void;
   warmupWidget?: React.ReactNode;
+  hideBriefingBanner?: boolean;
   tracks: MediaTrack[];
   currentTrack: MediaTrack | null;
   isPlaying: boolean;
@@ -214,6 +215,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   startupBriefingDone = false,
   onStartupBriefingDone,
   warmupWidget = null,
+  hideBriefingBanner = false,
   tracks,
   currentTrack,
   isPlaying,
@@ -815,41 +817,43 @@ export const HomeView = React.memo<HomeViewProps>(({
           <div
             className={`${
               isPortrait
-                ? 'col-span-2 flex flex-col justify-between gap-2 px-1 pt-1 pb-1 min-w-0'
+                ? `col-span-2 flex flex-col ${hideBriefingBanner ? 'justify-center' : 'justify-between'} gap-2 px-1 pt-1 pb-1 min-w-0`
                 : isUltrawide
-                  ? 'col-span-full row-start-1 flex items-center justify-between gap-3.5 px-2 py-1 min-w-0'
-                  : 'col-span-full md:row-start-1 flex flex-col justify-between gap-2 px-1.5 sm:px-2 lg:px-2.5 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2 min-w-0'
+                  ? `col-span-full row-start-1 flex items-center ${hideBriefingBanner ? 'justify-end' : 'justify-between'} gap-3.5 px-2 py-1 min-w-0`
+                  : `col-span-full md:row-start-1 flex flex-col ${hideBriefingBanner ? 'justify-center' : 'justify-between'} gap-2 px-1.5 sm:px-2 lg:px-2.5 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2 min-w-0`
             }`}
           >
             {isUltrawide ? (
               <>
-                <div
-                  className={`min-w-0 flex-1 ${launchActive ? 'widget-launch-in' : ''}`}
-                  style={launchActive ? { animationDelay: '60ms' } : undefined}
-                >
-                  <DriverBriefingBanner
-                    now={now}
-                    driverName={driverName}
-                    carBrandLogo={carBrandLogo}
-                    telemetry={telemetry}
-                    canStatus={canStatus}
-                    obdState={obdState}
-                    obdEvents={obdEvents}
-                    maintenanceSettings={maintenanceSettings}
-                    firstAidSettings={firstAidSettings}
-                    safetySettings={safetySettings}
-                    fatigueStatus={fatigueStatus}
-                    weather={weather}
-                    weatherLoading={weatherLoading}
-                    weatherError={weatherError}
-                    reduceMotion={reduceMotion}
-                    startupDone={startupBriefingDone}
-                    onStartupDone={onStartupBriefingDone}
-                    warmupWidget={warmupWidget}
-                    onRefreshWeather={onRefreshWeather}
-                    onOpenWarnings={onOpenWarnings}
-                  />
-                </div>
+                {!hideBriefingBanner && (
+                  <div
+                    className={`min-w-0 flex-1 ${launchActive ? 'widget-launch-in' : ''}`}
+                    style={launchActive ? { animationDelay: '60ms' } : undefined}
+                  >
+                    <DriverBriefingBanner
+                      now={now}
+                      driverName={driverName}
+                      carBrandLogo={carBrandLogo}
+                      telemetry={telemetry}
+                      canStatus={canStatus}
+                      obdState={obdState}
+                      obdEvents={obdEvents}
+                      maintenanceSettings={maintenanceSettings}
+                      firstAidSettings={firstAidSettings}
+                      safetySettings={safetySettings}
+                      fatigueStatus={fatigueStatus}
+                      weather={weather}
+                      weatherLoading={weatherLoading}
+                      weatherError={weatherError}
+                      reduceMotion={reduceMotion}
+                      startupDone={startupBriefingDone}
+                      onStartupDone={onStartupBriefingDone}
+                      warmupWidget={warmupWidget}
+                      onRefreshWeather={onRefreshWeather}
+                      onOpenWarnings={onOpenWarnings}
+                    />
+                  </div>
+                )}
                 {hasEcoCard && ecoSummary && (
                   <div
                     className={`w-[280px] xl:w-[320px] shrink-0 ${
@@ -1001,33 +1005,35 @@ export const HomeView = React.memo<HomeViewProps>(({
                     </>
                   )}
                 </div>
-                <div
-                  className={`min-w-0 ${launchActive ? 'widget-launch-in' : ''}`}
-                  style={launchActive ? { animationDelay: '130ms' } : undefined}
-                >
-                  <DriverBriefingBanner
-                    now={now}
-                    driverName={driverName}
-                    carBrandLogo={carBrandLogo}
-                    telemetry={telemetry}
-                    canStatus={canStatus}
-                    obdState={obdState}
-                    obdEvents={obdEvents}
-                    maintenanceSettings={maintenanceSettings}
-                    firstAidSettings={firstAidSettings}
-                    safetySettings={safetySettings}
-                    fatigueStatus={fatigueStatus}
-                    weather={weather}
-                    weatherLoading={weatherLoading}
-                    weatherError={weatherError}
-                    reduceMotion={reduceMotion}
-                    startupDone={startupBriefingDone}
-                    onStartupDone={onStartupBriefingDone}
-                    warmupWidget={warmupWidget}
-                    onRefreshWeather={onRefreshWeather}
-                    onOpenWarnings={onOpenWarnings}
-                  />
-                </div>
+                {!hideBriefingBanner && (
+                  <div
+                    className={`min-w-0 ${launchActive ? 'widget-launch-in' : ''}`}
+                    style={launchActive ? { animationDelay: '130ms' } : undefined}
+                  >
+                    <DriverBriefingBanner
+                      now={now}
+                      driverName={driverName}
+                      carBrandLogo={carBrandLogo}
+                      telemetry={telemetry}
+                      canStatus={canStatus}
+                      obdState={obdState}
+                      obdEvents={obdEvents}
+                      maintenanceSettings={maintenanceSettings}
+                      firstAidSettings={firstAidSettings}
+                      safetySettings={safetySettings}
+                      fatigueStatus={fatigueStatus}
+                      weather={weather}
+                      weatherLoading={weatherLoading}
+                      weatherError={weatherError}
+                      reduceMotion={reduceMotion}
+                      startupDone={startupBriefingDone}
+                      onStartupDone={onStartupBriefingDone}
+                      warmupWidget={warmupWidget}
+                      onRefreshWeather={onRefreshWeather}
+                      onOpenWarnings={onOpenWarnings}
+                    />
+                  </div>
+                )}
               </>
             )}
           </div>

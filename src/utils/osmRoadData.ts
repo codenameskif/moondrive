@@ -42,6 +42,8 @@ export interface OsmHazardPoint {
   lon: number;
   maxspeed: number | null;
   name: string | null;
+  directionDeg?: number;
+  isRedLight?: boolean;
 }
 
 export interface OsmRoadTile {

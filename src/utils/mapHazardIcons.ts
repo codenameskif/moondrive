@@ -1,6 +1,7 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
 export const CAMERA_ICON_ID = 'md-icon-camera';
+export const RED_LIGHT_CAMERA_ICON_ID = 'md-icon-red-light-camera';
 export const CROSSING_ICON_ID = 'md-icon-crossing';
 export const TRAFFIC_SIGNAL_ICON_ID = 'md-icon-signal';
 export const PED_CROSSING_ICON_ID = 'md-icon-ped-crossing';
@@ -69,6 +70,69 @@ function drawSpeedCameraIcon(size: number): ImageData | null {
   ctx.beginPath();
   ctx.arc(c, by + bh / 2, bh * 0.16, 0, Math.PI * 2);
   ctx.fillStyle = '#ef4444';
+  ctx.fill();
+
+  return ctx.getImageData(0, 0, size, size);
+}
+
+function drawRedLightCameraIcon(size: number): ImageData | null {
+  const out = createCanvas(size);
+  if (!out) return null;
+  const { ctx } = out;
+  const c = size / 2;
+
+  // Drop shadow
+  ctx.beginPath();
+  ctx.arc(c, c + 2, c - 7, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+  ctx.fill();
+
+  // Outer crimson ring
+  ctx.beginPath();
+  ctx.arc(c, c, c - 7, 0, Math.PI * 2);
+  ctx.fillStyle = '#1f232c';
+  ctx.fill();
+  ctx.lineWidth = 4.5;
+  ctx.strokeStyle = '#dc2626';
+  ctx.stroke();
+
+  // Compact vertical traffic light housing on left + camera lens on right
+  const housingW = size * 0.22;
+  const housingH = size * 0.44;
+  const hx = c - housingW - 1;
+  const hy = c - housingH / 2;
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.roundRect(hx, hy, housingW, housingH, 4);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  const lights: Array<[number, string]> = [
+    [hy + housingH * 0.22, '#ef4444'],
+    [hy + housingH * 0.5, '#f59e0b'],
+    [hy + housingH * 0.78, '#22c55e'],
+  ];
+  for (const [ly, color] of lights) {
+    ctx.beginPath();
+    ctx.arc(hx + housingW / 2, ly, 3.3, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  // Camera body on right
+  const bx = c + 2;
+  const bw = size * 0.24;
+  const bh = size * 0.22;
+  const by = c - bh / 2;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(bx, by, bw, bh, 3.5);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(bx + bw / 2, by + bh / 2, bh * 0.28, 0, Math.PI * 2);
+  ctx.fillStyle = '#dc2626';
   ctx.fill();
 
   return ctx.getImageData(0, 0, size, size);
@@ -433,6 +497,7 @@ export function registerMapHazardIcons(map: MapLibreMap): void {
     const size = 64;
     const items: Array<[string, () => ImageData | null, number]> = [
       [CAMERA_ICON_ID, () => drawSpeedCameraIcon(size), size],
+      [RED_LIGHT_CAMERA_ICON_ID, () => drawRedLightCameraIcon(size), size],
       [CROSSING_ICON_ID, () => drawLevelCrossingIcon(size), size],
       [TRAFFIC_SIGNAL_ICON_ID, () => drawTrafficSignalIcon(size), size],
       [PED_CROSSING_ICON_ID, () => drawPedCrossingIcon(size), size],

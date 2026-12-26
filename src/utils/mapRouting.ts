@@ -26,12 +26,20 @@ export interface RouteManeuver {
   label: string;
 }
 
+export interface RouteThroughLaneSection {
+  startM: number;
+  endM: number;
+  location?: [number, number]; // [lat, lng]
+  lanes: RouteLaneItem[];
+}
+
 export interface MapRouteResult {
   coords: [number, number][]; // [lat, lng]
   distanceMeters: number;
   durationMillis: number;
   nextManeuver: RouteManeuver | null;
   steps: RouteManeuver[];
+  throughLanes?: RouteThroughLaneSection[];
 }
 
 export interface MapShortcutItem {
@@ -305,6 +313,7 @@ export async function reverseGeocodeMapPlace(
 }
 
 interface RawOsrmIntersection {
+  location?: [number, number]; // [lng, lat]
   lanes?: Array<{
     indications?: string[];
     valid?: boolean;
@@ -312,19 +321,10 @@ interface RawOsrmIntersection {
   }>;
 }
 
-export function extractManeuverLanes(
-  intersections?: RawOsrmIntersection[],
+function parseRawIntersectionLanes(
+  rawLanes?: RawOsrmIntersection['lanes'],
 ): RouteLaneItem[] | undefined {
-  if (!Array.isArray(intersections) || intersections.length === 0) return undefined;
-  // In OSRM v5, intersections[0] is the maneuver intersection. Fall back to any
-  // intersection on the step with lane markings if [0] lacks them.
-  const withLanes =
-    intersections[0]?.lanes && intersections[0].lanes.length > 0
-      ? intersections[0]
-      : intersections.find((it) => Array.isArray(it.lanes) && it.lanes.length > 0);
-  const rawLanes = withLanes?.lanes;
   if (!Array.isArray(rawLanes) || rawLanes.length === 0) return undefined;
-
   const parsed: RouteLaneItem[] = [];
   for (const lane of rawLanes.slice(0, 8)) {
     const indications = Array.isArray(lane.indications)
@@ -340,6 +340,84 @@ export function extractManeuverLanes(
     });
   }
   return parsed.length > 0 ? parsed : undefined;
+}
+
+export function extractManeuverLanes(
+  intersections?: RawOsrmIntersection[],
+): RouteLaneItem[] | undefined {
+  if (!Array.isArray(intersections) || intersections.length === 0) return undefined;
+  // In OSRM v5, intersections[0] is the maneuver intersection. Fall back to any
+  // intersection on the step with lane markings if [0] lacks them.
+  const withLanes =
+    intersections[0]?.lanes && intersections[0].lanes.length > 0
+      ? intersections[0]
+      : intersections.find((it) => Array.isArray(it.lanes) && it.lanes.length > 0);
+  return parseRawIntersectionLanes(withLanes?.lanes);
+}
+
+/**
+ * Extracts intermediate straight-through junction lane sections along OSRM steps
+ * (e.g. highway exits where some lanes peel off while you continue straight ahead).
+ */
+export function extractThroughLaneSections(
+  rawSteps: Array<{
+    distance?: number;
+    maneuver?: { location?: [number, number] };
+    intersections?: RawOsrmIntersection[];
+  }>,
+): RouteThroughLaneSection[] {
+  const sections: RouteThroughLaneSection[] = [];
+  let cumDist = 0;
+
+  for (const step of rawSteps) {
+    const stepDist = Math.max(0, step.distance ?? 0);
+    const stepStart = cumDist;
+    const stepLoc = step.maneuver?.location;
+    const intersections = step.intersections;
+
+    if (Array.isArray(intersections) && intersections.length > 0) {
+      for (let i = 0; i < intersections.length; i += 1) {
+        const inter = intersections[i];
+        const lanes = parseRawIntersectionLanes(inter.lanes);
+        if (!lanes || lanes.length < 2) continue;
+
+        const hasValid = lanes.some((l) => l.valid);
+        const hasInvalid = lanes.some((l) => !l.valid);
+        if (!hasValid || !hasInvalid) continue;
+
+        let offsetWithinStep = 0;
+        if (i === 0) {
+          offsetWithinStep = 0;
+        } else if (inter.location && inter.location.length === 2 && stepLoc && stepLoc.length === 2) {
+          const directDist = haversineDistanceMeters(
+            stepLoc[1],
+            stepLoc[0],
+            inter.location[1],
+            inter.location[0],
+          );
+          offsetWithinStep = Number.isFinite(directDist)
+            ? Math.min(stepDist, Math.max(0, directDist))
+            : (stepDist * i) / intersections.length;
+        } else {
+          offsetWithinStep = (stepDist * i) / intersections.length;
+        }
+
+        const endM = stepStart + offsetWithinStep;
+        sections.push({
+          startM: Math.max(0, endM - 180),
+          endM,
+          ...(inter.location && inter.location.length === 2
+            ? { location: [inter.location[1], inter.location[0]] as [number, number] }
+            : {}),
+          lanes,
+        });
+      }
+    }
+
+    cumDist += stepDist;
+  }
+
+  return sections.sort((a, b) => a.endM - b.endM);
 }
 
 export function resolveLaneGuidanceForManeuver(
@@ -434,12 +512,15 @@ export async function computeMapRoutes(
         steps[0] ??
         null;
 
+      const throughLanes = extractThroughLaneSections(rawSteps);
+
       results.push({
         coords: rawCoords.map(([lng, lat]) => [lat, lng]),
         distanceMeters: route.distance ?? 0,
         durationMillis: (route.duration ?? 0) * 1000,
         nextManeuver,
         steps,
+        ...(throughLanes.length > 0 ? { throughLanes } : {}),
       });
     }
 

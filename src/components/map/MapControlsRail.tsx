@@ -37,7 +37,7 @@ export interface MapControlsRailProps {
 }
 
 const PILL_BTN_BASE =
-  'relative w-10 h-10 rounded-full flex items-center justify-center car-transition cursor-pointer active:scale-95 shrink-0';
+  'relative w-8 h-8 rounded-full flex items-center justify-center car-transition cursor-pointer active:scale-95 shrink-0';
 
 const PILL_BTN_IDLE =
   'bg-zinc-100 text-zinc-900 hover:bg-zinc-200/80 dark:bg-white/10 dark:text-zinc-100 dark:hover:bg-white/16';
@@ -65,8 +65,8 @@ export const MapControlsRail = React.memo<MapControlsRailProps>(({
 }) => (
   <div
     data-gesture-ignore="true"
-    style={{ right: 12 + insetRight }}
-    className="absolute top-3 z-10 flex flex-col items-center gap-2.5"
+    style={{ right: 8 + insetRight }}
+    className="absolute top-2 z-10 flex flex-col items-center gap-1.5"
   >
     {/* Standalone Circular Compass */}
     <MapCompassBadge
@@ -78,14 +78,14 @@ export const MapControlsRail = React.memo<MapControlsRailProps>(({
     />
 
     {/* Grouped Vertical Pill with Circular Action Buttons */}
-    <div className={`w-[52px] rounded-full p-1.5 flex flex-col items-center gap-1.5 ${surfaceCls}`}>
+    <div className={`w-[40px] rounded-full p-1 flex flex-col items-center gap-1 ${surfaceCls}`}>
       <button
         type="button"
         onClick={onToggleView3D}
         aria-label={t('Переключить 2D/3D')}
         title={view3D ? t('Режим 3D') : t('Режим 2D')}
         aria-pressed={view3D}
-        className={`${PILL_BTN_BASE} font-mono-tabular text-[11px] font-extrabold tracking-tight ${
+        className={`${PILL_BTN_BASE} font-mono-tabular text-[10px] font-extrabold tracking-tight ${
           view3D ? 'bg-[var(--accent-color)] text-white shadow-sm' : PILL_BTN_IDLE
         }`}
       >
@@ -106,9 +106,9 @@ export const MapControlsRail = React.memo<MapControlsRailProps>(({
               : PILL_BTN_IDLE
         }`}
       >
-        {isOffline ? <WifiOff className="w-[18px] h-[18px]" /> : <HardDrive className="w-[18px] h-[18px]" />}
+        {isOffline ? <WifiOff className="w-4 h-4" /> : <HardDrive className="w-4 h-4" />}
         {!offlineOpen && !isOffline && (savedPackCount > 0 || hasActivePmtiles) && (
-          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500" />
+          <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-500" />
         )}
       </button>
 
@@ -124,9 +124,9 @@ export const MapControlsRail = React.memo<MapControlsRailProps>(({
         } ${locating ? 'opacity-90' : ''}`}
       >
         {locating ? (
-          <Loader2 className="w-[18px] h-[18px] animate-spin" />
+          <Loader2 className="w-4 h-4 animate-spin" />
         ) : (
-          <LocateFixed className="w-[18px] h-[18px]" />
+          <LocateFixed className="w-4 h-4" />
         )}
       </button>
 
@@ -137,30 +137,30 @@ export const MapControlsRail = React.memo<MapControlsRailProps>(({
         title={t('Открыть в {}', navigatorLabel)}
         className={`${PILL_BTN_BASE} ${PILL_BTN_IDLE}`}
       >
-        <MapPin className="w-[18px] h-[18px]" />
+        <MapPin className="w-4 h-4" />
       </button>
     </div>
 
     {/* Grouped Vertical Zoom Pill */}
-    <div className={`w-[52px] rounded-full overflow-hidden flex flex-col items-center ${surfaceCls}`}>
+    <div className={`w-[40px] rounded-full overflow-hidden flex flex-col items-center ${surfaceCls}`}>
       <button
         type="button"
         onClick={() => onZoom(1)}
         aria-label={t('Увеличить')}
         title={t('Увеличить')}
-        className="w-full h-[46px] flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/12 cursor-pointer active:scale-95"
+        className="w-full h-[34px] flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/12 cursor-pointer active:scale-95"
       >
-        <Plus className="w-5 h-5" strokeWidth={2.2} />
+        <Plus className="w-4 h-4" strokeWidth={2.2} />
       </button>
-      <div className="h-px w-6 bg-zinc-200 dark:bg-white/12" />
+      <div className="h-px w-5 bg-zinc-200 dark:bg-white/12" />
       <button
         type="button"
         onClick={() => onZoom(-1)}
         aria-label={t('Уменьшить')}
         title={t('Уменьшить')}
-        className="w-full h-[46px] flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/12 cursor-pointer active:scale-95"
+        className="w-full h-[34px] flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/12 cursor-pointer active:scale-95"
       >
-        <Minus className="w-5 h-5" strokeWidth={2.2} />
+        <Minus className="w-4 h-4" strokeWidth={2.2} />
       </button>
     </div>
   </div>

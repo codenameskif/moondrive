@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
  AlertTriangle,
  BatteryWarning,
+ Check,
  CheckCircle2,
  CloudLightning,
  CloudOff,
@@ -17,6 +18,7 @@ import {
  Wind,
 } from 'lucide-react';
 import type { WeatherData } from '../../hooks/useWeather';
+import { CloudRainSolid, FuelSolid } from '../icons/SolidIcons';
 import type {
  CanBusStatus,
  CarBrandLogoId,
@@ -68,6 +70,7 @@ interface DriverBriefingBannerProps {
  warmupWidget?: React.ReactNode;
  onRefreshWeather?: () => void;
  onOpenWarnings?: () => void;
+ variant?: 'default' | 'pill';
 }
 
 const STEP_DURATIONS_MS = [4000, 3600, 3800] as const;
@@ -78,7 +81,12 @@ const STEADY_WARN_MS = 6000;
 const MAX_SHOWN_ALERT_IDS = 100;
 const shownOneShotAlertIds = new BoundedLruSet<string>(MAX_SHOWN_ALERT_IDS);
 
-function renderSlideIcon(icon: BriefingSlide['icon'], level: BriefingLevel) {
+function renderSlideIcon(
+ icon: BriefingSlide['icon'],
+ level: BriefingLevel,
+ variant: 'default' | 'pill' = 'default',
+) {
+ const isPill = variant === 'pill';
  const colorClass =
  level === 'ok'
  ? 'text-emerald-500'
@@ -88,40 +96,100 @@ function renderSlideIcon(icon: BriefingSlide['icon'], level: BriefingLevel) {
  ? 'text-red-500'
  : '';
  const style = level === 'info' ? { color: 'var(--accent-color)' } : undefined;
- const cls = `w-8 h-8 sm:w-9 sm:h-9 shrink-0 ${colorClass}`;
+ const cls = isPill
+ ? 'w-[18px] h-[18px] shrink-0'
+ : `w-8 h-8 sm:w-9 sm:h-9 shrink-0 ${colorClass}`;
+ const strokeWidth = isPill ? (icon === 'check' ? 2.75 : 2.2) : 1.85;
 
+ const iconEl = (() => {
  switch (icon) {
  case 'sun':
- return <Sun className={cls} style={style} strokeWidth={1.85} />;
+ return (
+ <Sun
+ className={cls}
+ style={isPill ? undefined : style}
+ fill={isPill ? 'currentColor' : 'none'}
+ strokeWidth={isPill ? 1.8 : strokeWidth}
+ />
+ );
  case 'moon':
- return <Moon className={cls} style={style} strokeWidth={1.85} />;
+ return (
+ <Moon
+ className={cls}
+ style={isPill ? undefined : style}
+ fill={isPill ? 'currentColor' : 'none'}
+ strokeWidth={isPill ? 0.5 : strokeWidth}
+ />
+ );
  case 'check':
- return <CheckCircle2 className={cls} style={style} strokeWidth={1.85} />;
+ return isPill ? (
+ <Check className={cls} strokeWidth={strokeWidth} />
+ ) : (
+ <CheckCircle2 className={cls} style={style} strokeWidth={strokeWidth} />
+ );
  case 'list-todo':
- return <ListTodo className={cls} style={style} strokeWidth={1.85} />;
+ return <ListTodo className={cls} style={isPill ? undefined : style} strokeWidth={strokeWidth} />;
  case 'alert':
- return <AlertTriangle className={cls} style={style} strokeWidth={1.85} />;
+ return <AlertTriangle className={cls} style={isPill ? undefined : style} strokeWidth={strokeWidth} />;
  case 'battery':
- return <BatteryWarning className={cls} style={style} strokeWidth={1.85} />;
+ return <BatteryWarning className={cls} style={isPill ? undefined : style} strokeWidth={strokeWidth} />;
  case 'thermometer':
- return <Thermometer className={cls} style={style} strokeWidth={1.85} />;
+ return <Thermometer className={cls} style={isPill ? undefined : style} strokeWidth={strokeWidth} />;
  case 'fuel':
- return <Fuel className={cls} style={style} strokeWidth={1.85} />;
+ return isPill ? (
+ <FuelSolid className={cls} />
+ ) : (
+ <Fuel className={cls} style={style} strokeWidth={strokeWidth} />
+ );
  case 'gauge':
- return <Gauge className={cls} style={style} strokeWidth={1.85} />;
+ return <Gauge className={cls} style={isPill ? undefined : style} strokeWidth={strokeWidth} />;
  case 'snowflake':
- return <Snowflake className={cls} style={style} strokeWidth={1.85} />;
+ return <Snowflake className={cls} style={isPill ? undefined : style} strokeWidth={strokeWidth} />;
  case 'rain':
- return <CloudRain className={cls} style={style} strokeWidth={1.85} />;
+ return isPill ? (
+ <CloudRainSolid className={cls} />
+ ) : (
+ <CloudRain className={cls} style={style} strokeWidth={strokeWidth} />
+ );
  case 'lightning':
- return <CloudLightning className={cls} style={style} strokeWidth={1.85} />;
+ return <CloudLightning className={cls} style={isPill ? undefined : style} strokeWidth={strokeWidth} />;
  case 'wind':
- return <Wind className={cls} style={style} strokeWidth={1.85} />;
+ return <Wind className={cls} style={isPill ? undefined : style} strokeWidth={strokeWidth} />;
  case 'cloud-off':
- return <CloudOff className={cls} style={style} strokeWidth={1.85} />;
+ return <CloudOff className={cls} style={isPill ? undefined : style} strokeWidth={strokeWidth} />;
  case 'heart-pulse':
- return <HeartPulse className={cls} style={style} strokeWidth={1.85} />;
+ return <HeartPulse className={cls} style={isPill ? undefined : style} strokeWidth={strokeWidth} />;
  }
+ })();
+
+ if (!isPill) {
+ return iconEl;
+ }
+
+ const badgeClass =
+ level === 'ok'
+ ? 'bg-emerald-500 text-white'
+ : level === 'warn'
+ ? 'bg-amber-500 text-white'
+ : level === 'crit'
+ ? 'bg-red-500 text-white'
+ : '';
+ const badgeStyle =
+ level === 'info'
+ ? {
+ backgroundColor: 'var(--accent-color)',
+ color: 'var(--accent-contrast)',
+ }
+ : undefined;
+
+ return (
+ <span
+ className={`w-[32px] h-[32px] rounded-full shadow-[0_3px_10px_-3px_rgba(0,0,0,0.3)] flex items-center justify-center shrink-0 transition-colors duration-300 ${badgeClass}`}
+ style={badgeStyle}
+ >
+ {iconEl}
+ </span>
+ );
 }
 
 function barColorClass(level: BriefingLevel): string {
@@ -158,7 +226,9 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  warmupWidget = null,
  onRefreshWeather,
  onOpenWarnings,
+ variant = 'default',
 }) => {
+ const isPill = variant === 'pill';
  // 0 = Приветствие, 1 = Проверка систем, 2 = Предупреждения, 3 = Прогрев / Дорожная ситуация
  const lang = useLang();
  const [stepIndex, setStepIndex] = useState<number>(() => (startupDone ? 3 : 0));
@@ -395,6 +465,12 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  onRefreshWeather?.();
  };
 
+ const pillText =
+ current.id === 'greeting' ||
+ ((current.level === 'warn' || current.level === 'crit') && Boolean(current.title))
+ ? current.title
+ : current.subtitle || current.title;
+
  return (
  <div
  role="button"
@@ -407,39 +483,67 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  }
  }}
  aria-label={`${current.categoryLabel}: ${current.title}`}
- className="group inline-flex items-center gap-3.5 sm:gap-4 max-w-4xl cursor-pointer select-none focus:outline-none bg-transparent py-1 pr-2"
+ title={isPill && current.subtitle ? `${current.title} — ${current.subtitle}` : undefined}
+ className={
+ isPill
+ ? 'group md-topbar-pill h-[40px] rounded-full pl-[4px] pr-4 inline-flex items-center gap-2.5 max-w-full min-w-0 overflow-hidden cursor-pointer select-none focus:outline-none car-transition active:opacity-85'
+ : 'group inline-flex items-center gap-3.5 sm:gap-4 max-w-4xl cursor-pointer select-none focus:outline-none bg-transparent py-1 pr-2'
+ }
  >
- {/* Left accent/status bar */}
+ {/* Left accent/status bar (classic mode only; pill keeps clean rounded ends) */}
+ {!isPill && (
  <span
  className={`w-[3px] self-stretch min-h-[38px] rounded-full shrink-0 transition-colors duration-300 ${barColorClass(current.level)}`}
  style={current.level === 'info' ? { backgroundColor: 'var(--accent-color)' } : undefined}
  />
+ )}
 
  {/* Status icon / startup brand emblem */}
  <div className="flex items-center justify-center shrink-0">
  {current.id === 'greeting' && carBrandLogo !== 'none' ? (
+ isPill ? (
+ <span
+ className={`w-[32px] h-[32px] rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-[0_3px_10px_-3px_rgba(0,0,0,0.3)] flex items-center justify-center shrink-0 ${
+ reduceMotion ? '' : 'briefing-slide-in'
+ }`}
+ >
+ <CarBrandLogo
+ brand={carBrandLogo}
+ className="w-[18px] h-[18px]"
+ />
+ </span>
+ ) : (
  <CarBrandLogo
  brand={carBrandLogo}
  className={`w-10 h-10 sm:w-11 sm:h-11 text-zinc-900 dark:text-zinc-50 ${
  reduceMotion ? '' : 'briefing-slide-in'
  }`}
  />
+ )
  ) : (
- renderSlideIcon(current.icon, current.level)
+ renderSlideIcon(current.icon, current.level, variant)
  )}
  </div>
 
- {/* 2 text lines */}
+ {/* Text content: single larger line in pill mode, 2 lines in default mode */}
  <div
  key={current.slideKey ?? `${current.categoryLabel}:${current.title}`}
  className={`min-w-0 flex-1 ${reduceMotion ? '' : 'briefing-slide-in'}`}
  >
+ {isPill ? (
+ <div className="text-[13px] sm:text-sm font-medium leading-none text-zinc-800 dark:text-zinc-100 truncate">
+ {pillText}
+ </div>
+ ) : (
+ <>
  <div className="text-sm sm:text-base font-semibold leading-snug text-zinc-900 dark:text-zinc-50 line-clamp-2">
  {current.title}
  </div>
  <div className="text-xs sm:text-[13px] leading-snug text-zinc-700 dark:text-zinc-300 truncate mt-0.5">
  {current.subtitle}
  </div>
+ </>
+ )}
  </div>
  </div>
  );

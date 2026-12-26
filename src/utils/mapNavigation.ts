@@ -1,12 +1,24 @@
-import { shortestAngleDelta, type MapRouteResult, type RouteManeuver } from './mapRouting';
+import {
+  shortestAngleDelta,
+  type MapRouteResult,
+  type RouteManeuver,
+  type RouteThroughLaneSection,
+} from './mapRouting';
+import { resolveSmartLaneGuidance } from './laneChoice';
 import {
   getCachedOsmTile,
   getOsmTileKey,
   haversineDistanceMeters,
   matchSpeedLimitAtPoint,
+  parseOsmTileBounds,
   type OsmHazardPoint,
   type OsmRoadTile,
 } from './osmRoadData';
+import {
+  mergeUniqueCameras,
+  querySpeedCamerasInBox,
+  querySpeedCamerasNear,
+} from './speedCamerasIndex';
 
 export interface RouteSnap {
   distanceM: number;
@@ -34,6 +46,8 @@ export interface UpcomingBendAlert {
 export interface ActiveRouteGuidance {
   nextManeuver: RouteManeuver | null;
   distanceToNextTurnM: number | null;
+  followingManeuver?: RouteManeuver | null;
+  distanceAfterNextTurnM?: number | null;
   remainingDistanceM: number;
   remainingDurationMs: number;
   progressPct: number;
@@ -366,9 +380,20 @@ export function computeActiveGuidance(
 ): ActiveRouteGuidance {
   const totalRouteDist = Math.max(1, route.distanceMeters || totalPolylineDistM);
   if (!snap) {
+    const firstTurnIdx = route.steps.findIndex((s, i) => !(i === 0 && s.type === 'depart'));
+    const following =
+      firstTurnIdx >= 0 && firstTurnIdx + 1 < route.steps.length
+        ? route.steps[firstTurnIdx + 1]
+        : null;
+    const distAfter =
+      firstTurnIdx >= 0 && following
+        ? Math.max(0, Math.round(route.steps[firstTurnIdx].distanceMeters || 0))
+        : null;
     return {
       nextManeuver: route.nextManeuver,
       distanceToNextTurnM: route.nextManeuver ? Math.max(0, route.nextManeuver.distanceMeters) : null,
+      followingManeuver: following,
+      distanceAfterNextTurnM: distAfter,
       remainingDistanceM: route.distanceMeters,
       remainingDurationMs: route.durationMillis,
       progressPct: 0,
@@ -389,6 +414,8 @@ export function computeActiveGuidance(
 
   let nextManeuver: RouteManeuver | null = null;
   let distanceToNextTurnM: number | null = null;
+  let followingManeuver: RouteManeuver | null = null;
+  let distanceAfterNextTurnM: number | null = null;
 
   if (arrived) {
     nextManeuver = route.steps[route.steps.length - 1] ?? route.nextManeuver;
@@ -403,6 +430,12 @@ export function computeActiveGuidance(
       if (stepOffset > scaledProgressM + 8) {
         nextManeuver = step;
         distanceToNextTurnM = Math.max(0, Math.round(stepOffset - scaledProgressM));
+        const nextStep = i + 1 < route.steps.length ? route.steps[i + 1] : null;
+        if (nextStep) {
+          followingManeuver = nextStep;
+          const nextStepOffset = nextStep.cumDistanceM ?? runningOffset;
+          distanceAfterNextTurnM = Math.max(0, Math.round(nextStepOffset - stepOffset));
+        }
         break;
       }
     }
@@ -431,6 +464,8 @@ export function computeActiveGuidance(
   return {
     nextManeuver,
     distanceToNextTurnM,
+    followingManeuver,
+    distanceAfterNextTurnM,
     remainingDistanceM,
     remainingDurationMs,
     progressPct,
@@ -564,8 +599,25 @@ export function collectVisibleOsmHazards(
     }
   }
 
-  const remaining = Math.max(0, maxCount - highPriority.length);
-  return [...highPriority, ...secondary.slice(0, remaining)];
+  // Merge cameras from the local compressed binary index so speed & red-light
+  // cameras appear immediately offline and without waiting for Overpass.
+  let minLat = centerLat - 0.03;
+  let maxLat = centerLat + 0.03;
+  let minLon = centerLng - 0.03;
+  let maxLon = centerLng + 0.03;
+  for (const key of extraTileKeys) {
+    const bounds = parseOsmTileBounds(key);
+    if (!bounds) continue;
+    if (bounds.south < minLat) minLat = bounds.south;
+    if (bounds.north > maxLat) maxLat = bounds.north;
+    if (bounds.west < minLon) minLon = bounds.west;
+    if (bounds.east > maxLon) maxLon = bounds.east;
+  }
+  const indexCams = querySpeedCamerasInBox(minLat, minLon, maxLat, maxLon, maxCount);
+  const mergedHighPriority = mergeUniqueCameras(highPriority, indexCams);
+
+  const remaining = Math.max(0, maxCount - mergedHighPriority.length);
+  return [...mergedHighPriority, ...secondary.slice(0, remaining)];
 }
 
 export function formatEtaTime(durationMs: number, nowMs: number = Date.now()): string {
@@ -672,10 +724,10 @@ export function computeDynamicCameraTarget(
 
   let zoom = fallbackZoom;
   if (autoZoom) {
-    if (safeSpeed < 35) zoom = view3D ? 17.3 : 16.0;
-    else if (safeSpeed < 65) zoom = view3D ? 16.7 : 15.4;
-    else if (safeSpeed < 95) zoom = view3D ? 15.9 : 14.6;
-    else zoom = view3D ? 15.0 : 13.8;
+    if (safeSpeed < 35) zoom = view3D ? 17.8 : 16.6;
+    else if (safeSpeed < 65) zoom = view3D ? 17.4 : 16.2;
+    else if (safeSpeed < 95) zoom = view3D ? 16.9 : 15.7;
+    else zoom = view3D ? 16.4 : 15.2;
   }
 
   const maneuverType = guidance?.nextManeuver?.type ?? '';
@@ -701,7 +753,7 @@ export function computeDynamicCameraTarget(
       : Math.round(Math.max(42, Math.min(62, 42 + (Math.min(110, safeSpeed) / 110) * 20)))
     : 0;
   if (flatteningForTurn && autoZoom) {
-    zoom = Math.min(17.0, zoom + 0.5);
+    zoom = Math.min(18.0, zoom + 0.4);
   }
 
   return { zoom, pitch, flatteningForTurn };
@@ -767,6 +819,7 @@ export interface PersistedActiveRouteSummary {
   durationMillis: number;
   nextManeuver?: RouteManeuver | null;
   steps?: RouteManeuver[];
+  throughLanes?: RouteThroughLaneSection[];
 }
 
 export interface PersistedRouteTarget {
@@ -1070,7 +1123,10 @@ export function findClosestAheadCamera(
 ): UpcomingRouteSignMatch | null {
   const hazards = explicitTiles
     ? explicitTiles.flatMap((tile) => tile.hazards)
-    : collectVisibleOsmHazards(lat, lon, maxRangeM + 150);
+    : mergeUniqueCameras(
+        collectVisibleOsmHazards(lat, lon, maxRangeM + 150),
+        querySpeedCamerasNear(lat, lon, maxRangeM + 100),
+      );
   let best: OsmHazardPoint | null = null;
   let bestDist = Infinity;
 
@@ -1120,7 +1176,18 @@ export function findClosestAheadRouteCamera(
     : (() => {
         const seen = new Set<string>();
         const out: OsmHazardPoint[] = [];
+        let minLat = Infinity;
+        let maxLat = -Infinity;
+        let minLon = Infinity;
+        let maxLon = -Infinity;
         for (const k of corridorKeys) {
+          const bounds = parseOsmTileBounds(k);
+          if (bounds) {
+            if (bounds.south < minLat) minLat = bounds.south;
+            if (bounds.north > maxLat) maxLat = bounds.north;
+            if (bounds.west < minLon) minLon = bounds.west;
+            if (bounds.east > maxLon) maxLon = bounds.east;
+          }
           const tile = getCachedOsmTile(k);
           if (!tile) continue;
           for (const hz of tile.hazards) {
@@ -1129,6 +1196,9 @@ export function findClosestAheadRouteCamera(
             seen.add(hz.id);
             out.push(hz);
           }
+        }
+        if (Number.isFinite(minLat) && Number.isFinite(minLon)) {
+          return mergeUniqueCameras(out, querySpeedCamerasInBox(minLat, minLon, maxLat, maxLon));
         }
         return out;
       })();
@@ -1230,7 +1300,18 @@ function collectCamerasForAverageZone(
   const allKeys = Array.from(new Set([...getSurroundingTileKeys(lat, lon), ...corridorKeys]));
   const seen = new Set<string>();
   const out: OsmHazardPoint[] = [];
+  let minLat = lat - 0.03;
+  let maxLat = lat + 0.03;
+  let minLon = lon - 0.03;
+  let maxLon = lon + 0.03;
   for (const key of allKeys) {
+    const bounds = parseOsmTileBounds(key);
+    if (bounds) {
+      if (bounds.south < minLat) minLat = bounds.south;
+      if (bounds.north > maxLat) maxLat = bounds.north;
+      if (bounds.west < minLon) minLon = bounds.west;
+      if (bounds.east > maxLon) maxLon = bounds.east;
+    }
     const tile = getCachedOsmTile(key);
     if (!tile) continue;
     for (const hz of tile.hazards) {
@@ -1239,7 +1320,7 @@ function collectCamerasForAverageZone(
       out.push(hz);
     }
   }
-  return out;
+  return mergeUniqueCameras(out, querySpeedCamerasInBox(minLat, minLon, maxLat, maxLon));
 }
 
 /**
@@ -1512,6 +1593,7 @@ export function buildLaneGuidanceOverlay(
   cumDist: number[],
   guidance: ActiveRouteGuidance | null,
   maxShowDistanceM = 500,
+  progressM: number | null = null,
 ): LaneGuidanceMapOverlay | null {
   if (
     !route ||
@@ -1524,15 +1606,43 @@ export function buildLaneGuidanceOverlay(
   }
 
   const m = guidance.nextManeuver;
-  if (!m?.lanes || m.lanes.length < 2 || typeof m.cumDistanceM !== 'number') {
-    return null;
-  }
   const distToTurn = guidance.distanceToNextTurnM;
-  if (distToTurn === null || !Number.isFinite(distToTurn) || distToTurn > maxShowDistanceM || distToTurn < 0) {
+  const resolved = resolveSmartLaneGuidance({
+    maneuver: m,
+    distanceToTurnM: distToTurn,
+    throughLanes: route.throughLanes,
+    progressM,
+    maxShowDistanceM,
+  });
+
+  if (!resolved || resolved.lanes.length < 2) {
     return null;
   }
 
-  const lanes = m.lanes;
+  const targetOffsetEndM =
+    resolved.source === 'through' && typeof resolved.endM === 'number'
+      ? resolved.endM
+      : m && typeof m.cumDistanceM === 'number'
+        ? m.cumDistanceM
+        : null;
+  if (targetOffsetEndM === null) {
+    return null;
+  }
+
+  const distToAnchor =
+    resolved.source === 'through' && typeof resolved.endM === 'number' && progressM !== null
+      ? Math.max(0, resolved.endM - progressM)
+      : distToTurn;
+  if (
+    distToAnchor === null ||
+    !Number.isFinite(distToAnchor) ||
+    distToAnchor > maxShowDistanceM ||
+    distToAnchor < 0
+  ) {
+    return null;
+  }
+
+  const lanes = resolved.lanes;
   const laneCount = lanes.length;
   const validIndices: number[] = [];
   for (let i = 0; i < laneCount; i += 1) {
@@ -1546,8 +1656,8 @@ export function buildLaneGuidanceOverlay(
   const targetOffsetM = (avgValidIdx - centerIdx) * laneWidthM;
 
   const totalLen = cumDist[cumDist.length - 1];
-  const turnDistM = Math.max(0, Math.min(totalLen, m.cumDistanceM));
-  const approachLenM = Math.min(turnDistM, Math.max(120, Math.min(520, distToTurn + 40)));
+  const turnDistM = Math.max(0, Math.min(totalLen, targetOffsetEndM));
+  const approachLenM = Math.min(turnDistM, Math.max(120, Math.min(520, distToAnchor + 40)));
   const startDistM = Math.max(0, turnDistM - approachLenM);
   const rampInM = Math.min(55, approachLenM * 0.35);
 

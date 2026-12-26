@@ -21,6 +21,7 @@ import { ScreenTransition } from './components/ScreenTransition';
 import { TopStatusBar } from './components/TopStatusBar';
 import { HomeView } from './components/views/HomeView';
 import { WeatherView } from './components/views/WeatherView';
+import { DriverBriefingBanner } from './components/widgets/DriverBriefingBanner';
 import { EngineWarmupWidget } from './components/widgets/EngineWarmupWidget';
 import { MediaWidget } from './components/widgets/MediaWidget';
 import { LauncherModalsProvider, useLauncherModals } from './contexts/LauncherModalsContext';
@@ -824,6 +825,16 @@ function MoonDriveAppShell() {
     setWarmupPhase('done');
   }, []);
 
+  const isPillStatusBar =
+    profile.statusBarSettings.enabled !== false &&
+    profile.statusBarSettings.style === 'pill';
+
+  const showTopBriefing =
+    activeScreen === 'home' &&
+    !expandedWidget &&
+    isPillStatusBar &&
+    profile.launcherLayout.homePreset === 'bottom-row';
+
   const warmupWidgetNode =
     startupBriefingDone &&
     (warmupPhase === 'heating' || warmupPhase === 'ready') &&
@@ -837,6 +848,7 @@ function MoonDriveAppShell() {
         tempUnit={profile.mapWeatherSettings.tempUnit}
         reduceMotion={profile.themeSettings.reduceMotion}
         onDismiss={handleDismissWarmup}
+        variant={showTopBriefing ? 'pill' : 'default'}
       />
     ) : null;
 
@@ -1256,9 +1268,31 @@ function MoonDriveAppShell() {
     dockNode
   );
 
-  const isPillStatusBar =
-    profile.statusBarSettings.enabled !== false &&
-    profile.statusBarSettings.style === 'pill';
+  const briefingPillNode = showTopBriefing ? (
+    <DriverBriefingBanner
+      now={now}
+      driverName={profile.driverName}
+      carBrandLogo={profile.carBrandLogo}
+      telemetry={telemetry}
+      canStatus={canStatus}
+      obdState={obdState}
+      obdEvents={obdEvents}
+      maintenanceSettings={profile.maintenanceSettings}
+      firstAidSettings={profile.firstAidSettings}
+      safetySettings={profile.safetySettings}
+      fatigueStatus={fatigueStatus}
+      weather={weatherState.weather}
+      weatherLoading={weatherState.loading}
+      weatherError={weatherState.error}
+      reduceMotion={profile.themeSettings.reduceMotion}
+      startupDone={startupBriefingDone}
+      onStartupDone={handleStartupBriefingDone}
+      warmupWidget={warmupWidgetNode}
+      onRefreshWeather={weatherState.refreshWeather}
+      onOpenWarnings={handleOpenWarningsModal}
+      variant="pill"
+    />
+  ) : undefined;
 
   const statusBarNode =
     profile.statusBarSettings.enabled !== false ? (
@@ -1294,6 +1328,7 @@ function MoonDriveAppShell() {
         calendarOpen={calendarModalOpen}
         demoTripActive={demoTripActive}
         onToggleDemoTrip={toggleDemoTrip}
+        leftSlot={briefingPillNode}
         onOpenCalendar={
           profile.statusBarSettings.openCalendarOnClockClick
             ? handleToggleCalendarModal
@@ -1384,6 +1419,7 @@ function MoonDriveAppShell() {
                   startupBriefingDone={startupBriefingDone}
                   onStartupBriefingDone={handleStartupBriefingDone}
                   warmupWidget={warmupWidgetNode}
+                  hideBriefingBanner={showTopBriefing}
                   tracks={audio.tracks}
                   currentTrack={audio.currentTrack}
                   isPlaying={audio.isPlaying}

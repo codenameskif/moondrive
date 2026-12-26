@@ -133,7 +133,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
  aria-labelledby="warnings-modal-title"
  >
  <div
- className="w-full max-w-md max-h-full flex flex-col md-card p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100"
+ className="w-full max-w-2xl max-h-full flex flex-col md-card p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100"
  onClick={(e) => e.stopPropagation()}
  >
  <div className="flex items-center justify-between gap-3 shrink-0">
@@ -260,10 +260,10 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
  return (
  <div
  key={problem.id}
- className={`rounded-xl border p-3 space-y-2.5 ${
+ className={`rounded-xl p-3 space-y-2.5 ${
  isCrit
- ? 'bg-red-500/8 border-red-500/30'
- : 'bg-amber-500/8 border-amber-500/25'
+ ? 'bg-red-500/10'
+ : 'bg-amber-500/10'
  }`}
  >
  {isClickable ? (
@@ -325,7 +325,7 @@ export const WarningsModal: React.FC<WarningsModalProps> = ({
  key={poi.id}
  type="button"
  onClick={() => onNavigateToPoi(poi)}
- className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-[#22252D]/90 hover:border-[var(--accent-color)] flex items-center justify-between gap-2 text-left cursor-pointer car-transition"
+ className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-[#22252D]/90 hover:bg-white dark:hover:bg-[#2B2F39] flex items-center justify-between gap-2 text-left cursor-pointer car-transition"
  >
  <span className="inline-flex items-center gap-2 min-w-0">
  <MapPinSolid className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400"/>

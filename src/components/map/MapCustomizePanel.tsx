@@ -374,7 +374,7 @@ export const MapCustomizePanel = React.memo<MapCustomizePanelProps>(({
     <button
       type="button"
       onClick={onResetMapPrefs}
-      className="shrink-0 w-full min-h-[44px] px-3.5 py-2.5 rounded-xl flex items-center justify-center gap-2 text-xs font-bold text-zinc-800 dark:text-zinc-100 bg-zinc-200/75 dark:bg-white/10 ring-1 ring-inset ring-zinc-300/70 dark:ring-white/12 hover:bg-zinc-300/75 dark:hover:bg-white/16 active:scale-[0.98] car-transition cursor-pointer"
+      className="shrink-0 w-full min-h-[44px] px-3.5 py-2.5 rounded-full flex items-center justify-center gap-2 text-xs font-bold text-zinc-800 dark:text-zinc-100 bg-zinc-200/75 dark:bg-white/10 hover:bg-zinc-300/75 dark:hover:bg-white/16 active:scale-[0.98] car-transition cursor-pointer"
     >
       <RotateCcw className="w-4 h-4 shrink-0" />
       <span>{t('Сбросить вид карты')}</span>

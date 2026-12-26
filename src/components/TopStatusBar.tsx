@@ -81,6 +81,7 @@ interface TopStatusBarProps {
   calendarOpen?: boolean;
   demoTripActive?: boolean;
   onToggleDemoTrip?: () => void;
+  leftSlot?: React.ReactNode;
 }
 
 const OBD_ICON_IDS = new Set<StatusBarIconId>([
@@ -178,6 +179,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
   calendarOpen = false,
   demoTripActive = false,
   onToggleDemoTrip,
+  leftSlot,
 }) => {
   useLang();
   const showClock = statusBarSettings?.showClock ?? false;
@@ -185,14 +187,14 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
   const barStyle = statusBarSettings?.style ?? 'pill';
   const isPill = barStyle === 'pill';
   const showOnlyActive = statusBarSettings?.showOnlyActive ?? false;
-  const iconSizeClass = isPill ? 'w-4 h-4' : 'w-3.5 h-3.5';
+  const iconSizeClass = isPill ? 'w-4.5 h-4.5' : 'w-3.5 h-3.5';
   const iconBtnSizeClass = isPill ? 'w-8 h-8' : 'w-7 h-7';
   const iconBtnHeightClass = isPill ? 'h-8 px-1.5' : 'h-7 px-1.5';
   const sysTextClass = isPill ? 'text-xs' : 'text-[11px]';
   const weatherTextClass = isPill ? 'text-xs' : 'text-xs';
   const obdTextClass = isPill ? 'text-xs' : 'text-xs';
   const clockTextClass = isPill ? 'text-sm sm:text-base' : 'text-sm sm:text-base';
-  const satIconClass = 'w-3 h-3';
+  const satIconClass = isPill ? 'w-3.5 h-3.5' : 'w-3 h-3';
   const clock = useNow(showSeconds ? 1000 : 60_000);
   const timeFormat = statusBarSettings?.timeFormat ?? 'auto';
   const dateDisplay = statusBarSettings?.dateDisplay ?? 3;
@@ -808,27 +810,43 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
   ) : null;
 
   if (isPill) {
-    if (!hasObdMetrics && !hasSystemContent) {
+    const hasLeftSlot = Boolean(leftSlot);
+    const hasLeftContent = hasLeftSlot || hasObdMetrics;
+    if (!hasLeftContent && !hasSystemContent) {
       return null;
     }
     return (
       <header
         data-status-bar-style="pill"
         className={`relative z-20 shrink-0 px-[8px] pt-[8px] pb-0 flex items-center gap-2 select-none ${
-          hasObdMetrics && hasSystemContent
+          hasLeftContent && hasSystemContent
             ? 'justify-between'
-            : hasObdMetrics
+            : hasLeftContent
               ? 'justify-start'
               : 'justify-end'
         }`}
       >
-        {hasObdMetrics && (
-          <div
-            data-pill-group="obd"
-            className="md-topbar-pill h-[40px] px-3.5 rounded-full flex items-center min-w-0 max-w-full overflow-hidden"
-          >
-            {obdNode}
+        {hasLeftSlot ? (
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            {leftSlot}
+            {hasObdMetrics && (
+              <div
+                data-pill-group="obd"
+                className="md-topbar-pill h-[40px] px-3.5 rounded-full flex items-center shrink-0 max-w-full overflow-hidden"
+              >
+                {obdNode}
+              </div>
+            )}
           </div>
+        ) : (
+          hasObdMetrics && (
+            <div
+              data-pill-group="obd"
+              className="md-topbar-pill h-[40px] px-3.5 rounded-full flex items-center min-w-0 max-w-full overflow-hidden"
+            >
+              {obdNode}
+            </div>
+          )
         )}
 
         {hasSystemContent && (

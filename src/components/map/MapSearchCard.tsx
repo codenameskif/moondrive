@@ -72,6 +72,7 @@ export interface MapSearchCardProps {
   weatherTemp?: string | null;
   weatherTitle?: string;
   weatherIcon?: React.ReactNode;
+  expandDirection?: 'down' | 'up';
   onQueryChange: (value: string) => void;
   onSubmit: (query: string) => void;
   onFocus: () => void;
@@ -95,6 +96,7 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
   weatherTemp,
   weatherTitle,
   weatherIcon,
+  expandDirection = 'down',
   onQueryChange,
   onSubmit,
   onFocus,
@@ -113,21 +115,26 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
     (searchResults.length > 0 || (searchPerformed && !searchLoading));
   const showQuickSection = searchFocused && !trimmedQuery;
   const isExpanded = showQuickSection || showResults;
+  const isUp = expandDirection === 'up';
 
   return (
     <div
-      className={`pointer-events-auto rounded-[24px] bg-white text-zinc-900 shadow-[0_10px_30px_rgba(15,23,42,0.14),0_2px_6px_rgba(15,23,42,0.06)] dark:bg-[#161A1F]/92 dark:text-[#F4F2ED] dark:backdrop-blur-md dark:shadow-[0_12px_32px_rgba(0,0,0,0.48)] transition-[padding,background-color] duration-200 ${
-        isExpanded ? 'p-2.5' : 'p-1.5'
+      className={`pointer-events-auto flex ${
+        isUp ? 'flex-col-reverse' : 'flex-col'
+      } w-full rounded-[22px] bg-white text-zinc-900 shadow-[0_10px_30px_rgba(15,23,42,0.14),0_2px_6px_rgba(15,23,42,0.06)] dark:bg-[#161A1F]/92 dark:text-[#F4F2ED] dark:backdrop-blur-md dark:shadow-[0_12px_32px_rgba(0,0,0,0.48)] transition-colors duration-200 ${
+        isExpanded ? 'p-2' : isUp ? 'p-1' : 'p-1.5'
       }`}
     >
-      {/* Top Search Pill with inline weather indicator */}
+      {/* Search Pill with inline weather indicator */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           onSubmit(searchQuery);
         }}
-        className={`relative flex items-center gap-2 rounded-full pl-3.5 pr-1.5 h-11 transition-colors ${
-          isExpanded ? 'bg-zinc-100 dark:bg-[#22272F]' : 'bg-transparent'
+        className={`relative flex items-center gap-2 pl-3 pr-1 ${
+          isUp ? 'h-9' : 'h-11'
+        } transition-colors ${
+          isExpanded ? 'rounded-[14px] bg-zinc-100 dark:bg-[#22272F]' : 'rounded-full bg-transparent'
         }`}
       >
         <Search className="w-[18px] h-[18px] text-zinc-500 dark:text-[#B0B5BE] shrink-0" strokeWidth={2.2} />
@@ -187,21 +194,21 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
           }}
           aria-label={isExpanded ? t('Свернуть поиск') : t('Развернуть поиск')}
           aria-expanded={isExpanded}
-          className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-[#B0B5BE] dark:hover:text-[#F4F2ED] dark:hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
+          className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-[#B0B5BE] dark:hover:text-[#F4F2ED] dark:hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
         >
-          {isExpanded ? (
-            <ChevronUp className="w-[18px] h-[18px]" strokeWidth={2.2} />
+          {(isUp ? !isExpanded : isExpanded) ? (
+            <ChevronUp className="w-[17px] h-[17px]" strokeWidth={2.2} />
           ) : (
-            <ChevronDown className="w-[18px] h-[18px]" strokeWidth={2.2} />
+            <ChevronDown className="w-[17px] h-[17px]" strokeWidth={2.2} />
           )}
         </button>
       </form>
 
       {/* Quick Category Circles (АЗС, СТО, Мойка, Парковка, Аптека, Больница) + Recent Places */}
       {showQuickSection && (
-        <>
+        <div className={isUp ? 'pb-2' : ''}>
           {poiShortcuts.length > 0 && (
-            <div className="grid grid-cols-6 gap-1 px-0.5 pt-3 pb-2.5">
+            <div className={`grid grid-cols-6 gap-1 px-0.5 ${isUp ? 'pt-1 pb-2' : 'pt-3 pb-2.5'}`}>
               {poiShortcuts.map((item) => {
                 const visual =
                   item.kind === 'fuel' ||
@@ -289,14 +296,14 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
 
       {/* Search Results inside the same card */}
       {showResults && (
-        <>
-          <div className="h-px mx-2 mt-2 bg-zinc-200/80 dark:bg-white/8" />
-          <div className="pt-1.5 max-h-[40vh] overflow-y-auto car-scroll flex flex-col gap-0.5">
+        <div className={isUp ? 'pb-2 flex flex-col-reverse' : ''}>
+          <div className={`h-px mx-2 bg-zinc-200/80 dark:bg-white/8 ${isUp ? 'mt-1.5' : 'mt-2'}`} />
+          <div className={`${isUp ? 'pb-1.5' : 'pt-1.5'} max-h-[40vh] overflow-y-auto car-scroll flex flex-col gap-0.5`}>
             {searchResults.length === 0 ? (
               <div className="px-3 py-3 text-sm text-zinc-500 dark:text-[#B0B5BE] text-center">
                 {t('Ничего не найдено')}
@@ -324,7 +331,7 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
               ))
             )}
           </div>
-        </>
+        </div>
       )}
     </div>
   );
