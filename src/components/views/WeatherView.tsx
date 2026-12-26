@@ -512,7 +512,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   className="rounded-xl bg-white/95 dark:bg-[#22252D]/80 p-2.5 sm:p-3 space-y-0.5 weather-item-in"
                   style={{ animationDelay: '160ms' }}
                 >
-                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 min-w-0">
                     <Wind className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--accent-color)] shrink-0" />
                     <span className="truncate">{t('Ветер / порывы')}</span>
                   </div>
@@ -532,7 +532,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   className="rounded-xl bg-white/95 dark:bg-[#22252D]/80 p-2.5 sm:p-3 space-y-0.5 weather-item-in"
                   style={{ animationDelay: '185ms' }}
                 >
-                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 min-w-0">
                     <Droplets className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--accent-color)] shrink-0" />
                     <span className="truncate">{t('Влажность / роса')}</span>
                   </div>
@@ -551,7 +551,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   className="rounded-xl bg-white/95 dark:bg-[#22252D]/80 p-2.5 sm:p-3 space-y-0.5 weather-item-in"
                   style={{ animationDelay: '210ms' }}
                 >
-                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 min-w-0">
                     <Gauge className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--accent-color)] shrink-0" />
                     <span className="truncate">{t('Давление')}</span>
                   </div>
@@ -570,7 +570,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   className="rounded-xl bg-white/95 dark:bg-[#22252D]/80 p-2.5 sm:p-3 space-y-0.5 weather-item-in"
                   style={{ animationDelay: '235ms' }}
                 >
-                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 min-w-0">
                     <CloudRain className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--accent-color)] shrink-0" />
                     <span className="truncate">{t('Осадки сейчас')}</span>
                   </div>
@@ -583,7 +583,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   className="rounded-xl bg-white/95 dark:bg-[#22252D]/80 p-2.5 sm:p-3 space-y-0.5 weather-item-in"
                   style={{ animationDelay: '260ms' }}
                 >
-                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 min-w-0">
                     <Sunrise className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-500 shrink-0" />
                     <span className="truncate">{t('Восход / Закат')}</span>
                   </div>
@@ -598,7 +598,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
                   className="rounded-xl bg-white/95 dark:bg-[#22252D]/80 p-2.5 sm:p-3 space-y-0.5 weather-item-in"
                   style={{ animationDelay: '285ms' }}
                 >
-                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 min-w-0">
                     <Compass className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--accent-color)] shrink-0" />
                     <span className="truncate">{t('Координаты')}</span>
                   </div>

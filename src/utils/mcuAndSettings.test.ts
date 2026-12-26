@@ -24,6 +24,7 @@ describe('Settings 9-tab top-level routing', () => {
       wx: 'wx',
       media: 'media',
       gestures: 'gestures',
+      automation: 'automation',
       maint: 'maint',
       kit: 'maint',
       safe: 'maint',

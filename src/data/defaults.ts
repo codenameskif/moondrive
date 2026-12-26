@@ -116,6 +116,13 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
   },
   audioSettings: {
     volume: 40,
+    navVolume: 75,
+    callVolume: 80,
+    systemVolume: 50,
+    duckingEnabled: true,
+    duckingLevelPct: 25,
+    duckingOnNav: true,
+    duckingOnReverse: true,
     brightness: 70,
     eqPreset: 'flat',
     eqBands: [0, 0, 0, 0, 0],
@@ -286,6 +293,42 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     invertVertical: false,
     showHud: true,
   },
+  automationSettings: {
+    enabled: true,
+    rules: [
+      {
+        id: 'preset-bt-music',
+        name: 'Bluetooth → Музыка',
+        enabled: false,
+        trigger: 'bt_connected',
+        actions: [{ type: 'play_media' }],
+      },
+      {
+        id: 'preset-headlights-night',
+        name: 'Фары → Ночь и 25% яркости',
+        enabled: false,
+        trigger: 'headlights_on',
+        actions: [
+          { type: 'set_theme_dark' },
+          { type: 'set_brightness', value: 25 },
+        ],
+      },
+      {
+        id: 'preset-speed-focus',
+        name: 'Скорость > 15 км/ч → Тихий экран',
+        enabled: false,
+        trigger: 'speed_above',
+        triggerValue: 15,
+        actions: [{ type: 'dim_extras' }],
+      },
+    ],
+  },
+  headUnitShortcuts: {
+    carplay: { packageName: '' },
+    android_auto: { packageName: '' },
+    dvr: { packageName: '' },
+    cam360: { packageName: '' },
+  },
   customPids: [],
   calendarReminders: [],
 };
@@ -391,4 +434,8 @@ export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: strin
   kit: { label: 'Аптечка и ЧС', sub: 'Сроки годности, комплект и таймер жгута' },
   weather: { label: 'Погода', sub: 'Ощущения, перепады, кривая и прогноз на 7 дней' },
   theme: { label: 'Тема', sub: 'Переключение светлой и тёмной темы' },
+  carplay: { label: 'CarPlay', sub: 'Быстрый запуск Apple CarPlay / ZLink' },
+  android_auto: { label: 'Android Auto', sub: 'Быстрый запуск Android Auto / CarLink' },
+  dvr: { label: 'DVR', sub: 'Штатный видеорегистратор' },
+  cam360: { label: 'Камеры 360°', sub: 'Круговой обзор AVM / парковочные камеры' },
 };

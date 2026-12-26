@@ -1,5 +1,12 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
+import { setLanguage } from '../utils/i18n';
+
+// Тесты запускаются без изоляции (isolate: false): язык не должен утекать из одного теста в другой.
+// Сбрасываем на русский (язык ключей) после каждого теста.
+afterEach(() => {
+  void setLanguage('ru');
+});
 
 if (typeof window !== 'undefined') {
   afterEach(async () => {

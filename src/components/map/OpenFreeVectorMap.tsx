@@ -105,8 +105,8 @@ function applyAtmosphereAndLight(
     map.setLight({
       anchor: 'viewport',
       color: isDark ? '#c7d2fe' : '#ffffff',
-      intensity: isEco ? 0.2 : isDark ? 0.34 : 0.32,
-      position: [1.15, 210, 62],
+      intensity: isEco ? 0.2 : isDark ? 0.42 : 0.38,
+      position: [1.25, 200, 52],
     });
   } catch {
     // Ignore on unsupported backends
@@ -119,9 +119,9 @@ function applyAtmosphereAndLight(
         'sky-color': isDark ? '#0f172a' : '#a8d1f7',
         'sky-horizon-blend': isDark ? 0.62 : 0.52,
         'horizon-color': isDark ? '#1e293b' : '#e8f1fa',
-        'horizon-fog-blend': isDark ? 0.72 : 0.62,
+        'horizon-fog-blend': isDark ? 0.78 : 0.68,
         'fog-color': isDark ? '#151a22' : '#f1f0eb',
-        'fog-ground-blend': isDark ? 0.58 : 0.48,
+        'fog-ground-blend': isDark ? 0.64 : 0.54,
       });
     }
   } catch {
@@ -173,7 +173,7 @@ function applyBuildingExtrusionMode(
       ['zoom'],
       14,
       0,
-      14.8,
+      15,
       ['min', ['coalesce', ['get', 'render_height'], 10], 80],
     ]);
     map.setPaintProperty('buildings-3d', 'fill-extrusion-base', [
@@ -1749,8 +1749,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     if (styleReadyRef.current) {
       applyBuildingExtrusionMode(map, view3D, renderCfg.effective3dBuildings);
     }
-    const duration = renderCfg.effectiveAnimations ? 450 : 0;
-    viewTransitionUntilRef.current = Date.now() + (duration ? 500 : 0);
+    const duration = renderCfg.effectiveAnimations ? 520 : 0;
+    viewTransitionUntilRef.current = Date.now() + (duration ? 580 : 0);
     const nextBearing = view3D && (snappedHeading !== null || (gpsLive && speedKmh > 3)) ? effectiveHeading : 0;
     map.stop();
     map.easeTo({
@@ -1759,6 +1759,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       bearing: nextBearing,
       zoom: view3D ? Math.max(map.getZoom(), 16.8) : Math.min(map.getZoom(), 14.5),
       duration,
+      easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view3D]);
@@ -1839,7 +1840,12 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
           ...(zoomMoved && dynamicCameraTarget ? { zoom: dynamicCameraTarget.zoom } : {}),
           ...(shouldRotate ? { bearing: effectiveHeading } : {}),
         };
-        map.easeTo({ ...camOpts, duration: 480 });
+        const isMoving = speedKmh > 3;
+        map.easeTo({
+          ...camOpts,
+          duration: isMoving ? 900 : 500,
+          easing: isMoving ? (t) => t : (t) => 1 - Math.pow(1 - t, 2),
+        });
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

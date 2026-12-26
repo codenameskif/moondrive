@@ -353,6 +353,7 @@ const MediaTrackProgress: React.FC<{
  hasTrack: boolean;
  durationSec: number;
  fmPresetCount?: number;
+ subtitle?: string;
  light?: boolean;
  onSeek: (sec: number) => void;
 }> = React.memo(({
@@ -364,6 +365,7 @@ const MediaTrackProgress: React.FC<{
  hasTrack,
  durationSec,
  fmPresetCount = 0,
+ subtitle,
  light = false,
  onSeek,
 }) => {
@@ -371,26 +373,33 @@ const MediaTrackProgress: React.FC<{
  const elapsedSec = useAudioProgress(getElapsedSec, subscribeElapsed, fallbackSec);
 
  if (variant === 'fullscreen') {
+ const timeLabel = isFm
+ ? 'FM RDS · ' + t('{} ст.', fmPresetCount)
+ : durationSec > 0
+ ? `${formatTime(elapsedSec)} / ${formatTime(durationSec)}`
+ : hasTrack
+ ? formatTime(elapsedSec)
+ : '00:00';
+
  return (
- <div className="flex-1 min-w-0 flex items-center gap-3">
- <span className="font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
- {isFm ? 'FM RDS' : hasTrack ? formatTime(elapsedSec) : '00:00'}
+ <div className="min-w-0 flex flex-col">
+ <div className="flex items-center justify-between gap-3 min-w-0">
+ <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 truncate min-w-0 leading-snug">
+ {subtitle}
+ </p>
+ <span className="font-mono-tabular text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 shrink-0 whitespace-nowrap leading-snug">
+ {timeLabel}
  </span>
+ </div>
  <ThinProgressBar
  value={elapsedSec}
  max={durationSec}
  onChange={onSeek}
  disabled={isFm || !hasTrack || durationSec <= 0}
- showThumb
+ showThumb={false}
  ariaLabel={t('Позиция трека')}
+ className="pt-1.5 pb-0.5"
  />
- <span className="font-mono-tabular text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
- {isFm
- ? t('{} ст.', fmPresetCount)
- : durationSec > 0
- ? formatTime(durationSec)
- : '—:—'}
- </span>
  </div>
  );
  }
@@ -1700,30 +1709,45 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  mode={visualizerMode}
  onModeChange={handleVisualizerModeChange}
  onCanvasClick={() => setIsVisualizerFullscreen(false)}
- overlayHeader={
- <div className="inline-flex flex-col min-w-0 max-w-full">
- <h2 className="font-display text-base sm:text-xl font-bold tracking-tight text-zinc-900 dark:text-white truncate drop-shadow-sm">
+ />
+ </div>
+
+ {/* Bottom Player Bar: Cover Art + Title/Subtitle/Progress + Circular Transport Controls */}
+ <div className="flex items-center gap-3 sm:gap-4 shrink-0 md-card rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3">
+ <div
+ className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden shrink-0 flex items-center justify-center shadow-sm"
+ style={
+ showArtwork
+ ? undefined
+ : {
+ background:
+ 'linear-gradient(135deg, var(--accent-color) 0%, color-mix(in srgb, var(--accent-color) 65%, #111827) 100%)',
+ color: 'var(--accent-contrast)',
+ }
+ }
+ >
+ {showArtwork ? (
+ <img
+ src={externalArtwork}
+ alt={track?.title ?? ''}
+ onError={() => setArtworkError(true)}
+ className="w-full h-full object-cover"
+ />
+ ) : activeSource === 'fm' ? (
+ <Radio className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={2} />
+ ) : (
+ <Music className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={2} />
+ )}
+ </div>
+
+ <div className="flex-1 min-w-0 flex flex-col justify-center">
+ <h2 className="font-display text-sm sm:text-lg font-bold tracking-tight text-zinc-900 dark:text-white truncate leading-tight">
  {activeSource === 'fm'
  ? t('FM {} МГц', fmFrequency)
  : track
  ? track.title
  : getSourceLabel(activeSource)}
  </h2>
- <div className="my-1.5 h-px w-full bg-zinc-900/15 dark:bg-white/20" aria-hidden="true"/>
- <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300/85 truncate">
- {activeSource === 'fm'
- ? t('FM Радио ГУ')
- : track
- ? `${track.artist}${track.album ? ` · ${track.album}` : ''}`
- : t('Визуализация спектра звука')}
- </p>
- </div>
- }
- />
- </div>
-
- {/* Bottom Strip: Progress + Transport Controls */}
- <div className="flex items-center justify-between gap-4 shrink-0 md-card px-4 py-2.5">
  <MediaTrackProgress
  variant="fullscreen"
  getElapsedSec={getElapsedSec}
@@ -1733,25 +1757,42 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  hasTrack={Boolean(track)}
  durationSec={durationSec}
  fmPresetCount={fmPresets.length}
+ subtitle={
+ activeSource === 'fm'
+ ? t('FM Радио ГУ')
+ : track
+ ? [
+ track.artist,
+ usingExternalMedia && externalMedia?.appName
+ ? externalMedia.appName
+ : track.album && !/^audio\//i.test(track.album)
+ ? track.album
+ : nativeMediaApp?.name || getSourceLabel(activeSource),
+ ]
+ .filter(Boolean)
+ .join(' · ')
+ : t('Визуализация спектра звука')
+ }
  onSeek={onSeek}
  />
+ </div>
 
- <div className="flex items-center gap-2 shrink-0">
+ <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
  <button
  type="button"
  disabled={!canSkipTracks || activeSource === 'fm'}
  onClick={onPrev}
  aria-label={t('Предыдущий трек')}
- className="w-12 h-12 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
+ className="w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center bg-zinc-100 dark:bg-white/[0.08] text-zinc-800 dark:text-zinc-100 hover:bg-zinc-200/80 dark:hover:bg-white/[0.14] disabled:opacity-35 m3e-spring active:scale-90 cursor-pointer shrink-0"
  >
- <SkipBack className="w-6 h-6 fill-current"/>
+ <SkipBack className="w-5 h-5 fill-current"/>
  </button>
  <button
  type="button"
  disabled={!canTogglePlayback}
  onClick={onTogglePlay}
  aria-label={isPlaying ? t('Пауза') : t('Воспроизвести')}
- className="w-14 h-14 rounded-full flex items-center justify-center disabled:opacity-35 car-transition cursor-pointer shrink-0"
+ className="w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center disabled:opacity-35 m3e-spring active:scale-90 cursor-pointer shrink-0 shadow-sm"
  style={{
  backgroundColor: 'var(--accent-color)',
  color: 'var(--accent-contrast)',
@@ -1768,9 +1809,9 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
  disabled={!canSkipTracks || activeSource === 'fm'}
  onClick={onNext}
  aria-label={t('Следующий трек')}
- className="w-12 h-12 rounded-xl flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-35 car-transition cursor-pointer"
+ className="w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center bg-zinc-100 dark:bg-white/[0.08] text-zinc-800 dark:text-zinc-100 hover:bg-zinc-200/80 dark:hover:bg-white/[0.14] disabled:opacity-35 m3e-spring active:scale-90 cursor-pointer shrink-0"
  >
- <SkipForward className="w-6 h-6 fill-current"/>
+ <SkipForward className="w-5 h-5 fill-current"/>
  </button>
  </div>
  </div>

@@ -254,7 +254,7 @@ export const VehicleTpmsModal: React.FC<VehicleTpmsModalProps> = ({
  }`}
  >
  <div className="flex items-center justify-between gap-2">
- <div className="min-w-0 flex items-baseline gap-1.5 truncate">
+ <div className="min-w-0 flex items-baseline gap-1.5">
  <span className="text-[11px] sm:text-xs font-mono-tabular font-semibold text-zinc-500 dark:text-zinc-400 shrink-0">
  {meta.code}
  </span>

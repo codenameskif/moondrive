@@ -17,6 +17,8 @@ import type {
   CustomPidDef,
   DockItemId,
   FirstAidSettings,
+  HeadUnitShortcutId,
+  HeadUnitShortcutsSettings,
   ObdDemoScenario,
   ObdDiagnosticsState,
   QuickMapAppTarget,
@@ -25,6 +27,12 @@ import type {
 } from '../../types/launcher';
 import type { InstalledAndroidApp } from '../../types/nativeBridge';
 import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
+import {
+  HEAD_UNIT_SHORTCUT_IDS,
+  HEAD_UNIT_SHORTCUT_META,
+  launchHeadUnitShortcut,
+  resolveHeadUnitShortcut,
+} from '../../utils/headUnitShortcuts';
 import { getNavigatorLabel } from '../../utils/navigation';
 import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../../utils/nativeBridge';
 import { t, useLang } from '../../utils/i18n';
@@ -66,6 +74,8 @@ interface AppsViewProps {
   weatherSummary?: string;
   firstAidSettings?: FirstAidSettings;
   onOpenKit?: () => void;
+  headUnitShortcuts?: HeadUnitShortcutsSettings;
+  onLaunchShortcut?: (id: HeadUnitShortcutId) => void;
   isDark?: boolean;
   onToggleTheme?: () => void;
 }
@@ -175,6 +185,8 @@ export const AppsView = React.memo<AppsViewProps>(({
   weatherSummary,
   firstAidSettings,
   onOpenKit,
+  headUnitShortcuts,
+  onLaunchShortcut,
   isDark = false,
   onToggleTheme,
 }) => {
@@ -347,6 +359,43 @@ export const AppsView = React.memo<AppsViewProps>(({
     ],
   );
 
+  const quickShortcuts = useMemo(
+    () =>
+      HEAD_UNIT_SHORTCUT_IDS.map((id) => {
+        const meta = HEAD_UNIT_SHORTCUT_META[id];
+        const resolved = resolveHeadUnitShortcut(id, androidApps, headUnitShortcuts);
+        const iconKey =
+          id === 'carplay'
+            ? 'smartphone'
+            : id === 'android_auto'
+              ? 'layers'
+              : id === 'dvr'
+                ? 'video'
+                : 'cam360';
+        const sub = resolved.matchedApp?.label
+          ? resolved.matchedApp.label
+          : resolved.configuredPkg
+            ? resolved.configuredPkg
+            : t('Не найден · настроить');
+        return {
+          id,
+          dockId: id as DockItemId,
+          label: t(meta.titleKey),
+          sub,
+          ready: Boolean(resolved.resolvedPkg),
+          icon: renderDockIconByKey(iconKey, 'w-5 h-5', true),
+          action: () => {
+            if (onLaunchShortcut) {
+              onLaunchShortcut(id);
+            } else {
+              launchHeadUnitShortcut(id, androidApps, headUnitShortcuts);
+            }
+          },
+        };
+      }),
+    [androidApps, headUnitShortcuts, onLaunchShortcut],
+  );
+
   const pinnedSet = useMemo(() => new Set(dockApps), [dockApps]);
   const dockCount = useMemo(
     () => dockApps.filter((d) => d !== 'home').length,
@@ -389,6 +438,72 @@ export const AppsView = React.memo<AppsViewProps>(({
 
   return (
     <div className="h-full p-3 sm:p-5 overflow-y-auto car-scroll space-y-5">
+      {/* Head-unit quick tiles: CarPlay / Android Auto / DVR / 360 Camera */}
+      <div className="space-y-2.5">
+        <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400 px-1">
+          {t('Модули автомобиля')}
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {quickShortcuts.map((item) => {
+            const pinned = pinnedSet.has(item.dockId);
+            const dockFull = !pinned && dockCount >= effectiveMaxApps;
+            return (
+              <div
+                key={item.id}
+                className="relative min-h-[72px] p-3 sm:p-3.5 md-card hover:bg-zinc-50 dark:hover:bg-[#333742]/80 flex items-center gap-3 car-transition"
+              >
+                <button
+                  type="button"
+                  onClick={item.action}
+                  className="flex-1 min-w-0 min-h-[48px] flex items-center gap-3 text-left cursor-pointer"
+                >
+                  <span
+                    className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                      item.ready
+                        ? 'bg-[color-mix(in_srgb,var(--accent-color)_16%,transparent)] text-[var(--accent-color)]'
+                        : 'bg-zinc-100 dark:bg-[#333742] text-zinc-900 dark:text-zinc-100'
+                    }`}
+                  >
+                    {item.icon}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                      {item.label}
+                    </span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                      {item.sub}
+                    </span>
+                  </span>
+                </button>
+
+                {onTogglePinApp && (
+                  <button
+                    type="button"
+                    disabled={dockFull || (pinned && dockCount <= 1)}
+                    onClick={() => onTogglePinApp(item.dockId)}
+                    title={
+                      pinned
+                        ? t('Убрать из дока')
+                        : dockFull
+                          ? t('Док заполнен (макс. {})', effectiveMaxApps)
+                          : t('Закрепить в доке')
+                    }
+                    aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
+                    className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
+                      pinned
+                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-white/[0.08] hover:text-zinc-800 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    {pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* App Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
         {apps.map((app) => {

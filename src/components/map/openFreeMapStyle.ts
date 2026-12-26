@@ -459,12 +459,12 @@ export function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecificati
       type: 'fill',
       source: 'ofm',
       'source-layer': 'building',
-      minzoom: 14,
+      minzoom: 14.5,
       paint: {
         'fill-color': p.cBuildingShadow,
         'fill-translate': [2.5, 3],
         'fill-translate-anchor': 'map',
-        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 14.8, 0.75],
+        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15, 0.72],
       },
     },
     {
@@ -483,7 +483,7 @@ export function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecificati
           ['zoom'],
           14,
           0,
-          14.8,
+          15,
           ['min', ['coalesce', ['get', 'render_height'], 10], 80],
         ],
         'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
@@ -506,7 +506,8 @@ export function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecificati
       paint: {
         'text-color': p.cTextMuted,
         'text-halo-color': p.cHalo,
-        'text-halo-width': 1.4,
+        'text-halo-width': 1.6,
+        'text-halo-blur': 0.3,
         'text-opacity': ['interpolate', ['linear'], ['zoom'], 15.5, 0, 16, 0.88, 18, 0.96],
       },
     },
@@ -522,12 +523,14 @@ export function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecificati
         'text-font': ['Noto Sans Regular'],
         'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10.5, 17, 13],
         'text-max-angle': 30,
+        'text-padding': 3,
         'symbol-spacing': 260,
       },
       paint: {
         'text-color': p.cText,
         'text-halo-color': p.cHalo,
-        'text-halo-width': 1.8,
+        'text-halo-width': 2.1,
+        'text-halo-blur': 0.4,
       },
     },
     {
@@ -572,7 +575,7 @@ export function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecificati
       type: 'symbol',
       source: 'ofm',
       'source-layer': 'poi',
-      minzoom: 14,
+      minzoom: 14.4,
       filter: ['any', ['has', 'name:ru'], ['has', 'name:latin'], ['has', 'name']],
       layout: {
         'text-field': labelTextExpr as unknown as string,
@@ -586,8 +589,9 @@ export function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecificati
       paint: {
         'text-color': getPoiColorExpr(p.isDark) as unknown as string,
         'text-halo-color': p.cHalo,
-        'text-halo-width': 1.7,
-        'text-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 14.5, 0.92, 16, 1],
+        'text-halo-width': 2.0,
+        'text-halo-blur': 0.35,
+        'text-opacity': ['interpolate', ['linear'], ['zoom'], 14.4, 0, 15.0, 0.88, 16.5, 1],
       },
     },
   ];

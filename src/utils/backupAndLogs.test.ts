@@ -386,17 +386,17 @@ describe('validation, backup & diagnostic error logs', () => {
     expect(diagnostic).toContain('token=[REDACTED]');
   });
 
-  it('sanitizes themeSettings.dockStyle and falls back to m3-expressive for invalid values', () => {
+  it('sanitizes legacy classic and invalid themeSettings.dockStyle values to m3-expressive', () => {
     const classic = sanitizeLauncherSettings(
       {
         themeSettings: {
           ...DEFAULT_SETTINGS.themeSettings,
-          dockStyle: 'classic',
+          dockStyle: 'classic' as unknown as LauncherSettings['themeSettings']['dockStyle'],
         },
       },
       DEFAULT_SETTINGS,
     );
-    expect(classic.themeSettings.dockStyle).toBe('classic');
+    expect(classic.themeSettings.dockStyle).toBe('m3-expressive');
 
     const fallback = sanitizeLauncherSettings(
       {

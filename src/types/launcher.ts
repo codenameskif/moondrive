@@ -9,7 +9,7 @@ export type BackgroundStyle =
   | 'horizon'
   | 'orbit'
   | 'dragon';
-export type DockStyle = 'classic' | 'm3-expressive';
+export type DockStyle = 'm3-expressive';
 export type DockPosition = 'bottom' | 'left' | 'right';
 export type AccentColor =
   | 'coral'
@@ -95,7 +95,11 @@ export type BuiltinDockItemId =
   | 'checklist'
   | 'kit'
   | 'weather'
-  | 'theme';
+  | 'theme'
+  | 'carplay'
+  | 'android_auto'
+  | 'dvr'
+  | 'cam360';
 
 export type DockItemId = BuiltinDockItemId | `android:${string}`;
 
@@ -137,7 +141,9 @@ export type DockIconKey =
   | 'heart-pulse'
   | 'cloud-sun'
   | 'moon'
-  | 'sun';
+  | 'sun'
+  | 'video'
+  | 'cam360';
 
 export type ActiveScreen = 'home' | 'media' | 'phone' | 'apps' | 'settings' | 'checklist' | 'weather' | 'map';
 
@@ -485,6 +491,13 @@ export interface SwipeGesturesSettings {
 
 export interface AudioSettings {
   volume: number;
+  navVolume?: number;
+  callVolume?: number;
+  systemVolume?: number;
+  duckingEnabled?: boolean;
+  duckingLevelPct?: number;
+  duckingOnNav?: boolean;
+  duckingOnReverse?: boolean;
   brightness: number;
   eqPreset: EqPreset;
   eqBands: [number, number, number, number, number];
@@ -495,6 +508,20 @@ export interface AudioSettings {
   speedVolumeMaxBoost?: number;
   speedVolumeSource?: SpeedVolumeSourceMode;
   swipeGesturesEnabled?: boolean;
+}
+
+export type HeadUnitShortcutId = 'carplay' | 'android_auto' | 'dvr' | 'cam360';
+
+export interface HeadUnitShortcutTarget {
+  packageName: string;
+  label?: string;
+}
+
+export interface HeadUnitShortcutsSettings {
+  carplay: HeadUnitShortcutTarget;
+  android_auto: HeadUnitShortcutTarget;
+  dvr: HeadUnitShortcutTarget;
+  cam360: HeadUnitShortcutTarget;
 }
 
 export interface VehicleSettings {
@@ -546,6 +573,49 @@ export interface CalendarReminder {
   createdAt: number;
 }
 
+export type AutomationTriggerType =
+  | 'bt_connected'
+  | 'bt_disconnected'
+  | 'headlights_on'
+  | 'headlights_off'
+  | 'speed_above'
+  | 'speed_below'
+  | 'night_time'
+  | 'day_time'
+  | 'obd_connected'
+  | 'wifi_connected';
+
+export type AutomationActionType =
+  | 'play_media'
+  | 'pause_media'
+  | 'set_theme_dark'
+  | 'set_theme_light'
+  | 'set_theme_auto'
+  | 'set_brightness'
+  | 'set_volume'
+  | 'open_map'
+  | 'open_media'
+  | 'dim_extras';
+
+export interface AutomationAction {
+  type: AutomationActionType;
+  value?: number;
+}
+
+export interface AutomationRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  trigger: AutomationTriggerType;
+  triggerValue?: number;
+  actions: AutomationAction[];
+}
+
+export interface AutomationSettings {
+  enabled: boolean;
+  rules: AutomationRule[];
+}
+
 export type CarBrandLogoId =
   | 'none'
   | 'toyota'
@@ -591,6 +661,8 @@ export interface LauncherSettings {
   firstAidSettings: FirstAidSettings;
   systemSettings: SystemSettings;
   swipeGestures?: SwipeGesturesSettings;
+  automationSettings?: AutomationSettings;
+  headUnitShortcuts?: HeadUnitShortcutsSettings;
   customPids: CustomPidDef[];
   calendarReminders: CalendarReminder[];
 }

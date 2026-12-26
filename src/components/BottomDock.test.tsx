@@ -16,7 +16,6 @@ describe('BottomDock context menu and slot replacement', () => {
       <BottomDock
         activeScreen="home"
         dockPosition="left"
-        dockStyle="m3-expressive"
         dockApps={['settings', 'navi', 'media', 'apps']}
         maxDockApps={8}
         volume={50}

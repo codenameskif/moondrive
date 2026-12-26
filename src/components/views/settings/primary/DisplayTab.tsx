@@ -11,7 +11,6 @@ import type {
   AccentColor,
   BackgroundStyle,
   DockPosition,
-  DockStyle,
   EffectsMode,
   FontScaleIdx,
   HomeLayoutPreset,
@@ -427,129 +426,6 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
           })()}
         </div>
 
-        {/* Стиль панели навигации */}
-        <div className="space-y-2.5">
-          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            {t('Стиль панели навигации')}
-          </div>
-          {(() => {
-            const currentDockStyle: DockStyle = settings.themeSettings.dockStyle ?? 'm3-expressive';
-            const dockSkins: Array<{
-              id: DockStyle;
-              title: string;
-              desc: string;
-            }> = [
-              {
-                id: 'm3-expressive',
-                title: t('Material 3 Expressive'),
-                desc: t('Парящая капсула и круглые кнопки'),
-              },
-              {
-                id: 'classic',
-                title: t('Классическая'),
-                desc: t('Строгая полоса вдоль края экрана'),
-              },
-            ];
-
-            return (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {dockSkins.map((skin) => {
-                  const selected = currentDockStyle === skin.id;
-                  return (
-                    <button
-                      key={skin.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() =>
-                        onUpdateSettings((p) => ({
-                          ...p,
-                          themeSettings: {
-                            ...p.themeSettings,
-                            dockStyle: skin.id,
-                          },
-                        }))
-                      }
-                      className={`p-3.5 rounded-xl text-left cursor-pointer car-transition space-y-2.5 ${
-                        selected
-                          ? 'bg-zinc-100 dark:bg-[#262626]'
-                          : 'bg-zinc-50/90 dark:bg-[#1E1E1E] hover:bg-zinc-100/70 dark:hover:bg-[#252525]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                            {skin.title}
-                          </div>
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug mt-0.5">
-                            {skin.desc}
-                          </p>
-                        </div>
-                        {selected && (
-                          <CheckCircle2 className="w-4 h-4 text-[var(--accent-color)] shrink-0 mt-0.5" />
-                        )}
-                      </div>
-
-                      {/* Mini visual preview of the dock skin */}
-                      <div
-                        className={`h-14 rounded-xl overflow-hidden relative flex flex-col justify-end ${
-                          isDark ? 'bg-[#121212]' : 'bg-[#F6F6F6]'
-                        }`}
-                      >
-                        {skin.id === 'classic' ? (
-                          <div className="h-7 w-full bg-white/95 dark:bg-[#1A1A1A]/95 border-t border-zinc-200 dark:border-zinc-700 px-2 flex items-center justify-between">
-                            <div className="flex items-center gap-1.5">
-                              <span className="w-3.5 h-3.5 rounded-full border-2 border-zinc-400 dark:border-zinc-500" />
-                              <span className="w-px h-3 bg-zinc-200 dark:bg-zinc-700" />
-                              <span className="text-[9px] font-mono-tabular font-semibold text-zinc-500 dark:text-zinc-400">
-                                40
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <span className="w-4 h-4 rounded bg-zinc-200 dark:bg-zinc-700" />
-                              <span className="w-4 h-4 rounded bg-zinc-900 dark:bg-white" />
-                              <span className="w-4 h-4 rounded bg-zinc-200 dark:bg-zinc-700" />
-                              <span className="w-4 h-4 rounded bg-zinc-200 dark:bg-zinc-700" />
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="px-2 py-1.5">
-                            <div className="w-full rounded-full bg-white/95 dark:bg-[#1A1A1A]/95 shadow-sm p-[2px] flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-[4px] h-[16px]">
-                                <span
-                                  className="w-[16px] h-[16px] rounded-full flex items-center justify-center shrink-0"
-                                  style={{
-                                    backgroundColor: 'var(--accent-color)',
-                                    color: 'var(--accent-contrast)',
-                                  }}
-                                >
-                                  <span className="w-[10px] h-[10px] rounded-full border-[2px] border-current" />
-                                </span>
-                                <span className="w-px h-2.5 bg-zinc-200 dark:bg-zinc-700" />
-                                <span className="px-1 inline-flex items-center justify-center text-[8px] font-mono-tabular font-bold leading-none text-zinc-700 dark:text-zinc-200">
-                                  40
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-[4px] h-[16px]">
-                                <span className="w-[16px] h-[16px] rounded-full bg-zinc-200/90 dark:bg-zinc-700" />
-                                <span
-                                  className="w-[16px] h-[16px] rounded-full"
-                                  style={{ backgroundColor: 'var(--accent-color)' }}
-                                />
-                                <span className="w-[16px] h-[16px] rounded-full bg-zinc-200/90 dark:bg-zinc-700" />
-                                <span className="w-[16px] h-[16px] rounded-full bg-zinc-200/90 dark:bg-zinc-700" />
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })()}
-        </div>
-
         {/* Расположение панели */}
         <div className="space-y-2.5">
           <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
@@ -558,8 +434,6 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
           {(() => {
             const currentDockPosition: DockPosition =
               settings.themeSettings.dockPosition ?? 'left';
-            const isExpressivePreview =
-              (settings.themeSettings.dockStyle ?? 'm3-expressive') === 'm3-expressive';
             const dockPositions: Array<{
               id: DockPosition;
               title: string;
@@ -628,20 +502,8 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                         } ${isDark ? 'bg-[#121212]' : 'bg-[#F6F6F6]'}`}
                       >
                         {pos.id === 'left' && (
-                          <div
-                            className={`shrink-0 ${
-                              isExpressivePreview
-                                ? 'p-1'
-                                : 'w-4.5 h-full bg-white/95 dark:bg-[#1A1A1A]/95 border-r border-zinc-200 dark:border-zinc-700 py-1 flex flex-col items-center justify-between'
-                            }`}
-                          >
-                            <div
-                              className={
-                                isExpressivePreview
-                                  ? 'h-full w-4 rounded-full bg-white/95 dark:bg-[#1A1A1A]/95 shadow-sm py-1 flex flex-col items-center justify-between'
-                                  : 'contents'
-                              }
-                            >
+                          <div className="shrink-0 p-1">
+                            <div className="h-full w-4 rounded-full bg-white/95 dark:bg-[#1A1A1A]/95 shadow-sm py-1 flex flex-col items-center justify-between">
                               <div className="flex flex-col gap-0.5">
                                 <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600" />
                                 <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600" />
@@ -660,20 +522,8 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                         </div>
 
                         {pos.id === 'right' && (
-                          <div
-                            className={`shrink-0 ${
-                              isExpressivePreview
-                                ? 'p-1'
-                                : 'w-4.5 h-full bg-white/95 dark:bg-[#1A1A1A]/95 border-l border-zinc-200 dark:border-zinc-700 py-1 flex flex-col items-center justify-between'
-                            }`}
-                          >
-                            <div
-                              className={
-                                isExpressivePreview
-                                  ? 'h-full w-4 rounded-full bg-white/95 dark:bg-[#1A1A1A]/95 shadow-sm py-1 flex flex-col items-center justify-between'
-                                  : 'contents'
-                              }
-                            >
+                          <div className="shrink-0 p-1">
+                            <div className="h-full w-4 rounded-full bg-white/95 dark:bg-[#1A1A1A]/95 shadow-sm py-1 flex flex-col items-center justify-between">
                               <div className="flex flex-col gap-0.5">
                                 <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600" />
                                 <span className="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600" />
@@ -687,20 +537,8 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                         )}
 
                         {pos.id === 'bottom' && (
-                          <div
-                            className={`shrink-0 ${
-                              isExpressivePreview
-                                ? 'px-1.5 pb-1'
-                                : 'h-4 w-full bg-white/95 dark:bg-[#1A1A1A]/95 border-t border-zinc-200 dark:border-zinc-700 px-1.5 flex items-center justify-between'
-                            }`}
-                          >
-                            <div
-                              className={
-                                isExpressivePreview
-                                  ? 'w-full h-3.5 rounded-full bg-white/95 dark:bg-[#1A1A1A]/95 shadow-sm px-1.5 flex items-center justify-between'
-                                  : 'contents'
-                              }
-                            >
+                          <div className="shrink-0 px-1.5 pb-1">
+                            <div className="w-full h-3.5 rounded-full bg-white/95 dark:bg-[#1A1A1A]/95 shadow-sm px-1.5 flex items-center justify-between">
                               <span
                                 className="w-2 h-2 rounded-full"
                                 style={{ backgroundColor: 'var(--accent-color)' }}

@@ -21,12 +21,15 @@ import {
 import type {
  ActiveScreen,
  DockItemId,
+ HeadUnitShortcutId,
+ HeadUnitShortcutsSettings,
  HomeWidgetStyle,
  PinnedAndroidAppMeta,
  QuickMapAppTarget,
  WidgetSize,
 } from '../../types/launcher';
 import type { InstalledAndroidApp } from '../../types/nativeBridge';
+import { isHeadUnitShortcutId, launchHeadUnitShortcut } from '../../utils/headUnitShortcuts';
 import { getNavigatorLabel } from '../../utils/navigation';
 import { getNativeBridge } from '../../utils/nativeBridge';
 import { t, useLang } from '../../utils/i18n';
@@ -73,6 +76,8 @@ interface AppsWidgetProps {
  onOpenVehicle?: () => void;
  onOpenConnectivity?: () => void;
  onToggleTheme?: () => void;
+ headUnitShortcuts?: HeadUnitShortcutsSettings;
+ onLaunchShortcut?: (id: HeadUnitShortcutId) => void;
  onChangeWidgetApps?: (next: DockItemId[]) => void;
  onCycleSize: () => void;
 }
@@ -93,6 +98,8 @@ export const AppsWidget = React.memo<AppsWidgetProps>(({
  onOpenVehicle,
  onOpenConnectivity,
  onToggleTheme,
+ headUnitShortcuts,
+ onLaunchShortcut,
  onChangeWidgetApps,
  onCycleSize,
 }) => {
@@ -195,11 +202,25 @@ export const AppsWidget = React.memo<AppsWidgetProps>(({
  return () => onNavigate?.('settings');
  case 'theme':
  return () => onToggleTheme?.();
+ case 'carplay':
+ case 'android_auto':
+ case 'dvr':
+ case 'cam360':
+ return () => {
+ if (onLaunchShortcut && isHeadUnitShortcutId(id)) {
+ onLaunchShortcut(id);
+ } else if (isHeadUnitShortcutId(id)) {
+ launchHeadUnitShortcut(id, androidApps, headUnitShortcuts);
+ }
+ };
  default:
  return () => onNavigate?.('home');
  }
  },
  [
+ androidApps,
+ headUnitShortcuts,
+ onLaunchShortcut,
  onNavigate,
  onOpenConnectivity,
  onOpenKit,

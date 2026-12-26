@@ -318,14 +318,14 @@ export const OfflinePacksDialog: React.FC<OfflinePacksDialogProps> = ({
 
       {/* Offline / Storage Status Strip */}
       <div className="shrink-0 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-zinc-200/55 dark:bg-white/6 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
-        <span className="flex items-center gap-1.5 truncate">
+        <span className="flex items-center gap-1.5 min-w-0">
           {isOffline ? (
             <>
               <WifiOff className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span className="text-amber-700 dark:text-amber-300">{t('Нет сети')}</span>
+              <span className="text-amber-700 dark:text-amber-300 truncate">{t('Нет сети')}</span>
             </>
           ) : (
-            <span>{t('Кэш тайлов активен')}</span>
+            <span className="truncate">{t('Кэш тайлов активен')}</span>
           )}
         </span>
         {storageInfo && (
@@ -346,13 +346,15 @@ export const OfflinePacksDialog: React.FC<OfflinePacksDialogProps> = ({
       {downloading && progress && (
         <div className="shrink-0 rounded-xl p-2.5 bg-zinc-200/65 dark:bg-white/8 flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2 text-xs font-semibold">
-            <span className="flex items-center gap-1.5 truncate">
+            <span className="flex items-center gap-1.5 min-w-0">
               <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent-color)] shrink-0" />
-              {progress.phase === 'metadata'
-                ? t('Подготовка...')
-                : progress.phase === 'hazards'
-                  ? t('Сохранение знаков и лимитов...')
-                  : `${progress.done} / ${progress.total} · ${formatBytesCompact(progress.bytes)}`}
+              <span className="truncate">
+                {progress.phase === 'metadata'
+                  ? t('Подготовка...')
+                  : progress.phase === 'hazards'
+                    ? t('Сохранение знаков и лимитов...')
+                    : `${progress.done} / ${progress.total} · ${formatBytesCompact(progress.bytes)}`}
+              </span>
             </span>
             <button
               type="button"
@@ -437,9 +439,9 @@ export const OfflinePacksDialog: React.FC<OfflinePacksDialogProps> = ({
       {hasActiveRoute && routeEstimate && (
         <div className="shrink-0 rounded-xl p-2.5 bg-zinc-200/50 dark:bg-white/6 flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold flex items-center gap-1.5 text-zinc-800 dark:text-zinc-100 truncate">
+            <span className="text-xs font-bold flex items-center gap-1.5 text-zinc-800 dark:text-zinc-100 min-w-0">
               <Route className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              {t('Вдоль маршрута')}
+              <span className="truncate">{t('Вдоль маршрута')}</span>
             </span>
             <span className="text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400 shrink-0">
               ~{routeEstimate.count} · ~{formatBytesCompact(routeEstimate.bytes)}

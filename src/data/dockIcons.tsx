@@ -27,6 +27,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sun,
+  Video,
   Volume2,
   Wifi,
   Zap,
@@ -54,6 +55,10 @@ export const ALL_DOCK_APP_IDS: Exclude<BuiltinDockItemId, 'home'>[] = [
   'apps',
   'settings',
   'theme',
+  'carplay',
+  'android_auto',
+  'dvr',
+  'cam360',
 ];
 
 export const MIN_DOCK_APPS = 3;
@@ -76,6 +81,10 @@ export const DEFAULT_DOCK_ICONS: Record<BuiltinDockItemId, DockIconKey> = {
   kit: 'heart-pulse',
   weather: 'cloud-sun',
   theme: 'moon',
+  carplay: 'smartphone',
+  android_auto: 'layers',
+  dvr: 'video',
+  cam360: 'cam360',
 };
 
 export function isAndroidDockId(id: string): id is `android:${string}` {
@@ -321,6 +330,25 @@ export function renderDockIconByKey(
             <path d="M12 17.5V20" />
           </svg>
         );
+      case 'video':
+        return <Video className={className} fill="currentColor" stroke="currentColor" strokeWidth={1.2} />;
+      case 'cam360':
+        return (
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={className}
+            aria-hidden="true"
+          >
+            <ellipse cx="12" cy="14" rx="9" ry="4.5" />
+            <circle cx="12" cy="8.5" r="3" fill="currentColor" />
+            <path d="M15.5 18.2 14 19.8m1.5-1.6-2.2-.8" />
+          </svg>
+        );
     }
   }
 
@@ -402,6 +430,25 @@ export function renderDockIconByKey(
           <path d="M12 5v2.5" />
           <path d="M12 11v3" />
           <path d="M12 17.5V20" />
+        </svg>
+      );
+    case 'video':
+      return <Video className={className} />;
+    case 'cam360':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+          aria-hidden="true"
+        >
+          <ellipse cx="12" cy="14" rx="9" ry="4.5" />
+          <circle cx="12" cy="8.5" r="2.75" />
+          <path d="M15.5 18.2 14 19.8m1.5-1.6-2.2-.8" />
         </svg>
       );
   }

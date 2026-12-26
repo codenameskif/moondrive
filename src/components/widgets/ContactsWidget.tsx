@@ -463,7 +463,7 @@ export const ContactsWidget = React.memo<ContactsWidgetProps>(({
  <div className="flex items-center gap-2.5 min-w-0">
  {renderAvatar(contact.name, idx, 'w-8 h-8 text-[11px]')}
  <div className="min-w-0">
- <div className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1 truncate">
+ <div className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1 min-w-0">
  <span className="truncate">{contact.name}</span>
  {contact.favorite && (
  <Star className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0"/>

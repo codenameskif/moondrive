@@ -2,6 +2,10 @@ import { t } from './i18n';
 import type {
   AccentColor,
   AndroidTarget,
+  AutomationAction,
+  AutomationActionType,
+  AutomationRule,
+  AutomationTriggerType,
   BackgroundStyle,
   BuiltinDockItemId,
   CalendarReminder,
@@ -13,7 +17,6 @@ import type {
   DockIconKey,
   DockItemId,
   DockPosition,
-  DockStyle,
   DriveMode,
   EffectsMode,
   EqPreset,
@@ -61,8 +64,31 @@ const VALID_BACKGROUND_STYLES: BackgroundStyle[] = [
   'orbit',
   'dragon',
 ];
-const VALID_DOCK_STYLES: DockStyle[] = ['classic', 'm3-expressive'];
 const VALID_DOCK_POSITIONS: DockPosition[] = ['bottom', 'left', 'right'];
+const VALID_AUTOMATION_TRIGGERS: AutomationTriggerType[] = [
+  'bt_connected',
+  'bt_disconnected',
+  'headlights_on',
+  'headlights_off',
+  'speed_above',
+  'speed_below',
+  'night_time',
+  'day_time',
+  'obd_connected',
+  'wifi_connected',
+];
+const VALID_AUTOMATION_ACTIONS: AutomationActionType[] = [
+  'play_media',
+  'pause_media',
+  'set_theme_dark',
+  'set_theme_light',
+  'set_theme_auto',
+  'set_brightness',
+  'set_volume',
+  'open_map',
+  'open_media',
+  'dim_extras',
+];
 const VALID_CAR_BRAND_LOGOS: CarBrandLogoId[] = [
   'none',
   'toyota',
@@ -157,6 +183,10 @@ const VALID_DOCK_APPS: BuiltinDockItemId[] = [
   'connectivity',
   'weather',
   'theme',
+  'carplay',
+  'android_auto',
+  'dvr',
+  'cam360',
 ];
 const ANDROID_PKG_RE = /^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/;
 const VALID_ANDROID_CATEGORIES = ['navi', 'media', 'comm', 'system', 'other'] as const;
@@ -202,6 +232,8 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'cloud-sun',
   'moon',
   'sun',
+  'video',
+  'cam360',
 ];
 const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather', 'contacts', 'eco', 'vehicle_metrics', 'calendar', 'engine_warmup', 'maintenance', 'vehicle_health', 'map'];
 const VALID_VEHICLE_METRIC_KEYS: VehicleMetricKey[] = [
@@ -440,10 +472,7 @@ export function sanitizeLauncherSettings(
         VALID_BACKGROUND_STYLES.includes(input.themeSettings.backgroundStyle)
           ? input.themeSettings.backgroundStyle
           : defaults.themeSettings.backgroundStyle,
-      dockStyle:
-        input.themeSettings?.dockStyle && VALID_DOCK_STYLES.includes(input.themeSettings.dockStyle)
-          ? input.themeSettings.dockStyle
-          : defaults.themeSettings.dockStyle,
+      dockStyle: 'm3-expressive',
       dockPosition:
         input.themeSettings?.dockPosition &&
         VALID_DOCK_POSITIONS.includes(input.themeSettings.dockPosition)
@@ -505,6 +534,39 @@ export function sanitizeLauncherSettings(
     },
     audioSettings: {
       volume: clampInt(input.audioSettings?.volume, 0, 100, defaults.audioSettings.volume),
+      navVolume: clampInt(
+        input.audioSettings?.navVolume,
+        0,
+        100,
+        defaults.audioSettings.navVolume ?? 75,
+      ),
+      callVolume: clampInt(
+        input.audioSettings?.callVolume,
+        0,
+        100,
+        defaults.audioSettings.callVolume ?? 80,
+      ),
+      systemVolume: clampInt(
+        input.audioSettings?.systemVolume,
+        0,
+        100,
+        defaults.audioSettings.systemVolume ?? 50,
+      ),
+      duckingEnabled: Boolean(
+        input.audioSettings?.duckingEnabled ?? defaults.audioSettings.duckingEnabled ?? true,
+      ),
+      duckingLevelPct: clampInt(
+        input.audioSettings?.duckingLevelPct,
+        0,
+        70,
+        defaults.audioSettings.duckingLevelPct ?? 25,
+      ),
+      duckingOnNav: Boolean(
+        input.audioSettings?.duckingOnNav ?? defaults.audioSettings.duckingOnNav ?? true,
+      ),
+      duckingOnReverse: Boolean(
+        input.audioSettings?.duckingOnReverse ?? defaults.audioSettings.duckingOnReverse ?? true,
+      ),
       brightness: clampInt(input.audioSettings?.brightness, 5, 100, defaults.audioSettings.brightness),
       eqPreset:
         input.audioSettings?.eqPreset && VALID_EQ_PRESETS.includes(input.audioSettings.eqPreset)
@@ -1126,6 +1188,75 @@ export function sanitizeLauncherSettings(
         input.swipeGestures?.showHud ?? defaults.swipeGestures?.showHud ?? true,
       ),
     },
+    automationSettings: {
+      enabled: Boolean(
+        input.automationSettings?.enabled ?? defaults.automationSettings?.enabled ?? true,
+      ),
+      rules: Array.isArray(input.automationSettings?.rules)
+        ? input.automationSettings.rules
+            .slice(0, 20)
+            .filter(
+              (item): item is AutomationRule =>
+                Boolean(
+                  item &&
+                    typeof item === 'object' &&
+                    typeof item.id === 'string' &&
+                    VALID_AUTOMATION_TRIGGERS.includes(item.trigger) &&
+                    Array.isArray(item.actions),
+                ),
+            )
+            .map((item, idx) => {
+              const sanitizedActions: AutomationAction[] = item.actions
+                .slice(0, 4)
+                .filter(
+                  (a): a is AutomationAction =>
+                    Boolean(a && typeof a === 'object' && VALID_AUTOMATION_ACTIONS.includes(a.type)),
+                )
+                .map((a) => {
+                  if (a.type === 'set_brightness') {
+                    return { type: a.type, value: clampInt(a.value, 5, 100, 25) };
+                  }
+                  if (a.type === 'set_volume') {
+                    return { type: a.type, value: clampInt(a.value, 0, 100, 40) };
+                  }
+                  return { type: a.type };
+                });
+              return {
+                id: safeString(item.id, 48, `rule-${idx}-${Date.now()}`),
+                name: safeString(item.name, 64, t('Сценарий')),
+                enabled: Boolean(item.enabled),
+                trigger: item.trigger,
+                triggerValue:
+                  item.trigger === 'speed_above' || item.trigger === 'speed_below'
+                    ? clampInt(item.triggerValue, 5, 220, 15)
+                    : undefined,
+                actions: sanitizedActions.length > 0 ? sanitizedActions : [{ type: 'dim_extras' }],
+              };
+            })
+        : (defaults.automationSettings?.rules ?? []).map((r) => ({
+            ...r,
+            actions: r.actions.map((a) => ({ ...a })),
+          })),
+    },
+    headUnitShortcuts: (() => {
+      const sanitizeTarget = (
+        raw: { packageName?: unknown; label?: unknown } | undefined,
+      ) => {
+        const pkgRaw = typeof raw?.packageName === 'string' ? raw.packageName.trim() : '';
+        const packageName = pkgRaw.length <= 128 && ANDROID_PKG_RE.test(pkgRaw) ? pkgRaw : '';
+        const label =
+          typeof raw?.label === 'string' && raw.label.trim().length > 0
+            ? safeBoundedString(raw.label, 48, '')
+            : undefined;
+        return label ? { packageName, label } : { packageName };
+      };
+      return {
+        carplay: sanitizeTarget(input.headUnitShortcuts?.carplay),
+        android_auto: sanitizeTarget(input.headUnitShortcuts?.android_auto),
+        dvr: sanitizeTarget(input.headUnitShortcuts?.dvr),
+        cam360: sanitizeTarget(input.headUnitShortcuts?.cam360),
+      };
+    })(),
     customPids: Array.isArray(input.customPids)
       ? input.customPids
           .slice(0, 24)

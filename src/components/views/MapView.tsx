@@ -1479,7 +1479,7 @@ export const MapView: React.FC<MapViewProps> = ({
         {osmRoadInfo?.wrongWay && (
           <div
             role="alert"
-            className="pointer-events-auto rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 bg-red-600 text-white shadow-xl animate-pulse"
+            className="pointer-events-auto rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 bg-red-600 text-white shadow-xl md-speed-crit-pulse"
           >
             <AlertTriangle className="w-5 h-5 shrink-0" />
             <div className="min-w-0 flex-1 leading-tight">
@@ -1616,7 +1616,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   data-speed-zone={speedLimitZone}
                   className={`-ml-2.5 relative z-10 w-11 h-11 sm:w-[48px] sm:h-[48px] rounded-full flex items-center justify-center font-mono-tabular text-[17px] sm:text-[18px] font-black leading-none shrink-0 transition-[background-color,border-color,color,box-shadow] duration-300 ${
                     speedLimitZone === 'crit'
-                      ? 'bg-[#e53935] text-white border-[3.5px] border-[#d32f2f] shadow-[0_0_20px_rgba(229,57,53,0.82),0_4px_14px_rgba(0,0,0,0.28)] motion-safe:animate-pulse'
+                      ? 'bg-[#e53935] text-white border-[3.5px] border-[#d32f2f] md-speed-crit-pulse'
                       : speedLimitZone === 'warn'
                         ? 'bg-amber-400 text-zinc-950 border-[3.5px] border-amber-500 shadow-[0_0_18px_rgba(245,158,11,0.68),0_4px_14px_rgba(0,0,0,0.24)]'
                         : 'bg-white text-zinc-950 border-[3.5px] border-[#e53935] shadow-[0_6px_18px_rgba(0,0,0,0.2)] dark:shadow-[0_6px_20px_rgba(0,0,0,0.42)]'
@@ -1628,7 +1628,10 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
 
             {osmRoadInfo?.streetName && (
-              <span className="hidden md:inline-flex max-w-[144px] rounded-full bg-white text-zinc-900 px-2.5 py-1 shadow-[0_4px_12px_rgba(15,23,42,0.12)] text-[11px] font-semibold truncate select-none dark:bg-black/55 dark:text-white/95 dark:backdrop-blur-md dark:shadow-[0_4px_12px_rgba(0,0,0,0.28)]">
+              <span
+                title={osmRoadInfo.streetName}
+                className="hidden md:block max-w-[min(240px,36vw)] rounded-full bg-white text-zinc-900 px-3 py-1 shadow-[0_4px_12px_rgba(15,23,42,0.12)] text-[11px] font-semibold truncate select-none dark:bg-black/55 dark:text-white/95 dark:backdrop-blur-md dark:shadow-[0_4px_12px_rgba(0,0,0,0.28)]"
+              >
                 {osmRoadInfo.streetName}
               </span>
             )}
@@ -1650,7 +1653,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   <div
                     className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
                       avgSpeedReading.status === 'crit'
-                        ? 'bg-[#e53935] text-white motion-safe:animate-pulse'
+                        ? 'bg-[#e53935] text-white md-speed-crit-pulse'
                         : avgSpeedReading.status === 'warn'
                           ? 'bg-amber-400 text-zinc-950'
                           : 'bg-[#2563eb] text-white'
@@ -2066,9 +2069,9 @@ export const MapView: React.FC<MapViewProps> = ({
                   </div>
                   <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 font-mono-tabular min-w-0">
                     {rerouting ? (
-                      <span className="font-sans text-[var(--accent-color)] flex items-center gap-1 truncate">
+                      <span className="font-sans text-[var(--accent-color)] flex items-center gap-1 min-w-0">
                         <Loader2 className="w-3 h-3 animate-spin shrink-0" />
-                        {t('Перестроение маршрута...')}
+                        <span className="truncate">{t('Перестроение маршрута...')}</span>
                       </span>
                     ) : activeRoute && guidance ? (
                       <div className="flex items-center gap-1 whitespace-nowrap shrink-0">
@@ -2113,16 +2116,16 @@ export const MapView: React.FC<MapViewProps> = ({
                       onClick={handleToggleGuidanceView}
                       aria-label={followCar ? t('Обзор') : t('Вести')}
                       title={followCar ? t('Обзор') : t('Вести')}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
+                      className={`w-9 h-9 rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
                         followCar
                           ? 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200/80 dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/16'
                           : 'bg-blue-500 text-white hover:bg-blue-600 shadow-sm'
                       }`}
                     >
                       {followCar ? (
-                        <Route className="w-4 h-4" />
+                        <Route className="w-5 h-5" />
                       ) : (
-                        <Navigation className="w-4 h-4" fill="currentColor" />
+                        <Navigation className="w-5 h-5" fill="currentColor" />
                       )}
                     </button>
                   )}
@@ -2132,16 +2135,16 @@ export const MapView: React.FC<MapViewProps> = ({
                     aria-label={t('В закладки')}
                     title={t('В закладки')}
                     aria-expanded={bookmarkDraftOpen}
-                    className={`w-8 h-8 rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
+                    className={`w-9 h-9 rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
                       isDestinationBookmarked || bookmarkDraftOpen
                         ? 'bg-blue-500/20 text-blue-600 hover:bg-blue-500/28 dark:bg-blue-400/24 dark:text-blue-300 dark:hover:bg-blue-400/32'
                         : 'bg-blue-500/12 text-blue-600 hover:bg-blue-500/20 dark:bg-blue-400/16 dark:text-blue-400 dark:hover:bg-blue-400/24'
                     }`}
                   >
                     {isDestinationBookmarked ? (
-                      <MapPinCheck className="w-4 h-4" />
+                      <MapPinCheck className="w-5 h-5" />
                     ) : (
-                      <MapPinPlus className="w-4 h-4" />
+                      <MapPinPlus className="w-5 h-5" />
                     )}
                   </button>
                   <button
@@ -2149,9 +2152,9 @@ export const MapView: React.FC<MapViewProps> = ({
                     onClick={handleClearRoute}
                     aria-label={t('Сбросить маршрут')}
                     title={t('Сбросить маршрут')}
-                    className="w-8 h-8 rounded-full bg-[#E53935] text-white hover:bg-[#D32F2F] shadow-sm flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95"
+                    className="w-9 h-9 rounded-full bg-[#E53935] text-white hover:bg-[#D32F2F] shadow-sm flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95"
                   >
-                    <X className="w-4 h-4" strokeWidth={2.4} />
+                    <X className="w-5 h-5" strokeWidth={2.4} />
                   </button>
                 </div>
               </div>

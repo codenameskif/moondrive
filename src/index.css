@@ -305,30 +305,6 @@
   height: 2.25rem;
 }
 
-.md-bottomdock {
-  background-color: var(--md-chrome-bg);
-  border-top: none;
-  backdrop-filter: var(--md-chrome-blur);
-  -webkit-backdrop-filter: var(--md-chrome-blur);
-}
-
-.md-sidedock-left {
-  background-color: var(--md-chrome-bg);
-  border-right: none;
-  backdrop-filter: var(--md-chrome-blur);
-  -webkit-backdrop-filter: var(--md-chrome-blur);
-}
-
-.md-sidedock-right {
-  background-color: var(--md-chrome-bg);
-  border-left: none;
-  backdrop-filter: var(--md-chrome-blur);
-  -webkit-backdrop-filter: var(--md-chrome-blur);
-}
-
-[data-dock-over-map="true"] .md-sidedock-left,
-[data-dock-over-map="true"] .md-sidedock-right,
-[data-dock-over-map="true"] .md-bottomdock,
 [data-dock-over-map="true"] .m3e-dock-island {
   background-color: rgba(255, 255, 255, 0.96);
   color: #1A1A1A;
@@ -337,9 +313,6 @@
     0 2px 6px rgba(0, 0, 0, 0.04);
 }
 
-.dark [data-dock-over-map="true"] .md-sidedock-left,
-.dark [data-dock-over-map="true"] .md-sidedock-right,
-.dark [data-dock-over-map="true"] .md-bottomdock,
 .dark [data-dock-over-map="true"] .m3e-dock-island {
   background-color: rgba(13, 15, 18, 0.82);
   color: #F4F2ED;
@@ -350,9 +323,6 @@
   -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 
-.dark [data-dock-over-map="true"] .md-sidedock-left button:not(.m3e-dock-btn-active):not(.md-dock-btn-active),
-.dark [data-dock-over-map="true"] .md-sidedock-right button:not(.m3e-dock-btn-active):not(.md-dock-btn-active),
-.dark [data-dock-over-map="true"] .md-bottomdock button:not(.m3e-dock-btn-active):not(.md-dock-btn-active),
 .dark [data-dock-over-map="true"] .m3e-dock-island button:not(.m3e-dock-btn-active):not(.md-dock-btn-active) {
   color: rgba(244, 242, 237, 0.88);
 }
@@ -413,14 +383,43 @@
   background-color: var(--md-tile-hover);
 }
 
-.md-dock-btn {
-  border-radius: var(--md-dock-item-radius);
-}
-
 .md-dock-btn-active {
   background-color: var(--md-dock-active-bg);
   color: var(--md-dock-active-fg);
   box-shadow: var(--md-dock-active-shadow);
+}
+
+/* Solid-opacity urgent pulse for map overlays so underlying icons never bleed through */
+@keyframes md-speed-crit-pulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 0 rgba(229, 57, 53, 0.55),
+      0 0 18px rgba(229, 57, 53, 0.72),
+      0 4px 14px rgba(0, 0, 0, 0.28);
+  }
+  50% {
+    box-shadow:
+      0 0 0 6px rgba(229, 57, 53, 0),
+      0 0 26px rgba(229, 57, 53, 0.92),
+      0 4px 14px rgba(0, 0, 0, 0.28);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .md-speed-crit-pulse {
+    animation: md-speed-crit-pulse 1.35s ease-in-out infinite;
+  }
+}
+
+/* Quiet focus mode triggered by automation rules (e.g. speed > 15 km/h) */
+[data-drive-focus="true"] .md-screen-bg-layer {
+  opacity: 0.25 !important;
+  filter: saturate(0.45);
+  transition: opacity 500ms ease, filter 500ms ease;
+}
+
+[data-drive-focus="true"] .vinyl-spinning {
+  animation-play-state: paused !important;
 }
 
 /* Material 3 Expressive Bottom Dock skin */

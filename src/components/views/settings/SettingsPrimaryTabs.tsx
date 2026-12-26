@@ -2,6 +2,7 @@ import React from "react";
 import type { CitySearchResult, WeatherData } from "../../../hooks/useWeather";
 import type { LauncherSettings } from "../../../types/launcher";
 import type { NativePermissionsSnapshot } from "../../../types/nativeBridge";
+import type { DuckingReason, DuckingState } from "../../../utils/audioDucking";
 import type { SpeedVolumeStatus } from "../../../utils/speedVolume";
 import { DisplayTab } from "./primary/DisplayTab";
 import { MapWeatherTab } from "./primary/MapWeatherTab";
@@ -26,6 +27,10 @@ export interface PrimaryTabsProps {
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
   onScrollTop?: () => void;
   speedVolumeStatus?: SpeedVolumeStatus;
+  duckingState?: DuckingState;
+  onTestDucking?: (reason: Exclude<DuckingReason, null>) => void;
+  onStopDuckingTest?: () => void;
+  duckingTestReason?: DuckingReason;
   onPreviewGreeting?: () => void;
 }
 
@@ -47,6 +52,10 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
   onUpdateSettings,
   onScrollTop,
   speedVolumeStatus,
+  duckingState,
+  onTestDucking,
+  onStopDuckingTest,
+  duckingTestReason,
   onPreviewGreeting,
 }) => {
   if (activeTab === "view") {
@@ -93,6 +102,10 @@ export const SettingsPrimaryTabs = React.memo<PrimaryTabsProps>(({
       onUpdateSettings={onUpdateSettings}
       onScrollTop={onScrollTop}
       speedVolumeStatus={speedVolumeStatus}
+      duckingState={duckingState}
+      onTestDucking={onTestDucking}
+      onStopDuckingTest={onStopDuckingTest}
+      duckingTestReason={duckingTestReason}
     />
   );
 });

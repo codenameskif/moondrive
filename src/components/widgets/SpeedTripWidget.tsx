@@ -318,7 +318,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  {(roadHazard || roadInTunnel || roadStreetName || fatigueStatus?.due) && (
  <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] leading-none py-0.5 min-w-0 shrink-0">
  {roadHazard ? (
- <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
+ <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 min-w-0">
  {roadHazard.kind === 'camera' ? (
  <Camera className="w-3 h-3 shrink-0"/>
  ) : (
@@ -327,17 +327,17 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  <span className="truncate">{formatHazardLabel(roadHazard)}</span>
  </span>
  ) : fatigueStatus?.due ? (
- <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
+ <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 min-w-0">
  <AlertTriangle className="w-3 h-3 shrink-0"/>
  <span className="truncate">{t('Пора отдохнуть · {}', formatDriveDurationShort(fatigueStatus.drivingMinutes))}</span>
  </span>
  ) : roadInTunnel ? (
- <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 truncate">
+ <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 min-w-0">
  <AlertTriangle className="w-3 h-3 shrink-0"/>
  <span className="truncate">{t('В тоннеле')}</span>
  </span>
  ) : (
- <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 truncate">
+ <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 min-w-0">
  <Navigation className="w-2.5 h-2.5 shrink-0 opacity-70" fill="currentColor"/>
  <span className="truncate">{roadStreetName}</span>
  </span>
@@ -417,7 +417,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  {roadStreetName ? ` · ${roadStreetName}` : ''}
  </div>
  {(roadHazard || roadInTunnel) && (
- <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 truncate max-w-full">
+ <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 min-w-0 max-w-full">
  {roadHazard?.kind === 'camera' ? (
  <Camera className="w-3.5 h-3.5 shrink-0"/>
  ) : (

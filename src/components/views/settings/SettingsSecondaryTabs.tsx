@@ -16,6 +16,7 @@ import type {
   DeviceFeaturesSnapshot,
   HardwareActionFeedback,
   HeadUnitPlatformSnapshot,
+  InstalledAndroidApp,
   LauncherStatusSnapshot,
   NativeHardwareActionResult,
   NativeOperationResult,
@@ -129,6 +130,7 @@ export interface SecondaryTabsProps {
   onResetDefaults: () => void;
   onTestDrivingMode: () => void;
   githubUpdate?: UseGitHubUpdateResult;
+  androidApps?: InstalledAndroidApp[];
 }
 
 export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
@@ -191,6 +193,7 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
   onResetDefaults,
   onTestDrivingMode,
   githubUpdate,
+  androidApps = [],
 }) => {
   const lang = useLang();
   const localGithubUpdate = useGitHubUpdate(false);
@@ -722,6 +725,7 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
         onOpenTelemetryModal={onOpenTelemetryModal}
         onConnectWsCan={onConnectWsCan}
         onDisconnectCan={onDisconnectCan}
+        androidApps={androidApps}
         onUpdateSettings={onUpdateSettings}
       />
     );

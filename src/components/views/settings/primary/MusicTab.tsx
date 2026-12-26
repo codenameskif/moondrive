@@ -1,9 +1,11 @@
 import React, { useState } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { Bell, CheckCircle2, Music2, Navigation, Phone } from "lucide-react";
 import { QUICK_MUSIC_OPTIONS } from "../../../../data/settingsCatalog";
 import type { LauncherSettings, SpeedVolumeSourceMode } from "../../../../types/launcher";
 import type { NativePermissionsSnapshot } from "../../../../types/nativeBridge";
+import type { DuckingReason, DuckingState } from "../../../../utils/audioDucking";
 import { t, useLang } from "../../../../utils/i18n";
+import { playHazardAlertBeep } from "../../../../utils/soundAlert";
 import type { SpeedVolumeStatus } from "../../../../utils/speedVolume";
 import { convertSpeedValue, speedUnitLabel } from "../../../../utils/units";
 import { SegmentedSwitch } from "../../../SegmentedSwitch";
@@ -17,6 +19,10 @@ export interface MusicTabProps {
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
   onScrollTop?: () => void;
   speedVolumeStatus?: SpeedVolumeStatus;
+  duckingState?: DuckingState;
+  onTestDucking?: (reason: Exclude<DuckingReason, null>) => void;
+  onStopDuckingTest?: () => void;
+  duckingTestReason?: DuckingReason;
 }
 
 export const MusicTab = React.memo<MusicTabProps>(({
@@ -25,6 +31,10 @@ export const MusicTab = React.memo<MusicTabProps>(({
   onRecheckPermissions,
   onUpdateSettings,
   speedVolumeStatus,
+  duckingState,
+  onTestDucking,
+  onStopDuckingTest,
+  duckingTestReason,
 }) => {
   useLang();
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
@@ -148,31 +158,230 @@ export const MusicTab = React.memo<MusicTabProps>(({
         })()}
       </div>
 
-      {/* Громкость и компенсация от скорости */}
+      {/* Раздельная громкость источников, ducking и компенсация от скорости */}
       <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
-        <div className="text-sm font-semibold">{t('Громкость и аудио')}</div>
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex items-center justify-between gap-4">
-          <span className="text-sm font-medium">{t('Мастер-громкость')}</span>
-          <div className="flex items-center gap-3 w-56">
-            <ToggleSlider
-              min={0}
-              max={100}
-              value={settings.audioSettings.volume}
-              onChange={(next) =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  audioSettings: { ...p.audioSettings, volume: next },
-                }))
-              }
-              ariaLabel={t('Мастер-громкость')}
-              size="md"
-              className="flex-1"
-            />
-            <span className="font-mono-tabular text-xs font-semibold w-10 text-right">
-              {settings.audioSettings.volume}%
-            </span>
+        <div>
+          <div className="text-sm font-semibold">{t('Раздельная громкость источников')}</div>
+          <div className="text-xs text-zinc-500 dark:text-zinc-400">
+            {t('Независимые уровни для музыки, голосовых подсказок, звонков и системных сигналов')}
           </div>
         </div>
+
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3.5">
+          {[
+            {
+              key: 'volume' as const,
+              label: t('Медиа'),
+              hint: t('Музыка, радио и внешние плееры'),
+              value: settings.audioSettings.volume,
+              icon: <Music2 className="w-4 h-4 shrink-0 text-[var(--accent-color)]" />,
+            },
+            {
+              key: 'navVolume' as const,
+              label: t('Подсказки навигации'),
+              hint: t('Голосовые манёвры и камеры'),
+              value: settings.audioSettings.navVolume ?? 75,
+              icon: <Navigation className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-400" />,
+            },
+            {
+              key: 'callVolume' as const,
+              label: t('Звонки (Bluetooth)'),
+              hint: t('Громкая связь HFP во время вызова'),
+              value: settings.audioSettings.callVolume ?? 80,
+              icon: <Phone className="w-4 h-4 shrink-0 text-emerald-500 dark:text-emerald-400" />,
+            },
+            {
+              key: 'systemVolume' as const,
+              label: t('Системные звуки'),
+              hint: t('Клики, предупреждения OBD и скорости'),
+              value: settings.audioSettings.systemVolume ?? 50,
+              icon: <Bell className="w-4 h-4 shrink-0 text-amber-500 dark:text-amber-400" />,
+              testAction: playHazardAlertBeep,
+            },
+          ].map((ch, idx) => (
+            <div
+              key={ch.key}
+              className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 ${
+                idx > 0 ? 'pt-3 border-t border-zinc-200/70 dark:border-zinc-700/70' : ''
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                {ch.icon}
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                    {ch.label}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                    {ch.hint}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5 w-full sm:w-60 shrink-0">
+                <ToggleSlider
+                  min={0}
+                  max={100}
+                  value={ch.value}
+                  onChange={(next) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      audioSettings: { ...p.audioSettings, [ch.key]: next },
+                    }))
+                  }
+                  ariaLabel={ch.label}
+                  size="md"
+                  className="flex-1"
+                />
+                <span className="font-mono-tabular text-xs font-semibold w-10 text-right">
+                  {ch.value}%
+                </span>
+                {ch.testAction && (
+                  <button
+                    type="button"
+                    onClick={ch.testAction}
+                    className="min-h-[30px] px-2.5 rounded-lg bg-white dark:bg-[#22252D] text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer shrink-0"
+                  >
+                    {t('Тест')}
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Приглушение музыки (ducking) */}
+        <ToggleCard
+          label={t('Приглушение музыки (ducking)')}
+          hint={t('Плавно убавляет музыку во время голосовых подсказок навигации и при включении заднего хода')}
+          checked={settings.audioSettings.duckingEnabled !== false}
+          onChange={(v) =>
+            onUpdateSettings((p) => ({
+              ...p,
+              audioSettings: { ...p.audioSettings, duckingEnabled: v },
+            }))
+          }
+        />
+
+        {settings.audioSettings.duckingEnabled !== false && (() => {
+          const duckPct = settings.audioSettings.duckingLevelPct ?? 25;
+          const duckOnNav = settings.audioSettings.duckingOnNav !== false;
+          const duckOnReverse = settings.audioSettings.duckingOnReverse !== false;
+          const duckActive = Boolean(duckingState?.active);
+          const duckReasonLabel =
+            duckingState?.reason === 'reverse'
+              ? t('Активно: задний ход (R)')
+              : duckingState?.reason === 'nav'
+                ? t('Активно: подсказка навигации')
+                : t('Ожидание события');
+          return (
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3.5">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                      {t('Уровень музыки при приглушении')}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {duckPct === 0
+                        ? t('Полная тишина на время подсказки или парковки')
+                        : t('Останется {}% от текущей громкости музыки', duckPct)}
+                    </div>
+                  </div>
+                  <span className="font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100 shrink-0">
+                    {duckPct}%
+                  </span>
+                </div>
+                <ToggleSlider
+                  min={0}
+                  max={70}
+                  step={5}
+                  value={duckPct}
+                  onChange={(duckingLevelPct) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      audioSettings: { ...p.audioSettings, duckingLevelPct },
+                    }))
+                  }
+                  ariaLabel={t('Уровень музыки при приглушении')}
+                  size="sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70">
+                <ToggleCard
+                  label={t('При подсказках навигации')}
+                  hint={t('Голосовые манёвры и сигналы камер')}
+                  checked={duckOnNav}
+                  onChange={(v) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      audioSettings: { ...p.audioSettings, duckingOnNav: v },
+                    }))
+                  }
+                />
+                <ToggleCard
+                  label={t('При заднем ходе (R)')}
+                  hint={t('Автоприглушение по сигналу MCU / CAN')}
+                  checked={duckOnReverse}
+                  onChange={(v) =>
+                    onUpdateSettings((p) => ({
+                      ...p,
+                      audioSettings: { ...p.audioSettings, duckingOnReverse: v },
+                    }))
+                  }
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70">
+                <div className="min-w-0 text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
+                  <span className={duckActive ? 'text-[var(--accent-color)] font-semibold' : ''}>
+                    {duckReasonLabel}
+                  </span>
+                  {duckActive && duckingState && (
+                    <span className="font-mono-tabular ml-1.5 text-zinc-500 dark:text-zinc-400">
+                      {duckingState.baseVolume}% → {duckingState.outputVolume}%
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {onTestDucking && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          duckingTestReason === 'nav'
+                            ? onStopDuckingTest?.()
+                            : onTestDucking('nav')
+                        }
+                        className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer car-transition ${
+                          duckingTestReason === 'nav'
+                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                            : 'bg-white dark:bg-[#22252D] text-zinc-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        {t('Тест: навигация')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          duckingTestReason === 'reverse'
+                            ? onStopDuckingTest?.()
+                            : onTestDucking('reverse')
+                        }
+                        className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold cursor-pointer car-transition ${
+                          duckingTestReason === 'reverse'
+                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                            : 'bg-white dark:bg-[#22252D] text-zinc-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        {t('Тест: задний ход')}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
         <ToggleCard
           label={t('Компенсация громкости от скорости')}
           hint={t('Плавная автоподстройка громкости на скорости по данным CAN, OBD или GPS')}

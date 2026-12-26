@@ -25,8 +25,14 @@ import type {
 import type {
   HardwareActionFeedback,
   HeadUnitPlatformSnapshot,
+  InstalledAndroidApp,
   SystemCapabilities,
 } from '../../../../types/nativeBridge';
+import {
+  HEAD_UNIT_SHORTCUT_IDS,
+  HEAD_UNIT_SHORTCUT_META,
+  resolveHeadUnitShortcut,
+} from '../../../../utils/headUnitShortcuts';
 import { t } from '../../../../utils/i18n';
 import { getNativeBridge } from '../../../../utils/nativeBridge';
 import { ToggleSwitch } from '../../../ToggleSwitch';
@@ -80,6 +86,7 @@ export interface ConnectionsTabProps {
   onOpenTelemetryModal: () => void;
   onConnectWsCan: (url: string) => void;
   onDisconnectCan: () => void;
+  androidApps?: InstalledAndroidApp[];
   onUpdateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void;
 }
 
@@ -127,6 +134,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
   onOpenTelemetryModal,
   onConnectWsCan,
   onDisconnectCan,
+  androidApps = [],
   onUpdateSettings,
 }) => {
     return (
@@ -735,6 +743,107 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                 </div>
               </div>
             </div>
+        </div>
+
+        {/* Ярлыки CarPlay / Android Auto / DVR / Камеры 360° */}
+        <div className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
+          <div>
+            <div className="text-sm font-semibold">
+              {t('Ярлыки CarPlay / Android Auto / DVR / 360°')}
+            </div>
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              {t('Приложения определяются автоматически. При необходимости укажите пакет вручную.')}
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {HEAD_UNIT_SHORTCUT_IDS.map((id) => {
+              const meta = HEAD_UNIT_SHORTCUT_META[id];
+              const resolved = resolveHeadUnitShortcut(id, androidApps, settings.headUnitShortcuts);
+              return (
+                <div
+                  key={id}
+                  className="p-3 rounded-xl bg-white dark:bg-[#22252D] space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                      {t(meta.titleKey)}
+                    </span>
+                    <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
+                      {resolved.source === 'manual'
+                        ? t('Вручную')
+                        : resolved.source === 'auto'
+                          ? t('Авто')
+                          : t('Не найден')}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                    {resolved.matchedApp?.label || t(meta.hintKey)}
+                  </div>
+                  <input
+                    type="text"
+                    value={resolved.configuredPkg}
+                    onChange={(e) => {
+                      const nextPkg = e.target.value.trim();
+                      onUpdateSettings((p) => {
+                        const prev = p.headUnitShortcuts ?? {
+                          carplay: { packageName: '' },
+                          android_auto: { packageName: '' },
+                          dvr: { packageName: '' },
+                          cam360: { packageName: '' },
+                        };
+                        return {
+                          ...p,
+                          headUnitShortcuts: {
+                            ...prev,
+                            [id]: { packageName: nextPkg },
+                          },
+                        };
+                      });
+                    }}
+                    placeholder={
+                      resolved.matchedApp?.packageName ||
+                      meta.knownPackages[0] ||
+                      'com.example.app'
+                    }
+                    className="w-full min-h-[36px] px-2.5 rounded-lg bg-zinc-50 dark:bg-[#333742] font-mono-tabular text-[11px] text-zinc-900 dark:text-zinc-100 focus:outline-none"
+                  />
+                  {androidApps.length > 0 && (
+                    <select
+                      value={resolved.configuredPkg}
+                      onChange={(e) => {
+                        const pkg = e.target.value;
+                        const app = androidApps.find((a) => a.packageName === pkg);
+                        onUpdateSettings((p) => {
+                          const prev = p.headUnitShortcuts ?? {
+                            carplay: { packageName: '' },
+                            android_auto: { packageName: '' },
+                            dvr: { packageName: '' },
+                            cam360: { packageName: '' },
+                          };
+                          return {
+                            ...p,
+                            headUnitShortcuts: {
+                              ...prev,
+                              [id]: pkg ? { packageName: pkg, label: app?.label } : { packageName: '' },
+                            },
+                          };
+                        });
+                      }}
+                      aria-label={t('Выбрать приложение')}
+                      className="w-full min-h-[34px] px-2 rounded-lg bg-zinc-50 dark:bg-[#333742] text-[11px] text-zinc-800 dark:text-zinc-200 focus:outline-none"
+                    >
+                      <option value="">{t('Автоопределение')}</option>
+                      {androidApps.map((app) => (
+                        <option key={app.packageName} value={app.packageName}>
+                          {app.label} ({app.packageName})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     );

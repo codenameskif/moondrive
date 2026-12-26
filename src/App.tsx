@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Zap } from 'lucide-react';
 import { BottomDock } from './components/BottomDock';
 import { CarBrandLogo } from './components/CarBrandLogo';
 import type { DevicePairingTab } from './components/modals/DevicePairingModal';
@@ -37,7 +38,9 @@ import {
   MIN_DOCK_APPS,
 } from './data/dockIcons';
 import { useAudioBrightnessController } from './hooks/useAudioBrightnessController';
+import { useAudioDucking } from './hooks/useAudioDucking';
 import { useAudioEngine } from './hooks/useAudioEngine';
+import { useAutomationEngine } from './hooks/useAutomationEngine';
 import { useAutoNightMode } from './hooks/useAutoNightMode';
 import { useDemoTrip } from './hooks/useDemoTrip';
 import { useGitHubUpdate } from './hooks/useGitHubUpdate';
@@ -70,12 +73,18 @@ import { applyGpsSpeedCorrection } from './utils/units';
 import { getAppLocale, t, useLang } from './utils/i18n';
 import { getNativeBridge } from './utils/nativeBridge';
 import { playUiClickSound, primeAlertAudio } from './utils/soundAlert';
+import {
+  HEAD_UNIT_SHORTCUT_META,
+  launchHeadUnitShortcut,
+} from './utils/headUnitShortcuts';
+import { computeAudioDucking } from './utils/audioDucking';
 import type {
   ActiveScreen,
   CarBrandLogoId,
   CustomPidDef,
   DockIconKey,
   DockItemId,
+  HeadUnitShortcutId,
   OsmNearbyPoi,
   OsmPoiKind,
   TouchSoundStyle,
@@ -382,6 +391,13 @@ function MoonDriveAppShell() {
     soundEnabled: profile.audioSettings.volume > 0,
   });
 
+  const isReverseGear = Boolean(headUnitPlatform?.reverseGear || telemetry.gear === 'R');
+  const audioDucking = useAudioDucking({
+    audioSettings: profile.audioSettings,
+    baseEffectiveVolume: profile.audioSettings.volume,
+    reverseGear: isReverseGear,
+  });
+
   const audio = useAudioEngine(
     profile.audioSettings,
     liveSpeedKmh,
@@ -391,6 +407,22 @@ function MoonDriveAppShell() {
       obdSpeedKmh: telemetry.speedKmh,
       gpsSpeedKmh: correctedGps.speedKmh,
     },
+    audioDucking.duckingState.factor,
+  );
+
+  const effectiveDuckingState = useMemo(
+    () =>
+      computeAudioDucking(audio.effectiveVolume, profile.audioSettings, {
+        navPromptActive: audioDucking.duckingState.reason === 'nav',
+        reverseGear: isReverseGear || audioDucking.testReason === 'reverse',
+      }),
+    [
+      audio.effectiveVolume,
+      audioDucking.duckingState.reason,
+      audioDucking.testReason,
+      isReverseGear,
+      profile.audioSettings,
+    ],
   );
 
   const speedVolumeStatus = useMemo(
@@ -460,12 +492,46 @@ function MoonDriveAppShell() {
   });
   latestEffectiveBrightnessRef.current = effectiveBrightness;
 
-  // Automatic Driving Mode based on speed threshold
+  const automationSensors = useMemo(
+    () => ({
+      btConnected: connectedBtDevices.length > 0,
+      headlightsOn,
+      speedKmh: liveSpeedKmh,
+      isDark,
+      obdConnected: canStatus.connected,
+      wifiConnected: network.online && network.connectionType === 'wifi',
+      isPlaying: audio.isPlaying,
+    }),
+    [
+      audio.isPlaying,
+      canStatus.connected,
+      connectedBtDevices.length,
+      headlightsOn,
+      isDark,
+      liveSpeedKmh,
+      network.connectionType,
+      network.online,
+    ],
+  );
+
+  const automation = useAutomationEngine({
+    settings: profile.automationSettings,
+    sensors: automationSensors,
+    updateProfile,
+    onTogglePlay: audio.togglePlay,
+    onNavigateScreen: setActiveScreen,
+  });
+
+  // Automatic Driving Mode based on speed threshold (suppressed while built-in map is active)
   useEffect(() => {
     const { autoDrivingMode, drivingSpeedThreshold } = profile.safetySettings;
     if (!autoDrivingMode) {
       if (drivingScreenMode === 'auto') setDrivingScreenMode('closed');
       if (drivingBypassed) setDrivingBypassed(false);
+      return;
+    }
+    if (activeScreen === 'map') {
+      if (drivingScreenMode === 'auto') setDrivingScreenMode('closed');
       return;
     }
     if (liveSpeedKmh === null) return;
@@ -480,7 +546,7 @@ function MoonDriveAppShell() {
         setDrivingScreenMode('closed');
       }
     }
-  }, [drivingBypassed, drivingScreenMode, liveSpeedKmh, profile.safetySettings]);
+  }, [activeScreen, drivingBypassed, drivingScreenMode, liveSpeedKmh, profile.safetySettings]);
 
   // Automatic odometer sync for mileage maintenance reminders (OBD odometer or accumulated tripKm)
   const lastSyncedTripKmRef = useRef<number>(0);
@@ -593,6 +659,40 @@ function MoonDriveAppShell() {
     [androidApps],
   );
 
+  const [shortcutToast, setShortcutToast] = useState<{ title: string; sub: string } | null>(null);
+  const shortcutToastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (shortcutToastTimerRef.current !== null) {
+        window.clearTimeout(shortcutToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleLaunchShortcut = useCallback(
+    (id: HeadUnitShortcutId) => {
+      const result = launchHeadUnitShortcut(id, androidApps, profile.headUnitShortcuts);
+      if (!result.launched) {
+        const meta = HEAD_UNIT_SHORTCUT_META[id];
+        setShortcutToast({
+          title: t(meta.titleKey),
+          sub: result.packageName
+            ? t('Запуск доступен в Android APK ({})', result.packageName)
+            : t('Приложение не найдено — укажите пакет в Настройках → Связь и авто'),
+        });
+        if (shortcutToastTimerRef.current !== null) {
+          window.clearTimeout(shortcutToastTimerRef.current);
+        }
+        shortcutToastTimerRef.current = window.setTimeout(() => {
+          shortcutToastTimerRef.current = null;
+          setShortcutToast(null);
+        }, 3200);
+      }
+    },
+    [androidApps, profile.headUnitShortcuts],
+  );
+
   const handleDockAction = useCallback(
     (id: DockItemId) => {
       const androidPkg = getAndroidPackageFromDockId(id);
@@ -651,10 +751,17 @@ function MoonDriveAppShell() {
         case 'theme':
           handleQuickToggleNight();
           break;
+        case 'carplay':
+        case 'android_auto':
+        case 'dvr':
+        case 'cam360':
+          handleLaunchShortcut(id);
+          break;
       }
     },
     [
       audio,
+      handleLaunchShortcut,
       handleQuickToggleNight,
       openConnectionsModal,
       openTelemetryModal,
@@ -1218,7 +1325,6 @@ function MoonDriveAppShell() {
       activeScreen={activeScreen}
       activeUtility={appsUtility}
       settingsCategory={settingsCategory}
-      dockStyle={profile.themeSettings.dockStyle ?? 'm3-expressive'}
       dockPosition={dockPosition}
       dockApps={profile.launcherLayout.dockApps}
       maxDockApps={profile.launcherLayout.dockMaxApps ?? DEFAULT_DOCK_MAX_APPS}
@@ -1238,8 +1344,7 @@ function MoonDriveAppShell() {
   );
 
   const isMapFullscreenDock = activeScreen === 'map';
-  const dockSizePx =
-    (profile.themeSettings.dockStyle ?? 'm3-expressive') === 'm3-expressive' ? 58 : 52;
+  const dockSizePx = 58;
   const mapDockInset = useMemo(
     () =>
       isMapFullscreenDock
@@ -1353,21 +1458,19 @@ function MoonDriveAppShell() {
               dockPosition === 'bottom' ? 'flex-col' : 'flex-row'
             }`}
           >
-            {profile.themeSettings.dockStyle === 'm3-expressive' && (
-              <div
-                aria-hidden="true"
-                className={`pointer-events-none absolute inset-0 overflow-hidden select-none text-zinc-900 dark:text-zinc-100 ${
-                  profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off'
-                    ? ''
-                    : 'md-screen-bg-layer'
-                } ${activeScreen === 'home' ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.018]'}`}
-              >
-                <LauncherBackground
-                  style={profile.themeSettings.backgroundStyle ?? 'orbit'}
-                  variant="home"
-                />
-              </div>
-            )}
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-0 overflow-hidden select-none text-zinc-900 dark:text-zinc-100 ${
+                profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off'
+                  ? ''
+                  : 'md-screen-bg-layer'
+              } ${activeScreen === 'home' ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.018]'}`}
+            >
+              <LauncherBackground
+                style={profile.themeSettings.backgroundStyle ?? 'orbit'}
+                variant="home"
+              />
+            </div>
             {dockPosition === 'left' && renderedDockNode}
 
             <div className="relative z-10 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
@@ -1412,7 +1515,7 @@ function MoonDriveAppShell() {
                   language={profile.systemSettings.language}
                   tempUnit={profile.mapWeatherSettings.tempUnit}
                   backgroundStyle={profile.themeSettings.backgroundStyle ?? 'orbit'}
-                  hideBackground={profile.themeSettings.dockStyle === 'm3-expressive'}
+                  hideBackground
                   reduceMotion={profile.themeSettings.reduceMotion}
                   playLaunchAnimation={!homeLaunchIntroDone && profile.themeSettings.effectsMode !== 'off'}
                   onLaunchAnimationDone={handleHomeLaunchIntroDone}
@@ -1466,6 +1569,8 @@ function MoonDriveAppShell() {
                   onOpenObd={handleOpenObdFromWidget}
                   onOpenConnectivity={handleOpenConnectivityFromWidget}
                   onToggleTheme={handleQuickToggleNight}
+                  headUnitShortcuts={profile.headUnitShortcuts}
+                  onLaunchShortcut={handleLaunchShortcut}
                   timeFormat={profile.statusBarSettings.timeFormat}
                   onOpenCalendar={handleToggleCalendarModal}
                   expandedWidget={expandedWidget}
@@ -1646,6 +1751,8 @@ function MoonDriveAppShell() {
                       }
                       firstAidSettings={profile.firstAidSettings}
                       onOpenKit={handleOpenKitSettings}
+                      headUnitShortcuts={profile.headUnitShortcuts}
+                      onLaunchShortcut={handleLaunchShortcut}
                       isDark={isDark}
                       onToggleTheme={handleQuickToggleNight}
                     />
@@ -1733,7 +1840,15 @@ function MoonDriveAppShell() {
                       onTestDrivingMode={handleTestDrivingMode}
                       onPreviewGreeting={handlePreviewGreeting}
                       speedVolumeStatus={speedVolumeStatus}
+                      duckingState={effectiveDuckingState}
+                      onTestDucking={audioDucking.triggerDuckTest}
+                      onStopDuckingTest={audioDucking.stopDuckTest}
+                      duckingTestReason={audioDucking.testReason}
+                      androidApps={androidApps}
                       githubUpdate={githubUpdate}
+                      onRunAutomationRule={automation.runRuleNow}
+                      automationLastTriggered={automation.lastTriggeredMap}
+                      driveFocusActive={automation.driveFocusActive}
                     />
                   )}
                 </>
@@ -1927,6 +2042,31 @@ function MoonDriveAppShell() {
             ref={setDropdownHostEl}
             className="pointer-events-none absolute inset-0 z-[80]"
           />
+
+          {(shortcutToast || automation.toast) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (shortcutToast) setShortcutToast(null);
+                else automation.dismissToast();
+              }}
+              role="status"
+              aria-live="polite"
+              className="pointer-events-auto absolute top-14 left-1/2 -translate-x-1/2 z-[85] max-w-[min(420px,92vw)] px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-[#1a1f28]/95 text-zinc-900 dark:text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-md flex items-center gap-2.5 text-left cursor-pointer"
+            >
+              <span className="w-7 h-7 rounded-xl bg-[var(--accent-color)]/15 text-[var(--accent-color)] flex items-center justify-center shrink-0">
+                <Zap className="w-3.5 h-3.5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs font-bold truncate leading-tight">
+                  {shortcutToast ? shortcutToast.title : automation.toast?.ruleName}
+                </span>
+                <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 truncate leading-tight mt-0.5">
+                  {shortcutToast ? shortcutToast.sub : automation.toast?.summary}
+                </span>
+              </span>
+            </button>
+          )}
 
           <GestureOverlayHud
             hudState={gestureHudState}

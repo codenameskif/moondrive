@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   Wifi,
   X,
+  Zap,
 } from 'lucide-react';
 import { DEFAULT_SETTINGS } from '../../data/defaults';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
@@ -21,6 +22,7 @@ import { filterSettingsSearch, type SettingsSearchItem } from '../../utils/setti
 import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';
 import { evaluateMaintenanceMileageReminders } from '../../utils/maintenance';
 import { useGitHubUpdate, type UseGitHubUpdateResult } from '../../hooks/useGitHubUpdate';
+import type { DuckingReason, DuckingState } from '../../utils/audioDucking';
 import type { SpeedVolumeStatus } from '../../utils/speedVolume';
 import type { CitySearchResult, WeatherData } from '../../hooks/useWeather';
 import type {
@@ -38,6 +40,7 @@ import type {
   DeviceFeaturesSnapshot,
   HardwareActionFeedback,
   HeadUnitPlatformSnapshot,
+  InstalledAndroidApp,
   LauncherStatusSnapshot,
   NativeHardwareActionResult,
   NativeOperationResult,
@@ -50,6 +53,7 @@ import type {
 import { t, useLang } from '../../utils/i18n';
 import { SegmentedSwitch } from '../SegmentedSwitch';
 import type { DevicePairingTab } from '../modals/DevicePairingModal';
+import { AutomationTab } from './settings/AutomationTab';
 import { GesturesTab } from './settings/GesturesTab';
 import { SettingsPrimaryTabs } from './settings/SettingsPrimaryTabs';
 import { SettingsSecondaryTabs } from './settings/SettingsSecondaryTabs';
@@ -60,6 +64,7 @@ export type SettingsCategory =
   | 'wx'
   | 'media'
   | 'gestures'
+  | 'automation'
   | 'maint'
   | 'kit'
   | 'safe'
@@ -75,6 +80,7 @@ export type SettingsTopTab =
   | 'wx'
   | 'media'
   | 'gestures'
+  | 'automation'
   | 'maint'
   | 'system'
   | 'connections'
@@ -94,6 +100,8 @@ export function resolveSettingsTopTab(cat: SettingsCategory): SettingsTopTab {
       return 'media';
     case 'gestures':
       return 'gestures';
+    case 'automation':
+      return 'automation';
     case 'maint':
     case 'kit':
     case 'safe':
@@ -118,6 +126,7 @@ export function getSettingsTopCats(): { id: SettingsTopTab; label: string; icon:
     { id: 'wx', label: t('Карта и погода'), icon: <CloudSun className="w-4 h-4 shrink-0" /> },
     { id: 'media', label: t('Музыка'), icon: <Music className="w-4 h-4 shrink-0" /> },
     { id: 'gestures', label: t('Жесты'), icon: <Hand className="w-4 h-4 shrink-0" /> },
+    { id: 'automation', label: t('Сценарии'), icon: <Zap className="w-4 h-4 shrink-0" /> },
     { id: 'maint', label: t('Авто и безопасность'), icon: <Car className="w-4 h-4 shrink-0" /> },
     { id: 'system', label: t('Основное'), icon: <SlidersHorizontal className="w-4 h-4 shrink-0" /> },
     { id: 'connections', label: t('Связь и авто'), icon: <Wifi className="w-4 h-4 shrink-0" /> },
@@ -198,7 +207,15 @@ interface SettingsViewProps {
   onTestDrivingMode: () => void;
   onPreviewGreeting?: () => void;
   speedVolumeStatus?: SpeedVolumeStatus;
+  duckingState?: DuckingState;
+  onTestDucking?: (reason: Exclude<DuckingReason, null>) => void;
+  onStopDuckingTest?: () => void;
+  duckingTestReason?: DuckingReason;
+  androidApps?: InstalledAndroidApp[];
   githubUpdate?: UseGitHubUpdateResult;
+  onRunAutomationRule?: (ruleId: string) => void;
+  automationLastTriggered?: Record<string, number>;
+  driveFocusActive?: boolean;
 }
 
 export const SettingsView = React.memo<SettingsViewProps>(({
@@ -270,7 +287,15 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   onTestDrivingMode,
   onPreviewGreeting,
   speedVolumeStatus,
+  duckingState,
+  onTestDucking,
+  onStopDuckingTest,
+  duckingTestReason,
+  androidApps,
   githubUpdate: providedGithubUpdate,
+  onRunAutomationRule,
+  automationLastTriggered,
+  driveFocusActive,
 }) => {
   const lang = useLang();
   const [internalTab, setInternalTab] = useState<SettingsCategory>('view');
@@ -286,6 +311,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
     activeTab === 'wx' ||
     activeTab === 'media' ||
     activeTab === 'gestures' ||
+    activeTab === 'automation' ||
     activeTab === 'safe' ||
     activeTab === 'maint' ||
     activeTab === 'kit' ||
@@ -351,6 +377,17 @@ export const SettingsView = React.memo<SettingsViewProps>(({
             safetySettings: {
               ...DEFAULT_SETTINGS.safetySettings,
               obdThresholds: { ...DEFAULT_SETTINGS.safetySettings.obdThresholds },
+            },
+          };
+        case 'automation':
+          return {
+            ...p,
+            automationSettings: {
+              enabled: true,
+              rules: (DEFAULT_SETTINGS.automationSettings?.rules ?? []).map((r) => ({
+                ...r,
+                actions: r.actions.map((a) => ({ ...a })),
+              })),
             },
           };
         case 'maint':
@@ -544,7 +581,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                   }`}
                 >
                   {item.icon}
-                  <span className="flex-1 truncate">{item.label}</span>
+                  <span className="flex-1 min-w-0 truncate">{item.label}</span>
                   {dotColor && <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />}
                 </button>
               </React.Fragment>
@@ -630,6 +667,14 @@ export const SettingsView = React.memo<SettingsViewProps>(({
               settings={settings}
               onUpdateSettings={onUpdateSettings}
             />
+          ) : activeTab === 'automation' ? (
+            <AutomationTab
+              settings={settings}
+              onUpdateSettings={onUpdateSettings}
+              onRunRuleNow={onRunAutomationRule}
+              lastTriggeredMap={automationLastTriggered}
+              driveFocusActive={driveFocusActive}
+            />
           ) : isPrimaryTab ? (
             <SettingsPrimaryTabs
               activeTab={activeTab}
@@ -649,6 +694,10 @@ export const SettingsView = React.memo<SettingsViewProps>(({
               onUpdateSettings={onUpdateSettings}
               onScrollTop={scrollDetailToTop}
               speedVolumeStatus={speedVolumeStatus}
+              duckingState={duckingState}
+              onTestDucking={onTestDucking}
+              onStopDuckingTest={onStopDuckingTest}
+              duckingTestReason={duckingTestReason}
               onPreviewGreeting={onPreviewGreeting}
             />
           ) : (
@@ -712,6 +761,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
               onResetDefaults={onResetDefaults}
               onTestDrivingMode={onTestDrivingMode}
               githubUpdate={githubUpdate}
+              androidApps={androidApps}
             />
           )}
           {canResetActiveSection && (

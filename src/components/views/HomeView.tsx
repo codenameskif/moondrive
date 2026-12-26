@@ -15,6 +15,8 @@ import {
   FirstAidSettings,
   GpsReading,
   HardwareModules,
+  HeadUnitShortcutId,
+  HeadUnitShortcutsSettings,
   HomeWidgetStyle,
   LanguageCode,
   LauncherLayout,
@@ -148,6 +150,8 @@ interface HomeViewProps {
   onOpenObd?: () => void;
   onOpenConnectivity?: () => void;
   onToggleTheme?: () => void;
+  headUnitShortcuts?: HeadUnitShortcutsSettings;
+  onLaunchShortcut?: (id: HeadUnitShortcutId) => void;
   timeFormat?: TimeFormatMode;
   onOpenCalendar?: () => void;
   expandedWidget: WidgetId | null;
@@ -262,6 +266,8 @@ export const HomeView = React.memo<HomeViewProps>(({
   onOpenObd,
   onOpenConnectivity,
   onToggleTheme,
+  headUnitShortcuts,
+  onLaunchShortcut,
   timeFormat = 'auto',
   onOpenCalendar,
   expandedWidget,
@@ -518,6 +524,8 @@ export const HomeView = React.memo<HomeViewProps>(({
             onOpenVehicle={onOpenVehicleView}
             onOpenConnectivity={onOpenConnectivity}
             onToggleTheme={onToggleTheme}
+            headUnitShortcuts={headUnitShortcuts}
+            onLaunchShortcut={onLaunchShortcut}
             onChangeWidgetApps={onUpdateAppsWidgetApps}
             onCycleSize={onCycleSize}
           />

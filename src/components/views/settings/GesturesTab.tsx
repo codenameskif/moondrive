@@ -384,7 +384,7 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>{t('Пред.')}</span>
             </span>
-            <span className="inline-flex items-center gap-1.5 truncate px-2">
+            <span className="inline-flex items-center gap-1.5 min-w-0 px-2">
               <Music className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">
                 {gestures.horizontalAction === 'track'

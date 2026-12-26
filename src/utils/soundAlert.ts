@@ -1,6 +1,20 @@
 import type { TouchSoundStyle } from '../types/launcher';
+import { emitNavPromptEvent } from './audioDucking';
 
 let sharedAlertAudioCtx: AudioContext | null = null;
+let systemSoundGainScale = 0.5;
+
+export function setSystemSoundVolumePct(volumePct: number | undefined): void {
+  if (typeof volumePct !== 'number' || !Number.isFinite(volumePct)) {
+    systemSoundGainScale = 0.5;
+    return;
+  }
+  systemSoundGainScale = Math.min(1, Math.max(0, volumePct / 100));
+}
+
+export function getSystemSoundGainScale(): number {
+  return systemSoundGainScale;
+}
 
 export function getSharedAlertAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -41,6 +55,8 @@ export function primeAlertAudio(): void {
 }
 
 export function playSpeedLimitBeep(): void {
+  if (systemSoundGainScale <= 0) return;
+  emitNavPromptEvent(true, 1800);
   withResumedAlertAudioContext((ctx) => {
     const now = ctx.currentTime;
     const tones = [
@@ -53,7 +69,7 @@ export function playSpeedLimitBeep(): void {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(t.freq, now + t.start);
       gain.gain.setValueAtTime(0.0001, now + t.start);
-      gain.gain.exponentialRampToValueAtTime(0.24, now + t.start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.24 * systemSoundGainScale), now + t.start + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + t.start + t.dur);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -68,6 +84,7 @@ export function playSpeedLimitBeep(): void {
 }
 
 export function playObdAlertBeep(severity: 'warn' | 'crit'): void {
+  if (systemSoundGainScale <= 0) return;
   withResumedAlertAudioContext((ctx) => {
     const now = ctx.currentTime;
     const pulses = severity === 'crit' ? [0, 0.19] : [0];
@@ -77,7 +94,7 @@ export function playObdAlertBeep(severity: 'warn' | 'crit'): void {
       osc.type = severity === 'crit' ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(severity === 'crit' ? 880 : 660, now + offset);
       gain.gain.setValueAtTime(0.001, now + offset);
-      gain.gain.exponentialRampToValueAtTime(0.09, now + offset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0011, 0.09 * systemSoundGainScale), now + offset + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.14);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -92,6 +109,8 @@ export function playObdAlertBeep(severity: 'warn' | 'crit'): void {
 }
 
 export function playHazardAlertBeep(): void {
+  if (systemSoundGainScale <= 0) return;
+  emitNavPromptEvent(true, 1800);
   withResumedAlertAudioContext((ctx) => {
     const now = ctx.currentTime;
     const notes = [
@@ -104,7 +123,7 @@ export function playHazardAlertBeep(): void {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(n.freq, now + n.offset);
       gain.gain.setValueAtTime(0.001, now + n.offset);
-      gain.gain.exponentialRampToValueAtTime(0.14, now + n.offset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0011, 0.14 * systemSoundGainScale), now + n.offset + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.001, now + n.offset + n.dur);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -119,6 +138,7 @@ export function playHazardAlertBeep(): void {
 }
 
 export function playFatigueReminderBeep(): void {
+  if (systemSoundGainScale <= 0) return;
   withResumedAlertAudioContext((ctx) => {
     const now = ctx.currentTime;
     const notes = [
@@ -131,7 +151,7 @@ export function playFatigueReminderBeep(): void {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(n.freq, now + n.offset);
       gain.gain.setValueAtTime(0.001, now + n.offset);
-      gain.gain.exponentialRampToValueAtTime(0.11, now + n.offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0011, 0.11 * systemSoundGainScale), now + n.offset + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, now + n.offset + n.dur);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -241,11 +261,13 @@ const UI_SOUND_CONFIG: Record<TouchSoundStyle, { gain: number; cutoffHz: number 
 };
 
 export function playUiClickSound(style: TouchSoundStyle = 'ios', forcePreview = false): void {
+  if (!forcePreview && systemSoundGainScale <= 0) return;
   const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
   if (!forcePreview && nowMs - lastUiClickAt < 35) return;
   lastUiClickAt = nowMs;
 
   const cfg = UI_SOUND_CONFIG[style] ?? UI_SOUND_CONFIG.ios;
+  const gainScale = forcePreview ? Math.max(0.15, systemSoundGainScale) : systemSoundGainScale;
 
   withResumedAlertAudioContext((ctx) => {
     const now = ctx.currentTime + 0.002;
@@ -257,7 +279,7 @@ export function playUiClickSound(style: TouchSoundStyle = 'ios', forcePreview = 
     lowpass.frequency.setValueAtTime(cfg.cutoffHz, now);
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(cfg.gain, now);
+    gain.gain.setValueAtTime(cfg.gain * gainScale, now);
 
     src.connect(lowpass);
     lowpass.connect(gain);

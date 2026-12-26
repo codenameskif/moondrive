@@ -47,13 +47,6 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     keywords: 'wallpaper background theme обои аэродинамика матовый',
   },
   {
-    id: 'view-dock-style',
-    category: 'view',
-    categoryLabelKey: 'Экран',
-    titleKey: 'Стиль панели навигации',
-    keywords: 'dock bottom classic material expressive док панель',
-  },
-  {
     id: 'view-dock-pos',
     category: 'view',
     categoryLabelKey: 'Экран',
@@ -157,6 +150,20 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     titleKey: 'Музыка',
     keywords: 'music player spotify yandex vk eq volume speed звука эквалайзер плеер обложки',
   },
+  {
+    id: 'media-source-volumes',
+    category: 'media',
+    categoryLabelKey: 'Музыка',
+    titleKey: 'Раздельная громкость источников',
+    keywords: 'volume mixer channels media navigation call system громкость каналы медиа навигация звонки системные',
+  },
+  {
+    id: 'media-ducking',
+    category: 'media',
+    categoryLabelKey: 'Музыка',
+    titleKey: 'Приглушение музыки (ducking)',
+    keywords: 'ducking mute lower navigation reverse gear приглушение музыка подсказки задний ход',
+  },
 
   // Жесты (gestures)
   {
@@ -179,6 +186,15 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     categoryLabelKey: 'Жесты',
     titleKey: 'Чувствительность свайпа',
     keywords: 'sensitivity low medium high скорость точность чувствительность свайпа',
+  },
+
+  // Сценарии (automation)
+  {
+    id: 'automation-rules',
+    category: 'automation',
+    categoryLabelKey: 'Сценарии',
+    titleKey: 'Сценарии автоматизации',
+    keywords: 'automation rules scenarios trigger action if then dudu bluetooth headlights speed brightness сценарии правила автоматизация если то фары скорость яркость музыка',
   },
 
   // Обслуживание (maint)
@@ -259,6 +275,13 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     categoryLabelKey: 'Связь и авто',
     titleKey: 'Связь и авто',
     keywords: 'wifi bluetooth obd can tpms elm327 ble serial mcu sleep связи подключения',
+  },
+  {
+    id: 'sys-headunit-shortcuts',
+    category: 'connections',
+    categoryLabelKey: 'Связь и авто',
+    titleKey: 'Ярлыки CarPlay / Android Auto / DVR / 360°',
+    keywords: 'carplay android auto dvr 360 avm camera zlink carlink ярлык регистратор камера круговой обзор',
   },
 
   // Копия и сброс (backup)

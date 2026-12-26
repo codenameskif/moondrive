@@ -92,6 +92,7 @@ export function useAudioEngine(
   interceptExternalMedia = true,
   autoFetchCovers = true,
   speedInputs?: { obdSpeedKmh?: number | null; gpsSpeedKmh?: number | null },
+  duckingFactor = 1,
 ) {
   const [tracks, setTracks] = useState<MediaTrack[]>([]);
   const [trackIndex, setTrackIndex] = useState<number>(0);
@@ -649,16 +650,19 @@ export function useAudioEngine(
     }
   }, []);
 
-  // Apply volume, EQ, and balance updates to real audio graph
+  // Apply volume (with smooth ducking), EQ, and balance updates to real audio graph
   useEffect(() => {
+    const safeDuck = Number.isFinite(duckingFactor) ? Math.min(1, Math.max(0, duckingFactor)) : 1;
+    const outputGain = (effectiveVolume / 100) * safeDuck;
+    const rampTime = safeDuck < 0.99 ? 0.08 : 0.22;
     if (masterGainRef.current && audioCtxRef.current) {
       masterGainRef.current.gain.setTargetAtTime(
-        effectiveVolume / 100,
+        outputGain,
         audioCtxRef.current.currentTime,
-        0.04,
+        rampTime,
       );
     } else if (audioElRef.current) {
-      audioElRef.current.volume = effectiveVolume / 100;
+      audioElRef.current.volume = outputGain;
     }
 
     if (pannerRef.current && audioCtxRef.current) {
@@ -678,7 +682,7 @@ export function useAudioEngine(
         );
       }
     });
-  }, [effectiveVolume, audioSettings.eqBands, audioSettings.balanceX]);
+  }, [effectiveVolume, duckingFactor, audioSettings.eqBands, audioSettings.balanceX]);
 
   // Initialize HTMLAudioElement events once
   useEffect(() => {

@@ -274,7 +274,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
 
  {showMapTile && (
  <div className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400 pt-0.5">
- <span className="inline-flex items-center gap-1.5 truncate">
+ <span className="inline-flex items-center gap-1.5 min-w-0">
  <Compass className="w-3 h-3 text-[var(--accent-color)] shrink-0"/>
  <span className="truncate">{gpsSummary}</span>
  </span>
@@ -335,7 +335,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  <ThermalShiftBar positionPct={shiftInfo.positionPct} compact />
 
  <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
- <span className="inline-flex items-center gap-1 truncate">
+ <span className="inline-flex items-center gap-1 min-w-0">
  <MapPinSolid className="w-3 h-3 text-[var(--accent-color)] shrink-0"/>
  <span className="truncate">
  {weather ? weather.locationLabel : t('Город в настройках')}

@@ -708,7 +708,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
                     </span>
                   )}
                   {streetName && (
-                    <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-zinc-300 truncate min-w-0">
+                    <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-zinc-300 min-w-0">
                       <Navigation className="w-3.5 h-3.5 shrink-0 text-zinc-400" fill="currentColor" />
                       <span className="truncate">{streetName}</span>
                     </span>
@@ -728,7 +728,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
                   </span>
                 )}
                 {streetName && (
-                  <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-300 truncate max-w-[260px] sm:max-w-[380px]">
+                  <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-300 min-w-0 max-w-[260px] sm:max-w-[380px]">
                     <Navigation className="w-3.5 h-3.5 shrink-0 text-zinc-400" fill="currentColor" />
                     <span className="truncate">{streetName}</span>
                   </span>
