@@ -40,7 +40,7 @@ export const DEFAULT_MAP_PREFERENCES: MapPreferences = {
   showSharpBends: true,
   autoReroute: true,
   autoZoom: true,
-  flattenAtTurns: true,
+  flattenAtTurns: false,
   showWeatherAlerts: true,
   soundAlerts: true,
 };

@@ -3,8 +3,10 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Cross,
   Droplets,
   Loader2,
+  Pill,
   Search,
   Wrench,
   X,
@@ -19,28 +21,42 @@ import type {
 import { getShortcutDisplayLabel } from './mapViewHelpers';
 
 const POI_VISUALS: Record<
-  'fuel' | 'repair' | 'car_wash' | 'parking',
+  'fuel' | 'repair' | 'car_wash' | 'parking' | 'pharmacy' | 'hospital',
   { circleCls: string; renderIcon: () => React.ReactNode }
 > = {
   fuel: {
-    circleCls: 'bg-[#FF6A5C]/18 text-[#FF6A5C] group-hover:bg-[#FF6A5C]/26',
-    renderIcon: () => <FuelSolid className="w-[22px] h-[22px]" />,
+    circleCls:
+      'bg-[#FF6A5C]/14 text-[#E04F40] group-hover:bg-[#FF6A5C]/22 dark:bg-[#FF6A5C]/18 dark:text-[#FF6A5C] dark:group-hover:bg-[#FF6A5C]/26',
+    renderIcon: () => <FuelSolid className="w-[18px] h-[18px]" />,
   },
   repair: {
-    circleCls: 'bg-[#42E0A0]/16 text-[#42E0A0] group-hover:bg-[#42E0A0]/24',
-    renderIcon: () => <Wrench className="w-[21px] h-[21px]" strokeWidth={2.2} />,
+    circleCls:
+      'bg-emerald-500/12 text-emerald-700 group-hover:bg-emerald-500/20 dark:bg-[#42E0A0]/16 dark:text-[#42E0A0] dark:group-hover:bg-[#42E0A0]/24',
+    renderIcon: () => <Wrench className="w-[18px] h-[18px]" strokeWidth={2.2} />,
   },
   car_wash: {
-    circleCls: 'bg-[#38BDF8]/18 text-[#38BDF8] group-hover:bg-[#38BDF8]/26',
-    renderIcon: () => <Droplets className="w-[22px] h-[22px]" strokeWidth={2.1} />,
+    circleCls:
+      'bg-sky-500/14 text-sky-700 group-hover:bg-sky-500/22 dark:bg-[#38BDF8]/18 dark:text-[#38BDF8] dark:group-hover:bg-[#38BDF8]/26',
+    renderIcon: () => <Droplets className="w-[18px] h-[18px]" strokeWidth={2.1} />,
   },
   parking: {
-    circleCls: 'bg-[#60A5FA]/20 text-[#60A5FA] group-hover:bg-[#60A5FA]/28',
+    circleCls:
+      'bg-blue-500/14 text-blue-700 group-hover:bg-blue-500/22 dark:bg-[#60A5FA]/20 dark:text-[#60A5FA] dark:group-hover:bg-[#60A5FA]/28',
     renderIcon: () => (
-      <span className="text-[22px] font-extrabold leading-none tracking-tight select-none">
+      <span className="text-[18px] font-extrabold leading-none tracking-tight select-none">
         P
       </span>
     ),
+  },
+  pharmacy: {
+    circleCls:
+      'bg-teal-500/14 text-teal-700 group-hover:bg-teal-500/22 dark:bg-teal-400/18 dark:text-teal-300 dark:group-hover:bg-teal-400/26',
+    renderIcon: () => <Pill className="w-[18px] h-[18px]" strokeWidth={2.1} />,
+  },
+  hospital: {
+    circleCls:
+      'bg-rose-500/14 text-rose-600 group-hover:bg-rose-500/22 dark:bg-rose-400/18 dark:text-rose-400 dark:group-hover:bg-rose-400/26',
+    renderIcon: () => <Cross className="w-[17px] h-[17px]" fill="currentColor" strokeWidth={1.6} />,
   },
 };
 
@@ -53,6 +69,9 @@ export interface MapSearchCardProps {
   searchResults: MapPlaceResult[];
   recentDestinations: RecentDestinationItem[];
   poiShortcuts: MapShortcutItem[];
+  weatherTemp?: string | null;
+  weatherTitle?: string;
+  weatherIcon?: React.ReactNode;
   onQueryChange: (value: string) => void;
   onSubmit: (query: string) => void;
   onFocus: () => void;
@@ -73,6 +92,9 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
   searchResults,
   recentDestinations,
   poiShortcuts,
+  weatherTemp,
+  weatherTitle,
+  weatherIcon,
   onQueryChange,
   onSubmit,
   onFocus,
@@ -94,21 +116,21 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
 
   return (
     <div
-      className={`pointer-events-auto rounded-[24px] bg-[#161A1F]/92 text-[#F4F2ED] backdrop-blur-md shadow-[0_12px_32px_rgba(0,0,0,0.48)] transition-[padding,background-color] duration-200 ${
+      className={`pointer-events-auto rounded-[24px] bg-white text-zinc-900 shadow-[0_10px_30px_rgba(15,23,42,0.14),0_2px_6px_rgba(15,23,42,0.06)] dark:bg-[#161A1F]/92 dark:text-[#F4F2ED] dark:backdrop-blur-md dark:shadow-[0_12px_32px_rgba(0,0,0,0.48)] transition-[padding,background-color] duration-200 ${
         isExpanded ? 'p-2.5' : 'p-1.5'
       }`}
     >
-      {/* Top Search Pill (no weather chip, no mic button) */}
+      {/* Top Search Pill with inline weather indicator */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           onSubmit(searchQuery);
         }}
         className={`relative flex items-center gap-2 rounded-full pl-3.5 pr-1.5 h-11 transition-colors ${
-          isExpanded ? 'bg-[#22272F]' : 'bg-transparent'
+          isExpanded ? 'bg-zinc-100 dark:bg-[#22272F]' : 'bg-transparent'
         }`}
       >
-        <Search className="w-[18px] h-[18px] text-[#B0B5BE] shrink-0" strokeWidth={2.2} />
+        <Search className="w-[18px] h-[18px] text-zinc-500 dark:text-[#B0B5BE] shrink-0" strokeWidth={2.2} />
         <input
           ref={inputRef}
           type="text"
@@ -117,7 +139,7 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
           onChange={(e) => onQueryChange(e.target.value)}
           placeholder={t('Поиск адреса или места...')}
           aria-label={t('Поиск адреса или места...')}
-          className="flex-1 min-w-0 bg-transparent text-sm font-medium text-[#F4F2ED] placeholder:text-[#B0B5BE] outline-none"
+          className="flex-1 min-w-0 bg-transparent text-sm font-medium text-zinc-900 placeholder:text-zinc-500 dark:text-[#F4F2ED] dark:placeholder:text-[#B0B5BE] outline-none"
         />
 
         {searchLoading && (
@@ -132,13 +154,25 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
               inputRef.current?.focus();
             }}
             aria-label={t('Очистить поиск')}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-[#B0B5BE] hover:text-[#F4F2ED] hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-[#B0B5BE] dark:hover:text-[#F4F2ED] dark:hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         )}
 
-        <div className="h-5 w-px bg-white/10 shrink-0" />
+        {!searchQuery && !searchLoading && weatherTemp && (
+          <div
+            title={weatherTitle}
+            className="flex items-center gap-1.5 pr-1 shrink-0 select-none text-zinc-900 dark:text-[#F4F2ED]"
+          >
+            {weatherIcon}
+            <span className="font-mono-tabular text-sm font-bold leading-none whitespace-nowrap">
+              {weatherTemp}
+            </span>
+          </div>
+        )}
+
+        <div className="h-5 w-px bg-zinc-200/80 dark:bg-white/10 shrink-0" />
 
         <button
           type="button"
@@ -153,7 +187,7 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
           }}
           aria-label={isExpanded ? t('Свернуть поиск') : t('Развернуть поиск')}
           aria-expanded={isExpanded}
-          className="w-8 h-8 rounded-full flex items-center justify-center text-[#B0B5BE] hover:text-[#F4F2ED] hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
+          className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-[#B0B5BE] dark:hover:text-[#F4F2ED] dark:hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
         >
           {isExpanded ? (
             <ChevronUp className="w-[18px] h-[18px]" strokeWidth={2.2} />
@@ -163,17 +197,19 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
         </button>
       </form>
 
-      {/* Quick Category Circles (АЗС, СТО, Мойка, Парковка) + Recent Places */}
+      {/* Quick Category Circles (АЗС, СТО, Мойка, Парковка, Аптека, Больница) + Recent Places */}
       {showQuickSection && (
         <>
           {poiShortcuts.length > 0 && (
-            <div className="grid grid-cols-4 gap-2 px-1.5 pt-3.5 pb-3">
+            <div className="grid grid-cols-6 gap-1 px-0.5 pt-3 pb-2.5">
               {poiShortcuts.map((item) => {
                 const visual =
                   item.kind === 'fuel' ||
                   item.kind === 'repair' ||
                   item.kind === 'car_wash' ||
-                  item.kind === 'parking'
+                  item.kind === 'parking' ||
+                  item.kind === 'pharmacy' ||
+                  item.kind === 'hospital'
                     ? POI_VISUALS[item.kind]
                     : POI_VISUALS.parking;
                 return (
@@ -182,14 +218,14 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => onShortcutClick(item)}
-                    className="group flex flex-col items-center gap-1.5 min-w-0 cursor-pointer outline-none"
+                    className="group flex flex-col items-center gap-1 min-w-0 cursor-pointer outline-none"
                   >
                     <span
-                      className={`w-[52px] h-[52px] rounded-full flex items-center justify-center transition-[transform,background-color] duration-150 group-hover:scale-105 group-active:scale-95 ${visual.circleCls}`}
+                      className={`w-[42px] h-[42px] rounded-full flex items-center justify-center transition-[transform,background-color] duration-150 group-hover:scale-105 group-active:scale-95 ${visual.circleCls}`}
                     >
                       {visual.renderIcon()}
                     </span>
-                    <span className="text-xs font-semibold text-[#F4F2ED]/92 leading-tight truncate max-w-full">
+                    <span className="text-[11px] font-semibold text-zinc-800 dark:text-[#F4F2ED]/92 leading-tight truncate max-w-full">
                       {getShortcutDisplayLabel(item)}
                     </span>
                   </button>
@@ -198,23 +234,23 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
             </div>
           )}
 
-          <div className="h-px mx-2 bg-white/8" />
+          <div className="h-px mx-2 bg-zinc-200/80 dark:bg-white/8" />
 
           {recentDestinations.length === 0 ? (
-            <div className="px-3 pt-3 pb-1.5 text-xs font-medium text-[#B0B5BE]">
+            <div className="px-3 pt-3 pb-1.5 text-xs font-medium text-zinc-500 dark:text-[#B0B5BE]">
               {t('Здесь появятся места, куда вы ездите')}
             </div>
           ) : (
             <div className="pt-2 flex flex-col gap-0.5 max-h-[34vh] overflow-y-auto car-scroll">
               <div className="px-2.5 pb-1 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#B0B5BE]">
+                <span className="text-[11px] font-bold text-zinc-500 dark:text-[#B0B5BE]">
                   {t('Недавние поездки')}
                 </span>
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={onClearRecent}
-                  className="text-[11px] font-semibold text-[#B0B5BE] hover:text-[#F4F2ED] cursor-pointer transition-colors"
+                  className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:text-[#B0B5BE] dark:hover:text-[#F4F2ED] cursor-pointer transition-colors"
                 >
                   {t('Очистить')}
                 </button>
@@ -222,20 +258,20 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
               {recentDestinations.map((place, idx) => (
                 <div
                   key={`recent-${place.lat}-${place.lng}-${idx}`}
-                  className="flex items-center gap-1 rounded-2xl hover:bg-white/7 transition-colors"
+                  className="flex items-center gap-1 rounded-2xl hover:bg-zinc-100 dark:hover:bg-white/7 transition-colors"
                 >
                   <button
                     type="button"
                     onClick={() => onSelectPlace(place)}
                     className="flex-1 min-w-0 min-h-[46px] px-2.5 py-2 flex items-start gap-2.5 text-left cursor-pointer"
                   >
-                    <Clock className="w-4 h-4 mt-0.5 text-[#B0B5BE] shrink-0" />
+                    <Clock className="w-4 h-4 mt-0.5 text-zinc-500 dark:text-[#B0B5BE] shrink-0" />
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-[#F4F2ED] truncate">
+                      <div className="text-sm font-semibold text-zinc-900 dark:text-[#F4F2ED] truncate">
                         {place.name}
                       </div>
                       {place.address && (
-                        <div className="text-xs text-[#B0B5BE] truncate">
+                        <div className="text-xs text-zinc-500 dark:text-[#B0B5BE] truncate">
                           {place.address}
                         </div>
                       )}
@@ -245,7 +281,7 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
                     type="button"
                     onClick={() => onRemoveRecent(place.lat, place.lng)}
                     aria-label={t('Удалить из истории')}
-                    className="w-9 h-9 mr-1 rounded-full flex items-center justify-center text-[#B0B5BE] hover:text-[#F4F2ED] hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
+                    className="w-9 h-9 mr-1 rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 dark:text-[#B0B5BE] dark:hover:text-[#F4F2ED] dark:hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -259,10 +295,10 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
       {/* Search Results inside the same card */}
       {showResults && (
         <>
-          <div className="h-px mx-2 mt-2 bg-white/8" />
+          <div className="h-px mx-2 mt-2 bg-zinc-200/80 dark:bg-white/8" />
           <div className="pt-1.5 max-h-[40vh] overflow-y-auto car-scroll flex flex-col gap-0.5">
             {searchResults.length === 0 ? (
-              <div className="px-3 py-3 text-sm text-[#B0B5BE] text-center">
+              <div className="px-3 py-3 text-sm text-zinc-500 dark:text-[#B0B5BE] text-center">
                 {t('Ничего не найдено')}
               </div>
             ) : (
@@ -271,15 +307,15 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
                   key={`${place.lat}-${place.lng}-${idx}`}
                   type="button"
                   onClick={() => onSelectPlace(place)}
-                  className="w-full min-h-[48px] px-2.5 py-2 rounded-2xl flex items-start gap-2.5 text-left hover:bg-white/8 transition-colors cursor-pointer"
+                  className="w-full min-h-[48px] px-2.5 py-2 rounded-2xl flex items-start gap-2.5 text-left hover:bg-zinc-100 dark:hover:bg-white/8 transition-colors cursor-pointer"
                 >
                   <MapPinSolid className="w-4 h-4 mt-0.5 text-[var(--accent-color)] shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-[#F4F2ED] truncate">
+                    <div className="text-sm font-semibold text-zinc-900 dark:text-[#F4F2ED] truncate">
                       {place.name}
                     </div>
                     {place.address && (
-                      <div className="text-xs text-[#B0B5BE] truncate">
+                      <div className="text-xs text-zinc-500 dark:text-[#B0B5BE] truncate">
                         {place.address}
                       </div>
                     )}

@@ -5,9 +5,11 @@ import {
   Camera,
   CornerUpLeft,
   CornerUpRight,
+  Cross,
   Disc3,
   Droplets,
   Flag,
+  Pill,
   RotateCw,
   SquareParking,
   Undo2,
@@ -67,6 +69,10 @@ export function ShortcutGlyph({ kind }: { kind: MapShortcutItem['kind'] }) {
       return <Droplets className={cls} fill="currentColor" />;
     case 'tyres':
       return <Disc3 className={cls} />;
+    case 'pharmacy':
+      return <Pill className={cls} />;
+    case 'hospital':
+      return <Cross className={cls} fill="currentColor" />;
     case 'custom':
       return <Bookmark className={cls} fill="currentColor" />;
     default:
@@ -90,6 +96,10 @@ export function getShortcutDisplayLabel(item: MapShortcutItem): string {
       return t('Мойка');
     case 'tyres':
       return t('Шиномонтаж');
+    case 'pharmacy':
+      return t('Аптека');
+    case 'hospital':
+      return t('Больница');
     default:
       return item.label;
   }

@@ -79,6 +79,29 @@ function renderLaneArrowPath(indication: string): React.ReactNode {
   }
 }
 
+function getLaneHintLabel(lanes: RouteLaneItem[]): string | null {
+  const count = lanes.length;
+  if (count < 2) return null;
+  const validIndices: number[] = [];
+  for (let i = 0; i < count; i += 1) {
+    if (lanes[i].valid) validIndices.push(i);
+  }
+  if (validIndices.length === 0) return null;
+  if (validIndices.length === count) return t('Любая полоса');
+
+  const avg = validIndices.reduce((sum, idx) => sum + idx, 0) / validIndices.length;
+  const mid = (count - 1) / 2;
+
+  if (validIndices.length === 1) {
+    if (validIndices[0] === 0) return t('Держитесь левой полосы');
+    if (validIndices[0] === count - 1) return t('Держитесь правой полосы');
+    return t('Держитесь центральной полосы');
+  }
+  if (avg < mid) return t('Любая из левых полос');
+  if (avg > mid) return t('Любая из правых полос');
+  return t('Держитесь центральной полосы');
+}
+
 export interface LaneGuidanceStripProps {
   lanes: RouteLaneItem[];
 }
@@ -87,57 +110,66 @@ export const LaneGuidanceStrip: React.FC<LaneGuidanceStripProps> = ({ lanes }) =
   useLang();
   if (lanes.length === 0) return null;
 
-  return (
-    <div
-      role="list"
-      aria-label={t('Рекомендуемые полосы движения')}
-      className="flex items-stretch justify-center gap-0.5 rounded-xl bg-zinc-900/90 dark:bg-black/55 px-1.5 py-1 border border-white/10"
-    >
-      {lanes.map((lane, idx) => {
-        const isActive = lane.valid;
-        const primary =
-          (lane.validIndication && lane.indications.includes(lane.validIndication)
-            ? lane.validIndication
-            : lane.indications[0]) ?? 'straight';
-        const secondary =
-          lane.indications.find((ind) => ind !== primary) ?? null;
+  const hintLabel = getLaneHintLabel(lanes);
 
-        return (
-          <div
-            key={`${idx}-${lane.indications.join(',')}`}
-            role="listitem"
-            aria-current={isActive ? 'true' : undefined}
-            className={`relative min-w-[28px] h-8 px-1 rounded-lg flex items-center justify-center ${
-              idx > 0 ? 'border-l border-white/15' : ''
-            } ${
-              isActive
-                ? 'text-white bg-white/10'
-                : 'text-zinc-400/50'
-            }`}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={isActive ? 2.4 : 1.9}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+  return (
+    <div className="rounded-xl bg-[#0f2942] dark:bg-[#0d1f33] px-2.5 pt-2 pb-1.5 shadow-inner flex flex-col gap-1.5">
+      <div
+        role="list"
+        aria-label={t('Рекомендуемые полосы движения')}
+        className="flex items-stretch justify-center gap-0"
+      >
+        {lanes.map((lane, idx) => {
+          const isActive = lane.valid;
+          const primary =
+            (lane.validIndication && lane.indications.includes(lane.validIndication)
+              ? lane.validIndication
+              : lane.indications[0]) ?? 'straight';
+          const secondary =
+            lane.indications.find((ind) => ind !== primary) ?? null;
+
+          return (
+            <div
+              key={`${idx}-${lane.indications.join(',')}`}
+              role="listitem"
+              aria-current={isActive ? 'true' : undefined}
+              className={`relative flex-1 min-w-[36px] max-w-[84px] h-11 px-1.5 flex items-center justify-center ${
+                idx > 0 ? 'border-l border-dashed border-sky-200/25' : ''
+              } ${
+                isActive
+                  ? 'text-white bg-gradient-to-t from-sky-400/28 via-sky-400/14 to-transparent rounded-md shadow-[inset_0_0_16px_rgba(56,189,248,0.28)]'
+                  : 'text-sky-100/38'
+              }`}
             >
-              {secondary && (
-                <g opacity={isActive && lane.validIndication ? 0.35 : 0.9}>
-                  {renderLaneArrowPath(secondary)}
-                </g>
+              <svg
+                viewBox="0 0 24 24"
+                className={`${isActive ? 'w-7 h-7 drop-shadow-[0_0_8px_rgba(125,211,252,0.7)]' : 'w-6 h-6'}`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={isActive ? 2.6 : 1.9}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                {secondary && (
+                  <g opacity={isActive && lane.validIndication ? 0.35 : 0.85}>
+                    {renderLaneArrowPath(secondary)}
+                  </g>
+                )}
+                {renderLaneArrowPath(primary)}
+              </svg>
+              {isActive && (
+                <span className="absolute bottom-0.5 left-2 right-2 h-[3px] rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]" />
               )}
-              {renderLaneArrowPath(primary)}
-            </svg>
-            {isActive && (
-              <span className="absolute bottom-0.5 left-1.5 right-1.5 h-0.5 rounded-full bg-[var(--accent-color)]" />
-            )}
-          </div>
-        );
-      })}
+            </div>
+          );
+        })}
+      </div>
+      {hintLabel && (
+        <div className="text-center text-[11px] font-bold tracking-wide text-sky-50/92 leading-tight">
+          {hintLabel}
+        </div>
+      )}
     </div>
   );
 };

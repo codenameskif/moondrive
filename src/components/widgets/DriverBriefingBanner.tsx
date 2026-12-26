@@ -407,7 +407,7 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  }
  }}
  aria-label={`${current.categoryLabel}: ${current.title}`}
- className="group inline-flex items-center gap-3.5 sm:gap-4 max-w-4xl cursor-pointer select-none focus:outline-none rounded-2xl bg-[#F4F2ED]/86 px-3.5 py-2 backdrop-blur-md shadow-[0_6px_20px_rgba(17,22,25,0.10)] dark:rounded-none dark:bg-transparent dark:px-0 dark:py-1 dark:pr-2 dark:backdrop-blur-none dark:shadow-none"
+ className="group inline-flex items-center gap-3.5 sm:gap-4 max-w-4xl cursor-pointer select-none focus:outline-none bg-transparent py-1 pr-2"
  >
  {/* Left accent/status bar */}
  <span

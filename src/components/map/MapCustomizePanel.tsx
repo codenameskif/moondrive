@@ -13,6 +13,7 @@ import { ToggleTrack } from '../ToggleSwitch';
 export interface MapCustomizePanelProps {
   insetLeft: number;
   insetRight: number;
+  insetBottom?: number;
   surfaceCls: string;
   mapPrefs: MapPreferences;
   onUpdateMapPrefs: (patch: Partial<MapPreferences>) => void;
@@ -23,6 +24,7 @@ export interface MapCustomizePanelProps {
 export const MapCustomizePanel = React.memo<MapCustomizePanelProps>(({
   insetLeft,
   insetRight,
+  insetBottom = 0,
   surfaceCls,
   mapPrefs,
   onUpdateMapPrefs,
@@ -34,10 +36,12 @@ export const MapCustomizePanel = React.memo<MapCustomizePanelProps>(({
     role="dialog"
     aria-label={t('Вид и производительность')}
     style={{
-      right: 68 + insetRight,
-      maxWidth: `calc(100% - ${84 + insetLeft + insetRight}px)`,
+      right: 12 + insetRight,
+      bottom: 68 + insetBottom,
+      maxWidth: `calc(100% - ${24 + insetLeft + insetRight}px)`,
+      maxHeight: `calc(100% - ${84 + insetBottom}px)`,
     }}
-    className={`dark absolute top-[68px] z-20 w-[316px] max-h-[calc(100%-144px)] overflow-y-auto car-scroll rounded-2xl p-3.5 flex flex-col gap-3.5 ${surfaceCls}`}
+    className={`absolute z-20 w-[316px] overflow-y-auto car-scroll rounded-2xl p-3.5 flex flex-col gap-3.5 ${surfaceCls}`}
   >
     <div className="shrink-0 flex items-center justify-between gap-2">
       <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100">

@@ -37,7 +37,17 @@ export interface MapRouteResult {
 export interface MapShortcutItem {
   id: string;
   label: string;
-  kind: 'home' | 'work' | 'fuel' | 'repair' | 'parking' | 'car_wash' | 'tyres' | 'custom';
+  kind:
+    | 'home'
+    | 'work'
+    | 'fuel'
+    | 'repair'
+    | 'parking'
+    | 'car_wash'
+    | 'tyres'
+    | 'pharmacy'
+    | 'hospital'
+    | 'custom';
   lat: number | null;
   lng: number | null;
   address?: string;
@@ -396,7 +406,16 @@ export async function computeMapRoutes(
         if (idx > 0 && type === 'depart') continue;
 
         const loc = s.maneuver?.location;
-        const lanes = extractManeuverLanes(s.intersections);
+        let lanes = extractManeuverLanes(s.intersections);
+        if (!lanes && idx > 0) {
+          const prevIntersections = rawSteps[idx - 1]?.intersections;
+          if (Array.isArray(prevIntersections) && prevIntersections.length > 0) {
+            // In OSRM v5, turn:lanes for entering step[idx] are often attached
+            // to the final intersection(s) of the preceding approach step.
+            const reversed = [...prevIntersections].reverse();
+            lanes = extractManeuverLanes(reversed);
+          }
+        }
         steps.push({
           type,
           modifier,
@@ -441,9 +460,11 @@ export const DEFAULT_MAP_SHORTCUTS: MapShortcutItem[] = [
   { id: 'parking', label: 'Парковка', kind: 'parking', lat: null, lng: null, searchQuery: 'парковка' },
   { id: 'car_wash', label: 'Мойка', kind: 'car_wash', lat: null, lng: null, searchQuery: 'автомойка' },
   { id: 'tyres', label: 'Шиномонтаж', kind: 'tyres', lat: null, lng: null, searchQuery: 'шиномонтаж' },
+  { id: 'pharmacy', label: 'Аптека', kind: 'pharmacy', lat: null, lng: null, searchQuery: 'аптека' },
+  { id: 'hospital', label: 'Больница', kind: 'hospital', lat: null, lng: null, searchQuery: 'больница' },
 ];
 
-const BUILTIN_POI_SHORTCUT_IDS = ['parking', 'car_wash', 'tyres'] as const;
+const BUILTIN_POI_SHORTCUT_IDS = ['parking', 'car_wash', 'tyres', 'pharmacy', 'hospital'] as const;
 
 export function loadMapShortcuts(): MapShortcutItem[] {
   try {

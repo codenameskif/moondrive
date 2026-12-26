@@ -171,6 +171,8 @@ describe('Head-unit shortcuts, quick POIs, and house numbers preference', () => 
       'parking',
       'car_wash',
       'tyres',
+      'pharmacy',
+      'hospital',
     ]);
   });
 
@@ -188,6 +190,8 @@ describe('Head-unit shortcuts, quick POIs, and house numbers preference', () => 
     expect(buildQuickPoiOverpassQuery(43.238, 76.889, 'parking')).toContain('"amenity"="parking"');
     expect(buildQuickPoiOverpassQuery(43.238, 76.889, 'car_wash')).toContain('"amenity"="car_wash"');
     expect(buildQuickPoiOverpassQuery(43.238, 76.889, 'tyres')).toContain('"shop"="tyres"');
+    expect(buildQuickPoiOverpassQuery(43.238, 76.889, 'pharmacy')).toContain('"amenity"="pharmacy"');
+    expect(buildQuickPoiOverpassQuery(43.238, 76.889, 'hospital')).toContain('hospital|clinic');
 
     const parsed = parseQuickPoiElements(
       [

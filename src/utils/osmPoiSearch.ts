@@ -294,7 +294,14 @@ export function formatPoiDistance(distanceM: number): string {
   return t('{} км', km >= 10 ? Math.round(km) : km.toFixed(1));
 }
 
-export type MapQuickPoiKind = 'fuel' | 'repair' | 'parking' | 'car_wash' | 'tyres';
+export type MapQuickPoiKind =
+  | 'fuel'
+  | 'repair'
+  | 'parking'
+  | 'car_wash'
+  | 'tyres'
+  | 'pharmacy'
+  | 'hospital';
 
 export interface QuickMapPoiResult {
   id: string;
@@ -323,7 +330,11 @@ export function buildQuickPoiOverpassQuery(
       ? `nwr["amenity"="parking"]["access"!="private"](around:${radiusM},${latStr},${lonStr});`
       : kind === 'car_wash'
         ? `nwr["amenity"="car_wash"](around:${radiusM},${latStr},${lonStr});`
-        : `nwr["shop"="tyres"](around:${radiusM},${latStr},${lonStr});`;
+        : kind === 'pharmacy'
+          ? `nwr["amenity"="pharmacy"](around:${radiusM},${latStr},${lonStr});`
+          : kind === 'hospital'
+            ? `nwr["amenity"~"^(hospital|clinic)$"](around:${radiusM},${latStr},${lonStr});`
+            : `nwr["shop"="tyres"](around:${radiusM},${latStr},${lonStr});`;
   return `[out:json][timeout:12];(${selector});out center tags;`;
 }
 
@@ -351,6 +362,10 @@ export function parseQuickPoiElements(
       if (tags.access === 'private' || tags.access === 'no') continue;
     } else if (kind === 'car_wash') {
       if (tags.amenity !== 'car_wash') continue;
+    } else if (kind === 'pharmacy') {
+      if (tags.amenity !== 'pharmacy') continue;
+    } else if (kind === 'hospital') {
+      if (tags.amenity !== 'hospital' && tags.amenity !== 'clinic') continue;
     } else if (kind === 'tyres') {
       if (tags.shop !== 'tyres') continue;
     }
@@ -374,7 +389,11 @@ export function parseQuickPoiElements(
           : t('Парковка')
         : kind === 'car_wash'
           ? t('Автомойка')
-          : t('Шиномонтаж');
+          : kind === 'pharmacy'
+            ? t('Аптека')
+            : kind === 'hospital'
+              ? t('Больница')
+              : t('Шиномонтаж');
     const name = rawName || brand || fallback;
     const openingHours = tags.opening_hours?.trim() || null;
     const is24h = Boolean(openingHours && /24\/7|24 hours/i.test(openingHours));

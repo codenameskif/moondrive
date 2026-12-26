@@ -3,19 +3,21 @@ import {
   AlertTriangle,
   ArrowRight,
   Bookmark,
-  BookmarkCheck,
-  BookmarkPlus,
   Camera,
   Clock,
   CloudFog,
   CloudLightning,
   CloudSnow,
+  Gauge,
   LayoutGrid,
   Loader2,
+  MapPinCheck,
+  MapPinPlus,
   Navigation,
   Pencil,
   Plus,
   Route,
+  SlidersHorizontal,
   Snowflake,
   Trash2,
   WifiOff,
@@ -27,7 +29,7 @@ import {
   type VectorSearchPin,
   type VectorSearchPinKind,
 } from '../map/OpenFreeVectorMap';
-import { CloudRainSolid, MapPinSolid } from '../icons/SolidIcons';
+import { BriefcaseSolid, CloudRainSolid, HomeSolid, MapPinSolid } from '../icons/SolidIcons';
 import { LaneGuidanceStrip } from '../map/LaneGuidanceStrip';
 import { MapControlsRail } from '../map/MapControlsRail';
 import { MapCustomizePanel } from '../map/MapCustomizePanel';
@@ -56,7 +58,7 @@ import {
   loadOfflinePacks,
   type ActivePmtilesArchive,
 } from '../../utils/offlineMapCache';
-import { renderWeatherGlyph } from '../weather/WeatherIcon';
+import { renderWeatherFilledGlyph } from '../weather/WeatherIcon';
 import {
   clearRecentDestinations,
   computeMapRoutes,
@@ -84,9 +86,11 @@ import {
 } from '../../utils/osmPoiSearch';
 import {
   INITIAL_OFF_ROUTE_STATE,
+  buildLaneGuidanceOverlay,
   buildRouteCumulativeDistances,
   clearActiveRouteDestination,
   computeActiveGuidance,
+  computeAverageSpeedZoneReading,
   computeDynamicCameraTarget,
   computeNextTurnArrow,
   detectSharpBends,
@@ -98,6 +102,9 @@ import {
   loadActiveRouteDestination,
   saveActiveRouteDestination,
   snapPositionToRoute,
+  updateAverageSpeedZoneState,
+  type AverageSpeedZoneReading,
+  type AverageSpeedZoneState,
   type OffRouteState,
 } from '../../utils/mapNavigation';
 import { playHazardAlertBeep, playSpeedLimitBeep } from '../../utils/soundAlert';
@@ -107,6 +114,7 @@ import {
   saveMapPreferences,
   type MapPreferences,
 } from '../../utils/mapPreferences';
+import { haversineDistanceMeters } from '../../utils/osmRoadData';
 import { getNavigatorLabel, launchExternalNavigator } from '../../utils/navigation';
 import { convTemp, tempUnitLabel } from '../../utils/obdDiagnostics';
 import { convertSpeedValue, speedUnitLabel } from '../../utils/units';
@@ -888,6 +896,11 @@ export const MapView: React.FC<MapViewProps> = ({
     [activeRoute, routeCumDist, guidance],
   );
 
+  const laneOverlay = useMemo(
+    () => buildLaneGuidanceOverlay(activeRoute, routeCumDist, guidance, 500),
+    [activeRoute, routeCumDist, guidance],
+  );
+
   const upcomingLimitSign = useMemo(() => {
     if (!activeRoute || !routeSnap || routeCumDist.length < 2) return null;
     void osmCacheTick;
@@ -925,6 +938,74 @@ export const MapView: React.FC<MapViewProps> = ({
     activeLon,
     heading,
   ]);
+
+  // Average speed check zone tracking between consecutive speed cameras
+  const avgZoneStateRef = useRef<AverageSpeedZoneState | null>(null);
+  const [avgSpeedZoneActive, setAvgSpeedZoneActive] = useState(false);
+  const [avgSpeedTick, setAvgSpeedTick] = useState(0);
+
+  const avgSpeedReading: AverageSpeedZoneReading | null = useMemo(() => {
+    void osmCacheTick;
+    void avgSpeedTick;
+    if (!mapPrefs.showHazards) {
+      avgZoneStateRef.current = null;
+      return null;
+    }
+    const nowMs = Date.now();
+    const nextState = updateAverageSpeedZoneState(avgZoneStateRef.current, {
+      nowMs,
+      lat: activeLat,
+      lon: activeLon,
+      headingDeg: heading,
+      speedKmh: rawSpeedKmh,
+      gpsLive: hasLiveGpsFix,
+      routeCoords: activeRoute?.coords ?? null,
+      routeCumDist: routeCumDist.length >= 2 ? routeCumDist : null,
+      routeSnap,
+      speedLimitKmh,
+    });
+    avgZoneStateRef.current = nextState;
+    if (!nextState) return null;
+    return computeAverageSpeedZoneReading(
+      nextState,
+      nowMs,
+      routeSnap && routeSnap.distanceM <= 50 ? routeSnap.progressM : null,
+      activeLat,
+      activeLon,
+    );
+  }, [
+    mapPrefs.showHazards,
+    hasLiveGpsFix,
+    osmCacheTick,
+    avgSpeedTick,
+    activeLat,
+    activeLon,
+    heading,
+    rawSpeedKmh,
+    activeRoute,
+    routeCumDist,
+    routeSnap,
+    speedLimitKmh,
+  ]);
+
+  useEffect(() => {
+    setAvgSpeedZoneActive(avgSpeedReading !== null);
+  }, [avgSpeedReading]);
+
+  useEffect(() => {
+    if (!avgSpeedZoneActive) return;
+    const id = window.setInterval(() => setAvgSpeedTick((v) => v + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [avgSpeedZoneActive]);
+
+  const displayAvgSpeed =
+    avgSpeedReading !== null
+      ? convertSpeedValue(avgSpeedReading.avgSpeedKmh, speedUnit, language)
+      : null;
+  const displayAvgSpeedLimit =
+    avgSpeedReading?.limitKmh !== null && avgSpeedReading?.limitKmh !== undefined
+      ? convertSpeedValue(avgSpeedReading.limitKmh, speedUnit, language)
+      : null;
 
   // Sound alerts strictly for speed cameras and overspeed (fixed +5 yellow / +10 red)
   const overspeedAlertAtRef = useRef(0);
@@ -1112,7 +1193,11 @@ export const MapView: React.FC<MapViewProps> = ({
                   ? t('Автомойка')
                   : item.id === 'tyres'
                     ? t('Шиномонтаж')
-                    : item.searchQuery;
+                    : item.id === 'pharmacy'
+                      ? t('Аптека')
+                      : item.id === 'hospital'
+                        ? t('Больница')
+                        : item.searchQuery;
         skipNextDebounceRef.current = true;
         setSearchQuery(q);
         setSearchOpen(true);
@@ -1121,7 +1206,9 @@ export const MapView: React.FC<MapViewProps> = ({
           item.kind === 'repair' ||
           item.kind === 'parking' ||
           item.kind === 'car_wash' ||
-          item.kind === 'tyres'
+          item.kind === 'tyres' ||
+          item.kind === 'pharmacy' ||
+          item.kind === 'hospital'
         ) {
           void runNearbyPoiSearch(item.kind, q);
         } else {
@@ -1183,7 +1270,7 @@ export const MapView: React.FC<MapViewProps> = ({
     [shortcuts],
   );
   const quickSearchPoiShortcuts = useMemo(() => {
-    const order = ['fuel', 'repair', 'car_wash', 'parking'] as const;
+    const order = ['fuel', 'repair', 'car_wash', 'parking', 'pharmacy', 'hospital'] as const;
     return order
       .map((id) => shortcuts.find((item) => item.id === id))
       .filter((item): item is MapShortcutItem => Boolean(item));
@@ -1321,7 +1408,7 @@ export const MapView: React.FC<MapViewProps> = ({
   }, []);
 
   const surfaceCls =
-    'bg-[#0d1118]/74 text-zinc-100 shadow-[0_10px_30px_rgba(0,0,0,0.42)] backdrop-blur-md';
+    'bg-white text-zinc-900 shadow-[0_8px_28px_rgba(15,23,42,0.12),0_1px_3px_rgba(15,23,42,0.06)] dark:bg-[#0d1118]/82 dark:text-zinc-100 dark:shadow-[0_10px_30px_rgba(0,0,0,0.42)] dark:backdrop-blur-md';
 
   const controlBtnCls =
     'w-12 h-12 rounded-2xl flex items-center justify-center car-transition cursor-pointer active:scale-95';
@@ -1349,6 +1436,7 @@ export const MapView: React.FC<MapViewProps> = ({
         onSelectRouteIndex={handleSelectRouteIndex}
         sharpBends={sharpBends}
         nextTurnArrow={nextTurnArrow}
+        laneOverlay={laneOverlay}
         upcomingLimitSign={upcomingLimitSign}
         dynamicCameraTarget={dynamicCameraTarget}
         snappedPoint={visualSnappedPoint}
@@ -1374,9 +1462,9 @@ export const MapView: React.FC<MapViewProps> = ({
         data-gesture-ignore="true"
         style={{
           left: 12 + insetLeft,
-          width: `min(${destination && !searchOpen && !assigningShortcutId ? 460 : 416}px, calc(100% - ${244 + insetLeft + insetRight}px))`,
+          width: `min(${destination && !searchOpen && !assigningShortcutId ? 460 : 416}px, calc(100% - ${84 + insetLeft + insetRight}px))`,
         }}
-        className="dark pointer-events-none absolute top-3 z-10 flex flex-col gap-1.5"
+        className="pointer-events-none absolute top-3 z-10 flex flex-col gap-1.5"
       >
         {/* Unified Search Card (collapses into the route card while a route is active) */}
         {(!destination || searchOpen || Boolean(assigningShortcutId)) && (
@@ -1389,6 +1477,17 @@ export const MapView: React.FC<MapViewProps> = ({
             searchResults={searchResults}
             recentDestinations={recentDestinations}
             poiShortcuts={quickSearchPoiShortcuts}
+            weatherTemp={formattedCurrentTemp}
+            weatherTitle={weather ? describeWmoCode(weather.weatherCode) : t('Температура')}
+            weatherIcon={
+              weather
+                ? renderWeatherFilledGlyph(
+                    weather.weatherCode,
+                    weather.isDay,
+                    'w-[22px] h-[22px] shrink-0',
+                  )
+                : null
+            }
             onQueryChange={(value) => {
               setSearchQuery(value);
               if (!value.trim()) {
@@ -1484,14 +1583,14 @@ export const MapView: React.FC<MapViewProps> = ({
           !pickMode && (
             <div
               role="status"
-              className={`pointer-events-auto rounded-2xl px-3 py-2 flex items-center gap-2.5 backdrop-blur-md shadow-[0_10px_28px_rgba(0,0,0,0.38)] ${
+              className={`pointer-events-auto rounded-2xl px-3 py-2 flex items-center gap-2.5 shadow-[0_8px_24px_rgba(15,23,42,0.12)] dark:backdrop-blur-md dark:shadow-[0_10px_28px_rgba(0,0,0,0.38)] ${
                 roadWeatherAlert.kind === 'ice'
-                  ? 'bg-sky-950/78 text-sky-100'
+                  ? 'bg-sky-50/95 text-sky-950 dark:bg-sky-950/78 dark:text-sky-100'
                   : roadWeatherAlert.kind === 'storm'
-                    ? 'bg-indigo-950/78 text-indigo-100'
+                    ? 'bg-indigo-50/95 text-indigo-950 dark:bg-indigo-950/78 dark:text-indigo-100'
                     : roadWeatherAlert.kind === 'fog'
-                      ? 'bg-amber-950/78 text-amber-100'
-                      : 'bg-[#0d1118]/76 text-zinc-100'
+                      ? 'bg-amber-50/95 text-amber-950 dark:bg-amber-950/78 dark:text-amber-100'
+                      : 'bg-white text-zinc-900 dark:bg-[#0d1118]/76 dark:text-zinc-100'
               }`}
             >
               {roadWeatherAlert.kind === 'ice' ? (
@@ -1575,7 +1674,35 @@ export const MapView: React.FC<MapViewProps> = ({
 
         {/* Active Route Guidance Card */}
         {destination && (
-          <div className={`pointer-events-auto rounded-2xl px-3.5 py-3 flex flex-col gap-2 ${surfaceCls}`}>
+          <div className={`pointer-events-auto rounded-2xl px-3.5 py-3 flex flex-col gap-2.5 ${surfaceCls}`}>
+            {/* Top Route Progress Bar with Navigation Arrow */}
+            {activeRoute && guidance && (() => {
+              const progressPct = Math.min(100, Math.max(0, guidance.progressPct));
+              const clampedArrowPct = `clamp(10px, ${progressPct}%, calc(100% - 10px))`;
+              return (
+                <div className="relative h-5 flex items-center" aria-hidden="true">
+                  <div className="h-[5px] w-full rounded-full bg-blue-500/14 dark:bg-white/12 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-blue-500 transition-[width] duration-300"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                  <div
+                    className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-[22px] h-[22px] rounded-full bg-blue-500/20 dark:bg-blue-400/25 flex items-center justify-center transition-[left] duration-300"
+                    style={{ left: clampedArrowPct }}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400 translate-x-[0.5px]"
+                      fill="currentColor"
+                    >
+                      <path d="M4 4.5 20.5 12 4 19.5l3.2-7.5L4 4.5Z" />
+                    </svg>
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-[var(--accent-color)] flex items-center justify-center shrink-0 shadow-md">
                 <ManeuverGlyph maneuver={guidance?.nextManeuver ?? activeRoute?.nextManeuver ?? null} />
@@ -1629,16 +1756,16 @@ export const MapView: React.FC<MapViewProps> = ({
                     onClick={handleToggleGuidanceView}
                     aria-label={followCar ? t('Обзор') : t('Вести')}
                     title={followCar ? t('Обзор') : t('Вести')}
-                    className={`w-10 h-10 rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
+                    className={`w-10 h-10 rounded-[14px] flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
                       followCar
-                        ? 'bg-zinc-200/80 dark:bg-white/12 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-300/80 dark:hover:bg-white/18'
-                        : 'bg-[var(--accent-color)] text-white hover:opacity-92'
+                        ? 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200/80 dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/16'
+                        : 'bg-blue-500 text-white hover:bg-blue-600 shadow-sm'
                     }`}
                   >
                     {followCar ? (
-                      <Route className="w-5 h-5" />
+                      <Route className="w-[18px] h-[18px]" />
                     ) : (
-                      <Navigation className="w-5 h-5" fill="currentColor" />
+                      <Navigation className="w-[18px] h-[18px]" fill="currentColor" />
                     )}
                   </button>
                 )}
@@ -1648,16 +1775,16 @@ export const MapView: React.FC<MapViewProps> = ({
                   aria-label={t('В закладки')}
                   title={t('В закладки')}
                   aria-expanded={bookmarkDraftOpen}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
+                  className={`w-10 h-10 rounded-[14px] flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
                     isDestinationBookmarked || bookmarkDraftOpen
-                      ? 'bg-[var(--accent-color)]/16 text-[var(--accent-color)] hover:bg-[var(--accent-color)]/24'
-                      : 'bg-zinc-200/80 dark:bg-white/12 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-300/80 dark:hover:bg-white/18'
+                      ? 'bg-blue-500/20 text-blue-600 hover:bg-blue-500/28 dark:bg-blue-400/24 dark:text-blue-300 dark:hover:bg-blue-400/32'
+                      : 'bg-blue-500/12 text-blue-600 hover:bg-blue-500/20 dark:bg-blue-400/16 dark:text-blue-400 dark:hover:bg-blue-400/24'
                   }`}
                 >
                   {isDestinationBookmarked ? (
-                    <BookmarkCheck className="w-5 h-5" />
+                    <MapPinCheck className="w-[19px] h-[19px]" />
                   ) : (
-                    <BookmarkPlus className="w-5 h-5" />
+                    <MapPinPlus className="w-[19px] h-[19px]" />
                   )}
                 </button>
                 <button
@@ -1665,9 +1792,9 @@ export const MapView: React.FC<MapViewProps> = ({
                   onClick={handleClearRoute}
                   aria-label={t('Сбросить маршрут')}
                   title={t('Сбросить маршрут')}
-                  className="w-10 h-10 rounded-full bg-zinc-200/80 dark:bg-white/12 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-300/80 dark:hover:bg-white/18 flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95"
+                  className="w-10 h-10 rounded-[14px] bg-[#E53935] text-white hover:bg-[#D32F2F] shadow-sm flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-[19px] h-[19px]" strokeWidth={2.4} />
                 </button>
               </div>
             </div>
@@ -1712,13 +1839,24 @@ export const MapView: React.FC<MapViewProps> = ({
               return activeLanes ? <LaneGuidanceStrip lanes={activeLanes} /> : null;
             })()}
 
-            {/* Route Progress Bar */}
-            {activeRoute && guidance && guidance.progressPct > 0 && (
-              <div className="h-1 w-full rounded-full bg-zinc-200/80 dark:bg-white/10 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[var(--accent-color)] transition-[width] duration-300"
-                  style={{ width: `${Math.min(100, Math.max(2, guidance.progressPct))}%` }}
-                />
+            {/* Integrated Speed Camera Warning Strip */}
+            {upcomingCamera !== null && (
+              <div
+                role="status"
+                aria-label={t('Камера')}
+                className="hud-card-in flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-zinc-900/[0.06] dark:bg-black/35 text-zinc-900 dark:text-white text-xs font-bold"
+              >
+                <span className="w-5 h-5 rounded-full bg-white border-[2px] border-[#e53935] flex items-center justify-center shrink-0">
+                  <Camera className="w-3 h-3 text-zinc-950" />
+                </span>
+                <span className="flex-1 min-w-0 truncate">
+                  {t('Камера через {}', formatRouteDistance(upcomingCamera.distanceM))}
+                </span>
+                {upcomingCamera.hazard.maxspeed !== null && (
+                  <span className="w-6 h-6 rounded-full bg-white text-zinc-950 border-[2px] border-[#e53935] flex items-center justify-center font-mono-tabular text-[10px] font-black leading-none shrink-0">
+                    {convertSpeedValue(upcomingCamera.hazard.maxspeed, speedUnit, language)}
+                  </span>
+                )}
               </div>
             )}
 
@@ -1773,9 +1911,7 @@ export const MapView: React.FC<MapViewProps> = ({
         insetRight={insetRight}
         controlBtnCls={controlBtnCls}
         surfaceCls={surfaceCls}
-        mapPrefs={mapPrefs}
         offlineOpen={offlineOpen}
-        prefsOpen={prefsOpen}
         isOffline={isOffline}
         savedPackCount={savedPackCount}
         hasActivePmtiles={activePmtiles !== null}
@@ -1796,10 +1932,6 @@ export const MapView: React.FC<MapViewProps> = ({
         onZoom={handleZoom}
         onRecenter={handleRecenter}
         onOpenExternal={handleOpenExternal}
-        onTogglePrefs={() => {
-          setPrefsOpen((o) => !o);
-          setOfflineOpen(false);
-        }}
       />
 
       {/* Offline Region Packs & PMTiles Dialog */}
@@ -1821,6 +1953,7 @@ export const MapView: React.FC<MapViewProps> = ({
         <MapCustomizePanel
           insetLeft={insetLeft}
           insetRight={insetRight}
+          insetBottom={insetBottom}
           surfaceCls={surfaceCls}
           mapPrefs={mapPrefs}
           onUpdateMapPrefs={updateMapPrefs}
@@ -1840,7 +1973,7 @@ export const MapView: React.FC<MapViewProps> = ({
           right: 12 + insetRight,
           bottom: 12 + insetBottom,
         }}
-        className="dark pointer-events-none absolute z-10 flex items-end justify-between gap-2.5 flex-wrap sm:flex-nowrap"
+        className="pointer-events-none absolute z-10 flex items-end justify-between gap-2.5 flex-wrap sm:flex-nowrap"
       >
         <div className="flex flex-col items-start gap-2 shrink-0">
           {signToast && (
@@ -1887,31 +2020,84 @@ export const MapView: React.FC<MapViewProps> = ({
                 )}
               </div>
 
-              {(formattedCurrentTemp || osmRoadInfo?.streetName) && (
-                <div className="flex flex-col items-start gap-1 select-none min-w-0">
-                  {formattedCurrentTemp && (
-                    <div
-                      title={weather ? describeWmoCode(weather.weatherCode) : t('Температура')}
-                      className="flex items-center gap-1.5 shrink-0 rounded-full bg-black/55 text-white backdrop-blur-md px-3 py-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.28)]"
-                    >
-                      {weather && renderWeatherGlyph(weather.weatherCode, weather.isDay, 'w-5 h-5 shrink-0 text-white/95')}
-                      <span className="font-mono-tabular text-base font-bold leading-none whitespace-nowrap">
-                        {formattedCurrentTemp}
-                      </span>
-                    </div>
-                  )}
-                  {osmRoadInfo?.streetName && (
-                    <span className="hidden md:block max-w-[180px] rounded-full bg-black/55 text-white/95 backdrop-blur-md px-2.5 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.28)] text-xs font-semibold truncate">
-                      {osmRoadInfo.streetName}
-                    </span>
-                  )}
+              {osmRoadInfo?.streetName && (
+                <div className="hidden md:flex flex-col items-start gap-1 select-none min-w-0">
+                  <span className="max-w-[180px] rounded-full bg-white text-zinc-900 px-2.5 py-1 shadow-[0_4px_14px_rgba(15,23,42,0.12)] text-xs font-semibold truncate dark:bg-black/55 dark:text-white/95 dark:backdrop-blur-md dark:shadow-[0_4px_14px_rgba(0,0,0,0.28)]">
+                    {osmRoadInfo.streetName}
+                  </span>
                 </div>
               )}
             </div>
 
-            {(upcomingCamera !== null || (upcomingLimitSign !== null && displayUpcomingLimit !== null)) && (
-              <div className="pointer-events-auto flex items-center gap-2 shrink-0 select-none">
-                {upcomingCamera !== null && (
+            {(avgSpeedReading !== null || (!destination && upcomingCamera !== null) || (upcomingLimitSign !== null && displayUpcomingLimit !== null)) && (
+              <div className="pointer-events-auto flex flex-wrap items-center gap-2 shrink-0 select-none">
+                {avgSpeedReading !== null && displayAvgSpeed !== null && (
+                  <div
+                    role="status"
+                    aria-label={t('Зона средней скорости')}
+                    data-avg-speed-status={avgSpeedReading.status}
+                    className={`rounded-2xl pl-2 pr-3 py-1.5 shadow-[0_8px_22px_rgba(0,0,0,0.22)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)] flex flex-col gap-1 shrink-0 overflow-hidden bg-white text-zinc-950 dark:bg-[#1a1f28]/95 dark:text-white ${
+                      avgSpeedReading.status === 'crit'
+                        ? 'ring-2 ring-[#e53935]/80'
+                        : avgSpeedReading.status === 'warn'
+                          ? 'ring-2 ring-amber-400/80'
+                          : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <div
+                        className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                          avgSpeedReading.status === 'crit'
+                            ? 'bg-[#e53935] text-white motion-safe:animate-pulse'
+                            : avgSpeedReading.status === 'warn'
+                              ? 'bg-amber-400 text-zinc-950'
+                              : 'bg-[#2563eb] text-white'
+                        }`}
+                      >
+                        <Gauge className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="flex items-baseline gap-1 leading-none">
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                          {t('Средняя')}
+                        </span>
+                        <span
+                          className={`font-mono-tabular text-base font-black leading-none ${
+                            avgSpeedReading.status === 'crit'
+                              ? 'text-[#e53935]'
+                              : avgSpeedReading.status === 'warn'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : ''
+                          }`}
+                        >
+                          {displayAvgSpeed}
+                        </span>
+                        {displayAvgSpeedLimit !== null && (
+                          <span className="font-mono-tabular text-[11px] font-bold text-zinc-400 dark:text-zinc-500">
+                            /{displayAvgSpeedLimit}
+                          </span>
+                        )}
+                      </div>
+                      <span className="h-4 w-px bg-zinc-200 dark:bg-white/15 shrink-0" />
+                      <span className="font-mono-tabular text-xs font-bold leading-none whitespace-nowrap text-zinc-700 dark:text-zinc-200">
+                        {formatRouteDistance(avgSpeedReading.remainingM)}
+                      </span>
+                    </div>
+                    <div className="w-full h-1 rounded-full bg-zinc-200/90 dark:bg-white/12 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-[width] duration-500 ${
+                          avgSpeedReading.status === 'crit'
+                            ? 'bg-[#e53935]'
+                            : avgSpeedReading.status === 'warn'
+                              ? 'bg-amber-400'
+                              : 'bg-[#2563eb]'
+                        }`}
+                        style={{ width: `${avgSpeedReading.progressPct}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {!destination && upcomingCamera !== null && (
                   <div
                     title={t('Камера')}
                     className="rounded-full bg-white text-zinc-950 pl-2 pr-3.5 py-1.5 shadow-[0_8px_22px_rgba(0,0,0,0.22)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)] flex items-center gap-2 shrink-0"
@@ -2166,53 +2352,123 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
           )}
 
-          <div className={`flex items-center gap-0.5 p-1 rounded-2xl ${surfaceCls}`}>
-            {primaryBarShortcuts.map((item) => {
+          <div className={`flex items-center p-1.5 rounded-full ${surfaceCls}`}>
+            {primaryBarShortcuts.map((item, idx) => {
               const hasSavedCoords =
                 item.lat !== null &&
                 item.lng !== null &&
                 Number.isFinite(item.lat) &&
                 Number.isFinite(item.lng);
               const isAssigningThis = assigningShortcutId === item.id;
+              const distanceM = hasSavedCoords
+                ? haversineDistanceMeters(activeLat, activeLon, item.lat!, item.lng!)
+                : null;
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleShortcutClick(item)}
-                  className={`h-10 px-2.5 sm:px-3 rounded-xl flex items-center gap-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap car-transition cursor-pointer active:scale-95 shrink-0 ${
-                    isAssigningThis
-                      ? 'bg-[var(--accent-color)] text-white'
-                      : 'text-zinc-100 hover:bg-white/10'
-                  }`}
-                >
-                  <ShortcutGlyph kind={item.kind} />
-                  <span>{getShortcutDisplayLabel(item)}</span>
-                  {!isAssigningThis && hasSavedCoords && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-color)] shrink-0" />
+                <React.Fragment key={item.id}>
+                  {idx > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="w-px h-7 mx-0.5 bg-zinc-200 dark:bg-white/12 shrink-0"
+                    />
                   )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => handleShortcutClick(item)}
+                    className={`min-h-[44px] px-3.5 py-1 rounded-full flex items-center gap-2.5 whitespace-nowrap car-transition cursor-pointer active:scale-95 shrink-0 ${
+                      isAssigningThis
+                        ? 'bg-[var(--accent-color)] text-white'
+                        : 'text-zinc-900 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    {item.kind === 'home' ? (
+                      <HomeSolid
+                        className={`w-[19px] h-[19px] shrink-0 ${
+                          isAssigningThis ? 'text-white' : 'text-blue-500 dark:text-blue-400'
+                        }`}
+                      />
+                    ) : item.kind === 'work' ? (
+                      <BriefcaseSolid
+                        className={`w-[19px] h-[19px] shrink-0 ${
+                          isAssigningThis ? 'text-white' : 'text-amber-500 dark:text-amber-400'
+                        }`}
+                      />
+                    ) : (
+                      <ShortcutGlyph kind={item.kind} />
+                    )}
+                    <span className="flex flex-col items-start leading-tight text-left">
+                      <span className="text-[13px] font-semibold">
+                        {getShortcutDisplayLabel(item)}
+                      </span>
+                      {distanceM !== null && Number.isFinite(distanceM) && (
+                        <span
+                          className={`text-[11px] font-medium font-mono-tabular ${
+                            isAssigningThis
+                              ? 'text-white/85'
+                              : 'text-zinc-500 dark:text-zinc-400'
+                          }`}
+                        >
+                          {formatRouteDistance(distanceM)}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                </React.Fragment>
               );
             })}
 
             <span
               aria-hidden="true"
-              className="w-px h-5 mx-0.5 bg-zinc-300/70 dark:bg-white/12 shrink-0"
+              className="w-px h-7 mx-0.5 bg-zinc-200 dark:bg-white/12 shrink-0"
             />
 
             <button
               type="button"
-              onClick={() => setPlacesMenuOpen((o) => !o)}
+              onClick={() => {
+                setPlacesMenuOpen((o) => !o);
+                setPrefsOpen(false);
+              }}
               aria-label={t('Ещё места')}
               title={t('Ещё места')}
               aria-expanded={placesMenuOpen}
-              className={`h-10 px-2.5 rounded-xl flex items-center gap-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap car-transition cursor-pointer active:scale-95 shrink-0 ${
+              className={`h-[44px] px-3.5 rounded-full flex items-center gap-2 text-[13px] font-semibold whitespace-nowrap car-transition cursor-pointer active:scale-95 shrink-0 ${
                 placesMenuOpen
                   ? 'bg-[var(--accent-color)] text-white'
-                  : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/75 dark:hover:bg-white/10'
+                  : 'text-zinc-900 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-white/10'
               }`}
             >
-              <LayoutGrid className="w-4 h-4 shrink-0" />
+              <LayoutGrid
+                className={`w-[17px] h-[17px] shrink-0 ${
+                  placesMenuOpen ? 'text-white' : 'text-blue-500 dark:text-blue-400'
+                }`}
+              />
               <span>{t('Ещё')}</span>
+            </button>
+
+            <span
+              aria-hidden="true"
+              className="w-px h-7 mx-0.5 bg-zinc-200 dark:bg-white/12 shrink-0"
+            />
+
+            <button
+              type="button"
+              onClick={() => {
+                setPrefsOpen((o) => !o);
+                setOfflineOpen(false);
+                setPlacesMenuOpen(false);
+              }}
+              aria-label={t('Вид и производительность')}
+              title={t('Вид и производительность')}
+              aria-pressed={prefsOpen}
+              className={`relative h-[44px] w-[44px] rounded-full flex items-center justify-center car-transition cursor-pointer active:scale-95 shrink-0 ${
+                prefsOpen
+                  ? 'bg-[var(--accent-color)] text-white'
+                  : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10'
+              }`}
+            >
+              <SlidersHorizontal className="w-[18px] h-[18px] shrink-0" />
+              {!prefsOpen && mapPrefs.perfMode === 'eco' && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-500" />
+              )}
             </button>
           </div>
         </div>

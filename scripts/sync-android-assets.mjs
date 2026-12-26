@@ -12,6 +12,8 @@ if (!existsSync(distDir)) {
 
 rmSync(androidWwwDir, { recursive: true, force: true });
 mkdirSync(androidWwwDir, { recursive: true });
-cpSync(distDir, androidWwwDir, { recursive: true });
+// dist/src/assets дублирует картинки, которые Vite уже положил в dist/assets: в APK копия не нужна
+const duplicatedAssets = resolve(distDir, 'src');
+cpSync(distDir, androidWwwDir, { recursive: true, filter: (source) => source !== duplicatedAssets });
 
 console.log(`Synced ${distDir} -> ${androidWwwDir}`);

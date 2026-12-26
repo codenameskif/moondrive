@@ -672,10 +672,10 @@ export function computeDynamicCameraTarget(
 
   let zoom = fallbackZoom;
   if (autoZoom) {
-    if (safeSpeed < 35) zoom = view3D ? 16.4 : 15.5;
-    else if (safeSpeed < 65) zoom = view3D ? 15.8 : 14.9;
-    else if (safeSpeed < 95) zoom = view3D ? 15.0 : 14.2;
-    else zoom = view3D ? 14.1 : 13.3;
+    if (safeSpeed < 35) zoom = view3D ? 17.3 : 16.0;
+    else if (safeSpeed < 65) zoom = view3D ? 16.7 : 15.4;
+    else if (safeSpeed < 95) zoom = view3D ? 15.9 : 14.6;
+    else zoom = view3D ? 15.0 : 13.8;
   }
 
   const maneuverType = guidance?.nextManeuver?.type ?? '';
@@ -1156,3 +1156,483 @@ export function findClosestAheadRouteCamera(
   };
 }
 
+export const AVERAGE_SPEED_ZONE_MIN_M = 300;
+export const AVERAGE_SPEED_ZONE_MAX_M = 12_000;
+export const AVERAGE_SPEED_ZONE_FREE_MAX_M = 4_000;
+export const AVERAGE_SPEED_ZONE_PASS_RADIUS_M = 45;
+export const AVERAGE_SPEED_ZONE_MAX_AGE_MS = 20 * 60 * 1000;
+
+export interface AverageSpeedZoneState {
+  startCameraId: string;
+  startAtMs: number;
+  startProgressM: number | null;
+  startLat: number;
+  startLon: number;
+  distanceSamplesM: number;
+  lastLat: number;
+  lastLon: number;
+  endCameraId: string;
+  endProgressM: number | null;
+  endLat: number;
+  endLon: number;
+  limitKmh: number | null;
+  totalZoneDistanceM: number;
+}
+
+export interface AverageSpeedZoneReading {
+  avgSpeedKmh: number;
+  limitKmh: number | null;
+  remainingM: number;
+  progressPct: number;
+  status: 'ok' | 'warn' | 'crit';
+  zoneDistanceM: number;
+}
+
+export interface AverageSpeedZoneUpdateInput {
+  nowMs: number;
+  lat: number;
+  lon: number;
+  headingDeg: number;
+  speedKmh: number;
+  gpsLive: boolean;
+  routeCoords?: [number, number][] | null;
+  routeCumDist?: number[] | null;
+  routeSnap?: RouteSnap | null;
+  speedLimitKmh: number | null;
+  explicitTiles?: OsmRoadTile[];
+}
+
+function collectCamerasForAverageZone(
+  lat: number,
+  lon: number,
+  routeCoords: [number, number][] | null,
+  routeCumDist: number[] | null,
+  routeSnap: RouteSnap | null,
+  explicitTiles?: OsmRoadTile[],
+): OsmHazardPoint[] {
+  if (explicitTiles) {
+    const seen = new Set<string>();
+    const out: OsmHazardPoint[] = [];
+    for (const tile of explicitTiles) {
+      for (const hz of tile.hazards) {
+        if (hz.kind !== 'camera' || seen.has(hz.id)) continue;
+        seen.add(hz.id);
+        out.push(hz);
+      }
+    }
+    return out;
+  }
+
+  const corridorKeys =
+    routeCoords && routeCumDist && routeCoords.length >= 2 && routeCumDist.length >= routeCoords.length && routeSnap
+      ? getRouteCorridorTileKeys(routeCoords, routeCumDist, Math.max(0, routeSnap.progressM - 100), AVERAGE_SPEED_ZONE_MAX_M + 300)
+      : [];
+  const allKeys = Array.from(new Set([...getSurroundingTileKeys(lat, lon), ...corridorKeys]));
+  const seen = new Set<string>();
+  const out: OsmHazardPoint[] = [];
+  for (const key of allKeys) {
+    const tile = getCachedOsmTile(key);
+    if (!tile) continue;
+    for (const hz of tile.hazards) {
+      if (hz.kind !== 'camera' || seen.has(hz.id)) continue;
+      seen.add(hz.id);
+      out.push(hz);
+    }
+  }
+  return out;
+}
+
+/**
+ * Tracks entry, progression, and exit of an average-speed check zone formed by
+ * two consecutive speed cameras along the active route (or ahead along heading
+ * in free-drive mode).
+ */
+export function updateAverageSpeedZoneState(
+  prev: AverageSpeedZoneState | null,
+  input: AverageSpeedZoneUpdateInput,
+): AverageSpeedZoneState | null {
+  const {
+    nowMs,
+    lat,
+    lon,
+    headingDeg,
+    speedKmh,
+    gpsLive,
+    routeCoords = null,
+    routeCumDist = null,
+    routeSnap = null,
+    speedLimitKmh,
+    explicitTiles,
+  } = input;
+
+  if (prev && nowMs - prev.startAtMs > AVERAGE_SPEED_ZONE_MAX_AGE_MS) {
+    return null;
+  }
+
+  if (!gpsLive) {
+    return prev;
+  }
+
+  const onRoute =
+    Boolean(routeCoords) &&
+    Boolean(routeCumDist) &&
+    Boolean(routeSnap) &&
+    (routeCoords?.length ?? 0) >= 2 &&
+    (routeCumDist?.length ?? 0) >= (routeCoords?.length ?? 0) &&
+    (routeSnap?.distanceM ?? Infinity) <= 50;
+
+  if (prev) {
+    // Route-locked exit check
+    if (prev.endProgressM !== null && onRoute && routeSnap) {
+      if (routeSnap.progressM >= prev.endProgressM - 15) {
+        return null;
+      }
+      // If user jumped backwards before start camera (e.g. reroute/reset)
+      if (prev.startProgressM !== null && routeSnap.progressM < prev.startProgressM - 150) {
+        return null;
+      }
+      return {
+        ...prev,
+        lastLat: lat,
+        lastLon: lon,
+      };
+    }
+
+    // Free-drive or rerouted fallback progression
+    const stepM = haversineDistanceMeters(prev.lastLat, prev.lastLon, lat, lon);
+    const addedM = stepM >= 2 && stepM <= 500 ? stepM : 0;
+    const distanceSamplesM = prev.distanceSamplesM + addedM;
+    const distToEnd = haversineDistanceMeters(lat, lon, prev.endLat, prev.endLon);
+
+    if (distanceSamplesM >= 250 && distToEnd <= AVERAGE_SPEED_ZONE_PASS_RADIUS_M) {
+      return null;
+    }
+    if (distanceSamplesM > prev.totalZoneDistanceM + 250) {
+      return null;
+    }
+
+    return {
+      ...prev,
+      distanceSamplesM,
+      lastLat: lat,
+      lastLon: lon,
+    };
+  }
+
+  // Only initiate a zone while actually moving
+  if (speedKmh < 5) return null;
+
+  const cameras = collectCamerasForAverageZone(
+    lat,
+    lon,
+    onRoute ? routeCoords : null,
+    onRoute ? routeCumDist : null,
+    onRoute ? routeSnap : null,
+    explicitTiles,
+  );
+  if (cameras.length < 2) return null;
+
+  // Prefer route-aligned pairing when following an active route
+  if (onRoute && routeCoords && routeCumDist && routeSnap) {
+    const searchStart = Math.max(0, routeSnap.segmentIndex - 2);
+    let startCam: { hz: OsmHazardPoint; progressM: number; absDelta: number } | null = null;
+    const snappedCams: Array<{ hz: OsmHazardPoint; progressM: number }> = [];
+
+    for (const hz of cameras) {
+      const snap = snapPositionToRoute(routeCoords, routeCumDist, hz.lat, hz.lon, searchStart, null);
+      if (!snap || snap.distanceM > 35) continue;
+      snappedCams.push({ hz, progressM: snap.progressM });
+      const delta = snap.progressM - routeSnap.progressM;
+      // Passing camera window: 25 m behind to 25 m ahead
+      if (delta >= -25 && delta <= 25) {
+        const absDelta = Math.abs(delta);
+        if (!startCam || absDelta < startCam.absDelta) {
+          startCam = { hz, progressM: snap.progressM, absDelta };
+        }
+      }
+    }
+
+    if (!startCam) return null;
+
+    let endCam: { hz: OsmHazardPoint; progressM: number; gapM: number } | null = null;
+    for (const item of snappedCams) {
+      if (item.hz.id === startCam.hz.id) continue;
+      const gapM = item.progressM - startCam.progressM;
+      if (gapM < AVERAGE_SPEED_ZONE_MIN_M || gapM > AVERAGE_SPEED_ZONE_MAX_M) continue;
+      if (!endCam || gapM < endCam.gapM) {
+        endCam = { hz: item.hz, progressM: item.progressM, gapM };
+      }
+    }
+
+    if (!endCam) return null;
+
+    return {
+      startCameraId: startCam.hz.id,
+      startAtMs: nowMs,
+      startProgressM: startCam.progressM,
+      startLat: startCam.hz.lat,
+      startLon: startCam.hz.lon,
+      distanceSamplesM: 0,
+      lastLat: lat,
+      lastLon: lon,
+      endCameraId: endCam.hz.id,
+      endProgressM: endCam.progressM,
+      endLat: endCam.hz.lat,
+      endLon: endCam.hz.lon,
+      limitKmh: startCam.hz.maxspeed ?? endCam.hz.maxspeed ?? speedLimitKmh,
+      totalZoneDistanceM: Math.round(endCam.gapM),
+    };
+  }
+
+  // Free-drive pairing along current heading
+  let startCam: { hz: OsmHazardPoint; distM: number } | null = null;
+  for (const hz of cameras) {
+    const distM = haversineDistanceMeters(lat, lon, hz.lat, hz.lon);
+    if (distM > 35) continue;
+    if (!startCam || distM < startCam.distM) {
+      startCam = { hz, distM };
+    }
+  }
+  if (!startCam) return null;
+
+  let endCam: { hz: OsmHazardPoint; distM: number } | null = null;
+  for (const hz of cameras) {
+    if (hz.id === startCam.hz.id) continue;
+    const distM = haversineDistanceMeters(startCam.hz.lat, startCam.hz.lon, hz.lat, hz.lon);
+    if (distM < AVERAGE_SPEED_ZONE_MIN_M || distM > AVERAGE_SPEED_ZONE_FREE_MAX_M) continue;
+    const bearing = computeSegmentBearingDeg(startCam.hz.lat, startCam.hz.lon, hz.lat, hz.lon);
+    const angleDiff = Math.abs(shortestAngleDelta(headingDeg, bearing));
+    if (angleDiff > 35) continue;
+    const lateral = distM * Math.sin((angleDiff * Math.PI) / 180);
+    if (lateral > 80) continue;
+    if (!endCam || distM < endCam.distM) {
+      endCam = { hz, distM };
+    }
+  }
+  if (!endCam) return null;
+
+  return {
+    startCameraId: startCam.hz.id,
+    startAtMs: nowMs,
+    startProgressM: null,
+    startLat: startCam.hz.lat,
+    startLon: startCam.hz.lon,
+    distanceSamplesM: 0,
+    lastLat: lat,
+    lastLon: lon,
+    endCameraId: endCam.hz.id,
+    endProgressM: null,
+    endLat: endCam.hz.lat,
+    endLon: endCam.hz.lon,
+    limitKmh: startCam.hz.maxspeed ?? endCam.hz.maxspeed ?? speedLimitKmh,
+    totalZoneDistanceM: Math.round(endCam.distM),
+  };
+}
+
+/**
+ * Computes the current average speed, remaining distance, progress percentage,
+ * and overspeed status inside an active average-speed zone.
+ */
+export function computeAverageSpeedZoneReading(
+  state: AverageSpeedZoneState | null,
+  nowMs: number,
+  routeProgressM: number | null,
+  currentLat: number,
+  currentLon: number,
+): AverageSpeedZoneReading | null {
+  if (!state) return null;
+
+  const useRoute = state.startProgressM !== null && state.endProgressM !== null && routeProgressM !== null;
+  const drivenM = useRoute
+    ? Math.max(0, (routeProgressM as number) - (state.startProgressM as number))
+    : Math.max(0, state.distanceSamplesM);
+  const remainingM = useRoute
+    ? Math.max(0, (state.endProgressM as number) - (routeProgressM as number))
+    : Math.max(0, haversineDistanceMeters(currentLat, currentLon, state.endLat, state.endLon));
+
+  const elapsedS = Math.max(1, (nowMs - state.startAtMs) / 1000);
+  const avgSpeedKmh = drivenM < 10 ? 0 : Math.round((drivenM / elapsedS) * 3.6);
+  const progressPct = Math.max(
+    0,
+    Math.min(100, Math.round((drivenM / Math.max(1, state.totalZoneDistanceM)) * 100)),
+  );
+
+  let status: 'ok' | 'warn' | 'crit' = 'ok';
+  if (state.limitKmh !== null) {
+    const delta = avgSpeedKmh - state.limitKmh;
+    if (delta >= 10) status = 'crit';
+    else if (delta >= 5) status = 'warn';
+  }
+
+  return {
+    avgSpeedKmh,
+    limitKmh: state.limitKmh,
+    remainingM: Math.round(remainingM),
+    progressPct,
+    status,
+    zoneDistanceM: state.totalZoneDistanceM,
+  };
+}
+
+export interface LaneRoadArrow {
+  lat: number;
+  lng: number;
+  bearingDeg: number;
+  indication: string;
+  valid: boolean;
+}
+
+export interface LaneGuidanceMapOverlay {
+  corridorCoords: [number, number][]; // [lat, lng] shifted into target lane
+  targetLaneIndex: number;
+  laneCount: number;
+  arrows: LaneRoadArrow[];
+}
+
+function offsetLatLngLateral(
+  lat: number,
+  lng: number,
+  bearingDeg: number,
+  rightMeters: number,
+): [number, number] {
+  const rad = ((bearingDeg + 90) * Math.PI) / 180;
+  const dNorth = Math.cos(rad) * rightMeters;
+  const dEast = Math.sin(rad) * rightMeters;
+  const cosLat = Math.max(0.15, Math.cos((lat * Math.PI) / 180));
+  return [lat + dNorth / 111_320, lng + dEast / (111_320 * cosLat)];
+}
+
+/**
+ * Builds an on-map lane guidance overlay (green corridor shifted smoothly into
+ * the recommended lane(s) + rows of painted lane arrows across the road) from
+ * OSRM intersections[].lanes when approaching a turn maneuver.
+ */
+export function buildLaneGuidanceOverlay(
+  route: MapRouteResult | null,
+  cumDist: number[],
+  guidance: ActiveRouteGuidance | null,
+  maxShowDistanceM = 500,
+): LaneGuidanceMapOverlay | null {
+  if (
+    !route ||
+    route.coords.length < 2 ||
+    cumDist.length < route.coords.length ||
+    !guidance ||
+    guidance.arrived
+  ) {
+    return null;
+  }
+
+  const m = guidance.nextManeuver;
+  if (!m?.lanes || m.lanes.length < 2 || typeof m.cumDistanceM !== 'number') {
+    return null;
+  }
+  const distToTurn = guidance.distanceToNextTurnM;
+  if (distToTurn === null || !Number.isFinite(distToTurn) || distToTurn > maxShowDistanceM || distToTurn < 0) {
+    return null;
+  }
+
+  const lanes = m.lanes;
+  const laneCount = lanes.length;
+  const validIndices: number[] = [];
+  for (let i = 0; i < laneCount; i += 1) {
+    if (lanes[i].valid) validIndices.push(i);
+  }
+  if (validIndices.length === 0) return null;
+
+  const avgValidIdx = validIndices.reduce((sum, idx) => sum + idx, 0) / validIndices.length;
+  const centerIdx = (laneCount - 1) / 2;
+  const laneWidthM = 3.5;
+  const targetOffsetM = (avgValidIdx - centerIdx) * laneWidthM;
+
+  const totalLen = cumDist[cumDist.length - 1];
+  const turnDistM = Math.max(0, Math.min(totalLen, m.cumDistanceM));
+  const approachLenM = Math.min(turnDistM, Math.max(120, Math.min(520, distToTurn + 40)));
+  const startDistM = Math.max(0, turnDistM - approachLenM);
+  const rampInM = Math.min(55, approachLenM * 0.35);
+
+  const corridorCoords: [number, number][] = [];
+  const sampleStepM = 14;
+  for (let d = startDistM; d <= turnDistM; d += sampleStepM) {
+    const pt = interpolatePointOnRoute(route.coords, cumDist, d);
+    const prev = interpolatePointOnRoute(route.coords, cumDist, Math.max(0, d - 6));
+    const next = interpolatePointOnRoute(route.coords, cumDist, Math.min(totalLen, d + 6));
+    const bearing = computeSegmentBearingDeg(prev[0], prev[1], next[0], next[1]);
+
+    const t = rampInM > 0 ? Math.min(1, (d - startDistM) / rampInM) : 1;
+    // Smoothstep S-curve transition from road centerline into the target lane
+    const ease = t * t * (3 - 2 * t);
+    corridorCoords.push(offsetLatLngLateral(pt[0], pt[1], bearing, targetOffsetM * ease));
+  }
+  if (corridorCoords.length < 2) {
+    const ptStart = interpolatePointOnRoute(route.coords, cumDist, startDistM);
+    const ptEnd = interpolatePointOnRoute(route.coords, cumDist, turnDistM);
+    const bearing = computeSegmentBearingDeg(ptStart[0], ptStart[1], ptEnd[0], ptEnd[1]);
+    corridorCoords.push(
+      offsetLatLngLateral(ptStart[0], ptStart[1], bearing, 0),
+      offsetLatLngLateral(ptEnd[0], ptEnd[1], bearing, targetOffsetM),
+    );
+  }
+
+  // Place 1–2 rows of lane arrows across the road ahead of the junction
+  const rowOffsetsBeforeTurn = approachLenM >= 170 ? [52, 130] : approachLenM >= 80 ? [48] : [];
+  const arrows: LaneRoadArrow[] = [];
+  for (const backM of rowOffsetsBeforeTurn) {
+    const d = turnDistM - backM;
+    if (d <= startDistM + 8 || d >= turnDistM - 12) continue;
+    const pt = interpolatePointOnRoute(route.coords, cumDist, d);
+    const prev = interpolatePointOnRoute(route.coords, cumDist, Math.max(0, d - 8));
+    const next = interpolatePointOnRoute(route.coords, cumDist, Math.min(totalLen, d + 8));
+    const bearing = computeSegmentBearingDeg(prev[0], prev[1], next[0], next[1]);
+    for (let i = 0; i < laneCount; i += 1) {
+      const lane = lanes[i];
+      const latLng = offsetLatLngLateral(pt[0], pt[1], bearing, (i - centerIdx) * laneWidthM);
+      const primary =
+        (lane.validIndication && lane.indications.includes(lane.validIndication)
+          ? lane.validIndication
+          : lane.indications[0]) ?? 'straight';
+      arrows.push({
+        lat: latLng[0],
+        lng: latLng[1],
+        bearingDeg: bearing,
+        indication: primary,
+        valid: lane.valid,
+      });
+    }
+  }
+
+  return {
+    corridorCoords,
+    targetLaneIndex: Math.round(avgValidIdx),
+    laneCount,
+    arrows,
+  };
+}
+
+/**
+ * Slices the first `maxMeters` of a GeoJSON [lng, lat] LineString so the active
+ * route approach right ahead of the car smoothly gradients from emerald green
+ * into royal blue (Horizon-style) even on intersections lacking OSM lane tags.
+ */
+export function sliceRouteApproachLngLat(
+  remainingLngLat: [number, number][],
+  maxMeters = 220,
+): [number, number][] {
+  if (remainingLngLat.length < 2 || maxMeters <= 0) return [];
+  const out: [number, number][] = [remainingLngLat[0]];
+  let accum = 0;
+  for (let i = 1; i < remainingLngLat.length; i += 1) {
+    const prev = remainingLngLat[i - 1];
+    const curr = remainingLngLat[i];
+    const segLen = haversineDistanceMeters(prev[1], prev[0], curr[1], curr[0]);
+    if (!Number.isFinite(segLen) || segLen <= 0.01) continue;
+    if (accum + segLen >= maxMeters) {
+      const t = Math.max(0, Math.min(1, (maxMeters - accum) / segLen));
+      out.push([prev[0] + (curr[0] - prev[0]) * t, prev[1] + (curr[1] - prev[1]) * t]);
+      return out;
+    }
+    out.push(curr);
+    accum += segLen;
+  }
+  return out.length >= 2 ? out : [];
+}

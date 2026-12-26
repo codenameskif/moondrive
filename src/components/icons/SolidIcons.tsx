@@ -22,6 +22,17 @@ export const HomeSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) =
   </svg>
 );
 
+/** Solid briefcase silhouette with crisp handle cutout. */
+export const BriefcaseSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M9 3.75A2.25 2.25 0 0 0 6.75 6v1.25H4.5A2.5 2.5 0 0 0 2 9.75v8A2.5 2.5 0 0 0 4.5 20.25h15a2.5 2.5 0 0 0 2.5-2.5v-8a2.5 2.5 0 0 0-2.5-2.5h-2.25V6A2.25 2.25 0 0 0 15 3.75H9Zm6 3.5V6a.75.75 0 0 0-.75-.75h-4.5A.75.75 0 0 0 9 6v1.25h6Z"
+    />
+  </svg>
+);
+
 /** Solid fuel pump with transparent display window and crisp nozzle hose. */
 export const FuelSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">

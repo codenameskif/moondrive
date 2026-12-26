@@ -407,3 +407,278 @@ describe('mapNavigation', () => {
     expect(found!.distanceM).toBeLessThanOrEqual(120);
   });
 });
+
+describe('average speed zone tracking', () => {
+  it('starts a route-locked zone between two consecutive cameras, tracks average speed/status, and clears at exit', async () => {
+    const {
+      updateAverageSpeedZoneState,
+      computeAverageSpeedZoneReading,
+      AVERAGE_SPEED_ZONE_MAX_AGE_MS,
+    } = await import('./mapNavigation');
+
+    const route = makeStraightNorthRoute(1600);
+    const cum = buildRouteCumulativeDistances(route.coords);
+    const cam1Lat = route.coords[1][0]; // ~111 m
+    const cam2Lat = route.coords[10][0]; // ~1112 m -> ~1000 m zone
+
+    const tiles = [
+      {
+        key: 't1',
+        fetchedAt: 0,
+        ways: [],
+        hazards: [
+          { id: 'cam1', kind: 'camera' as const, lat: cam1Lat, lon: 37.62, maxspeed: 60, name: null },
+          { id: 'cam2', kind: 'camera' as const, lat: cam2Lat, lon: 37.62, maxspeed: 60, name: null },
+        ],
+      },
+    ];
+
+    const t0 = 1_000_000;
+    const snapStart = snapPositionToRoute(route.coords, cum, cam1Lat, 37.62, 0, 0)!;
+    const started = updateAverageSpeedZoneState(null, {
+      nowMs: t0,
+      lat: cam1Lat,
+      lon: 37.62,
+      headingDeg: 0,
+      speedKmh: 62,
+      gpsLive: true,
+      routeCoords: route.coords,
+      routeCumDist: cum,
+      routeSnap: snapStart,
+      speedLimitKmh: 60,
+      explicitTiles: tiles,
+    });
+    expect(started).not.toBeNull();
+    expect(started!.startCameraId).toBe('cam1');
+    expect(started!.endCameraId).toBe('cam2');
+    expect(started!.limitKmh).toBe(60);
+    expect(started!.totalZoneDistanceM).toBeGreaterThanOrEqual(900);
+
+    // Move halfway (~500 m) in 27 seconds -> ~67 km/h -> warn (>= 65, < 70)
+    const midLat = (cam1Lat + cam2Lat) / 2;
+    const snapMid = snapPositionToRoute(route.coords, cum, midLat, 37.62, 1, 0)!;
+    const progressed = updateAverageSpeedZoneState(started, {
+      nowMs: t0 + 27_000,
+      lat: midLat,
+      lon: 37.62,
+      headingDeg: 0,
+      speedKmh: 60,
+      gpsLive: true,
+      routeCoords: route.coords,
+      routeCumDist: cum,
+      routeSnap: snapMid,
+      speedLimitKmh: 60,
+      explicitTiles: tiles,
+    });
+    expect(progressed).not.toBeNull();
+
+    const readingWarn = computeAverageSpeedZoneReading(
+      progressed,
+      t0 + 27_000,
+      snapMid.progressM,
+      midLat,
+      37.62,
+    );
+    expect(readingWarn).not.toBeNull();
+    expect(readingWarn!.avgSpeedKmh).toBeGreaterThanOrEqual(65);
+    expect(readingWarn!.avgSpeedKmh).toBeLessThan(70);
+    expect(readingWarn!.status).toBe('warn');
+    expect(readingWarn!.progressPct).toBeGreaterThanOrEqual(45);
+    expect(readingWarn!.progressPct).toBeLessThanOrEqual(55);
+    expect(readingWarn!.remainingM).toBeGreaterThanOrEqual(450);
+
+    // Same distance in 22 seconds -> > 80 km/h -> crit
+    const readingCrit = computeAverageSpeedZoneReading(
+      progressed,
+      t0 + 22_000,
+      snapMid.progressM,
+      midLat,
+      37.62,
+    );
+    expect(readingCrit!.status).toBe('crit');
+
+    // Pass second camera -> exits zone
+    const snapEnd = snapPositionToRoute(route.coords, cum, cam2Lat, 37.62, 4, 0)!;
+    const exited = updateAverageSpeedZoneState(progressed, {
+      nowMs: t0 + 60_000,
+      lat: cam2Lat,
+      lon: 37.62,
+      headingDeg: 0,
+      speedKmh: 58,
+      gpsLive: true,
+      routeCoords: route.coords,
+      routeCumDist: cum,
+      routeSnap: snapEnd,
+      speedLimitKmh: 60,
+      explicitTiles: tiles,
+    });
+    expect(exited).toBeNull();
+
+    // Expire guard
+    const expired = updateAverageSpeedZoneState(progressed, {
+      nowMs: t0 + AVERAGE_SPEED_ZONE_MAX_AGE_MS + 1000,
+      lat: midLat,
+      lon: 37.62,
+      headingDeg: 0,
+      speedKmh: 60,
+      gpsLive: true,
+      routeCoords: route.coords,
+      routeCumDist: cum,
+      routeSnap: snapMid,
+      speedLimitKmh: 60,
+      explicitTiles: tiles,
+    });
+    expect(expired).toBeNull();
+  });
+
+  it('ignores a single isolated camera and supports free-drive pairing along heading', async () => {
+    const { updateAverageSpeedZoneState, computeAverageSpeedZoneReading } = await import('./mapNavigation');
+    const singleTile = [
+      {
+        key: 't1',
+        fetchedAt: 0,
+        ways: [],
+        hazards: [
+          { id: 'only1', kind: 'camera' as const, lat: 55.75, lon: 37.62, maxspeed: 60, name: null },
+        ],
+      },
+    ];
+    expect(
+      updateAverageSpeedZoneState(null, {
+        nowMs: 1000,
+        lat: 55.75,
+        lon: 37.62,
+        headingDeg: 0,
+        speedKmh: 50,
+        gpsLive: true,
+        speedLimitKmh: 60,
+        explicitTiles: singleTile,
+      }),
+    ).toBeNull();
+
+    const pairTile = [
+      {
+        key: 't2',
+        fetchedAt: 0,
+        ways: [],
+        hazards: [
+          { id: 'f1', kind: 'camera' as const, lat: 55.75, lon: 37.62, maxspeed: 80, name: null },
+          { id: 'f2', kind: 'camera' as const, lat: 55.758, lon: 37.62, maxspeed: 80, name: null }, // ~890 m north
+        ],
+      },
+    ];
+    const entered = updateAverageSpeedZoneState(null, {
+      nowMs: 10_000,
+      lat: 55.75,
+      lon: 37.62,
+      headingDeg: 0,
+      speedKmh: 70,
+      gpsLive: true,
+      speedLimitKmh: 80,
+      explicitTiles: pairTile,
+    });
+    expect(entered).not.toBeNull();
+    expect(entered!.startProgressM).toBeNull();
+
+    const next = updateAverageSpeedZoneState(entered, {
+      nowMs: 30_000,
+      lat: 55.7536, // ~400 m north
+      lon: 37.62,
+      headingDeg: 0,
+      speedKmh: 72,
+      gpsLive: true,
+      speedLimitKmh: 80,
+      explicitTiles: pairTile,
+    });
+    const reading = computeAverageSpeedZoneReading(next, 30_000, null, 55.7536, 37.62);
+    expect(reading!.avgSpeedKmh).toBeGreaterThanOrEqual(68);
+    expect(reading!.avgSpeedKmh).toBeLessThanOrEqual(76);
+    expect(reading!.status).toBe('ok');
+    expect(reading!.remainingM).toBeGreaterThanOrEqual(450);
+
+    // Passing f2 clears the free-drive zone
+    const done = updateAverageSpeedZoneState(next, {
+      nowMs: 55_000,
+      lat: 55.758,
+      lon: 37.62,
+      headingDeg: 0,
+      speedKmh: 70,
+      gpsLive: true,
+      speedLimitKmh: 80,
+      explicitTiles: pairTile,
+    });
+    expect(done).toBeNull();
+  });
+});
+
+describe('on-map lane guidance overlay', () => {
+  it('shifts corridor into the recommended lane and generates rotated lane arrows ahead of turn', async () => {
+    const { buildLaneGuidanceOverlay } = await import('./mapNavigation');
+    const route = makeStraightNorthRoute(800);
+    const cum = buildRouteCumulativeDistances(route.coords);
+    const turnDistM = cum[5]; // ~556 m
+
+    const guidance = {
+      progressM: turnDistM - 220,
+      remainingDistanceM: 400,
+      remainingDurationMs: 30_000,
+      progressPct: 45,
+      arrived: false,
+      distanceToNextTurnM: 220,
+      upcomingBend: null,
+      nextManeuver: {
+        type: 'turn',
+        modifier: 'left',
+        label: 'Поверните налево',
+        streetName: 'Тверская улица',
+        distanceMeters: 220,
+        cumDistanceM: turnDistM,
+        lanes: [
+          { indications: ['left'], valid: true, validIndication: 'left' },
+          { indications: ['straight'], valid: false },
+          { indications: ['straight', 'right'], valid: false },
+        ],
+      },
+    };
+
+    const overlay = buildLaneGuidanceOverlay(route, cum, guidance, 500);
+    expect(overlay).not.toBeNull();
+    expect(overlay!.laneCount).toBe(3);
+    expect(overlay!.targetLaneIndex).toBe(0);
+    expect(overlay!.corridorCoords.length).toBeGreaterThanOrEqual(8);
+
+    // Since road goes north (bearing ~0°), left lane (index 0) must be shifted west (lower lng)
+    const endCoord = overlay!.corridorCoords[overlay!.corridorCoords.length - 1];
+    expect(endCoord[1]).toBeLessThan(37.62);
+
+    // Should generate 2 rows x 3 lanes = 6 arrows
+    expect(overlay!.arrows.length).toBe(6);
+    expect(overlay!.arrows.filter((a) => a.valid).length).toBe(2);
+    expect(overlay!.arrows[0].indication).toBe('left');
+
+    // Too far away (> 500 m) returns null
+    expect(
+      buildLaneGuidanceOverlay(route, cum, { ...guidance, distanceToNextTurnM: 650 }, 500),
+    ).toBeNull();
+  });
+
+  it('slices route approach segment to maxMeters for emerald-to-blue gradient', async () => {
+    const { sliceRouteApproachLngLat } = await import('./mapNavigation');
+    const { haversineDistanceMeters } = await import('./osmRoadData');
+    const route = makeStraightNorthRoute(600);
+    const lngLat = route.coords.map(([lat, lng]) => [lng, lat] as [number, number]);
+
+    const sliced = sliceRouteApproachLngLat(lngLat, 220);
+    expect(sliced.length).toBeGreaterThanOrEqual(2);
+    expect(sliced[0]).toEqual(lngLat[0]);
+
+    const last = sliced[sliced.length - 1];
+    const total = haversineDistanceMeters(sliced[0][1], sliced[0][0], last[1], last[0]);
+    expect(total).toBeGreaterThanOrEqual(215);
+    expect(total).toBeLessThanOrEqual(225);
+
+    expect(sliceRouteApproachLngLat([lngLat[0]], 220)).toEqual([]);
+  });
+});
+
+

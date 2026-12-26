@@ -188,7 +188,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                   className={`p-3.5 rounded-xl text-left cursor-pointer car-transition space-y-2.5 ${
                     selected
                       ? 'bg-zinc-100 dark:bg-[#262626]'
-                      : 'bg-zinc-50/90 dark:bg-[#1E1E1E] hover:bg-zinc-100/70 dark:hover:bg-[#252525]'
+                      : 'bg-zinc-50 dark:bg-[#1E1E1E] hover:bg-zinc-100 dark:hover:bg-[#252525]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">

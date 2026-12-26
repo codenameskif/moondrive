@@ -181,10 +181,10 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         source: 'ofm-mini-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#020617',
-          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 8, 12, 12, 16, 16],
-          'line-blur': 5,
-          'line-opacity': isDashed ? 0.16 : dark ? 0.42 : 0.24,
+          'line-color': '#0f172a',
+          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 9.5, 12, 14, 16, 19.5],
+          'line-blur': 6,
+          'line-opacity': isDashed ? 0.16 : dark ? 0.5 : 0.28,
         },
       });
       map.addLayer({
@@ -193,10 +193,10 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         source: 'ofm-mini-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': dark ? '#60a5fa' : '#3b82f6',
-          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 7.5, 12, 11.5, 16, 15.5],
-          'line-blur': 4,
-          'line-opacity': isDashed ? 0.14 : dark ? 0.42 : 0.22,
+          'line-color': dark ? '#60a5fa' : '#2563eb',
+          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 8.8, 12, 13.5, 16, 18.5],
+          'line-blur': 4.5,
+          'line-opacity': isDashed ? 0.14 : dark ? 0.46 : 0.24,
         },
       });
       map.addLayer({
@@ -205,9 +205,9 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         source: 'ofm-mini-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': dark ? '#0b2559' : '#1e3a8a',
-          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 5.5, 12, 8.2, 16, 10.8],
-          'line-opacity': isDashed ? 0.45 : 0.94,
+          'line-color': dark ? '#0a2159' : '#1e3a8a',
+          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 6.4, 12, 9.6, 16, 13.2],
+          'line-opacity': isDashed ? 0.48 : 0.96,
         },
       });
       map.addLayer({
@@ -216,8 +216,8 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         source: 'ofm-mini-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#3b82f6',
-          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 3.4, 12, 5.2, 16, 7.2],
+          'line-color': dark ? '#3b82f6' : '#2563eb',
+          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 4.0, 12, 6.2, 16, 8.8],
           ...(isDashed ? { 'line-dasharray': [2, 1.5] } : {}),
         },
       });
@@ -229,21 +229,22 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         geometry: { type: 'LineString', coordinates: remainingCoords },
       });
       if (map.getLayer('ofm-mini-route-shadow')) {
-        map.setPaintProperty('ofm-mini-route-shadow', 'line-opacity', isDashed ? 0.16 : dark ? 0.42 : 0.24);
+        map.setPaintProperty('ofm-mini-route-shadow', 'line-opacity', isDashed ? 0.16 : dark ? 0.5 : 0.28);
       }
       if (map.getLayer('ofm-mini-route-glow')) {
-        map.setPaintProperty('ofm-mini-route-glow', 'line-color', dark ? '#60a5fa' : '#3b82f6');
+        map.setPaintProperty('ofm-mini-route-glow', 'line-color', dark ? '#60a5fa' : '#2563eb');
         map.setPaintProperty(
           'ofm-mini-route-glow',
           'line-opacity',
-          isDashed ? 0.14 : dark ? 0.42 : 0.22,
+          isDashed ? 0.14 : dark ? 0.46 : 0.24,
         );
       }
       if (map.getLayer('ofm-mini-route-casing')) {
-        map.setPaintProperty('ofm-mini-route-casing', 'line-color', dark ? '#0b2559' : '#1e3a8a');
-        map.setPaintProperty('ofm-mini-route-casing', 'line-opacity', isDashed ? 0.45 : 0.94);
+        map.setPaintProperty('ofm-mini-route-casing', 'line-color', dark ? '#0a2159' : '#1e3a8a');
+        map.setPaintProperty('ofm-mini-route-casing', 'line-opacity', isDashed ? 0.48 : 0.96);
       }
       if (map.getLayer('ofm-mini-route-core')) {
+        map.setPaintProperty('ofm-mini-route-core', 'line-color', dark ? '#3b82f6' : '#2563eb');
         map.setPaintProperty('ofm-mini-route-core', 'line-dasharray', isDashed ? [2, 1.5] : undefined);
       }
     }

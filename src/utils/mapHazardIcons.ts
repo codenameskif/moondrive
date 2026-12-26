@@ -308,9 +308,125 @@ function drawTurnArrowIcon(size: number): ImageData | null {
   return ctx.getImageData(0, 0, size, size);
 }
 
+const LANE_INDICATIONS = [
+  'straight',
+  'left',
+  'right',
+  'slight left',
+  'slight right',
+  'sharp left',
+  'sharp right',
+  'uturn',
+] as const;
+
+export function getLaneArrowIconId(indication: string, valid: boolean): string {
+  const norm =
+    indication === 'merge to left'
+      ? 'slight left'
+      : indication === 'merge to right'
+        ? 'slight right'
+        : LANE_INDICATIONS.includes(indication as (typeof LANE_INDICATIONS)[number])
+          ? indication
+          : 'straight';
+  return `md-lane-arrow-${norm.replace(/\s+/g, '-')}-${valid ? 'on' : 'off'}`;
+}
+
+function drawLaneRoadArrowIcon(indication: string, valid: boolean, size: number): ImageData | null {
+  const out = createCanvas(size);
+  if (!out) return null;
+  const { ctx } = out;
+  const s = size / 24;
+
+  const tracePath = () => {
+    ctx.beginPath();
+    switch (indication) {
+      case 'left':
+        ctx.moveTo(13 * s, 20 * s);
+        ctx.lineTo(13 * s, 11 * s);
+        ctx.lineTo(6 * s, 11 * s);
+        ctx.moveTo(9.5 * s, 7 * s);
+        ctx.lineTo(5.5 * s, 11 * s);
+        ctx.lineTo(9.5 * s, 15 * s);
+        break;
+      case 'sharp left':
+        ctx.moveTo(14 * s, 20 * s);
+        ctx.lineTo(14 * s, 9 * s);
+        ctx.lineTo(6 * s, 15.5 * s);
+        ctx.moveTo(6 * s, 10.5 * s);
+        ctx.lineTo(6 * s, 15.5 * s);
+        ctx.lineTo(11 * s, 15.5 * s);
+        break;
+      case 'slight left':
+        ctx.moveTo(13 * s, 20 * s);
+        ctx.lineTo(13 * s, 13 * s);
+        ctx.lineTo(8 * s, 6.5 * s);
+        ctx.moveTo(7.5 * s, 11.5 * s);
+        ctx.lineTo(7.5 * s, 6 * s);
+        ctx.lineTo(12.5 * s, 6.5 * s);
+        break;
+      case 'right':
+        ctx.moveTo(11 * s, 20 * s);
+        ctx.lineTo(11 * s, 11 * s);
+        ctx.lineTo(18 * s, 11 * s);
+        ctx.moveTo(14.5 * s, 7 * s);
+        ctx.lineTo(18.5 * s, 11 * s);
+        ctx.lineTo(14.5 * s, 15 * s);
+        break;
+      case 'sharp right':
+        ctx.moveTo(10 * s, 20 * s);
+        ctx.lineTo(10 * s, 9 * s);
+        ctx.lineTo(18 * s, 15.5 * s);
+        ctx.moveTo(18 * s, 10.5 * s);
+        ctx.lineTo(18 * s, 15.5 * s);
+        ctx.lineTo(13 * s, 15.5 * s);
+        break;
+      case 'slight right':
+        ctx.moveTo(11 * s, 20 * s);
+        ctx.lineTo(11 * s, 13 * s);
+        ctx.lineTo(16 * s, 6.5 * s);
+        ctx.moveTo(16.5 * s, 11.5 * s);
+        ctx.lineTo(16.5 * s, 6 * s);
+        ctx.lineTo(11.5 * s, 6.5 * s);
+        break;
+      case 'uturn':
+        ctx.moveTo(15 * s, 20 * s);
+        ctx.lineTo(15 * s, 9 * s);
+        ctx.arc(11.5 * s, 9 * s, 3.5 * s, 0, Math.PI, true);
+        ctx.lineTo(8 * s, 15.5 * s);
+        ctx.moveTo(4.8 * s, 12.2 * s);
+        ctx.lineTo(8 * s, 15.5 * s);
+        ctx.lineTo(11.2 * s, 12.2 * s);
+        break;
+      default:
+        ctx.moveTo(12 * s, 20 * s);
+        ctx.lineTo(12 * s, 5 * s);
+        ctx.moveTo(7.5 * s, 9.5 * s);
+        ctx.lineTo(12 * s, 5 * s);
+        ctx.lineTo(16.5 * s, 9.5 * s);
+        break;
+    }
+  };
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Crisp subtle casing so arrows stay readable on both light and dark asphalt
+  tracePath();
+  ctx.strokeStyle = valid ? 'rgba(6, 78, 59, 0.72)' : 'rgba(15, 23, 42, 0.36)';
+  ctx.lineWidth = (valid ? 5.2 : 4.2) * s;
+  ctx.stroke();
+
+  tracePath();
+  ctx.strokeStyle = valid ? '#ffffff' : 'rgba(255, 255, 255, 0.65)';
+  ctx.lineWidth = (valid ? 2.8 : 2.2) * s;
+  ctx.stroke();
+
+  return ctx.getImageData(0, 0, size, size);
+}
+
 /**
- * Registers lightweight Canvas-rendered road hazard, route chevron, and turn
- * arrow sprite icons on a MapLibre map instance with zero DOM overhead.
+ * Registers lightweight Canvas-rendered road hazard, route chevron, lane arrow,
+ * and turn arrow sprite icons on a MapLibre map instance with zero DOM overhead.
  */
 export function registerMapHazardIcons(map: MapLibreMap): void {
   try {
@@ -324,6 +440,10 @@ export function registerMapHazardIcons(map: MapLibreMap): void {
       [ROUTE_CHEVRON_ICON_ID, () => drawRouteChevronIcon(32), 32],
       [TURN_ARROW_ICON_ID, () => drawTurnArrowIcon(56), 56],
     ];
+    for (const ind of LANE_INDICATIONS) {
+      items.push([getLaneArrowIconId(ind, true), () => drawLaneRoadArrowIcon(ind, true, 48), 48]);
+      items.push([getLaneArrowIconId(ind, false), () => drawLaneRoadArrowIcon(ind, false, 48), 48]);
+    }
     for (const [id, draw] of items) {
       if (!map.hasImage(id)) {
         const img = draw();
@@ -336,3 +456,4 @@ export function registerMapHazardIcons(map: MapLibreMap): void {
     // Ignore in restricted WebGL/test environments
   }
 }
+

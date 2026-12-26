@@ -296,7 +296,7 @@ export const OfflinePacksDialog: React.FC<OfflinePacksDialogProps> = ({
       data-gesture-ignore="true"
       role="dialog"
       aria-label={t('Офлайн-пакеты регионов')}
-      className={`dark absolute right-[68px] top-[68px] z-20 w-[min(340px,calc(100%-84px))] max-h-[calc(100%-144px)] overflow-y-auto car-scroll rounded-2xl p-3.5 flex flex-col gap-3 ${surfaceCls}`}
+      className={`absolute right-[74px] top-[68px] z-20 w-[min(340px,calc(100%-90px))] max-h-[calc(100%-144px)] overflow-y-auto car-scroll rounded-2xl p-3.5 flex flex-col gap-3 ${surfaceCls}`}
     >
       {/* Header */}
       <div className="shrink-0 flex items-center justify-between gap-2">
