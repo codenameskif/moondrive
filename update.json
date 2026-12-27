@@ -1,14 +1,14 @@
 {
-  "versionCode": 12,
-  "versionName": "1.3.1",
-  "version": "1.3.1",
-  "tagName": "v1.3.1",
-  "name": "MoonDrive 1.3.1",
-  "url": "https://github.com/codenameskif/moondrive/releases/tag/v1.3.1",
-  "apkUrl": "https://github.com/codenameskif/moondrive/releases/download/v1.3.1/MoonDrive-1.3.1.apk",
-  "apk": "https://github.com/codenameskif/moondrive/releases/download/v1.3.1/MoonDrive-1.3.1.apk",
-  "size": 3874296,
-  "sha256": "5227744320c81e1f359ae72666686526a8e36ae5853800b583e123e4be11255f",
-  "publishedAt": "2026-12-26T19:42:18Z",
-  "notes": "Русский\n- Внутриприложенное обновление APK с проверкой SHA-256 и подписи\n- Поддержка OEM-платформ ГУ (Topway, MTC/HCT, FYT) и оптимизации батареи\n\nEnglish\n- In-app APK self-updater with SHA-256 and signing certificate verification\n- Extended Android head unit OEM hooks (Topway, MTC/HCT, FYT) and battery optimization\n\nҚазақша\n- SHA-256 және қолтаңбаны тексеретін қолданба ішіндегі APK жаңартуы\n- Бас құрылғы платформаларын (Topway, MTC/HCT, FYT) кеңейтілген қолдау"
+  "versionCode": 14,
+  "versionName": "1.3.3",
+  "version": "1.3.3",
+  "tagName": "v1.3.3",
+  "name": "MoonDrive 1.3.3",
+  "url": "https://github.com/codenameskif/moondrive/releases/tag/v1.3.3",
+  "apkUrl": "https://github.com/codenameskif/moondrive/releases/download/v1.3.3/MoonDrive-1.3.3.apk",
+  "apk": "https://github.com/codenameskif/moondrive/releases/download/v1.3.3/MoonDrive-1.3.3.apk",
+  "size": 3964548,
+  "sha256": "6280c346531e9dc4799392974c37ca82a2d565c69604d7a70559c286fc3e5e76",
+  "publishedAt": "2026-12-27T16:39:09Z",
+  "notes": "### Русский\n- Адаптивный каталог приложений: поиск, закреплённые и недавние запускаемые Android-приложения.\n- Надёжная обработка ответа нативного моста; обновление списка после возврата в лаунчер.\n- Сохранение раскладки, темы и региональных настроек при миграции.\n- Нет ложного нуля при отсутствии скорости; улучшения навигации между каталогом и OBD.\n- Воспроизводимая сборка npm и проверка подписи APK перед публикацией.\n\n### English\n- Adaptive app directory: search, pinned apps and recent Android launches.\n- Native launch feedback, catalogue refresh on return, non-destructive profile migration.\n- Missing-speed state, improved app/OBD navigation and reproducible npm build.\n- APK signature verification before release publication.\n\n### Қазақша\n- Бейімделетін қолданбалар каталогы: іздеу, бекітілген және соңғы Android қолданбалары.\n- Нативті іске қосу нәтижесін өңдеу, каталогты жаңарту және параметрлерді сақтау.\n- Жылдамдық дерегі жоқ кезде бөлек күй, OBD навигациясы және npm тұрақты жинағы.\n- Жариялау алдында APK қолтаңбасын тексеру."
 }
