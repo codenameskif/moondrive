@@ -35,6 +35,10 @@ jobs:
           fi
           echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
           echo "VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          if [ "$TAG_NAME" != "v$VERSION_NAME" ]; then
+            echo "::error::Tag must match app version v$VERSION_NAME"
+            exit 1
+          fi
           echo "TAG_NAME=${TAG_NAME}" >> "$GITHUB_ENV"
           echo "version=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
 
@@ -44,7 +48,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Check i18n, lint, and tests
         run: |
@@ -69,7 +73,7 @@ jobs:
       - name: Install Android SDK components
         run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build APK (Signed Release or Debug fallback)
+      - name: Build and verify signed release APK
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -80,15 +84,18 @@ jobs:
           APK_OUT="$RUNNER_TEMP/out/MoonDrive-${VERSION_NAME}.apk"
           cd android
           chmod +x ./gradlew
-          if [ -n "$KEYSTORE_BASE64" ]; then
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             ./gradlew --no-daemon --stacktrace assembleRelease \
               -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.jks" \
               -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
               -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
-            UNSIGNED=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
-            cp "$UNSIGNED" "$APK_OUT"
+            APK=app/build/outputs/apk/release/app-release.apk
+            test -f "$APK"
+            cp "$APK" "$APK_OUT"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK_OUT"
+            rm -f "$RUNNER_TEMP/release.jks"
           else
             echo "::error::Секреты подписи не заданы (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD). Релиз без подписи не публикуется."
             exit 1
@@ -106,7 +113,7 @@ jobs:
           APK_URL="${REPO_URL}/releases/download/${TAG_NAME}/MoonDrive-${VERSION_NAME}.apk"
           PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-          NOTES=$(jq -r '.notes // "Improvements and fixes."' update.json 2>/dev/null || echo "Improvements and fixes.")
+          NOTES=$(cat RELEASE_NOTES.md)
           jq -n \
             --argjson versionCode "${VERSION_CODE}" \
             --arg versionName "${VERSION_NAME}" \

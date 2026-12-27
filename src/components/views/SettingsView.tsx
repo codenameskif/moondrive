@@ -117,21 +117,39 @@ export function resolveSettingsTopTab(cat: SettingsCategory): SettingsTopTab {
   }
 }
 
-export function getSettingsTopCats(): { id: SettingsTopTab; label: string; icon: React.ReactNode }[] {
+export type SettingsSidebarGroup = 'interface' | 'control' | 'system';
+
+export function getSettingsTopCats(): {
+  id: SettingsTopTab;
+  group: SettingsSidebarGroup;
+  label: string;
+  icon: React.ReactNode;
+}[] {
   return [
-    { id: 'view', label: t('Экран'), icon: <PaletteSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'bar', label: t('Строка состояния'), icon: <PanelTopSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'wx', label: t('Карта и погода'), icon: <CloudSunSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'media', label: t('Музыка'), icon: <MusicNoteSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'gestures', label: t('Жесты'), icon: <HandSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'automation', label: t('Сценарии'), icon: <ZapSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'maint', label: t('Авто и безопасность'), icon: <CarSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'system', label: t('Основное'), icon: <SlidersSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'connections', label: t('Связь и авто'), icon: <WifiSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'backup', label: t('Копия и сброс'), icon: <ArchiveSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'apk', label: t('Система и обновления'), icon: <CpuSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'about', label: t('О программе'), icon: <InfoSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'view', group: 'interface', label: t('Экран'), icon: <PaletteSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'bar', group: 'interface', label: t('Строка состояния'), icon: <PanelTopSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'wx', group: 'interface', label: t('Карта и погода'), icon: <CloudSunSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'media', group: 'interface', label: t('Музыка'), icon: <MusicNoteSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'gestures', group: 'control', label: t('Жесты'), icon: <HandSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'automation', group: 'control', label: t('Сценарии'), icon: <ZapSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'maint', group: 'control', label: t('Авто и безопасность'), icon: <CarSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'system', group: 'system', label: t('Основное'), icon: <SlidersSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'connections', group: 'system', label: t('Связь и авто'), icon: <WifiSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'backup', group: 'system', label: t('Копия и сброс'), icon: <ArchiveSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'apk', group: 'system', label: t('Система и обновления'), icon: <CpuSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'about', group: 'system', label: t('О программе'), icon: <InfoSolid className="w-4 h-4 shrink-0" /> },
   ];
+}
+
+function getSettingsGroupLabel(group: SettingsSidebarGroup): string {
+  switch (group) {
+    case 'interface':
+      return t('Интерфейс');
+    case 'control':
+      return t('Управление');
+    case 'system':
+      return t('Система');
+  }
 }
 
 interface SettingsViewProps {
@@ -298,6 +316,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   const lang = useLang();
   const [internalTab, setInternalTab] = useState<SettingsCategory>('view');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [activeSearchIdx, setActiveSearchIdx] = useState<number>(0);
   const [pendingScrollText, setPendingScrollText] = useState<string | null>(null);
   const [confirmResetSection, setConfirmResetSection] = useTimedConfirm<SettingsCategory>();
   const activeTab = activeCategory ?? internalTab;
@@ -452,6 +471,20 @@ export const SettingsView = React.memo<SettingsViewProps>(({
     }
   }, []);
 
+  const highlightTimerRef = useRef<number | null>(null);
+  const highlightedElRef = useRef<HTMLElement | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+      if (highlightedElRef.current) {
+        highlightedElRef.current.classList.remove('md-settings-jump-highlight');
+      }
+    };
+  }, []);
+
   React.useEffect(() => {
     if (!pendingScrollText) {
       scrollDetailToTop();
@@ -465,9 +498,26 @@ export const SettingsView = React.memo<SettingsViewProps>(({
       for (const el of Array.from(candidates)) {
         const text = el.textContent?.trim().toLowerCase() ?? '';
         if (text && (text === needle || text.startsWith(needle))) {
-          if (typeof (el as HTMLElement).scrollIntoView === 'function') {
-            (el as HTMLElement).scrollIntoView({ block: 'center', behavior: 'smooth' });
+          const htmlEl = el as HTMLElement;
+          if (typeof htmlEl.scrollIntoView === 'function') {
+            htmlEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
           }
+          if (highlightedElRef.current) {
+            highlightedElRef.current.classList.remove('md-settings-jump-highlight');
+          }
+          const targetBlock = (htmlEl.closest('div, section, button') as HTMLElement | null) ?? htmlEl;
+          targetBlock.classList.add('md-settings-jump-highlight');
+          highlightedElRef.current = targetBlock;
+          if (highlightTimerRef.current !== null) {
+            window.clearTimeout(highlightTimerRef.current);
+          }
+          highlightTimerRef.current = window.setTimeout(() => {
+            targetBlock.classList.remove('md-settings-jump-highlight');
+            if (highlightedElRef.current === targetBlock) {
+              highlightedElRef.current = null;
+            }
+            highlightTimerRef.current = null;
+          }, 1550);
           break;
         }
       }
@@ -534,11 +584,17 @@ export const SettingsView = React.memo<SettingsViewProps>(({
     [lang],
   );
 
-  const handleSelectTopTab = (topId: SettingsTopTab) => {
-    if (searchQuery) setSearchQuery('');
-    if (topId === activeTopTab) return;
-    setActiveTab(topId);
-  };
+  const handleSelectTopTab = useCallback(
+    (topId: SettingsTopTab) => {
+      if (searchQuery) {
+        setSearchQuery('');
+        setActiveSearchIdx(0);
+      }
+      if (topId === activeTopTab) return;
+      setActiveTab(topId);
+    },
+    [activeTopTab, searchQuery, setActiveTab],
+  );
 
   const trimmedQuery = searchQuery.trim();
   const searchResults = useMemo(
@@ -549,30 +605,69 @@ export const SettingsView = React.memo<SettingsViewProps>(({
     [trimmedQuery, lang],
   );
 
-  const handleSelectSearchResult = (item: SettingsSearchItem) => {
-    setSearchQuery('');
-    setPendingScrollText(t(item.titleKey));
-    setActiveTab(item.category);
-  };
+  const handleSelectSearchResult = useCallback(
+    (item: SettingsSearchItem) => {
+      setSearchQuery('');
+      setActiveSearchIdx(0);
+      setPendingScrollText(t(item.titleKey));
+      setActiveTab(item.category);
+    },
+    [setActiveTab],
+  );
+
+  const handleSearchKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === 'Escape' && searchQuery) {
+        e.preventDefault();
+        setSearchQuery('');
+        setActiveSearchIdx(0);
+        return;
+      }
+      if (!trimmedQuery || searchResults.length === 0) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setActiveSearchIdx((prev) => (prev + 1) % searchResults.length);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setActiveSearchIdx((prev) => (prev - 1 + searchResults.length) % searchResults.length);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const picked = searchResults[Math.min(activeSearchIdx, searchResults.length - 1)];
+        if (picked) handleSelectSearchResult(picked);
+      }
+    },
+    [activeSearchIdx, handleSelectSearchResult, searchQuery, searchResults, trimmedQuery],
+  );
 
   return (
     <div className="h-full p-2 overflow-hidden">
-      <div className="h-full grid grid-cols-1 md:grid-cols-[minmax(200px,max-content)_1fr] gap-2">
-        {/* Left Navigation Sidebar — 9 driving-safe top-level categories */}
-        <aside className="md-card p-2 flex md:flex-col gap-1.5 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto car-scroll shrink-0">
-          {topCats.map((item) => {
+      <div className="h-full grid grid-cols-1 md:grid-cols-[minmax(208px,max-content)_1fr] gap-2">
+        {/* Left Navigation Sidebar — 3 grouped sections across 12 driving-safe categories */}
+        <aside className="md-card p-2 flex md:flex-col gap-1 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto car-scroll shrink-0">
+          {topCats.map((item, idx) => {
             const active = activeTopTab === item.id;
             const dotColor = dotColorFor(item.id);
-            const showDivider = item.id === 'system';
+            const prevGroup = idx > 0 ? topCats[idx - 1].group : null;
+            const isGroupStart = prevGroup !== item.group;
             return (
               <React.Fragment key={item.id}>
-                {showDivider && (
-                  <div className="hidden md:block my-1 border-t border-zinc-200/70 dark:border-zinc-700/70" />
+                {isGroupStart && (
+                  <>
+                    {idx > 0 && (
+                      <div className="my-1.5 md:my-2 md:border-t border-l md:border-l-0 border-zinc-200/70 dark:border-zinc-700/70 shrink-0" />
+                    )}
+                    <div
+                      aria-hidden="true"
+                      className="hidden md:block px-3 pt-0.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400 dark:text-zinc-500 select-none"
+                    >
+                      {getSettingsGroupLabel(item.group)}
+                    </div>
+                  </>
                 )}
                 <button
                   type="button"
                   onClick={() => handleSelectTopTab(item.id)}
-                  className={`min-h-[48px] px-3.5 rounded-xl flex items-center gap-2.5 text-left text-xs sm:text-sm font-medium car-transition cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`min-h-[46px] px-3.5 rounded-xl flex items-center gap-2.5 text-left text-xs sm:text-sm font-medium car-transition cursor-pointer whitespace-nowrap shrink-0 ${
                     active
                       ? 'md-dock-btn-active'
                       : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-white/[0.06]'
@@ -598,15 +693,30 @@ export const SettingsView = React.memo<SettingsViewProps>(({
             <input
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setActiveSearchIdx(0);
+              }}
+              onKeyDown={handleSearchKeyDown}
               placeholder={t('Поиск по настройкам…')}
               aria-label={t('Поиск по настройкам')}
-              className="w-full h-11 pl-10 pr-10 rounded-xl bg-zinc-100/80 dark:bg-[#222222] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:bg-zinc-100 dark:focus:bg-[#282828] [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:appearance-none [&::-ms-clear]:hidden"
+              className="w-full h-11 pl-10 pr-20 rounded-xl bg-zinc-100/80 dark:bg-[#222222] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:bg-zinc-100 dark:focus:bg-[#282828] [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:appearance-none [&::-ms-clear]:hidden"
             />
+            {trimmedQuery.length > 0 && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none text-[11px] font-mono-tabular font-semibold text-zinc-400 dark:text-zinc-500 absolute right-10 top-1/2 -translate-y-1/2"
+              >
+                {searchResults.length}
+              </span>
+            )}
             {searchQuery.length > 0 && (
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
+                onClick={() => {
+                  setSearchQuery('');
+                  setActiveSearchIdx(0);
+                }}
                 aria-label={t('Очистить поиск')}
                 className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
               >
@@ -618,21 +728,29 @@ export const SettingsView = React.memo<SettingsViewProps>(({
           {trimmedQuery ? (
             <div className="space-y-2.5" role="region" aria-label={t('Результаты поиска')}>
               {searchResults.length > 0 ? (
-                searchResults.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleSelectSearchResult(item)}
-                    className="w-full min-h-[56px] px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222] hover:bg-zinc-100 dark:hover:bg-[#282828] text-left flex items-center justify-between gap-4 cursor-pointer car-transition"
-                  >
-                    <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
-                      {t(item.titleKey)}
-                    </span>
-                    <span className="text-xs font-medium px-2.5 py-1 rounded-lg bg-zinc-200/80 dark:bg-white/[0.08] text-zinc-700 dark:text-zinc-200 shrink-0">
-                      {t(item.categoryLabelKey)}
-                    </span>
-                  </button>
-                ))
+                searchResults.map((item, idx) => {
+                  const isHighlighted = idx === Math.min(activeSearchIdx, searchResults.length - 1);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelectSearchResult(item)}
+                      onMouseEnter={() => setActiveSearchIdx(idx)}
+                      className={`w-full min-h-[56px] px-5 py-4 rounded-xl text-left flex items-center justify-between gap-4 cursor-pointer car-transition ${
+                        isHighlighted
+                          ? 'bg-zinc-100 dark:bg-[#2A2F38]'
+                          : 'bg-zinc-50 dark:bg-[#222222] hover:bg-zinc-100 dark:hover:bg-[#282828]'
+                      }`}
+                    >
+                      <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                        {t(item.titleKey)}
+                      </span>
+                      <span className="text-xs font-medium px-2.5 py-1 rounded-lg bg-zinc-200/80 dark:bg-white/[0.08] text-zinc-700 dark:text-zinc-200 shrink-0">
+                        {t(item.categoryLabelKey)}
+                      </span>
+                    </button>
+                  );
+                })
               ) : (
                 <div className="p-6 rounded-xl bg-zinc-50 dark:bg-[#222222] text-center text-sm text-zinc-500 dark:text-zinc-400">
                   {t('Ничего не найдено по запросу «{}»', trimmedQuery)}

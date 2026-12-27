@@ -99,3 +99,52 @@ describe('AppsView theme toggle tile', () => {
     expect(unpinBtn).toBeTruthy();
   });
 });
+
+describe('AppsView directory', () => {
+  const installed = [
+    { packageName: 'com.yandex.maps', label: 'Яндекс Карты' },
+    { packageName: 'com.radio.player', label: 'Radio Player' },
+  ];
+  beforeEach(async () => { await setLanguage('ru'); });
+
+  it('searches labels and packages, resets on empty matches and invokes the selected app', () => {
+    const onLaunchAndroidApp = vi.fn();
+    render(<AppsView {...makeAppsProps({ androidApps: installed, onLaunchAndroidApp })} />);
+    const search = screen.getByRole('searchbox', { name: 'Поиск приложений' });
+    fireEvent.change(search, { target: { value: 'radio.player' } });
+    expect(screen.queryByRole('button', { name: 'Яндекс Карты' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Radio Player' }));
+    expect(onLaunchAndroidApp).toHaveBeenCalledWith('com.radio.player', 'Radio Player');
+    fireEvent.change(search, { target: { value: 'missingxyz' } });
+    expect(screen.getByText('Приложения не найдены')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Показать все приложения' }));
+    expect(screen.getByRole('button', { name: 'Яндекс Карты' })).toBeInTheDocument();
+  });
+
+  it('returns from OBD diagnostics to the app catalogue', () => {
+    const onNavigate = vi.fn();
+    render(<AppsView {...makeAppsProps({ onNavigate })} />);
+    fireEvent.click(screen.getByRole('button', { name: /OBD-II CAN/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть диагностику' }));
+    expect(screen.getByRole('searchbox', { name: 'Поиск приложений' })).toBeInTheDocument();
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('filters docked apps and recent apps; clears session history through the callback', () => {
+    const onClearRecentApps = vi.fn();
+    render(<AppsView {...makeAppsProps({
+      androidApps: installed,
+      dockApps: ['media', 'android:com.yandex.maps'],
+      recentApps: ['com.radio.player'],
+      onClearRecentApps,
+    })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Закреплённые' }));
+    expect(screen.getByRole('button', { name: 'Яндекс Карты' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Radio Player' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Недавние' }));
+    expect(screen.getByRole('button', { name: 'Radio Player' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Яндекс Карты' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Очистить историю запусков' }));
+    expect(onClearRecentApps).toHaveBeenCalledTimes(1);
+  });
+});

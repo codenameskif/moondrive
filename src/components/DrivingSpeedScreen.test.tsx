@@ -53,6 +53,15 @@ describe('DrivingSpeedScreen UI flows', () => {
     vi.restoreAllMocks();
   });
 
+  it('distinguishes missing speed telemetry from a confirmed zero', () => {
+    const { rerender } = render(<DrivingSpeedScreen {...baseProps} speedKmh={null} />);
+    expect(screen.getByText('Нет данных скорости')).toBeInTheDocument();
+    expect(screen.queryByText('OBD')).not.toBeInTheDocument();
+    rerender(<DrivingSpeedScreen {...baseProps} speedKmh={0} />);
+    expect(screen.queryByText('Нет данных скорости')).not.toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
+  });
+
   it('does not render when closed', () => {
     render(<DrivingSpeedScreen {...baseProps} open={false} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

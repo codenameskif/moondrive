@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ComponentProps, type ComponentType } from 'react';
+import { MapRuntimeFallback } from './map/MapRuntimeFallback';
 
 /**
  * Редко открываемые экраны и окна грузятся отдельными файлами: главный экран
@@ -30,9 +31,22 @@ function lazyScreen<M, P extends object>(
 
 const settings = lazyScreen(() => import('./views/SettingsView'), (m) => m.SettingsView);
 const checklist = lazyScreen(() => import('./views/RoadChecklistView'), (m) => m.RoadChecklistView);
+const weather = lazyScreen(() => import('./views/WeatherView'), (m) => m.WeatherView);
+const drivingScreen = lazyScreen(() => import('./DrivingSpeedScreen'), (m) => m.DrivingSpeedScreen);
 const phone = lazyScreen(() => import('./views/PhoneView'), (m) => m.PhoneView);
 const apps = lazyScreen(() => import('./views/AppsView'), (m) => m.AppsView);
-const map = lazyScreen(() => import('./views/MapView'), (m) => m.MapView);
+// MapLibre 6 can contain BigInt literals that older WebViews cannot parse.
+// Keep the main launcher and external navigation available if this chunk fails.
+export async function loadMapScreen() {
+  if (typeof BigInt !== 'function') return { default: MapRuntimeFallback };
+  try {
+    const module = await import('./views/MapView');
+    return { default: module.MapView };
+  } catch {
+    return { default: MapRuntimeFallback };
+  }
+}
+const map = lazyScreen(loadMapScreen, (m) => m.default);
 const connections = lazyScreen(() => import('./ConnectionsModal'), (m) => m.ConnectionsModal);
 const telemetry = lazyScreen(() => import('./TelemetryModal'), (m) => m.TelemetryModal);
 const tpms = lazyScreen(() => import('./modals/VehicleTpmsModal'), (m) => m.VehicleTpmsModal);
@@ -46,6 +60,8 @@ const firstRun = lazyScreen(() => import('./modals/FirstRunSetupModal'), (m) => 
 
 export const SettingsView = settings.Wrapped;
 export const RoadChecklistView = checklist.Wrapped;
+export const WeatherView = weather.Wrapped;
+export const DrivingSpeedScreen = drivingScreen.Wrapped;
 export const PhoneView = phone.Wrapped;
 export const AppsView = apps.Wrapped;
 export const MapView = map.Wrapped;
@@ -62,8 +78,8 @@ export const FirstRunSetupModal = firstRun.Wrapped;
 
 // Порядок: сначала то, что открывают чаще всего
 export const SECONDARY_SCREEN_LOADERS = [
-  apps, settings, phone, checklist, connections, telemetry, warnings, maintenance,
-  calendar, tpms, pairing, blePicker, appUpdate, firstRun, map,
+  apps, settings, weather, phone, drivingScreen, checklist, connections, telemetry, warnings,
+  maintenance, calendar, tpms, pairing, blePicker, appUpdate, firstRun, map,
 ].map((x) => x.loader);
 
 /** Подгружает остальные экраны в фоне, пока приложение простаивает. */

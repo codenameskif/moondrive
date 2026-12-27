@@ -14,6 +14,7 @@ import type {
   SystemEventLogEntry,
 } from '../types/nativeBridge';
 import { t } from '../utils/i18n';
+import { normalizeInstalledApps } from '../utils/appDirectory';
 import {
   getNativeBridge,
   parseBridgeOperationResult,
@@ -55,9 +56,9 @@ export function useMoonDriveBridgeSync({
 }: UseMoonDriveBridgeSyncOptions) {
   const [hardwareFeedback, setHardwareFeedback] = useState<HardwareActionFeedback | null>(null);
   const [androidApps, setAndroidApps] = useState<InstalledAndroidApp[]>(() => {
-    const bridge = getNativeBridge();
-    const list = parseBridgePayload<InstalledAndroidApp[]>(bridge?.getInstalledApps?.());
-    return Array.isArray(list) ? list : [];
+    try {
+      return normalizeInstalledApps(parseBridgePayload(getNativeBridge()?.getInstalledApps?.()));
+    } catch { return []; }
   });
 
   const prevMcuSleepStateRef = useRef<string | null>(null);
@@ -135,13 +136,20 @@ export function useMoonDriveBridgeSync({
     return subscribeNativeEvent('mcu', onMcuEvent);
   }, [headUnitPlatform?.sleepState]);
 
+  const refreshAndroidApps = useCallback(() => {
+    try {
+      const list = parseBridgePayload(getNativeBridge()?.getInstalledApps?.());
+      if (Array.isArray(list)) setAndroidApps(normalizeInstalledApps(list));
+    } catch { /* Keep the last valid catalogue if an OEM bridge is temporarily unavailable. */ }
+  }, []);
+
   // Keep installed Android apps synchronized across Dock and AppsView
   useEffect(() => {
     const onAppsEvent = (ev: Event) => {
       const detail = (ev as CustomEvent<{ apps?: InstalledAndroidApp[] } | InstalledAndroidApp[]>).detail;
       const list = Array.isArray(detail) ? detail : detail?.apps;
       if (Array.isArray(list)) {
-        setAndroidApps(list);
+        setAndroidApps(normalizeInstalledApps(list));
       }
     };
     return subscribeNativeEvent('apps', onAppsEvent);
@@ -497,6 +505,7 @@ export function useMoonDriveBridgeSync({
 
   return {
     androidApps,
+    refreshAndroidApps,
     hardwareFeedback,
     setHardwareFeedback,
     handleToggleHardware,

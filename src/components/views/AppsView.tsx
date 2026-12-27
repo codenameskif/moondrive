@@ -3,12 +3,18 @@ import {
   AppWindow,
   Pin,
   PinOff,
+  Search,
+  X,
+  RefreshCw,
+  Clock3,
+  LayoutGrid,
 } from 'lucide-react';
 import {
   DEFAULT_DOCK_MAX_APPS,
   MAX_DOCK_APPS,
   MIN_DOCK_APPS,
   renderDockIconByKey,
+  getAndroidPackageFromDockId,
   toAndroidDockId,
 } from '../../data/dockIcons';
 import type {
@@ -36,6 +42,7 @@ import {
 import { getNavigatorLabel } from '../../utils/navigation';
 import { getNativeBridge, parseBridgePayload, subscribeNativeEvent } from '../../utils/nativeBridge';
 import { t, useLang } from '../../utils/i18n';
+import { launchAndroidApp, matchesAppQuery, normalizeInstalledApps, selectDirectoryApps, type AppDirectoryFilter } from '../../utils/appDirectory';
 import { ObdTelemetryConsole } from '../ObdTelemetryConsole';
 
 type UtilityPanel = 'none' | 'obd';
@@ -55,6 +62,10 @@ interface AppsViewProps {
   maxDockApps?: number;
   androidApps?: InstalledAndroidApp[];
   onTogglePinApp?: (id: DockItemId) => void;
+  onLaunchAndroidApp?: (pkg: string, label?: string) => void;
+  recentApps?: string[];
+  onClearRecentApps?: () => void;
+  onRefreshApps?: () => void;
   onStartDemoObd: () => void;
   onToggleDemoObd: () => void;
   onConnectSerialObd: () => void;
@@ -88,6 +99,7 @@ interface AndroidAppCardProps {
   dockCount: number;
   effectiveMaxApps: number;
   onTogglePinApp?: (id: DockItemId) => void;
+  onLaunchAndroidApp: (pkg: string, label?: string) => void;
 }
 
 const AndroidAppCard = React.memo<AndroidAppCardProps>(({
@@ -98,26 +110,28 @@ const AndroidAppCard = React.memo<AndroidAppCardProps>(({
   dockCount,
   effectiveMaxApps,
   onTogglePinApp,
+  onLaunchAndroidApp,
 }) => (
-  <div className="relative min-h-[72px] p-3 sm:p-3.5 md-card hover:bg-zinc-50 dark:hover:bg-[#333742]/80 flex items-center gap-3 car-transition">
+  <div className="app-directory-card md-card car-transition">
     <button
       type="button"
-      onClick={() => getNativeBridge()?.launchApp?.(nativeApp.packageName)}
+      onClick={() => onLaunchAndroidApp(nativeApp.packageName, nativeApp.label)}
+      aria-label={nativeApp.label}
       className="flex-1 min-w-0 min-h-[48px] flex items-center gap-3 text-left cursor-pointer"
     >
       <span className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center shrink-0 overflow-hidden">
         {nativeApp.iconDataUrl ? (
           <img
             src={nativeApp.iconDataUrl}
-            alt={nativeApp.label}
-            className="w-7 h-7 object-contain"
+            alt=""
+            className="w-9 h-9 object-contain" loading="lazy"
           />
         ) : (
           <AppWindow className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />
         )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+        <span className="app-directory-name text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
           {nativeApp.label}
         </span>
         <span className="block text-[11px] font-mono-tabular text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
@@ -139,9 +153,10 @@ const AndroidAppCard = React.memo<AndroidAppCardProps>(({
               : t('Закрепить в доке')
         }
         aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
-        className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
+        aria-pressed={pinned}
+        className={`app-directory-pin min-w-[44px] min-h-[48px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
           pinned
-            ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+            ? 'app-directory-pin-active'
             : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-white/[0.08] hover:text-zinc-800 dark:hover:text-zinc-200'
         }`}
       >
@@ -166,6 +181,10 @@ export const AppsView = React.memo<AppsViewProps>(({
   maxDockApps = DEFAULT_DOCK_MAX_APPS,
   androidApps: androidAppsProp,
   onTogglePinApp,
+  onLaunchAndroidApp,
+  recentApps = [],
+  onClearRecentApps,
+  onRefreshApps,
   onStartDemoObd,
   onToggleDemoObd,
   onConnectSerialObd,
@@ -190,14 +209,16 @@ export const AppsView = React.memo<AppsViewProps>(({
   isDark = false,
   onToggleTheme,
 }) => {
-  useLang();
+  const lang = useLang();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<AppDirectoryFilter>('all');
+  const [launchError, setLaunchError] = useState<string | null>(null);
   const [internalUtility, setInternalUtility] = useState<UtilityPanel>('none');
   const utility = activeUtility ?? internalUtility;
   const [internalAndroidApps, setInternalAndroidApps] = useState<InstalledAndroidApp[]>(() => {
     if (androidAppsProp !== undefined) return androidAppsProp;
-    const bridge = getNativeBridge();
-    const list = parseBridgePayload<InstalledAndroidApp[]>(bridge?.getInstalledApps?.());
-    return Array.isArray(list) ? list : [];
+    try { return normalizeInstalledApps(parseBridgePayload(getNativeBridge()?.getInstalledApps?.())); }
+    catch { return []; }
   });
 
   useEffect(() => {
@@ -206,13 +227,21 @@ export const AppsView = React.memo<AppsViewProps>(({
       const detail = (ev as CustomEvent<{ apps?: InstalledAndroidApp[] } | InstalledAndroidApp[]>).detail;
       const list = Array.isArray(detail) ? detail : detail?.apps;
       if (Array.isArray(list)) {
-        setInternalAndroidApps(list);
+        setInternalAndroidApps(normalizeInstalledApps(list));
       }
     };
     return subscribeNativeEvent('apps', onAppsEvent);
   }, [androidAppsProp]);
 
-  const androidApps = androidAppsProp ?? internalAndroidApps;
+  const androidApps = useMemo(() => normalizeInstalledApps(androidAppsProp ?? internalAndroidApps), [androidAppsProp, internalAndroidApps]);
+  const launchApp = useCallback((pkg: string, label?: string) => {
+    setLaunchError(null);
+    if (onLaunchAndroidApp) { onLaunchAndroidApp(pkg, label); return; }
+    const result = launchAndroidApp(pkg);
+    if (result.status !== 'success') setLaunchError(result.code === 'BRIDGE_UNAVAILABLE'
+      ? t('Запуск доступен в Android APK ({})', pkg)
+      : t('Не удалось запустить приложение'));
+  }, [onLaunchAndroidApp]);
 
   const setUtilityStable = useCallback(
     (updater: UtilityPanel | ((prev: UtilityPanel) => UtilityPanel)) => {
@@ -239,7 +268,7 @@ export const AppsView = React.memo<AppsViewProps>(({
           : kitSummary.kitTotalCount > 0
             ? t('{} поз. · жгут и ЧС', kitSummary.kitTotalCount)
             : t('Аптечка · жгут · 112');
-  }, [firstAidSettings]);
+  }, [firstAidSettings, lang]);
 
   const apps = useMemo<
     Array<{
@@ -343,6 +372,7 @@ export const AppsView = React.memo<AppsViewProps>(({
         : []),
     ],
     [
+      lang,
       canStatus.connected,
       canStatus.protocol,
       canStatus.source,
@@ -393,7 +423,7 @@ export const AppsView = React.memo<AppsViewProps>(({
           },
         };
       }),
-    [androidApps, headUnitShortcuts, onLaunchShortcut],
+    [androidApps, headUnitShortcuts, onLaunchShortcut, lang],
   );
 
   const pinnedSet = useMemo(() => new Set(dockApps), [dockApps]);
@@ -402,6 +432,17 @@ export const AppsView = React.memo<AppsViewProps>(({
     [dockApps],
   );
   const effectiveMaxApps = Math.max(MIN_DOCK_APPS, Math.min(MAX_DOCK_APPS, Math.round(maxDockApps)));
+
+  const pinnedPackages = useMemo(() => new Set(dockApps.map(getAndroidPackageFromDockId).filter((pkg): pkg is string => pkg !== null)), [dockApps]);
+  const visibleAndroidApps = useMemo(() => selectDirectoryApps(androidApps, query, filter, pinnedPackages, recentApps), [androidApps, query, filter, pinnedPackages, recentApps]);
+  const visibleBuiltIns = apps.filter((app) => filter !== 'recent' &&
+    (filter === 'all' || (app.dockId && pinnedSet.has(app.dockId))) &&
+    matchesAppQuery(query, app.label, app.sub));
+  const visibleShortcuts = quickShortcuts.filter((app) => filter !== 'recent' &&
+    (filter === 'all' || pinnedSet.has(app.dockId)) &&
+    matchesAppQuery(query, app.label, app.sub));
+  const totalVisible = visibleAndroidApps.length + visibleBuiltIns.length + visibleShortcuts.length;
+  const clearFilters = () => { setQuery(''); setFilter('all'); };
 
   if (utility === 'obd') {
     return (
@@ -429,7 +470,7 @@ export const AppsView = React.memo<AppsViewProps>(({
               onClearLog={onClearObdLog}
               onToggleShowPoll={onToggleShowPoll}
               onUpdateCustomPids={onUpdateCustomPids}
-              onClose={() => onNavigate('home')}
+              onClose={() => setUtilityStable('none')}
             />
         </section>
       </div>
@@ -437,20 +478,79 @@ export const AppsView = React.memo<AppsViewProps>(({
   }
 
   return (
-    <div className="h-full p-3 sm:p-5 overflow-y-auto car-scroll space-y-5">
-      {/* Head-unit quick tiles: CarPlay / Android Auto / DVR / 360 Camera */}
-      <div className="space-y-2.5">
-        <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400 px-1">
-          {t('Модули автомобиля')}
+    <div className="app-directory h-full overflow-y-auto car-scroll" data-gesture-ignore="true">
+      <header className="app-directory-toolbar">
+        <div className="app-directory-heading">
+          <h1>{t('Приложения')}</h1>
+          <span aria-live="polite">{t('Доступно: {}', totalVisible)}</span>
+          {onRefreshApps && getNativeBridge()?.getInstalledApps && (
+            <button type="button" className="app-directory-icon-button" onClick={onRefreshApps} aria-label={t('Обновить список приложений')} title={t('Обновить список приложений')}>
+              <RefreshCw size={20} />
+            </button>
+          )}
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {quickShortcuts.map((item) => {
+        <div className="app-directory-controls">
+          <div className="app-directory-search">
+            <Search size={21} aria-hidden="true" />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} type="search" autoComplete="off"
+              aria-label={t('Поиск приложений')} placeholder={t('Поиск приложений')} />
+            {query && <button type="button" onClick={() => setQuery('')} className="app-directory-icon-button" aria-label={t('Очистить поиск')}><X size={19} /></button>}
+          </div>
+          <div className="app-directory-filters" role="group" aria-label={t('Фильтр приложений')}>
+            <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}><LayoutGrid size={17} />{t('Все')}</button>
+            <button type="button" aria-pressed={filter === 'pinned'} onClick={() => setFilter('pinned')}><Pin size={17} />{t('Закреплённые')}</button>
+            <button type="button" aria-pressed={filter === 'recent'} onClick={() => setFilter('recent')}><Clock3 size={17} />{t('Недавние')}</button>
+          </div>
+        </div>
+      </header>
+      {launchError && <div className="app-directory-empty" role="alert">{launchError}</div>}
+      {filter === 'recent' && recentApps.length > 0 && onClearRecentApps && (
+        <button type="button" className="app-directory-link" onClick={onClearRecentApps}>{t('Очистить историю запусков')}</button>
+      )}
+      {totalVisible === 0 && (
+        <div className="app-directory-empty" role="status">
+          <Search size={28} aria-hidden="true" />
+          <strong>{filter === 'recent' && !query ? t('Нет недавних приложений') : t('Приложения не найдены')}</strong>
+          <button type="button" className="app-directory-link" onClick={clearFilters}>{t('Показать все приложения')}</button>
+        </div>
+      )}
+      {visibleAndroidApps.length > 0 && (
+        <section className="space-y-2.5">
+          <h2 className="app-directory-section-title">
+            {t('Установленные приложения Android ({})', visibleAndroidApps.length)}
+          </h2>
+          <div className="app-directory-grid">
+            {visibleAndroidApps.map((nativeApp) => {
+              const dockId = toAndroidDockId(nativeApp.packageName);
+              const pinned = pinnedSet.has(dockId);
+              const dockFull = !pinned && dockCount >= effectiveMaxApps;
+              return (
+                <AndroidAppCard
+                  key={nativeApp.packageName}
+                  nativeApp={nativeApp}
+                  dockId={dockId}
+                  pinned={pinned}
+                  dockFull={dockFull}
+                  dockCount={dockCount}
+                  effectiveMaxApps={effectiveMaxApps}
+                  onTogglePinApp={onTogglePinApp}
+                  onLaunchAndroidApp={launchApp}
+                />
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {visibleShortcuts.length > 0 && <section className="space-y-2.5">
+        <h2 className="app-directory-section-title">{t('Модули автомобиля')}</h2>
+        <div className="app-directory-grid">
+          {visibleShortcuts.map((item) => {
             const pinned = pinnedSet.has(item.dockId);
             const dockFull = !pinned && dockCount >= effectiveMaxApps;
             return (
               <div
                 key={item.id}
-                className="relative min-h-[72px] p-3 sm:p-3.5 md-card hover:bg-zinc-50 dark:hover:bg-[#333742]/80 flex items-center gap-3 car-transition"
+                className="app-directory-card md-card car-transition"
               >
                 <button
                   type="button"
@@ -467,7 +567,7 @@ export const AppsView = React.memo<AppsViewProps>(({
                     {item.icon}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    <span className="app-directory-name text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
                       {item.label}
                     </span>
                     <span className="block text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
@@ -489,9 +589,10 @@ export const AppsView = React.memo<AppsViewProps>(({
                           : t('Закрепить в доке')
                     }
                     aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
-                    className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
+                    aria-pressed={pinned}
+                    className={`app-directory-pin min-w-[44px] min-h-[48px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
                       pinned
-                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                        ? 'app-directory-pin-active'
                         : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-white/[0.08] hover:text-zinc-800 dark:hover:text-zinc-200'
                     }`}
                   >
@@ -502,18 +603,19 @@ export const AppsView = React.memo<AppsViewProps>(({
             );
           })}
         </div>
-      </div>
+      </section>}
 
-      {/* App Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-        {apps.map((app) => {
+      {visibleBuiltIns.length > 0 && <section className="space-y-2.5">
+        <h2 className="app-directory-section-title">MoonDrive</h2>
+        <div className="app-directory-grid">
+        {visibleBuiltIns.map((app) => {
           const dockId = app.dockId;
           const pinned = dockId ? pinnedSet.has(dockId) : false;
           const dockFull = !pinned && dockCount >= effectiveMaxApps;
           return (
             <div
               key={app.id}
-              className="relative min-h-[72px] p-3 sm:p-3.5 md-card hover:bg-zinc-50 dark:hover:bg-[#333742]/80 flex items-center gap-3 car-transition"
+              className="app-directory-card md-card car-transition"
             >
               <button
                 type="button"
@@ -527,7 +629,7 @@ export const AppsView = React.memo<AppsViewProps>(({
                   {app.icon}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                  <span className="app-directory-name text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
                     {app.label}
                   </span>
                   <span className="block text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
@@ -549,9 +651,10 @@ export const AppsView = React.memo<AppsViewProps>(({
                         : t('Закрепить в доке')
                   }
                   aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
-                  className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
+        aria-pressed={pinned}
+                  className={`app-directory-pin min-w-[44px] min-h-[48px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
                     pinned
-                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                      ? 'app-directory-pin-active'
                       : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-white/[0.08] hover:text-zinc-800 dark:hover:text-zinc-200'
                   }`}
                 >
@@ -561,35 +664,10 @@ export const AppsView = React.memo<AppsViewProps>(({
             </div>
           );
         })}
-      </div>
-
-      {/* Native Android Apps Grid (visible when Android Launcher bridge provides installed apps) */}
-      {androidApps.length > 0 && (
-        <div className="space-y-3 pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70">
-          <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400 px-1 pt-2">
-            {t('Установленные приложения Android ({})', androidApps.length)}
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-            {androidApps.map((nativeApp) => {
-              const dockId = toAndroidDockId(nativeApp.packageName);
-              const pinned = pinnedSet.has(dockId);
-              const dockFull = !pinned && dockCount >= effectiveMaxApps;
-              return (
-                <AndroidAppCard
-                  key={nativeApp.packageName}
-                  nativeApp={nativeApp}
-                  dockId={dockId}
-                  pinned={pinned}
-                  dockFull={dockFull}
-                  dockCount={dockCount}
-                  effectiveMaxApps={effectiveMaxApps}
-                  onTogglePinApp={onTogglePinApp}
-                />
-              );
-            })}
-          </div>
         </div>
-      )}
+      </section>}
+
+
     </div>
   );
 });

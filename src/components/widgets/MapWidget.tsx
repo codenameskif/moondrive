@@ -36,7 +36,11 @@ import { MapPinSolid } from '../icons/SolidIcons';
 import { DEFAULT_CENTER_KK, DEFAULT_CENTER_RU, ManeuverGlyph } from '../map/mapViewHelpers';
 import { WidgetSizeButton } from './WidgetSizeButton';
 
-const MiniVectorMap = lazy(() => import('../map/MiniVectorMap'));
+const MiniVectorMap = lazy(async () => {
+  if (typeof BigInt !== 'function') return { default: () => null };
+  try { return await import('../map/MiniVectorMap'); }
+  catch { return { default: () => null }; } // SVG route and compass remain available.
+});
 
 export interface MapWidgetProps {
   size: WidgetSize;

@@ -61,10 +61,15 @@ function resolveDirection(
   return 'forward';
 }
 
+let cachedReducedMotionQuery: MediaQueryList | null = null;
+
 function isReducedMotionPreferred(reduceMotion: boolean): boolean {
   if (reduceMotion) return true;
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!cachedReducedMotionQuery) {
+      cachedReducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    }
+    return cachedReducedMotionQuery.matches;
   }
   return false;
 }

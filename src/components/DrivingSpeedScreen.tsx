@@ -160,9 +160,9 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   const lastBeepAtRef = useRef<number>(0);
   const wasOverLimitRef = useRef<boolean>(false);
 
-  const rawSpeedKmh = speedKmh !== null && Number.isFinite(speedKmh) ? Math.max(0, Math.round(speedKmh)) : null;
+  const rawSpeedKmh = speedKmh !== null && Number.isFinite(speedKmh) && speedKmh >= 0 ? Math.round(speedKmh) : null;
   const displaySpeed =
-    rawSpeedKmh !== null ? (convertSpeedValue(rawSpeedKmh, speedUnit, language) ?? 0) : 0;
+    rawSpeedKmh !== null ? (convertSpeedValue(rawSpeedKmh, speedUnit, language) ?? '—') : '—';
   const manualFallbackLimit = speedLimitAlert
     ? (manualSpeedLimitKmh ?? speedLimitKmh)
     : null;
@@ -656,7 +656,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
                   {displaySpeed}
                 </div>
                 <div className="mt-2 inline-flex items-baseline justify-center gap-2 leading-none text-sm sm:text-base font-normal tracking-wide text-zinc-300">
-                  {speedSource && (
+                  {speedSource && rawSpeedKmh !== null && (
                     <>
                       <span className="text-xs sm:text-sm font-semibold tracking-wider text-zinc-400 leading-none">
                         {speedSource}
@@ -664,7 +664,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
                       <span aria-hidden="true" className="self-center w-px h-3 sm:h-3.5 bg-zinc-600 shrink-0" />
                     </>
                   )}
-                  <span className="leading-none">{speedUnitText}</span>
+                  <span className="leading-none">{rawSpeedKmh === null ? t('Нет данных скорости') : speedUnitText}</span>
                   {ecoScoreEnabled && ecoSummary && ecoSummary.sampleCount > 0 && (
                     <>
                       <span aria-hidden="true" className="self-center w-px h-3 sm:h-3.5 bg-zinc-600 shrink-0" />

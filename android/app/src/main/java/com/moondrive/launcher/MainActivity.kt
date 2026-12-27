@@ -102,6 +102,7 @@ class MainActivity : AppCompatActivity() {
 
     private val mainUiHandler = Handler(Looper.getMainLooper())
     private val telemetryExecutor = Executors.newSingleThreadExecutor()
+    private val appsExecutor = Executors.newSingleThreadExecutor()
 
     @Volatile
     private var lastAutoAnrUploadAtMs = 0L
@@ -137,9 +138,7 @@ class MainActivity : AppCompatActivity() {
             if (!changedPkg.isNullOrBlank()) {
                 jsBridge.invalidateAppIcon(changedPkg)
             }
-            if (!isTrustedOriginLoaded) return
-            val apps = jsBridge.queryInstalledAppsArray()
-            eventDispatcher.dispatch("moondrive:apps", JSONObject().apply { put("apps", apps) })
+            refreshInstalledApps()
         }
     }
 
@@ -664,6 +663,7 @@ class MainActivity : AppCompatActivity() {
         lightSensorController.pushCurrentState()
         phoneController.refreshOnResume()
         pushHardwareStateSync()
+        refreshInstalledApps()
     }
 
     override fun onPause() {
@@ -683,7 +683,7 @@ class MainActivity : AppCompatActivity() {
         headUnitBtBridge.stop()
         mcuMonitor.stop()
         lightSensorController.stop()
-        unregisterPackageReceiver()
+        // Keep the package receiver until destroy so background installs invalidate icons.
         super.onStop()
     }
 
@@ -730,12 +730,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        unregisterPackageReceiver()
         finishFakeHomeReset()
         anrWatchdog.release()
         if (::appUpdateController.isInitialized) {
             appUpdateController.release()
         }
         telemetryExecutor.shutdownNow()
+        appsExecutor.shutdownNow()
         pendingFileChooserCallback?.let { cb ->
             pendingFileChooserCallback = null
             try {
@@ -957,12 +959,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun refreshInstalledApps() {
+        if (!::jsBridge.isInitialized || !isTrustedOriginLoaded ||
+            isFinishing || isDestroyed || appsExecutor.isShutdown) return
+        appsExecutor.execute {
+            val apps = runCatching { jsBridge.queryInstalledAppsArray() }.getOrNull()
+                ?: return@execute
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && isTrustedOriginLoaded) {
+                    eventDispatcher.dispatch("moondrive:apps", JSONObject().apply { put("apps", apps) })
+                }
+            }
+        }
+    }
+
     private fun registerPackageReceiver() {
         if (packageReceiverRegistered) return
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
             addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
         }
         ContextCompat.registerReceiver(
@@ -1607,6 +1624,13 @@ class MainActivity : AppCompatActivity() {
                     recreate()
                 }
                 return true
+            }
+
+            @Suppress("DEPRECATION")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                val uri = Uri.parse(url)
+                // Older Android WebViews cannot reliably identify the initiating frame.
+                return !eventDispatcher.isTrustedUri(uri)
             }
 
             override fun shouldOverrideUrlLoading(

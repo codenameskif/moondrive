@@ -3,7 +3,7 @@ import type {
   HeadUnitShortcutsSettings,
 } from '../types/launcher';
 import type { InstalledAndroidApp } from '../types/nativeBridge';
-import { getNativeBridge } from './nativeBridge';
+import { launchAndroidApp } from './appDirectory';
 import { t } from './i18n';
 
 export const HEAD_UNIT_SHORTCUT_IDS: HeadUnitShortcutId[] = [
@@ -90,7 +90,7 @@ export const HEAD_UNIT_SHORTCUT_META: Record<
       'com.nwd.androidauto',
       'com.dudu.carlink',
     ],
-    labelKeywords: ['android auto', 'headunit reloaded', 'hur', 'zlink', 'carlink', 'tlink', 'gearhead'],
+    labelKeywords: ['android auto', 'headunit reloaded', 'zlink', 'carlink', 'tlink', 'gearhead'],
   },
   dvr: {
     titleKey: 'Видеорегистратор',
@@ -110,7 +110,7 @@ export const HEAD_UNIT_SHORTCUT_META: Record<
       'com.hd.dvr',
       'com.usb.dvr',
     ],
-    labelKeywords: ['dvr', 'регистратор', 'dashcam', 'dash cam', 'adas', 'rec'],
+    labelKeywords: ['dvr', 'видеорегистратор', 'dashcam', 'dash cam', 'adas'],
   },
   cam360: {
     titleKey: 'Камеры 360°',
@@ -130,7 +130,7 @@ export const HEAD_UNIT_SHORTCUT_META: Record<
       'com.nwd.avm',
       'com.fyt.frontcamera',
     ],
-    labelKeywords: ['360', 'avm', 'panorama', 'круговой', 'камера', 'camera', 'birdview', 'surround'],
+    labelKeywords: ['avm', '360°', '360 camera', 'camera 360', 'cam360', 'car360', '360 panorama', 'panorama 360', 'круговой обзор', 'камера 360', 'камеры 360', 'birdview', 'surround view'],
   },
 };
 
@@ -218,9 +218,11 @@ export function launchHeadUnitShortcut(
   settings?: HeadUnitShortcutsSettings,
 ): LaunchHeadUnitShortcutResult {
   const resolved = resolveHeadUnitShortcut(id, androidApps, settings);
-  const bridge = getNativeBridge();
-  if (resolved.resolvedPkg && typeof bridge?.launchApp === 'function') {
-    bridge.launchApp(resolved.resolvedPkg);
+  if (resolved.resolvedPkg) {
+    const result = launchAndroidApp(resolved.resolvedPkg);
+    if (result.status !== 'success') {
+      return { launched: false, packageName: resolved.resolvedPkg, matchedLabel: resolved.matchedApp?.label ?? null };
+    }
     return {
       launched: true,
       packageName: resolved.resolvedPkg,

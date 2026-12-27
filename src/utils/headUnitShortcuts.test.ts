@@ -42,6 +42,18 @@ describe('headUnitShortcuts', () => {
     expect(res.matchedApp?.label).toBe('My Camera');
   });
 
+  it('does not mistake ordinary camera, voice recorder or unrelated apps for vehicle modules', () => {
+    const unrelated: InstalledAndroidApp[] = [
+      { packageName: 'com.android.camera', label: 'Камера' },
+      { packageName: 'com.sound.recorder', label: 'Диктофон' },
+      { packageName: 'com.church.app', label: 'Church' },
+    ];
+    expect(resolveHeadUnitShortcut('cam360', unrelated).resolvedPkg).toBeNull();
+    expect(resolveHeadUnitShortcut('dvr', unrelated).resolvedPkg).toBeNull();
+    expect(resolveHeadUnitShortcut('android_auto', unrelated).resolvedPkg).toBeNull();
+    expect(resolveHeadUnitShortcut('cam360', [{ packageName: 'com.oem.avm', label: '360 Camera' }]).resolvedPkg).toBe('com.oem.avm');
+  });
+
   it('returns source=none when nothing matches', () => {
     const res = resolveHeadUnitShortcut('dvr', [], DEFAULT_HEAD_UNIT_SHORTCUTS);
     expect(res.source).toBe('none');

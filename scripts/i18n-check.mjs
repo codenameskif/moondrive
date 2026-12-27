@@ -432,7 +432,7 @@ function collectCatalogStrings(relPath, tokens, codeKeys) {
     relPath.startsWith(`src${path.sep}data${path.sep}`) ||
     relPath.startsWith('src/data/');
   const isUtilCatalog =
-    baseName === 'gridLayout.ts' || baseName === 'obdDiagnostics.ts';
+    baseName === 'gridLayout.ts' || baseName === 'obdDiagnostics.ts' || baseName === 'settingsSearchIndex.ts';
   if (!isDataFile && !isUtilCatalog) return;
 
   let minLine = 1;
@@ -471,6 +471,8 @@ function collectCatalogStrings(relPath, tokens, codeKeys) {
     const tok = tokens[i];
     if (tok.line < minLine || tok.line >= maxLine || tok.type !== 'string') continue;
     if (!CYRILLIC_RE.test(tok.value)) continue;
+    if (baseName === 'settingsSearchIndex.ts' &&
+      !(['titleKey', 'categoryLabelKey'].includes(tokens[i - 2]?.value) && tokens[i - 1]?.value === ':')) continue;
 
     // Skip language autonyms in LANGUAGE_OPTIONS (Русский, Қазақша)
     if (

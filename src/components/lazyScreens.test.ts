@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SECONDARY_SCREEN_LOADERS, preloadSecondaryScreens } from './lazyScreens';
+import { SECONDARY_SCREEN_LOADERS, preloadSecondaryScreens, loadMapScreen } from './lazyScreens';
 
 describe('lazyScreens', () => {
   afterEach(() => {
@@ -12,6 +12,14 @@ describe('lazyScreens', () => {
       const mod = await load();
       expect(mod.default).toBeTruthy();
     }
+  }, 15_000);
+
+  it('loads a local fallback when WebView has no BigInt support', async () => {
+    vi.stubGlobal('BigInt', undefined);
+    try {
+      const screen = await loadMapScreen();
+      expect(screen.default.name).toBe('MapRuntimeFallback');
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('фоновая подгрузка отменяется и не падает', () => {

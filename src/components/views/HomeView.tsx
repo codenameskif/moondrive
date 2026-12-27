@@ -163,6 +163,7 @@ interface HomeViewProps {
   onToggleTheme?: () => void;
   headUnitShortcuts?: HeadUnitShortcutsSettings;
   onLaunchShortcut?: (id: HeadUnitShortcutId) => void;
+  onLaunchAndroidApp?: (pkg: string) => void;
   timeFormat?: TimeFormatMode;
   onOpenCalendar?: () => void;
   expandedWidget: WidgetId | null;
@@ -281,6 +282,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   onToggleTheme,
   headUnitShortcuts,
   onLaunchShortcut,
+  onLaunchAndroidApp,
   timeFormat = 'auto',
   onOpenCalendar,
   expandedWidget,
@@ -849,6 +851,7 @@ export const HomeView = React.memo<HomeViewProps>(({
             onToggleTheme={onToggleTheme}
             headUnitShortcuts={headUnitShortcuts}
             onLaunchShortcut={onLaunchShortcut}
+            onLaunchAndroidApp={onLaunchAndroidApp}
             onChangeWidgetApps={onUpdateAppsWidgetApps}
             onCycleSize={onCycleSize}
           />

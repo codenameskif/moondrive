@@ -303,9 +303,10 @@ type WeatherErrorCode =
   | 'geo_failed'
   | 'no_coords'
   | 'timeout'
-  | 'no_data';
+  | 'no_data'
+  | 'network';
 
-type WeatherErrorState = { code: WeatherErrorCode } | { raw: string } | null;
+type WeatherErrorState = { code: WeatherErrorCode } | null;
 
 class CodedWeatherError extends Error {
   readonly code: WeatherErrorCode;
@@ -729,8 +730,8 @@ export function useWeather(gps: GpsReading, online: boolean) {
       if (activeControllerRef.current === controller) {
         if (err instanceof CodedWeatherError) {
           setErrorState({ code: err.code });
-        } else if (err instanceof Error && err.message) {
-          setErrorState({ raw: err.message });
+        } else if (err instanceof TypeError) {
+          setErrorState({ code: 'network' });
         } else {
           setErrorState({ code: 'no_data' });
         }
@@ -913,12 +914,13 @@ export function useWeather(gps: GpsReading, online: boolean) {
   const localizedError = useMemo(() => {
     void lang;
     if (!errorState) return null;
-    if ('raw' in errorState) return errorState.raw;
     switch (errorState.code) {
       case 'offline':
         return t('Нет подключения к сети');
       case 'http':
         return t('Ошибка ответа сервиса погоды');
+      case 'network':
+        return t('Сервис погоды недоступен');
       case 'invalid':
         return t('Некорректные данные погоды');
       case 'geo_failed':

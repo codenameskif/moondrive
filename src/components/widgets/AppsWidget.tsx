@@ -31,7 +31,7 @@ import type {
 import type { InstalledAndroidApp } from '../../types/nativeBridge';
 import { isHeadUnitShortcutId, launchHeadUnitShortcut } from '../../utils/headUnitShortcuts';
 import { getNavigatorLabel } from '../../utils/navigation';
-import { getNativeBridge } from '../../utils/nativeBridge';
+import { launchAndroidApp } from '../../utils/appDirectory';
 import { t, useLang } from '../../utils/i18n';
 import { useLauncherOverlay } from '../LauncherOverlayContext';
 import { WidgetSizeButton } from './WidgetSizeButton';
@@ -78,6 +78,7 @@ interface AppsWidgetProps {
  onToggleTheme?: () => void;
  headUnitShortcuts?: HeadUnitShortcutsSettings;
  onLaunchShortcut?: (id: HeadUnitShortcutId) => void;
+ onLaunchAndroidApp?: (pkg: string) => void;
  onChangeWidgetApps?: (next: DockItemId[]) => void;
  onCycleSize: () => void;
 }
@@ -100,6 +101,7 @@ export const AppsWidget = React.memo<AppsWidgetProps>(({
  onToggleTheme,
  headUnitShortcuts,
  onLaunchShortcut,
+ onLaunchAndroidApp,
  onChangeWidgetApps,
  onCycleSize,
 }) => {
@@ -173,7 +175,8 @@ export const AppsWidget = React.memo<AppsWidgetProps>(({
  const pkg = getAndroidPackageFromDockId(id);
  if (pkg !== null) {
  return () => {
- getNativeBridge()?.launchApp?.(pkg);
+ if (onLaunchAndroidApp) onLaunchAndroidApp(pkg);
+ else launchAndroidApp(pkg);
  };
  }
  switch (id) {
@@ -221,6 +224,7 @@ export const AppsWidget = React.memo<AppsWidgetProps>(({
  androidApps,
  headUnitShortcuts,
  onLaunchShortcut,
+ onLaunchAndroidApp,
  onNavigate,
  onOpenConnectivity,
  onOpenKit,

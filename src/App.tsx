@@ -1,19 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Zap } from 'lucide-react';
-import { BottomDock } from './components/BottomDock';
-import { CarBrandLogo } from './components/CarBrandLogo';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DevicePairingTab } from './components/modals/DevicePairingModal';
 import { LauncherModalsHost } from './components/modals/LauncherModalsHost';
+import { PowerOverlays } from './components/PowerOverlays';
+import { DOCK_SIZE_PX, LauncherDockSlot } from './components/shell/LauncherDockSlot';
+import { LauncherToast } from './components/shell/LauncherToast';
 import type { SettingsCategory } from './components/views/SettingsView';
 import {
   AppsView,
+  DrivingSpeedScreen,
   MapView,
   PhoneView,
   RoadChecklistView,
   SettingsView,
+  WeatherView,
   preloadSecondaryScreens,
 } from './components/lazyScreens';
-import { DrivingSpeedScreen } from './components/DrivingSpeedScreen';
 import { GestureOverlayHud } from './components/GestureOverlayHud';
 import { IncomingCallHud } from './components/IncomingCallHud';
 import { LauncherBackground } from './components/LauncherBackground';
@@ -21,7 +22,6 @@ import { LauncherOverlayContext } from './components/LauncherOverlayContext';
 import { ScreenTransition } from './components/ScreenTransition';
 import { TopStatusBar } from './components/TopStatusBar';
 import { HomeView } from './components/views/HomeView';
-import { WeatherView } from './components/views/WeatherView';
 import { DriverBriefingBanner } from './components/widgets/DriverBriefingBanner';
 import { EngineWarmupWidget } from './components/widgets/EngineWarmupWidget';
 import { MediaWidget } from './components/widgets/MediaWidget';
@@ -31,81 +31,42 @@ import {
   useVehicleReading,
   useVehicleValue,
 } from './contexts/VehicleBusContext';
-import {
-  DEFAULT_DOCK_MAX_APPS,
-  getAndroidPackageFromDockId,
-  MAX_DOCK_APPS,
-  MIN_DOCK_APPS,
-} from './data/dockIcons';
+import { DEFAULT_DOCK_MAX_APPS, getAndroidPackageFromDockId } from './data/dockIcons';
 import { useAudioBrightnessController } from './hooks/useAudioBrightnessController';
 import { useAudioDucking } from './hooks/useAudioDucking';
 import { useAudioEngine } from './hooks/useAudioEngine';
+import { useAutoDrivingMode } from './hooks/useAutoDrivingMode';
 import { useAutomationEngine } from './hooks/useAutomationEngine';
 import { useAutoNightMode } from './hooks/useAutoNightMode';
 import { useDemoTrip } from './hooks/useDemoTrip';
+import { useEngineWarmup } from './hooks/useEngineWarmup';
 import { useGitHubUpdate } from './hooks/useGitHubUpdate';
 import { useHeadUnitHardware } from './hooks/useHeadUnitHardware';
+import { useLauncherLayoutActions } from './hooks/useLauncherLayoutActions';
+import { useGlobalTouchSounds, useParkingExpiryAlert } from './hooks/useLauncherShellEffects';
 import { useLocalSettings } from './hooks/useLocalSettings';
 import { useLongTripAssistant } from './hooks/useLongTripAssistant';
+import { useMediaSwipeActions } from './hooks/useMediaSwipeActions';
 import { useMoonDriveBridgeSync } from './hooks/useMoonDriveBridgeSync';
 import { useNearbyPoi } from './hooks/useNearbyPoi';
 import { useNow } from './hooks/useNow';
+import { useOdometerSync } from './hooks/useOdometerSync';
 import { useOsmRoadData } from './hooks/useOsmRoadData';
+import { usePoiNavigation } from './hooks/usePoiNavigation';
 import { useScreenFormFactor } from './hooks/useScreenFormFactor';
+import { useShortcutLauncher } from './hooks/useShortcutLauncher';
 import { useSwipeGestures } from './hooks/useSwipeGestures';
 import { useVehicleBridge } from './hooks/useVehicleBridge';
 import { useVehicleBusSync } from './hooks/useVehicleBusSync';
 import { describeWmoCode, useWeather } from './hooks/useWeather';
 import { formatSignedTemp } from './utils/weatherInsights';
-import {
-  ENGINE_WARMUP_TARGET_C,
-  collectDetectedProblems,
-  computeWarmupBaseTempC,
-  computeWarmupPercent,
-} from './utils/driverBriefing';
-import type { HomeScenarioDefinition } from './utils/homeScenarios';
-import {
-  getNavigatorLabel,
-  launchExternalNavigator,
-  launchNavigatorSearch,
-} from './utils/navigation';
+import { ENGINE_WARMUP_TARGET_C, collectDetectedProblems } from './utils/driverBriefing';
 import { hasTpmsReadings } from './utils/tpms';
 import { applyGpsSpeedCorrection } from './utils/units';
-import { getAppLocale, t, useLang } from './utils/i18n';
+import { useLang } from './utils/i18n';
 import { getNativeBridge } from './utils/nativeBridge';
-import {
-  computeParkingTimerStatus,
-  getParkingExpiryKey,
-  loadParkingSpot,
-  PARKING_CHANGED_EVENT,
-  PARKING_STORAGE_KEY,
-} from './utils/parking';
-import {
-  playParkingTimerAlertSound,
-  playUiClickSound,
-  primeAlertAudio,
-} from './utils/soundAlert';
-import {
-  HEAD_UNIT_SHORTCUT_META,
-  launchHeadUnitShortcut,
-} from './utils/headUnitShortcuts';
 import { computeAudioDucking } from './utils/audioDucking';
-import type {
-  ActiveScreen,
-  CarBrandLogoId,
-  CustomPidDef,
-  DockIconKey,
-  DockItemId,
-  HeadUnitShortcutId,
-  OsmNearbyPoi,
-  OsmPoiKind,
-  ParkingAlertSound,
-  TouchSoundStyle,
-  PinnedAndroidAppMeta,
-  PinnedContactItem,
-  VehicleMetricKey,
-  WidgetId,
-} from './types/launcher';
+import type { ActiveScreen, DockItemId, WidgetId } from './types/launcher';
 
 export default function App() {
   return (
@@ -128,12 +89,8 @@ function MoonDriveAppShell() {
   const [displayOff, setDisplayOff] = useState<boolean>(false);
   const [powerOff, setPowerOff] = useState<boolean>(false);
   const [rebooting, setRebooting] = useState<boolean>(false);
-  const [drivingScreenMode, setDrivingScreenMode] = useState<'closed' | 'test' | 'auto'>('closed');
-  const [drivingBypassed, setDrivingBypassed] = useState<boolean>(false);
   const [startupBriefingDone, setStartupBriefingDone] = useState<boolean>(false);
   const [homeLaunchIntroDone, setHomeLaunchIntroDone] = useState<boolean>(false);
-  const [warmupPhase, setWarmupPhase] = useState<'idle' | 'heating' | 'ready' | 'done'>('idle');
-  const warmupBaseTempRef = useRef<number | null>(null);
   const [frameEl, setFrameEl] = useState<HTMLDivElement | null>(null);
   const [modalHostEl, setModalHostEl] = useState<HTMLDivElement | null>(null);
   const [dropdownHostEl, setDropdownHostEl] = useState<HTMLDivElement | null>(null);
@@ -171,97 +128,18 @@ function MoonDriveAppShell() {
     setExpandedWidget(null);
   }, [profile.launcherLayout.homePreset]);
 
-  const touchSoundsEnabledRef = useRef<boolean>(profile.systemSettings.touchSoundsEnabled !== false);
-  touchSoundsEnabledRef.current = profile.systemSettings.touchSoundsEnabled !== false;
-  const touchSoundStyleRef = useRef<TouchSoundStyle>(profile.systemSettings.touchSoundStyle ?? 'ios');
-  touchSoundStyleRef.current = profile.systemSettings.touchSoundStyle ?? 'ios';
-
-  useEffect(() => {
-    const INTERACTIVE_SELECTOR =
-      'button, a[href], [role="button"], [role="switch"], [role="radio"], [role="tab"], [role="option"], [role="menuitem"], [role="checkbox"], summary';
-    const handlePointerDown = () => {
-      if (touchSoundsEnabledRef.current) primeAlertAudio();
-    };
-    const handleGlobalClick = (e: MouseEvent) => {
-      if (!touchSoundsEnabledRef.current) return;
-      const target = e.target;
-      if (!(target instanceof Element)) return;
-      if (target.closest('[data-no-global-click-sound="true"]')) return;
-      const control = target.closest(INTERACTIVE_SELECTOR);
-      if (!control) return;
-      if (control.hasAttribute('disabled') || control.getAttribute('aria-disabled') === 'true') {
-        return;
-      }
-      playUiClickSound(touchSoundStyleRef.current);
-    };
-    document.addEventListener('pointerdown', handlePointerDown, true);
-    document.addEventListener('click', handleGlobalClick, true);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown, true);
-      document.removeEventListener('click', handleGlobalClick, true);
-    };
-  }, []);
-
-  const parkingAlertEnabledRef = useRef<boolean>(
-    profile.audioSettings.parkingAlertEnabled !== false,
+  useGlobalTouchSounds(
+    profile.systemSettings.touchSoundsEnabled !== false,
+    profile.systemSettings.touchSoundStyle ?? 'ios',
   );
-  parkingAlertEnabledRef.current = profile.audioSettings.parkingAlertEnabled !== false;
-  const parkingAlertSoundRef = useRef<ParkingAlertSound>(
+
+  useParkingExpiryAlert(
+    profile.audioSettings.parkingAlertEnabled !== false,
     profile.audioSettings.parkingAlertSound ?? 'chime',
   );
-  parkingAlertSoundRef.current = profile.audioSettings.parkingAlertSound ?? 'chime';
-  const alertedParkingKeysRef = useRef<Set<string>>(new Set());
 
-  useEffect(() => {
-    let intervalId: number | null = null;
-
-    const stopPolling = () => {
-      if (intervalId !== null) {
-        window.clearInterval(intervalId);
-        intervalId = null;
-      }
-    };
-
-    const checkExpiry = (isInitialLoad = false) => {
-      const spot = loadParkingSpot();
-      const expiryKey = getParkingExpiryKey(spot);
-      if (!spot || !expiryKey) {
-        stopPolling();
-        return;
-      }
-      const status = computeParkingTimerStatus(spot, Date.now());
-      if (status.isExpired) {
-        if (!alertedParkingKeysRef.current.has(expiryKey)) {
-          alertedParkingKeysRef.current.add(expiryKey);
-          const staleMs = status.remainingMs !== null ? Math.abs(status.remainingMs) : 0;
-          if ((!isInitialLoad || staleMs < 10_000) && parkingAlertEnabledRef.current) {
-            playParkingTimerAlertSound(parkingAlertSoundRef.current);
-          }
-        }
-        stopPolling();
-        return;
-      }
-      if (intervalId === null) {
-        intervalId = window.setInterval(() => checkExpiry(false), 1000);
-      }
-    };
-
-    const handleParkingChanged = () => checkExpiry(false);
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === null || e.key === PARKING_STORAGE_KEY) {
-        checkExpiry(false);
-      }
-    };
-
-    checkExpiry(true);
-    window.addEventListener(PARKING_CHANGED_EVENT, handleParkingChanged);
-    window.addEventListener('storage', handleStorage);
-    return () => {
-      stopPolling();
-      window.removeEventListener(PARKING_CHANGED_EVENT, handleParkingChanged);
-      window.removeEventListener('storage', handleStorage);
-    };
-  }, []);
+  const isReducedMotion =
+    profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off';
 
   const {
     telemetry,
@@ -524,6 +402,7 @@ function MoonDriveAppShell() {
 
   const {
     androidApps,
+    refreshAndroidApps,
     hardwareFeedback,
     setHardwareFeedback,
     handleToggleHardware,
@@ -596,85 +475,25 @@ function MoonDriveAppShell() {
     onNavigateScreen: setActiveScreen,
   });
 
-  // Automatic Driving Mode based on speed threshold (suppressed while built-in map is active)
-  useEffect(() => {
-    const { autoDrivingMode, drivingSpeedThreshold } = profile.safetySettings;
-    if (!autoDrivingMode) {
-      if (drivingScreenMode === 'auto') setDrivingScreenMode('closed');
-      if (drivingBypassed) setDrivingBypassed(false);
-      return;
-    }
-    if (activeScreen === 'map') {
-      if (drivingScreenMode === 'auto') setDrivingScreenMode('closed');
-      return;
-    }
-    if (liveSpeedKmh === null) return;
+  const {
+    drivingScreenMode,
+    handleTestDrivingMode,
+    handleExitDrivingTest,
+    handleUnlockDrivingScreen,
+  } = useAutoDrivingMode({
+    activeScreen,
+    autoDrivingMode: profile.safetySettings.autoDrivingMode,
+    drivingSpeedThreshold: profile.safetySettings.drivingSpeedThreshold,
+    liveSpeedKmh,
+  });
 
-    if (liveSpeedKmh >= drivingSpeedThreshold) {
-      if (!drivingBypassed && drivingScreenMode === 'closed') {
-        setDrivingScreenMode('auto');
-      }
-    } else if (liveSpeedKmh < Math.max(5, drivingSpeedThreshold - 5)) {
-      if (drivingBypassed) setDrivingBypassed(false);
-      if (drivingScreenMode === 'auto' && liveSpeedKmh < 5) {
-        setDrivingScreenMode('closed');
-      }
-    }
-  }, [activeScreen, drivingBypassed, drivingScreenMode, liveSpeedKmh, profile.safetySettings]);
-
-  // Automatic odometer sync for mileage maintenance reminders (OBD odometer or accumulated tripKm)
-  const lastSyncedTripKmRef = useRef<number>(0);
-  useEffect(() => {
-    if (!profile.maintenanceSettings.autoSyncOdometer) {
-      lastSyncedTripKmRef.current = telemetry.tripKm ?? 0;
-      return;
-    }
-
-    const liveOdo =
-      telemetry.odometerKm !== null && Number.isFinite(telemetry.odometerKm) && telemetry.odometerKm > 0
-        ? Math.round(telemetry.odometerKm)
-        : null;
-
-    if (liveOdo !== null) {
-      if (Math.abs(liveOdo - profile.maintenanceSettings.currentOdoKm) >= 1) {
-        updateProfile((p) => ({
-          ...p,
-          maintenanceSettings: {
-            ...p.maintenanceSettings,
-            currentOdoKm: liveOdo,
-          },
-        }));
-      }
-      if (telemetry.tripKm !== null && Number.isFinite(telemetry.tripKm)) {
-        lastSyncedTripKmRef.current = telemetry.tripKm;
-      }
-      return;
-    }
-
-    const trip = telemetry.tripKm;
-    if (trip === null || !Number.isFinite(trip)) return;
-    if (trip < lastSyncedTripKmRef.current) {
-      lastSyncedTripKmRef.current = trip;
-      return;
-    }
-    const deltaWholeKm = Math.floor(trip - lastSyncedTripKmRef.current);
-    if (deltaWholeKm >= 1) {
-      lastSyncedTripKmRef.current += deltaWholeKm;
-      updateProfile((p) => ({
-        ...p,
-        maintenanceSettings: {
-          ...p.maintenanceSettings,
-          currentOdoKm: Math.min(2_000_000, p.maintenanceSettings.currentOdoKm + deltaWholeKm),
-        },
-      }));
-    }
-  }, [
-    telemetry.odometerKm,
-    telemetry.tripKm,
-    profile.maintenanceSettings.autoSyncOdometer,
-    profile.maintenanceSettings.currentOdoKm,
+  useOdometerSync({
+    odometerKm: telemetry.odometerKm,
+    tripKm: telemetry.tripKm,
+    autoSyncOdometer: Boolean(profile.maintenanceSettings.autoSyncOdometer),
+    currentOdoKm: profile.maintenanceSettings.currentOdoKm,
     updateProfile,
-  ]);
+  });
 
   const handleQuickToggleNight = useCallback(() => {
     updateProfile((p) => ({
@@ -704,74 +523,34 @@ function MoonDriveAppShell() {
     [isNativeAndroid, openDevicePairingModal, refreshNativeBluetooth, refreshNativeTpmsState],
   );
 
-  const buildPinnedAndroidAppsMap = useCallback(
-    (
-      nextApps: DockItemId[],
-      existingPinned?: Record<string, PinnedAndroidAppMeta>,
-    ): Record<string, PinnedAndroidAppMeta> => {
-      const map: Record<string, PinnedAndroidAppMeta> = {};
-      for (const item of nextApps) {
-        const pkg = getAndroidPackageFromDockId(item);
-        if (!pkg) continue;
-        const live = androidApps.find((a) => a.packageName === pkg);
-        const saved = existingPinned?.[pkg];
-        if (live) {
-          map[pkg] = {
-            packageName: live.packageName,
-            label: live.label,
-            category: live.category,
-            iconDataUrl: live.iconDataUrl,
-          };
-        } else if (saved) {
-          map[pkg] = saved;
-        } else {
-          map[pkg] = { packageName: pkg, label: pkg };
-        }
-      }
-      return map;
-    },
-    [androidApps],
-  );
+  const {
+    handleTogglePinDockApp,
+    handleReplaceWidget,
+    handleReorderWidget,
+    handleApplyHomeScenario,
+    handleUpdatePinnedContacts,
+    handleUpdateAppsWidgetApps,
+    handleUpdateVehicleWidgetMetrics,
+    handleUpdateCustomPids,
+    handleChangeDock,
+    screenOrder,
+  } = useLauncherLayoutActions({
+    dockApps: profile.launcherLayout.dockApps,
+    androidApps,
+    updateProfile,
+  });
 
-  const [shortcutToast, setShortcutToast] = useState<{ title: string; sub: string } | null>(null);
-  const shortcutToastTimerRef = useRef<number | null>(null);
+  const { shortcutToast, handleLaunchShortcut, handleLaunchAndroidApp, clearShortcutToast, recentApps, clearRecentApps } = useShortcutLauncher({
+    androidApps,
+    headUnitShortcuts: profile.headUnitShortcuts,
+  });
 
-  useEffect(() => {
-    return () => {
-      if (shortcutToastTimerRef.current !== null) {
-        window.clearTimeout(shortcutToastTimerRef.current);
-      }
-    };
-  }, []);
-
-  const handleLaunchShortcut = useCallback(
-    (id: HeadUnitShortcutId) => {
-      const result = launchHeadUnitShortcut(id, androidApps, profile.headUnitShortcuts);
-      if (!result.launched) {
-        const meta = HEAD_UNIT_SHORTCUT_META[id];
-        setShortcutToast({
-          title: t(meta.titleKey),
-          sub: result.packageName
-            ? t('Запуск доступен в Android APK ({})', result.packageName)
-            : t('Приложение не найдено — укажите пакет в Настройках → Связь и авто'),
-        });
-        if (shortcutToastTimerRef.current !== null) {
-          window.clearTimeout(shortcutToastTimerRef.current);
-        }
-        shortcutToastTimerRef.current = window.setTimeout(() => {
-          shortcutToastTimerRef.current = null;
-          setShortcutToast(null);
-        }, 3200);
-      }
-    },
-    [androidApps, profile.headUnitShortcuts],
-  );
-
+  const setActiveAudioSource = audio.setActiveSource;
   const handleDockAction = useCallback(
     (id: DockItemId) => {
       const androidPkg = getAndroidPackageFromDockId(id);
       if (androidPkg !== null) {
-        getNativeBridge()?.launchApp?.(androidPkg);
+        handleLaunchAndroidApp(androidPkg);
         return;
       }
       switch (id) {
@@ -786,7 +565,7 @@ function MoonDriveAppShell() {
           setActiveScreen('media');
           break;
         case 'radio':
-          audio.setActiveSource('fm');
+          setActiveAudioSource('fm');
           setActiveScreen('media');
           break;
         case 'vehicle':
@@ -834,46 +613,13 @@ function MoonDriveAppShell() {
       }
     },
     [
-      audio,
+      setActiveAudioSource,
       handleLaunchShortcut,
+      handleLaunchAndroidApp,
       handleQuickToggleNight,
       openConnectionsModal,
       openTelemetryModal,
     ],
-  );
-
-  const handleTogglePinDockApp = useCallback(
-    (id: DockItemId) => {
-      updateProfile((p) => {
-        const limit = Math.max(
-          MIN_DOCK_APPS,
-          Math.min(MAX_DOCK_APPS, Math.round(p.launcherLayout.dockMaxApps ?? DEFAULT_DOCK_MAX_APPS)),
-        );
-        const current = p.launcherLayout.dockApps
-          .filter((d): d is DockItemId => d !== 'home')
-          .slice(0, limit);
-        let nextApps: DockItemId[];
-        if (current.includes(id)) {
-          if (current.length <= 1) return p;
-          nextApps = current.filter((d) => d !== id);
-        } else {
-          if (current.length >= limit) return p;
-          nextApps = [...current, id];
-        }
-        return {
-          ...p,
-          launcherLayout: {
-            ...p.launcherLayout,
-            dockApps: nextApps,
-            pinnedAndroidApps: buildPinnedAndroidAppsMap(
-              [...nextApps, ...(p.launcherLayout.appsWidgetApps ?? [])],
-              p.launcherLayout.pinnedAndroidApps,
-            ),
-          },
-        };
-      });
-    },
-    [buildPinnedAndroidAppsMap, updateProfile],
   );
 
   const { formFactor } = useScreenFormFactor('auto');
@@ -941,55 +687,17 @@ function MoonDriveAppShell() {
   const liveCoolantTempC = coolantTempValue;
   const liveOutsideTempC = ambientTempValue;
 
-  useEffect(() => {
-    if (!obdConnected) {
-      warmupBaseTempRef.current = null;
-      if (warmupPhase !== 'idle') {
-        setWarmupPhase('idle');
-      }
-      return;
-    }
-
-    if (!startupBriefingDone || liveCoolantTempC === null || !Number.isFinite(liveCoolantTempC)) {
-      return;
-    }
-
-    if (warmupPhase === 'idle') {
-      if (liveCoolantTempC < ENGINE_WARMUP_TARGET_C) {
-        warmupBaseTempRef.current = computeWarmupBaseTempC(liveCoolantTempC, liveOutsideTempC);
-        setWarmupPhase('heating');
-      } else {
-        setWarmupPhase('done');
-      }
-      return;
-    }
-
-    if (warmupPhase === 'heating' && liveCoolantTempC >= ENGINE_WARMUP_TARGET_C) {
-      setWarmupPhase('ready');
-    }
-  }, [obdConnected, startupBriefingDone, warmupPhase, liveCoolantTempC, liveOutsideTempC]);
-
-  useEffect(() => {
-    if (warmupPhase !== 'ready') return;
-    const timer = window.setTimeout(() => {
-      setWarmupPhase('done');
-    }, 3800);
-    return () => window.clearTimeout(timer);
-  }, [warmupPhase]);
-
-  const warmupProgressPct = useMemo(() => {
-    if (warmupPhase === 'ready') return 100;
-    if (
-      warmupPhase !== 'heating' ||
-      liveCoolantTempC === null ||
-      !Number.isFinite(liveCoolantTempC)
-    ) {
-      return 0;
-    }
-    const base =
-      warmupBaseTempRef.current ?? computeWarmupBaseTempC(liveCoolantTempC, liveOutsideTempC);
-    return computeWarmupPercent(liveCoolantTempC, base, ENGINE_WARMUP_TARGET_C);
-  }, [warmupPhase, liveCoolantTempC, liveOutsideTempC]);
+  const {
+    warmupPhase,
+    warmupProgressPct,
+    showWarmupWidget,
+    handleDismissWarmup,
+  } = useEngineWarmup({
+    obdConnected,
+    startupBriefingDone,
+    coolantTempC: liveCoolantTempC,
+    outsideTempC: liveOutsideTempC,
+  });
 
   const handleStartupBriefingDone = useCallback(() => {
     setStartupBriefingDone(true);
@@ -1002,10 +710,6 @@ function MoonDriveAppShell() {
     setActiveScreen('home');
   }, []);
 
-  const handleDismissWarmup = useCallback(() => {
-    setWarmupPhase('done');
-  }, []);
-
   const isPillStatusBar =
     profile.statusBarSettings.enabled !== false &&
     profile.statusBarSettings.style === 'pill';
@@ -1016,22 +720,32 @@ function MoonDriveAppShell() {
     isPillStatusBar &&
     profile.launcherLayout.homePreset === 'bottom-row';
 
-  const warmupWidgetNode =
-    startupBriefingDone &&
-    (warmupPhase === 'heating' || warmupPhase === 'ready') &&
-    liveCoolantTempC !== null &&
-    Number.isFinite(liveCoolantTempC) ? (
-      <EngineWarmupWidget
-        phase={warmupPhase}
-        coolantTempC={liveCoolantTempC}
-        progressPct={warmupProgressPct}
-        targetTempC={ENGINE_WARMUP_TARGET_C}
-        tempUnit={profile.mapWeatherSettings.tempUnit}
-        reduceMotion={profile.themeSettings.reduceMotion}
-        onDismiss={handleDismissWarmup}
-        variant={showTopBriefing ? 'pill' : 'default'}
-      />
-    ) : null;
+  const warmupWidgetVariant = showTopBriefing ? 'pill' : 'default';
+  const warmupWidgetNode = useMemo(
+    () =>
+      showWarmupWidget && liveCoolantTempC !== null ? (
+        <EngineWarmupWidget
+          phase={warmupPhase === 'ready' ? 'ready' : 'heating'}
+          coolantTempC={liveCoolantTempC}
+          progressPct={warmupProgressPct}
+          targetTempC={ENGINE_WARMUP_TARGET_C}
+          tempUnit={profile.mapWeatherSettings.tempUnit}
+          reduceMotion={profile.themeSettings.reduceMotion}
+          onDismiss={handleDismissWarmup}
+          variant={warmupWidgetVariant}
+        />
+      ) : null,
+    [
+      handleDismissWarmup,
+      liveCoolantTempC,
+      profile.mapWeatherSettings.tempUnit,
+      profile.themeSettings.reduceMotion,
+      showWarmupWidget,
+      warmupPhase,
+      warmupProgressPct,
+      warmupWidgetVariant,
+    ],
+  );
 
   const handleOpenConnectionsFromBar = useCallback(
     (tab?: 'bluetooth' | 'wifi' | 'vehicle' | 'system') =>
@@ -1079,129 +793,32 @@ function MoonDriveAppShell() {
     setActiveScreen(screen);
   }, []);
   const currentTrackId = audio.currentTrack?.id ?? null;
-  const { toggleLike, setShuffle, setRepeat } = audio;
-  const handleToggleLikeCurrent = useCallback(() => {
-    if (currentTrackId) toggleLike(currentTrackId);
-  }, [currentTrackId, toggleLike]);
-  const handleToggleShuffle = useCallback(() => setShuffle((s) => !s), [setShuffle]);
-  const handleToggleRepeat = useCallback(() => setRepeat((r) => !r), [setRepeat]);
+  const isLikedCurrent = useMemo(
+    () => (currentTrackId ? audio.likedIds.includes(currentTrackId) : false),
+    [audio.likedIds, currentTrackId],
+  );
+  const {
+    handleSwipeNext,
+    handleSwipePrev,
+    handleToggleLikeCurrent,
+    handleToggleShuffle,
+    handleToggleRepeat,
+  } = useMediaSwipeActions({
+    activeSource: audio.activeSource,
+    fmFrequency: audio.fmFrequency,
+    fmPresets: audio.fmPresets,
+    currentTrackId,
+    setFmFrequency: audio.setFmFrequency,
+    nextTrack: audio.nextTrack,
+    prevTrack: audio.prevTrack,
+    toggleLike: audio.toggleLike,
+    setShuffle: audio.setShuffle,
+    setRepeat: audio.setRepeat,
+  });
+
   const handleToggleExpandWidget = useCallback(
     (id: WidgetId) => setExpandedWidget((prev) => (prev === id ? null : id)),
     [],
-  );
-  const handleReplaceWidget = useCallback(
-    (targetId: WidgetId, nextId: WidgetId) => {
-      if (targetId === nextId) return;
-      updateProfile((p) => {
-        const list = [...p.launcherLayout.homeWidgets];
-        const targetIdx = list.indexOf(targetId);
-        if (targetIdx === -1) return p;
-        const existingIdx = list.indexOf(nextId);
-        const nextSizes = { ...p.launcherLayout.widgetSizes };
-        if (existingIdx !== -1) {
-          // Swap slots so no widget is duplicated
-          list[targetIdx] = nextId;
-          list[existingIdx] = targetId;
-          const targetSize = nextSizes[targetId];
-          nextSizes[targetId] = nextSizes[nextId];
-          nextSizes[nextId] = targetSize;
-        } else {
-          list[targetIdx] = nextId;
-          nextSizes[nextId] =
-            nextSizes[targetId] === 'column' ? 'column' : 'compact';
-        }
-        return {
-          ...p,
-          launcherLayout: {
-            ...p.launcherLayout,
-            homeWidgets: list,
-            widgetSizes: nextSizes,
-          },
-        };
-      });
-    },
-    [updateProfile],
-  );
-  const handleReorderWidget = useCallback(
-    (sourceId: WidgetId, targetId: WidgetId) => {
-      if (sourceId === targetId) return;
-      updateProfile((p) => {
-        const list = [...p.launcherLayout.homeWidgets];
-        const fromIdx = list.indexOf(sourceId);
-        const toIdx = list.indexOf(targetId);
-        if (fromIdx === -1 || toIdx === -1) return p;
-        const [moved] = list.splice(fromIdx, 1);
-        list.splice(toIdx, 0, moved);
-        return {
-          ...p,
-          launcherLayout: {
-            ...p.launcherLayout,
-            homeWidgets: list,
-          },
-        };
-      });
-    },
-    [updateProfile],
-  );
-  const handleApplyHomeScenario = useCallback(
-    (scenario: HomeScenarioDefinition) => {
-      updateProfile((p) => {
-        const nextSizes = { ...p.launcherLayout.widgetSizes };
-        for (const id of scenario.widgets) {
-          nextSizes[id] = scenario.preset === 'three-columns' ? 'column' : 'compact';
-        }
-        return {
-          ...p,
-          launcherLayout: {
-            ...p.launcherLayout,
-            homePreset: scenario.preset,
-            homeWidgets: [...scenario.widgets],
-            widgetSizes: nextSizes,
-          },
-        };
-      });
-    },
-    [updateProfile],
-  );
-  const handleUpdatePinnedContacts = useCallback(
-    (next: PinnedContactItem[]) => {
-      updateProfile((p) => ({
-        ...p,
-        launcherLayout: {
-          ...p.launcherLayout,
-          pinnedContacts: next.slice(0, 3),
-        },
-      }));
-    },
-    [updateProfile],
-  );
-  const handleUpdateAppsWidgetApps = useCallback(
-    (next: DockItemId[]) => {
-      updateProfile((p) => ({
-        ...p,
-        launcherLayout: {
-          ...p.launcherLayout,
-          appsWidgetApps: next,
-          pinnedAndroidApps: buildPinnedAndroidAppsMap(
-            [...p.launcherLayout.dockApps, ...next],
-            p.launcherLayout.pinnedAndroidApps,
-          ),
-        },
-      }));
-    },
-    [buildPinnedAndroidAppsMap, updateProfile],
-  );
-  const handleUpdateVehicleWidgetMetrics = useCallback(
-    (next: VehicleMetricKey[]) => {
-      updateProfile((p) => ({
-        ...p,
-        launcherLayout: {
-          ...p.launcherLayout,
-          vehicleWidgetMetrics: next.slice(0, 4),
-        },
-      }));
-    },
-    [updateProfile],
   );
   const handleOpenConnectivityFromWidget = useCallback(() => {
     openConnectionsModal('bluetooth');
@@ -1210,14 +827,6 @@ function MoonDriveAppShell() {
     setAppsUtility('obd');
     setActiveScreen('apps');
   }, []);
-  const handleUpdateCustomPids = useCallback(
-    (updater: (prev: CustomPidDef[]) => CustomPidDef[]) =>
-      updateProfile((p) => ({
-        ...p,
-        customPids: updater(p.customPids),
-      })),
-    [updateProfile],
-  );
   const handleNavigateFromApps = useCallback((screen: ActiveScreen) => {
     if (screen !== 'apps') setAppsUtility('none');
     setActiveScreen(screen);
@@ -1227,74 +836,27 @@ function MoonDriveAppShell() {
     setExpandedWidget(null);
     setActiveScreen('map');
   }, []);
-  const handleTestDrivingMode = useCallback(() => setDrivingScreenMode('test'), []);
   const handleHomeLaunchIntroDone = useCallback(() => setHomeLaunchIntroDone(true), []);
-  const handleChangeDock = useCallback(
-    (
-      nextApps: DockItemId[],
-      nextOverrides?: Partial<Record<DockItemId, DockIconKey>>,
-    ) =>
-      updateProfile((p) => ({
-        ...p,
-        launcherLayout: {
-          ...p.launcherLayout,
-          dockApps: nextApps,
-          pinnedAndroidApps: buildPinnedAndroidAppsMap(
-            [...nextApps, ...(p.launcherLayout.appsWidgetApps ?? [])],
-            p.launcherLayout.pinnedAndroidApps,
-          ),
-          ...(nextOverrides !== undefined ? { dockIconOverrides: nextOverrides } : {}),
-        },
-      })),
-    [buildPinnedAndroidAppsMap, updateProfile],
-  );
   const handleConfigureQuickLaunch = useCallback((target: 'navi' | 'media') => {
     setSettingsCategory(target === 'media' ? 'media' : 'wx');
     setActiveScreen('settings');
   }, []);
 
-  const navigatorLabel = useMemo(() => {
-    void lang;
-    return getNavigatorLabel(profile.mapWeatherSettings.quickMapApp);
-  }, [profile.mapWeatherSettings.quickMapApp, lang]);
-
-  const handleNavigateToPoi = useCallback(
-    (poi: OsmNearbyPoi) => {
-      launchExternalNavigator(profile.mapWeatherSettings.quickMapApp, poi.lat, poi.lon);
-    },
-    [profile.mapWeatherSettings.quickMapApp],
-  );
-
-  const handleSearchNavigatorPoi = useCallback(
-    (kind: OsmPoiKind) => {
-      const query =
-        kind === 'fuel'
-          ? t('АЗС')
-          : kind === 'repair'
-            ? t('Автосервис')
-            : t('Парковка отдых');
-      launchNavigatorSearch(
-        profile.mapWeatherSettings.quickMapApp,
-        query,
-        correctedGps.latitude,
-        correctedGps.longitude,
-      );
-    },
-    [profile.mapWeatherSettings.quickMapApp, correctedGps.latitude, correctedGps.longitude],
-  );
-
-  const handleFindRestStop = useCallback(() => {
-    const best = restPois[0] ?? fuelPois[0];
-    if (best) {
-      handleNavigateToPoi(best);
-      return;
-    }
-    handleSearchNavigatorPoi('rest');
-  }, [restPois, fuelPois, handleNavigateToPoi, handleSearchNavigatorPoi]);
-
-  const handleRefreshPois = useCallback(() => {
-    refreshPois(true);
-  }, [refreshPois]);
+  const {
+    navigatorLabel,
+    handleNavigateToPoi,
+    handleSearchNavigatorPoi,
+    handleFindRestStop,
+    handleRefreshPois,
+  } = usePoiNavigation({
+    quickMapApp: profile.mapWeatherSettings.quickMapApp,
+    latitude: correctedGps.latitude,
+    longitude: correctedGps.longitude,
+    lang,
+    restPois,
+    fuelPois,
+    refreshPois,
+  });
 
   const handleOpenRoadChecklist = useCallback(() => {
     setActiveScreen('checklist');
@@ -1305,6 +867,45 @@ function MoonDriveAppShell() {
   }, [setHardwareFeedback]);
 
   const handleDisplayOff = useCallback(() => setDisplayOff(true), []);
+  const handleWakeDisplay = useCallback(() => setDisplayOff(false), []);
+  const handlePowerOn = useCallback(() => setPowerOff(false), []);
+  const handleOpenFirstRunWizard = useCallback(() => setFirstRunSetupOpen(true), [setFirstRunSetupOpen]);
+  const handleSetObdAutoReconnect = useCallback(
+    (enabled: boolean) => {
+      updateProfile((p) => ({
+        ...p,
+        systemSettings: { ...p.systemSettings, obdAutoReconnect: enabled },
+      }));
+      setObdAutoReconnectEnabled(enabled);
+    },
+    [setObdAutoReconnectEnabled, updateProfile],
+  );
+  const handleSetTpmsAutoReconnect = useCallback(
+    (enabled: boolean) => {
+      updateProfile((p) => ({
+        ...p,
+        systemSettings: { ...p.systemSettings, tpmsAutoReconnect: enabled },
+      }));
+      setTpmsAutoReconnectEnabled(enabled);
+    },
+    [setTpmsAutoReconnectEnabled, updateProfile],
+  );
+  const handleEnableBluetoothFromPhone = useCallback(() => {
+    if (!profile.hardwareModules.bluetoothEnabled) {
+      void handleToggleHardware('bluetoothEnabled');
+    } else if (profile.hardwareModules.airplaneMode) {
+      void handleToggleHardware('airplaneMode');
+    }
+  }, [handleToggleHardware, profile.hardwareModules.airplaneMode, profile.hardwareModules.bluetoothEnabled]);
+  const handleConnectWifiObdFromApps = useCallback(
+    () => connectWifiObd(profile.obdWifiAddress),
+    [connectWifiObd, profile.obdWifiAddress],
+  );
+  const dismissAutomationToast = automation.dismissToast;
+  const handleDismissToast = useCallback(() => {
+    if (shortcutToast) clearShortcutToast();
+    else dismissAutomationToast();
+  }, [clearShortcutToast, dismissAutomationToast, shortcutToast]);
   const handleReboot = useCallback(() => {
     const bridge = getNativeBridge();
     bridge?.reboot?.();
@@ -1320,45 +921,6 @@ function MoonDriveAppShell() {
     sendCanCommand('shutdown');
     setPowerOff(true);
   }, [sendCanCommand]);
-
-  const stepFmBySwipe = useCallback(
-    (dir: 1 | -1) => {
-      if (audio.fmPresets.length > 0) {
-        const idx = audio.fmPresets.findIndex((p) => p.freq === audio.fmFrequency);
-        const nextIdx =
-          idx >= 0
-            ? (idx + dir + audio.fmPresets.length) % audio.fmPresets.length
-            : dir > 0
-              ? 0
-              : audio.fmPresets.length - 1;
-        audio.setFmFrequency(audio.fmPresets[nextIdx].freq);
-        return;
-      }
-      const cur = parseFloat(audio.fmFrequency);
-      const base = Number.isFinite(cur) ? cur : 101.2;
-      let next = Number((base + dir * 0.1).toFixed(1));
-      if (next > 108.0) next = 87.5;
-      if (next < 87.5) next = 108.0;
-      audio.setFmFrequency(next.toFixed(1));
-    },
-    [audio],
-  );
-
-  const handleSwipeNext = useCallback(() => {
-    if (audio.activeSource === 'fm') {
-      stepFmBySwipe(1);
-    } else {
-      audio.nextTrack();
-    }
-  }, [audio, stepFmBySwipe]);
-
-  const handleSwipePrev = useCallback(() => {
-    if (audio.activeSource === 'fm') {
-      stepFmBySwipe(-1);
-    } else {
-      audio.prevTrack();
-    }
-  }, [audio, stepFmBySwipe]);
 
   const hasBlockingModal =
     drivingScreenMode === 'closed' &&
@@ -1394,49 +956,22 @@ function MoonDriveAppShell() {
     [frameEl, modalHostEl, dropdownHostEl],
   );
 
-  const screenOrder = useMemo<ActiveScreen[]>(() => {
-    const order: ActiveScreen[] = ['home'];
-    const add = (screen: ActiveScreen) => {
-      if (!order.includes(screen)) order.push(screen);
-    };
-    for (const item of profile.launcherLayout.dockApps) {
-      switch (item) {
-        case 'media':
-        case 'radio':
-          add('media');
-          break;
-        case 'phone':
-          add('phone');
-          break;
-        case 'apps':
-        case 'obd':
-          add('apps');
-          break;
-        case 'settings':
-        case 'kit':
-          add('settings');
-          break;
-        case 'checklist':
-          add('checklist');
-          break;
-        case 'weather':
-          add('weather');
-          break;
-        case 'navi':
-          add('map');
-          break;
-        default:
-          break;
-      }
-    }
-    const fallback: ActiveScreen[] = ['map', 'media', 'phone', 'apps', 'settings', 'checklist', 'weather'];
-    for (const s of fallback) add(s);
-    return order;
-  }, [profile.launcherLayout.dockApps]);
-
   const dockPosition = profile.themeSettings.dockPosition ?? 'left';
-  const dockNode = (
-    <BottomDock
+  const isMapFullscreenDock = activeScreen === 'map';
+  const mapDockInset = useMemo(
+    () =>
+      isMapFullscreenDock
+        ? {
+            left: dockPosition === 'left' ? DOCK_SIZE_PX : 0,
+            right: dockPosition === 'right' ? DOCK_SIZE_PX : 0,
+            bottom: dockPosition === 'bottom' ? DOCK_SIZE_PX : 0,
+          }
+        : undefined,
+    [isMapFullscreenDock, dockPosition],
+  );
+
+  const renderedDockNode = (
+    <LauncherDockSlot
       activeScreen={activeScreen}
       activeUtility={appsUtility}
       settingsCategory={settingsCategory}
@@ -1458,104 +993,146 @@ function MoonDriveAppShell() {
     />
   );
 
-  const isMapFullscreenDock = activeScreen === 'map';
-  const dockSizePx = 58;
-  const mapDockInset = useMemo(
+  const briefingPillNode = useMemo(
     () =>
-      isMapFullscreenDock
-        ? {
-            left: dockPosition === 'left' ? dockSizePx : 0,
-            right: dockPosition === 'right' ? dockSizePx : 0,
-            bottom: dockPosition === 'bottom' ? dockSizePx : 0,
-          }
+      showTopBriefing ? (
+        <DriverBriefingBanner
+          now={now}
+          driverName={profile.driverName}
+          carBrandLogo={profile.carBrandLogo}
+          telemetry={telemetry}
+          canStatus={canStatus}
+          obdState={obdState}
+          obdEvents={obdEvents}
+          maintenanceSettings={profile.maintenanceSettings}
+          firstAidSettings={profile.firstAidSettings}
+          safetySettings={profile.safetySettings}
+          fatigueStatus={fatigueStatus}
+          weather={weatherState.weather}
+          weatherLoading={weatherState.loading}
+          weatherError={weatherState.error}
+          reduceMotion={profile.themeSettings.reduceMotion}
+          startupDone={startupBriefingDone}
+          onStartupDone={handleStartupBriefingDone}
+          warmupWidget={warmupWidgetNode}
+          onRefreshWeather={weatherState.refreshWeather}
+          onOpenWarnings={handleOpenWarningsModal}
+          variant="pill"
+        />
+      ) : undefined,
+    [
+      canStatus,
+      fatigueStatus,
+      handleOpenWarningsModal,
+      handleStartupBriefingDone,
+      now,
+      obdEvents,
+      obdState,
+      profile.carBrandLogo,
+      profile.driverName,
+      profile.firstAidSettings,
+      profile.maintenanceSettings,
+      profile.safetySettings,
+      profile.themeSettings.reduceMotion,
+      showTopBriefing,
+      startupBriefingDone,
+      telemetry,
+      warmupWidgetNode,
+      weatherState.error,
+      weatherState.loading,
+      weatherState.refreshWeather,
+      weatherState.weather,
+    ],
+  );
+
+  const statusBarEnabled = profile.statusBarSettings.enabled !== false;
+  const openCalendarHandler = profile.statusBarSettings.openCalendarOnClockClick
+    ? handleToggleCalendarModal
+    : undefined;
+  const statusBarNode = useMemo(
+    () =>
+      statusBarEnabled ? (
+        <TopStatusBar
+          now={now}
+          telemetry={telemetry}
+          canStatus={canStatus}
+          obdState={obdState}
+          obdAlertsCount={obdEvents.length}
+          warningsCount={detectedProblems.length}
+          obdThresholds={profile.safetySettings.obdThresholds}
+          obdAlertsEnabled={profile.safetySettings.obdAlertsEnabled}
+          hardware={profile.hardwareModules}
+          network={network}
+          gps={correctedGps}
+          weather={weatherState.weather}
+          savedCityName={weatherState.savedCityName}
+          maintenanceSettings={profile.maintenanceSettings}
+          language={profile.systemSettings.language}
+          isDark={isDark}
+          themeMode={profile.themeSettings.mode}
+          currentLux={currentLux}
+          statusBarSettings={profile.statusBarSettings}
+          tempUnit={profile.mapWeatherSettings.tempUnit}
+          speedUnit={profile.vehicleSettings.speedUnit}
+          distanceUnit={profile.vehicleSettings.distanceUnit}
+          onOpenConnections={handleOpenConnectionsFromBar}
+          onQuickToggleNight={handleQuickToggleNight}
+          onOpenTelemetry={handleOpenTelemetryModal}
+          onOpenWarnings={handleOpenWarningsModal}
+          onOpenMaintenance={handleOpenMaintenanceSettings}
+          onOpenWeatherSettings={handleOpenFullWeather}
+          calendarOpen={calendarModalOpen}
+          demoTripActive={demoTripActive}
+          onToggleDemoTrip={toggleDemoTrip}
+          leftSlot={briefingPillNode}
+          onOpenCalendar={openCalendarHandler}
+        />
+      ) : null,
+    [
+      briefingPillNode,
+      calendarModalOpen,
+      canStatus,
+      correctedGps,
+      currentLux,
+      demoTripActive,
+      detectedProblems.length,
+      handleOpenConnectionsFromBar,
+      handleOpenFullWeather,
+      handleOpenMaintenanceSettings,
+      handleOpenTelemetryModal,
+      handleOpenWarningsModal,
+      handleQuickToggleNight,
+      isDark,
+      network,
+      now,
+      obdEvents.length,
+      obdState,
+      openCalendarHandler,
+      profile.hardwareModules,
+      profile.maintenanceSettings,
+      profile.mapWeatherSettings.tempUnit,
+      profile.safetySettings.obdAlertsEnabled,
+      profile.safetySettings.obdThresholds,
+      profile.statusBarSettings,
+      profile.systemSettings.language,
+      profile.themeSettings.mode,
+      profile.vehicleSettings.distanceUnit,
+      profile.vehicleSettings.speedUnit,
+      statusBarEnabled,
+      telemetry,
+      toggleDemoTrip,
+      weatherState.savedCityName,
+      weatherState.weather,
+    ],
+  );
+
+  const weatherSummary = useMemo(
+    () =>
+      weatherState.weather
+        ? `${formatSignedTemp(weatherState.weather.temperatureC, profile.mapWeatherSettings.tempUnit)} · ${describeWmoCode(weatherState.weather.weatherCode)}`
         : undefined,
-    [isMapFullscreenDock, dockPosition, dockSizePx],
+    [profile.mapWeatherSettings.tempUnit, weatherState.weather],
   );
-  const renderedDockNode = isMapFullscreenDock ? (
-    <div
-      data-dock-over-map="true"
-      className={`pointer-events-auto absolute z-20 flex ${
-        dockPosition === 'left'
-          ? 'inset-y-0 left-0'
-          : dockPosition === 'right'
-            ? 'inset-y-0 right-0'
-            : 'inset-x-0 bottom-0'
-      }`}
-    >
-      {dockNode}
-    </div>
-  ) : (
-    dockNode
-  );
-
-  const briefingPillNode = showTopBriefing ? (
-    <DriverBriefingBanner
-      now={now}
-      driverName={profile.driverName}
-      carBrandLogo={profile.carBrandLogo}
-      telemetry={telemetry}
-      canStatus={canStatus}
-      obdState={obdState}
-      obdEvents={obdEvents}
-      maintenanceSettings={profile.maintenanceSettings}
-      firstAidSettings={profile.firstAidSettings}
-      safetySettings={profile.safetySettings}
-      fatigueStatus={fatigueStatus}
-      weather={weatherState.weather}
-      weatherLoading={weatherState.loading}
-      weatherError={weatherState.error}
-      reduceMotion={profile.themeSettings.reduceMotion}
-      startupDone={startupBriefingDone}
-      onStartupDone={handleStartupBriefingDone}
-      warmupWidget={warmupWidgetNode}
-      onRefreshWeather={weatherState.refreshWeather}
-      onOpenWarnings={handleOpenWarningsModal}
-      variant="pill"
-    />
-  ) : undefined;
-
-  const statusBarNode =
-    profile.statusBarSettings.enabled !== false ? (
-      <TopStatusBar
-        now={now}
-        telemetry={telemetry}
-        canStatus={canStatus}
-        obdState={obdState}
-        obdAlertsCount={obdEvents.length}
-        warningsCount={detectedProblems.length}
-        obdThresholds={profile.safetySettings.obdThresholds}
-        obdAlertsEnabled={profile.safetySettings.obdAlertsEnabled}
-        hardware={profile.hardwareModules}
-        network={network}
-        gps={correctedGps}
-        weather={weatherState.weather}
-        savedCityName={weatherState.savedCityName}
-        maintenanceSettings={profile.maintenanceSettings}
-        language={profile.systemSettings.language}
-        isDark={isDark}
-        themeMode={profile.themeSettings.mode}
-        currentLux={currentLux}
-        statusBarSettings={profile.statusBarSettings}
-        tempUnit={profile.mapWeatherSettings.tempUnit}
-        speedUnit={profile.vehicleSettings.speedUnit}
-        distanceUnit={profile.vehicleSettings.distanceUnit}
-        onOpenConnections={handleOpenConnectionsFromBar}
-        onQuickToggleNight={handleQuickToggleNight}
-        onOpenTelemetry={handleOpenTelemetryModal}
-        onOpenWarnings={handleOpenWarningsModal}
-        onOpenMaintenance={handleOpenMaintenanceSettings}
-        onOpenWeatherSettings={handleOpenFullWeather}
-        calendarOpen={calendarModalOpen}
-        demoTripActive={demoTripActive}
-        onToggleDemoTrip={toggleDemoTrip}
-        leftSlot={briefingPillNode}
-        onOpenCalendar={
-          profile.statusBarSettings.openCalendarOnClockClick
-            ? handleToggleCalendarModal
-            : undefined
-        }
-      />
-    ) : null;
 
   return (
     <LauncherOverlayContext.Provider value={overlayContextValue}>
@@ -1576,9 +1153,7 @@ function MoonDriveAppShell() {
             <div
               aria-hidden="true"
               className={`pointer-events-none absolute inset-0 overflow-hidden select-none text-zinc-900 dark:text-zinc-100 ${
-                profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off'
-                  ? ''
-                  : 'md-screen-bg-layer'
+                isReducedMotion ? '' : 'md-screen-bg-layer'
               } ${activeScreen === 'home' ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.018]'}`}
             >
               <LauncherBackground
@@ -1594,9 +1169,7 @@ function MoonDriveAppShell() {
                 activeScreen={activeScreen}
                 transitionKey={activeScreen === 'apps' ? `apps:${appsUtility}` : activeScreen}
                 screenOrder={screenOrder}
-                reduceMotion={
-                  profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off'
-                }
+                reduceMotion={isReducedMotion}
               >
               {activeScreen === 'home' && (
                 <div className="flex flex-col h-full w-full min-h-0 overflow-hidden">
@@ -1631,14 +1204,8 @@ function MoonDriveAppShell() {
                   tempUnit={profile.mapWeatherSettings.tempUnit}
                   backgroundStyle={profile.themeSettings.backgroundStyle ?? 'orbit'}
                   hideBackground
-                  reduceMotion={
-                    profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off'
-                  }
-                  playLaunchAnimation={
-                    !homeLaunchIntroDone &&
-                    !profile.themeSettings.reduceMotion &&
-                    profile.themeSettings.effectsMode !== 'off'
-                  }
+                  reduceMotion={isReducedMotion}
+                  playLaunchAnimation={!homeLaunchIntroDone && !isReducedMotion}
                   onLaunchAnimationDone={handleHomeLaunchIntroDone}
                   startupBriefingDone={startupBriefingDone}
                   onStartupBriefingDone={handleStartupBriefingDone}
@@ -1657,7 +1224,7 @@ function MoonDriveAppShell() {
                   activeSource={audio.activeSource}
                   fmFrequency={audio.fmFrequency}
                   fmPresets={audio.fmPresets}
-                  isLiked={audio.currentTrack ? audio.likedIds.includes(audio.currentTrack.id) : false}
+                  isLiked={isLikedCurrent}
                   weather={weatherState.weather}
                   weatherLoading={weatherState.loading}
                   weatherError={weatherState.error}
@@ -1692,6 +1259,7 @@ function MoonDriveAppShell() {
                   onToggleTheme={handleQuickToggleNight}
                   headUnitShortcuts={profile.headUnitShortcuts}
                   onLaunchShortcut={handleLaunchShortcut}
+                  onLaunchAndroidApp={handleLaunchAndroidApp}
                   timeFormat={profile.statusBarSettings.timeFormat}
                   onOpenCalendar={handleToggleCalendarModal}
                   expandedWidget={expandedWidget}
@@ -1729,10 +1297,8 @@ function MoonDriveAppShell() {
                     fmPresets={audio.fmPresets}
                     audioSettings={profile.audioSettings}
                     speedVolumeStatus={speedVolumeStatus}
-                    isLiked={audio.currentTrack ? audio.likedIds.includes(audio.currentTrack.id) : false}
-                    reduceMotion={
-                      profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off'
-                    }
+                    isLiked={isLikedCurrent}
+                    reduceMotion={isReducedMotion}
                     shuffle={audio.shuffle}
                     repeat={audio.repeat}
                     onToggleShuffle={handleToggleShuffle}
@@ -1762,13 +1328,7 @@ function MoonDriveAppShell() {
                   {activeScreen === 'phone' && (
                     <PhoneView
                       hardware={profile.hardwareModules}
-                      onEnableBluetooth={() => {
-                        if (!profile.hardwareModules.bluetoothEnabled) {
-                          void handleToggleHardware('bluetoothEnabled');
-                        } else if (profile.hardwareModules.airplaneMode) {
-                          void handleToggleHardware('airplaneMode');
-                        }
-                      }}
+                      onEnableBluetooth={handleEnableBluetoothFromPhone}
                     />
                   )}
 
@@ -1857,7 +1417,7 @@ function MoonDriveAppShell() {
                       onToggleDemoObd={toggleDemoObd}
                       onConnectSerialObd={connectSerialObd}
                       onConnectBleObd={connectBleObd}
-                      onConnectWifiObd={() => connectWifiObd(profile.obdWifiAddress)}
+                      onConnectWifiObd={handleConnectWifiObdFromApps}
                       onDisconnectCan={disconnectCan}
                       onReadDtc={readDtc}
                       onClearDtc={clearDtc}
@@ -1869,15 +1429,15 @@ function MoonDriveAppShell() {
                       onNavigate={handleNavigateFromApps}
                       quickMapApp={profile.mapWeatherSettings.quickMapApp}
                       onOpenMaps={handleOpenMapsFromApps}
-                      weatherSummary={
-                        weatherState.weather
-                          ? `${formatSignedTemp(weatherState.weather.temperatureC, profile.mapWeatherSettings.tempUnit)} · ${describeWmoCode(weatherState.weather.weatherCode)}`
-                          : undefined
-                      }
+                      weatherSummary={weatherSummary}
                       firstAidSettings={profile.firstAidSettings}
                       onOpenKit={handleOpenKitSettings}
                       headUnitShortcuts={profile.headUnitShortcuts}
                       onLaunchShortcut={handleLaunchShortcut}
+                      onLaunchAndroidApp={handleLaunchAndroidApp}
+                      recentApps={recentApps}
+                      onClearRecentApps={clearRecentApps}
+                      onRefreshApps={refreshAndroidApps}
                       isDark={isDark}
                       onToggleTheme={handleQuickToggleNight}
                     />
@@ -1935,24 +1495,12 @@ function MoonDriveAppShell() {
                       onConnectWifiObd={connectWifiObd}
                       onConnectBleTpms={connectBleTpms}
                       onDisconnectBleTpms={disconnectBleTpms}
-                      onSetObdAutoReconnect={(enabled) => {
-                        updateProfile((p) => ({
-                          ...p,
-                          systemSettings: { ...p.systemSettings, obdAutoReconnect: enabled },
-                        }));
-                        setObdAutoReconnectEnabled(enabled);
-                      }}
+                      onSetObdAutoReconnect={handleSetObdAutoReconnect}
                       onTriggerObdReconnect={triggerObdReconnect}
-                      onSetTpmsAutoReconnect={(enabled) => {
-                        updateProfile((p) => ({
-                          ...p,
-                          systemSettings: { ...p.systemSettings, tpmsAutoReconnect: enabled },
-                        }));
-                        setTpmsAutoReconnectEnabled(enabled);
-                      }}
+                      onSetTpmsAutoReconnect={handleSetTpmsAutoReconnect}
                       onTriggerTpmsReconnect={triggerTpmsReconnect}
                       onOpenDevicePairing={handleOpenDevicePairing}
-                      onOpenFirstRunWizard={() => setFirstRunSetupOpen(true)}
+                      onOpenFirstRunWizard={handleOpenFirstRunWizard}
                       onToggleDemoObd={toggleDemoObd}
                       demoTripActive={demoTripActive}
                       onToggleDemoTrip={toggleDemoTrip}
@@ -2028,9 +1576,7 @@ function MoonDriveAppShell() {
               rpmWarn={profile.safetySettings.obdThresholds.rpm.warn}
               rpmCrit={profile.safetySettings.obdThresholds.rpm.crit}
               backgroundStyle={profile.themeSettings.backgroundStyle ?? 'orbit'}
-              reduceMotion={
-                profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off'
-              }
+              reduceMotion={isReducedMotion}
               volume={profile.audioSettings.volume}
               isPlaying={audio.isPlaying}
               currentTrack={audio.currentTrack}
@@ -2045,13 +1591,8 @@ function MoonDriveAppShell() {
               onSnoozeFatigue={snoozeFatigue}
               onFindRestStop={handleFindRestStop}
               onToggleMute={handleToggleMute}
-              onExitTest={() => setDrivingScreenMode('closed')}
-              onUnlock={() => {
-                if (drivingScreenMode === 'auto') {
-                  setDrivingBypassed(true);
-                }
-                setDrivingScreenMode('closed');
-              }}
+              onExitTest={handleExitDrivingTest}
+              onUnlock={handleUnlockDrivingScreen}
             />
           )}
 
@@ -2171,28 +1712,11 @@ function MoonDriveAppShell() {
           />
 
           {(shortcutToast || automation.toast) && (
-            <button
-              type="button"
-              onClick={() => {
-                if (shortcutToast) setShortcutToast(null);
-                else automation.dismissToast();
-              }}
-              role="status"
-              aria-live="polite"
-              className="pointer-events-auto absolute top-14 left-1/2 -translate-x-1/2 z-[85] max-w-[min(420px,92vw)] px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-[#1a1f28]/95 text-zinc-900 dark:text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-md flex items-center gap-2.5 text-left cursor-pointer"
-            >
-              <span className="w-7 h-7 rounded-xl bg-[var(--accent-color)]/15 text-[var(--accent-color)] flex items-center justify-center shrink-0">
-                <Zap className="w-3.5 h-3.5" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-xs font-bold truncate leading-tight">
-                  {shortcutToast ? shortcutToast.title : automation.toast?.ruleName}
-                </span>
-                <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 truncate leading-tight mt-0.5">
-                  {shortcutToast ? shortcutToast.sub : automation.toast?.summary}
-                </span>
-              </span>
-            </button>
+            <LauncherToast
+              title={shortcutToast ? shortcutToast.title : (automation.toast?.ruleName ?? '')}
+              subtitle={shortcutToast ? shortcutToast.sub : (automation.toast?.summary ?? '')}
+              onDismiss={handleDismissToast}
+            />
           )}
 
           <GestureOverlayHud
@@ -2225,72 +1749,11 @@ function MoonDriveAppShell() {
             rebooting={rebooting}
             powerOff={powerOff}
             carBrandLogo={profile.carBrandLogo}
-            onWakeDisplay={() => setDisplayOff(false)}
-            onPowerOn={() => setPowerOff(false)}
+            onWakeDisplay={handleWakeDisplay}
+            onPowerOn={handlePowerOn}
           />
         </div>
       </div>
     </LauncherOverlayContext.Provider>
-  );
-}
-
-function PowerOverlays({
-  now,
-  displayOff,
-  rebooting,
-  powerOff,
-  carBrandLogo = 'none',
-  onWakeDisplay,
-  onPowerOn,
-}: {
-  now: Date;
-  displayOff: boolean;
-  rebooting: boolean;
-  powerOff: boolean;
-  carBrandLogo?: CarBrandLogoId;
-  onWakeDisplay: () => void;
-  onPowerOn: () => void;
-}) {
-  useLang();
-  return (
-    <>
-      {displayOff && (
-        <button
-          type="button"
-          onClick={onWakeDisplay}
-          className="absolute inset-0 z-[100] bg-black text-zinc-200 flex flex-col items-center justify-center gap-2 cursor-pointer"
-        >
-          <span className="font-mono-tabular text-6xl font-bold tracking-tight">
-            {now.toLocaleTimeString(getAppLocale(), { hour: '2-digit', minute: '2-digit' })}
-          </span>
-          <span className="text-xs text-zinc-500">
-            {t('Режим ожидания · Коснитесь экрана для включения')}
-          </span>
-        </button>
-      )}
-
-      {rebooting && (
-        <div className="absolute inset-0 z-[100] bg-black text-white flex flex-col items-center justify-center gap-4">
-          {carBrandLogo !== 'none' && (
-            <CarBrandLogo brand={carBrandLogo} className="w-20 h-20 text-zinc-100" />
-          )}
-          <div className="w-9 h-9 rounded-full border-2 border-zinc-700 border-t-[var(--accent-color)] animate-spin" />
-          <span className="font-display text-sm tracking-wide text-zinc-300">
-            {t('Перезагрузка системы...')}
-          </span>
-        </div>
-      )}
-
-      {powerOff && (
-        <button
-          type="button"
-          onClick={onPowerOn}
-          className="absolute inset-0 z-[100] bg-black text-zinc-500 flex flex-col items-center justify-center gap-2 cursor-pointer"
-        >
-          <span className="text-sm font-medium text-zinc-400">{t('Устройство выключено')}</span>
-          <span className="text-xs text-zinc-600">{t('Коснитесь экрана для включения')}</span>
-        </button>
-      )}
-    </>
   );
 }
