@@ -81,6 +81,8 @@ class MoonDriveJsBridge(
     private val onRequestRuntimePermissions: (List<String>?, String?) -> Boolean,
     private val onOpenPermissionSettings: (String, String?) -> Boolean,
     private val onRequestDefaultLauncher: (String?) -> JSONObject,
+    private val onUiReady: () -> Unit = {},
+    private val onAppsRefresh: () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val webViewRef = WeakReference(webView)
@@ -135,6 +137,18 @@ class MoonDriveJsBridge(
         if (!isCallerTrusted()) return "{}"
         return capabilitiesProvider.getHardwareStateJson().toString()
     }
+
+    @JavascriptInterface
+    fun getPerformanceInfo(): String {
+        if (!isCallerTrusted()) return "{}"
+        return com.moondrive.launcher.system.AdaptiveDeviceInfo.snapshot(appContext).toString()
+    }
+
+    @JavascriptInterface
+    fun notifyUiReady(): Boolean = runIfTrustedOnMain { onUiReady() }
+
+    @JavascriptInterface
+    fun requestInstalledAppsRefresh(): Boolean = runIfTrustedOnMain { onAppsRefresh() }
 
     @JavascriptInterface
     fun getDeviceFeatures(): String {

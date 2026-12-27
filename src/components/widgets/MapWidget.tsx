@@ -1,3 +1,4 @@
+import { useAdaptive } from '../../contexts/AdaptiveContext';
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Compass, ExternalLink, Navigation, Route } from 'lucide-react';
 import type {
@@ -188,6 +189,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
   onCycleSize,
 }) => {
   const lang = useLang();
+  const adaptive=useAdaptive();
 
   const [routeState, setRouteState] = useState<PersistedRouteTarget | null>(() =>
     loadActiveRouteDestination(),
@@ -478,7 +480,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
       )}
 
       {/* Live API-key-free OpenFreeMap vector mini-map (mirrors active route & offline cache) */}
-      <Suspense fallback={null}>
+      {adaptive?.vectorMiniMap!==false && <Suspense fallback={null}>
         <MiniVectorMap
           lat={activeLat}
           lon={activeLon}
@@ -492,7 +494,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
           snappedPoint={routeSnap?.point ?? null}
           splitSegmentIndex={routeSnap?.segmentIndex ?? 0}
         />
-      </Suspense>
+      </Suspense>}
 
       {/* Clickable surface to immediately launch full MapView */}
       {onOpenMaps && (

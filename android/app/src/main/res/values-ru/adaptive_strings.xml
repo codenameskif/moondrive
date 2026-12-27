@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="adaptive_recovery_title">MoonDrive Adaptive · Резервный режим</string>
+    <string name="adaptive_recovery_hint">Основной интерфейс не запустился. Навигация, приложения и настройки Android доступны.</string>
+    <string name="adaptive_recovery_retry">Повторить</string>
+    <string name="adaptive_recovery_settings">Настройки Android</string>
+    <string name="adaptive_recovery_navigation">Навигация</string>
+    <string name="adaptive_recovery_volume_down">Громкость −</string>
+    <string name="adaptive_recovery_volume_up">Громкость +</string>
+    <string name="adaptive_recovery_apps">Установленные приложения</string>
+    <string name="adaptive_recovery_unavailable">Функция или приложение недоступны</string>
+</resources>

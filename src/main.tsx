@@ -8,36 +8,26 @@ import './index.css';
 installGlobalErrorHandlers();
 
 const scheduleIdleHydration = () => {
-  const run = () => {
-    void hydrateAppErrorLog().catch(() => {});
-    void import('./utils/coverArt.ts')
-      .then((m) => m.hydrateCoverArtCache())
-      .catch(() => {});
-    void import('./utils/gpsTrack.ts')
-      .then((m) => m.hydrateGpsTrackFromLocalDb())
-      .catch(() => {});
-    void import('./utils/osmRoadData.ts')
-      .then((m) => m.hydrateOsmRoadCacheFromLocalDb())
-      .catch(() => {})
-      .finally(() => {
-        void import('./utils/localDb.ts')
-          .then((db) => {
-            if (db.readAutoOptimizeDbFromStorage()) {
-              return db.optimizeLocalDb({ force: false });
-            }
-            return null;
-          })
-          .catch(() => {});
-      });
+  // Do not compete with the first paint; yield between independent disk/cache tasks.
+  const tasks: Array<()=>Promise<unknown>>=[
+    ()=>hydrateAppErrorLog(),
+    ()=>import('./utils/coverArt.ts').then(m=>m.hydrateCoverArtCache()),
+    ()=>import('./utils/osmRoadData.ts').then(m=>m.hydrateOsmRoadCacheFromLocalDb()),
+    ()=>import('./utils/localDb.ts').then(db=>db.readAutoOptimizeDbFromStorage()?db.optimizeLocalDb({force:false}):null),
+  ];
+  const win=window as Window&{requestIdleCallback?:(cb:()=>void,opts?:{timeout:number})=>number};
+  const next=()=>{
+    if(document.hidden){window.setTimeout(next,3000);return;}
+    const task=tasks.shift();
+    if(!task)return;
+    Promise.resolve().then(task).catch(()=>{}).finally(()=>window.setTimeout(schedule,1600));
   };
-  const win = window as Window & {
-    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-  };
-  if (typeof win.requestIdleCallback === 'function') {
-    win.requestIdleCallback(run, { timeout: 2500 });
-  } else {
-    globalThis.setTimeout(run, 1500);
-  }
+  const schedule=()=>{if(win.requestIdleCallback)win.requestIdleCallback(next,{timeout:5000});else next();};
+  // Keep GPS storage restoration on the former early-idle schedule, before low-priority cache warming.
+  const restoreGps=()=>void import('./utils/gpsTrack.ts').then(m=>m.hydrateGpsTrackFromLocalDb()).catch(()=>{});
+  if(win.requestIdleCallback)win.requestIdleCallback(restoreGps,{timeout:2500});
+  else window.setTimeout(restoreGps,1500);
+  window.setTimeout(schedule,5000);
 };
 
 const mountApp = () => {

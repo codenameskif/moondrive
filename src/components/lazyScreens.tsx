@@ -82,31 +82,26 @@ export const SECONDARY_SCREEN_LOADERS = [
   maintenance, calendar, tpms, pairing, blePicker, appUpdate, firstRun, map,
 ].map((x) => x.loader);
 
-/** Подгружает остальные экраны в фоне, пока приложение простаивает. */
-export function preloadSecondaryScreens(): () => void {
-  if (import.meta.env.MODE === 'test') {
-    return () => undefined;
+/** Preload only selected screens once the main screen has had time to paint.
+ * Never preload MapLibre, OBD, modal or network-heavy screens in the background. */
+export function preloadSecondaryScreens(policy: 'none'|'essential'|'extended' = 'essential'): () => void {
+  if (import.meta.env.MODE === 'test' || policy==='none') return () => undefined;
+  const queue=policy==='extended'?[apps.loader,settings.loader,phone.loader,drivingScreen.loader,checklist.loader]:[apps.loader,settings.loader];
+  let cancelled=false, index=0;
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  let idleId:number|undefined;
+  const idleWindow=window as Window&{requestIdleCallback?:(cb:()=>void,opts?:{timeout:number})=>number;cancelIdleCallback?:(id:number)=>void};
+  const schedule=(delay:number)=>{
+    timer=setTimeout(()=>{
+      if(cancelled||document.hidden)return;
+      if(idleWindow.requestIdleCallback)idleId=idleWindow.requestIdleCallback(next,{timeout:3500});
+      else next();
+    },delay);
+  };
+  function next(){
+    if(cancelled||document.hidden||index>=queue.length)return;
+    void queue[index++]().catch(()=>undefined).finally(()=>{if(!cancelled&&index<queue.length)schedule(2000);});
   }
-  let cancelled = false;
-  let index = 2;
-  const PRELOAD_ORDER = SECONDARY_SCREEN_LOADERS;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const next = () => {
-    if (cancelled || index >= PRELOAD_ORDER.length) return;
-    const loader = PRELOAD_ORDER[index++];
-    void loader().catch(() => undefined).finally(() => {
-      if (!cancelled) timer = setTimeout(next, 300);
-    });
-  };
-  // Preload Apps & Settings immediately after initial paint so dock navigation has zero delay
-  timer = setTimeout(() => {
-    if (cancelled) return;
-    void Promise.allSettled([PRELOAD_ORDER[0](), PRELOAD_ORDER[1]()]).finally(() => {
-      if (!cancelled) timer = setTimeout(next, 800);
-    });
-  }, 150);
-  return () => {
-    cancelled = true;
-    if (timer) clearTimeout(timer);
-  };
+  schedule(3500);
+  return ()=>{cancelled=true;if(timer!==undefined)clearTimeout(timer);if(idleId!==undefined)idleWindow.cancelIdleCallback?.(idleId);};
 }

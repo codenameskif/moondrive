@@ -541,6 +541,9 @@ export interface NativeAppUpdateState {
 }
 
 export interface MoonDriveNativeBridge {
+  getPerformanceInfo?: () => string | import('../utils/adaptive').DevicePerformanceInfo;
+  notifyUiReady?: () => boolean;
+  requestInstalledAppsRefresh?: () => boolean;
   // Telemetry & CAN / OBD-II
   getTelemetry?: () => (Partial<CarTelemetry> & { connected?: boolean }) | string | null;
   getObdStatus?: () => NativeModuleStatus | string | null;

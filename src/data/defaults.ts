@@ -103,6 +103,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     fontFamily: 'dm-sans',
     wakeLock: true,
     effectsMode: 'auto',
+    performanceMode: 'adaptive',
     lastFps: null,
   },
   hardwareModules: {

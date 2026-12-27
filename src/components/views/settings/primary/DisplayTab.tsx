@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import { AdaptivePanel } from './AdaptivePanel';
+import React, { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, ChevronRight, Minus, Play, Plus } from "lucide-react";
 import {
   DEFAULT_DOCK_MAX_APPS,
@@ -42,6 +43,8 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
 }) => {
   useLang();
   const [fpsTesting, setFpsTesting] = useState<boolean>(false);
+  const fpsRaf=useRef<number|null>(null);
+  useEffect(()=>()=>{if(fpsRaf.current!==null)cancelAnimationFrame(fpsRaf.current);},[]);
   const [brandPickerOpen, setBrandPickerOpen] = useState<boolean>(false);
 
   const runFpsCheck = () => {
@@ -50,6 +53,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
     let frames = 0;
     const start = performance.now();
     const step = (now: number) => {
+      if(document.hidden){fpsRaf.current=null;setFpsTesting(false);return;}
       frames += 1;
       if (now - start >= 1000) {
         const fps = Math.max(1, Math.round((frames * 1000) / (now - start)));
@@ -57,12 +61,13 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
           ...p,
           themeSettings: { ...p.themeSettings, lastFps: fps },
         }));
+        fpsRaf.current=null;
         setFpsTesting(false);
       } else {
-        requestAnimationFrame(step);
+        fpsRaf.current=requestAnimationFrame(step);
       }
     };
-    requestAnimationFrame(step);
+    fpsRaf.current=requestAnimationFrame(step);
   };
 
     const activeFontScale = FONT_SCALE_PRESETS[settings.themeSettings.fontScale] ?? FONT_SCALE_PRESETS[1];
@@ -73,6 +78,8 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
             {t('Экран')}
           </h2>
         </div>
+
+        <AdaptivePanel settings={settings} onUpdateSettings={onUpdateSettings}/>
 
         {/* Яркость экрана */}
         {(() => {

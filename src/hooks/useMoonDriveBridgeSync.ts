@@ -55,11 +55,9 @@ export function useMoonDriveBridgeSync({
   onHomePressed,
 }: UseMoonDriveBridgeSyncOptions) {
   const [hardwareFeedback, setHardwareFeedback] = useState<HardwareActionFeedback | null>(null);
-  const [androidApps, setAndroidApps] = useState<InstalledAndroidApp[]>(() => {
-    try {
-      return normalizeInstalledApps(parseBridgePayload(getNativeBridge()?.getInstalledApps?.()));
-    } catch { return []; }
-  });
+  // Avoid package-manager/icon enumeration on the initial React render.
+  const [androidApps, setAndroidApps] = useState<InstalledAndroidApp[]>([]);
+
 
   const prevMcuSleepStateRef = useRef<string | null>(null);
   const nativeHwReadyRef = useRef<boolean>(!Boolean(getNativeBridge()));
@@ -138,7 +136,9 @@ export function useMoonDriveBridgeSync({
 
   const refreshAndroidApps = useCallback(() => {
     try {
-      const list = parseBridgePayload(getNativeBridge()?.getInstalledApps?.());
+      const bridge=getNativeBridge();
+      if(bridge?.requestInstalledAppsRefresh?.())return;
+      const list = parseBridgePayload(bridge?.getInstalledApps?.());
       if (Array.isArray(list)) setAndroidApps(normalizeInstalledApps(list));
     } catch { /* Keep the last valid catalogue if an OEM bridge is temporarily unavailable. */ }
   }, []);
@@ -152,8 +152,11 @@ export function useMoonDriveBridgeSync({
         setAndroidApps(normalizeInstalledApps(list));
       }
     };
-    return subscribeNativeEvent('apps', onAppsEvent);
-  }, []);
+    const unsubscribe=subscribeNativeEvent('apps', onAppsEvent);
+    // New core delivers a background snapshot once UI is ready. Older bridges get a delayed request.
+    const timer=window.setTimeout(refreshAndroidApps,2500);
+    return ()=>{window.clearTimeout(timer);unsubscribe();};
+  }, [refreshAndroidApps]);
 
   // Keep native ANR telemetry endpoint & auto-upload config synchronized
   useEffect(() => {

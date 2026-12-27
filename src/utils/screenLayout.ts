@@ -13,6 +13,8 @@ export interface ResolutionPresetMeta {
 }
 
 export const RESOLUTION_PRESETS: readonly ResolutionPresetMeta[] = [
+  { id: '800x480', width: 800, height: 480, formFactor: 'standard', label: '800 × 480' },
+  { id: '1920x1080', width: 1920, height: 1080, formFactor: 'standard', label: '1920 × 1080', tag: 'Full HD' },
   { id: '1024x600', width: 1024, height: 600, formFactor: 'standard', label: '1024 × 600' },
   { id: '1280x720', width: 1280, height: 720, formFactor: 'standard', label: '1280 × 720', tag: 'HD' },
   { id: '2000x1200', width: 2000, height: 1200, formFactor: 'standard', label: '2000 × 1200', tag: '2K' },

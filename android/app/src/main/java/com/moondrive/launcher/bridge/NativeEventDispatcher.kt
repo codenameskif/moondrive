@@ -18,6 +18,7 @@ class NativeEventDispatcher(
 ) {
     private val webViewRef = WeakReference(webView)
     private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var detached = false
     private val bufferLock = Any()
     private val pendingBuffer = ArrayDeque<Pair<String, String>>(MAX_BUFFERED_EVENTS)
 
@@ -52,9 +53,11 @@ class NativeEventDispatcher(
     }
 
     fun dispatch(eventName: String, payload: JSONObject) {
+        if (detached) return
         val serializedPayload = payload.toString()
         val quotedEvent = JSONObject.quote(eventName)
         mainHandler.post {
+            if (detached) return@post
             val wv = webViewRef.get() ?: return@post
             if (!isTrustedUrl(wv.url)) {
                 enqueueEarlyEvent(eventName, serializedPayload)
@@ -68,6 +71,12 @@ class NativeEventDispatcher(
         dispatch(EVENT_OPERATION, result)
     }
 
+    fun detach() {
+        detached = true
+        webViewRef.clear()
+        clearPending()
+    }
+
     fun clearPending() {
         synchronized(bufferLock) {
             pendingBuffer.clear()
@@ -76,6 +85,7 @@ class NativeEventDispatcher(
 
     fun flushPending() {
         mainHandler.post {
+            if (detached) return@post
             val wv = webViewRef.get() ?: return@post
             if (!isTrustedUrl(wv.url)) return@post
 

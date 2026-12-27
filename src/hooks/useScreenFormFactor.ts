@@ -30,7 +30,10 @@ export function useScreenFormFactor(preset: ResolutionPreset): ScreenFormFactorR
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    let raf=0;
     const handleResize = () => {
+      if(raf)cancelAnimationFrame(raf);
+      raf=requestAnimationFrame(()=>{raf=0;
       setViewport((prev) => {
         const next = readViewport();
         if (prev.width === next.width && prev.height === next.height) {
@@ -38,10 +41,12 @@ export function useScreenFormFactor(preset: ResolutionPreset): ScreenFormFactorR
         }
         return next;
       });
+      });
     };
     window.addEventListener('resize', handleResize);
     window.addEventListener('orientationchange', handleResize);
     return () => {
+      if(raf)cancelAnimationFrame(raf);
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleResize);
     };

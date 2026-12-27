@@ -49,7 +49,7 @@ export function CockpitDialog({title,onClose,children,wide=false}:{title:string;
   },[]);
   return <div className="cockpit-dialog-backdrop" data-gesture-ignore="true" onClick={onClose}>
     <div ref={panel} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className={'cockpit-dialog '+(wide?'cockpit-dialog-wide':'')} onClick={e=>e.stopPropagation()}>
-      <header className="cockpit-dialog-header"><div><div className="cockpit-eyebrow">MOONDRIVE 1.4</div><h2>{title}</h2></div><button className="cockpit-icon-btn" onClick={onClose} aria-label={t('Закрыть')}><X size={24}/></button></header>
+      <header className="cockpit-dialog-header"><div><div className="cockpit-eyebrow">MOONDRIVE 1.5</div><h2>{title}</h2></div><button className="cockpit-icon-btn" onClick={onClose} aria-label={t('Закрыть')}><X size={24}/></button></header>
       {children}
     </div>
   </div>;

@@ -1142,6 +1142,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   return (
     <div
       data-home-widget-style={widgetStyle}
+      data-cockpit-full={hasFullWidget ? 'true' : 'false'}
       data-form-factor={formFactor}
       data-widget-edit-mode={showWidgetEditControls ? 'true' : undefined}
       data-gesture-ignore={showWidgetEditControls ? 'true' : undefined}

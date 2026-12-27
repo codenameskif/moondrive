@@ -1,3 +1,7 @@
+import { resolveHeadUnitAccess } from './utils/headUnitCompatibility';
+import { AdaptiveContext } from './contexts/AdaptiveContext';
+import { useAdaptiveRuntime } from './hooks/useAdaptiveRuntime';
+import { MapRuntimeFallback } from './components/map/MapRuntimeFallback';
 import { CockpitToolbar, CockpitEditor, ControlCenter, type ControlState } from './components/cockpit/CockpitUI';
 import { useCockpitAutoSwitch } from './hooks/useCockpitAutoSwitch';
 import { resolveHeadUnitShortcut } from './utils/headUnitShortcuts';
@@ -84,7 +88,6 @@ export default function App() {
 }
 
 function MoonDriveAppShell() {
-  useEffect(() => preloadSecondaryScreens(), []);
 
   const lang = useLang();
   const [cockpitOverlay, setCockpitOverlay] = useState<'editor'|'control'|null>(null);
@@ -167,8 +170,15 @@ function MoonDriveAppShell() {
     profile.audioSettings.parkingAlertSound ?? 'chime',
   );
 
-  const isReducedMotion =
-    profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off';
+  const performanceMode = profile.themeSettings.performanceMode ?? 'adaptive';
+  const runtime=useAdaptiveRuntime(performanceMode,(activeScreen==='home'||activeScreen==='settings')&&!displayOff&&!powerOff&&!rebooting&&!cockpitOverlay);
+  const isReducedMotion = runtime.reduceMotion || profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off';
+  const effectiveTheme=useMemo(()=>runtime.reduceMotion?{...profile.themeSettings,reduceMotion:true}:profile.themeSettings,[runtime.reduceMotion,profile.themeSettings]);
+  useEffect(()=>{
+    if(!runtime.foreground||activeScreen!=='home'||displayOff||powerOff||rebooting)return;
+    return preloadSecondaryScreens(runtime.preload);
+  },[runtime.preload,runtime.foreground,activeScreen,displayOff,powerOff,rebooting]);
+  const EffectiveMapView=runtime.vectorFullMap?MapView:MapRuntimeFallback;
 
   const {
     telemetry,
@@ -268,7 +278,7 @@ function MoonDriveAppShell() {
   );
 
   const { isDark, reason, currentLux, headlightsOn, darkByLux } = useAutoNightMode(
-    profile.themeSettings,
+    effectiveTheme,
     now,
   );
 
@@ -669,7 +679,7 @@ function MoonDriveAppShell() {
     ],
   );
 
-  const { formFactor } = useScreenFormFactor('auto');
+  const { formFactor, frameStyle } = useScreenFormFactor(profile.launcherLayout.resolutionPreset);
 
   const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
   const tourniquetTick = profile.firstAidSettings.tourniquetTimer.running
@@ -777,7 +787,7 @@ function MoonDriveAppShell() {
           progressPct={warmupProgressPct}
           targetTempC={ENGINE_WARMUP_TARGET_C}
           tempUnit={profile.mapWeatherSettings.tempUnit}
-          reduceMotion={profile.themeSettings.reduceMotion}
+          reduceMotion={isReducedMotion}
           onDismiss={handleDismissWarmup}
           variant={warmupWidgetVariant}
         />
@@ -786,7 +796,7 @@ function MoonDriveAppShell() {
       handleDismissWarmup,
       liveCoolantTempC,
       profile.mapWeatherSettings.tempUnit,
-      profile.themeSettings.reduceMotion,
+      isReducedMotion,
       showWarmupWidget,
       warmupPhase,
       warmupProgressPct,
@@ -997,6 +1007,7 @@ function MoonDriveAppShell() {
     return true;
   },[isNativeAndroid,androidApps,profile.headUnitShortcuts]);
   const controlAction = useCallback((id:CockpitAction)=>{setCockpitOverlay(null);handleDockAction(id);},[handleDockAction]);
+  const unitAccess=resolveHeadUnitAccess(isNativeAndroid,deviceFeatures,capabilities,{toggle:typeof getNativeBridge()?.setHardwareModule==='function',settings:typeof getNativeBridge()?.openSystemSettings==='function'});
   const hardwareTile = (id:ControlTile):ControlState|null=>{
     if(id==='theme') return {id,active:isDark,detail:isDark?t('Вкл.'):t('Выкл.'),onClick:handleQuickToggleNight};
     if(id==='wifi'||id==='bluetooth'||id==='gps'||id==='hotspot'){
@@ -1006,7 +1017,9 @@ function MoonDriveAppShell() {
         gps:{allowed:capabilities.canToggleGps,key:'gpsEnabled' as const,detail:''},
         hotspot:{allowed:capabilities.canToggleHotspot,key:'hotspotEnabled' as const,detail:''},
       }[id];
-      if(!isNativeAndroid||!config.allowed||typeof getNativeBridge()?.setHardwareModule!=='function') return null;
+      const access=unitAccess[id];
+      if(access==='settings') return {id,detail:t('Настройки ОС'),onClick:()=>{void handleToggleHardware(config.key);}};
+      if(access!=='direct') return null;
       const active=profile.hardwareModules[config.key];
       return {id,active,detail:active?(config.detail||t('Вкл.')):t('Выкл.'),onClick:()=>{void handleToggleHardware(config.key);}};
     }
@@ -1093,7 +1106,7 @@ function MoonDriveAppShell() {
           weather={weatherState.weather}
           weatherLoading={weatherState.loading}
           weatherError={weatherState.error}
-          reduceMotion={profile.themeSettings.reduceMotion}
+          reduceMotion={isReducedMotion}
           startupDone={startupBriefingDone}
           onStartupDone={handleStartupBriefingDone}
           warmupWidget={warmupWidgetNode}
@@ -1115,7 +1128,7 @@ function MoonDriveAppShell() {
       profile.firstAidSettings,
       profile.maintenanceSettings,
       profile.safetySettings,
-      profile.themeSettings.reduceMotion,
+      isReducedMotion,
       showTopBriefing,
       startupBriefingDone,
       telemetry,
@@ -1217,12 +1230,15 @@ function MoonDriveAppShell() {
   );
 
   return (
+    <AdaptiveContext.Provider value={runtime}>
     <LauncherOverlayContext.Provider value={overlayContextValue}>
       <div className="h-screen w-screen md-frame-backdrop flex items-center justify-center overflow-hidden">
         <div
           ref={setFrameEl}
           data-form-factor={formFactor}
-          data-resolution-preset="auto"
+          data-resolution-preset={profile.launcherLayout.resolutionPreset}
+          data-adaptive={runtime.effective}
+          style={frameStyle}
           className="relative w-full h-full flex flex-col md-shell overflow-hidden"
         >
           {!isPillStatusBar && statusBarNode}
@@ -1238,10 +1254,10 @@ function MoonDriveAppShell() {
                 isReducedMotion ? '' : 'md-screen-bg-layer'
               } ${activeScreen === 'home' ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.018]'}`}
             >
-              <LauncherBackground
+              {!runtime.simpleBackground && <LauncherBackground
                 style={desktopBackground}
                 variant="home"
-              />
+              />}
             </div>
             {dockPosition === 'left' && renderedDockNode}
 
@@ -1464,7 +1480,7 @@ function MoonDriveAppShell() {
                   )}
 
                   {activeScreen === 'map' && (
-                    <MapView
+                    <EffectiveMapView
                       isDark={isDark}
                       mapColorMode={profile.mapWeatherSettings.mapColorMode}
                       defaultView3D={profile.mapWeatherSettings.map3d}
@@ -1691,7 +1707,7 @@ function MoonDriveAppShell() {
             updateProfile={updateProfile}
             now={now}
             isDark={isDark}
-            ramTotalGb={ramTotalGb}
+            ramTotalGb={runtime.device.totalRamMb===undefined?ramTotalGb:Math.round(runtime.device.totalRamMb/1024*10)/10}
             isNativeAndroid={isNativeAndroid}
             headUnitPlatform={headUnitPlatform}
             network={network}
@@ -1845,5 +1861,6 @@ function MoonDriveAppShell() {
         </div>
       </div>
     </LauncherOverlayContext.Provider>
+    </AdaptiveContext.Provider>
   );
 }

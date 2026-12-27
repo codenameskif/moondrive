@@ -1,3 +1,5 @@
+import { sanitizePerformanceMode } from './adaptive';
+import { RESOLUTION_PRESETS } from './screenLayout';
 import { sanitizeCockpitSettings } from './cockpit';
 import { t } from './i18n';
 import type {
@@ -515,6 +517,7 @@ export function sanitizeLauncherSettings(
         input.themeSettings?.effectsMode && VALID_EFFECTS_MODES.includes(input.themeSettings.effectsMode)
           ? input.themeSettings.effectsMode
           : defaults.themeSettings.effectsMode,
+      performanceMode: sanitizePerformanceMode(input.themeSettings?.performanceMode ?? defaults.themeSettings.performanceMode),
       lastFps:
         typeof input.themeSettings?.lastFps === 'number' && Number.isFinite(input.themeSettings.lastFps)
           ? Math.max(1, Math.round(input.themeSettings.lastFps))
@@ -740,7 +743,7 @@ export function sanitizeLauncherSettings(
       showHomeEco: Boolean(
         input.launcherLayout?.showHomeEco ?? defaults.launcherLayout.showHomeEco,
       ),
-      resolutionPreset: 'auto',
+      resolutionPreset: RESOLUTION_PRESETS.some(p=>p.id===input.launcherLayout?.resolutionPreset) ? input.launcherLayout!.resolutionPreset! : 'auto',
       androidTarget:
         input.launcherLayout?.androidTarget && VALID_ANDROID_TARGETS.includes(input.launcherLayout.androidTarget)
           ? input.launcherLayout.androidTarget

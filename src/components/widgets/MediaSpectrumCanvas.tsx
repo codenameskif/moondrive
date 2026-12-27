@@ -1,3 +1,4 @@
+import { useAdaptive } from '../../contexts/AdaptiveContext';
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity, Grip, Layers, Maximize2 } from 'lucide-react';
 import type { MediaSource } from '../../types/launcher';
@@ -230,6 +231,10 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  className = '',
 }) => {
  const lang = useLang();
+ const adaptive=useAdaptive();
+ const runtimeHz=adaptive?.visualizerHz??30;
+ const runtimeDpr=adaptive?.visualizerDpr??1.5;
+ const runtimeForeground=adaptive?.foreground??true;
  const containerRef = useRef<HTMLDivElement | null>(null);
  const canvasRef = useRef<HTMLCanvasElement | null>(null);
  const [internalMode, setInternalMode] = useState<VisualizerMode>(() => loadVisualizerMode());
@@ -256,7 +261,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  const renderStateRef = useRef({
  panelMode,
  isPlaying,
- reduceMotion,
+ reduceMotion: reduceMotion || runtimeHz===0,
  readSpectrum,
  readWaveform,
  activeSource,
@@ -268,7 +273,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  renderStateRef.current = {
  panelMode,
  isPlaying,
- reduceMotion,
+ reduceMotion: reduceMotion || runtimeHz===0,
  readSpectrum,
  readWaveform,
  activeSource,
@@ -293,15 +298,15 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  useEffect(() => {
  const container = containerRef.current;
  const canvas = canvasRef.current;
- if (!container || !canvas) return;
+ if (!container || !canvas || !runtimeForeground) return;
 
  const rawCtx = canvas.getContext('2d');
  if (!rawCtx) return;
  const ctx: CanvasRenderingContext2D = rawCtx;
 
  const freqBins = new Uint8Array(new ArrayBuffer(128));
- const maxDpr = variant === 'panel' ? 1.5 : 1.25;
- const minFrameMs = 31; // ~30 fps keeps visualizer smooth with minimal GPU/Skia pressure
+ const maxDpr = Math.min(runtimeDpr,variant === 'panel' ? 1.5 : 1.25);
+ const minFrameMs = 1000/Math.max(1,runtimeHz); // ~30 fps keeps visualizer smooth with minimal GPU/Skia pressure
 
  let rafId = 0;
  let width = container.clientWidth;
@@ -450,8 +455,9 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  };
 
  resize();
- const ro = new ResizeObserver(resize);
- ro.observe(container);
+ const ro = typeof ResizeObserver!=='undefined'?new ResizeObserver(resize):null;
+ ro?.observe(container);
+ if(!ro)window.addEventListener('resize',resize);
 
  const onVisibilityChange = () => {
  if (document.hidden) {
@@ -1145,7 +1151,8 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
 
  return () => {
  themeObserver.disconnect();
- ro.disconnect();
+ ro?.disconnect();
+ if(!ro)window.removeEventListener('resize',resize);
  if (typeof document !== 'undefined') {
  document.removeEventListener('visibilitychange', onVisibilityChange);
  }
@@ -1153,7 +1160,7 @@ export const MediaSpectrumCanvas: React.FC<MediaSpectrumCanvasProps> = ({
  scheduleDrawRef.current = null;
  invalidateBgCacheRef.current = null;
  };
- }, [variant, bandCount]);
+ }, [variant, bandCount,runtimeHz,runtimeDpr,runtimeForeground]);
 
  useEffect(() => {
  invalidateBgCacheRef.current?.();

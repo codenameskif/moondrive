@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="adaptive_recovery_title">MoonDrive Adaptive · Recovery</string>
+    <string name="adaptive_recovery_hint">The full interface could not start. Navigation, applications and system settings are still available.</string>
+    <string name="adaptive_recovery_retry">Retry</string>
+    <string name="adaptive_recovery_settings">Android settings</string>
+    <string name="adaptive_recovery_navigation">Navigation</string>
+    <string name="adaptive_recovery_volume_down">Volume −</string>
+    <string name="adaptive_recovery_volume_up">Volume +</string>
+    <string name="adaptive_recovery_apps">Installed applications</string>
+    <string name="adaptive_recovery_unavailable">Function or application unavailable</string>
+</resources>

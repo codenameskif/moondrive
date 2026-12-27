@@ -10,7 +10,6 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -40,6 +39,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -52,6 +52,8 @@ import com.moondrive.launcher.media.HeadUnitBtMediaBridge
 import com.moondrive.launcher.media.NativeMediaController
 import com.moondrive.launcher.obd.BleTpmsManager
 import com.moondrive.launcher.obd.ObdConnectionManager
+import com.moondrive.launcher.system.AdaptiveRecoveryPolicy
+import com.moondrive.launcher.system.AdaptiveRecoveryView
 import com.moondrive.launcher.system.AnrTelemetryStore
 import com.moondrive.launcher.system.AnrWatchdog
 import com.moondrive.launcher.system.AppUpdateController
@@ -76,6 +78,21 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
 class MainActivity : AppCompatActivity() {
+
+    private lateinit var rootContainer: FrameLayout
+    private var coreReady = false
+    private var webViewDestroyed = false
+    private var uiReady = false
+    private var hostResumed = false
+    private var recoveryView: AdaptiveRecoveryView? = null
+    private var appsRefreshRunning = false
+    private var appsRefreshPending = false
+    private val startupTimeout = Runnable {
+        if (hostResumed && !uiReady && recoveryView == null && !isFinishing && !isDestroyed) {
+            registerAdaptiveFailure()
+            showAdaptiveRecovery()
+        }
+    }
 
     private lateinit var webView: WebView
     private lateinit var eventDispatcher: NativeEventDispatcher
@@ -361,7 +378,7 @@ class MainActivity : AppCompatActivity() {
         FakeHomeActivity.disable(this)
         configureAutomotiveWindow()
 
-        val rootContainer = FrameLayout(this).apply {
+        rootContainer = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#0B0B0D"))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -369,15 +386,35 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#0B0B0D"))
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-            )
-        }
-        rootContainer.addView(webView)
         setContentView(rootContainer)
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
+            val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            if (view.paddingLeft != safe.left || view.paddingTop != safe.top ||
+                view.paddingRight != safe.right || view.paddingBottom != safe.bottom) {
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            }
+            insets
+        }
+        ViewCompat.requestApplyInsets(rootContainer)
+        setupBackNavigation()
+        if (AdaptiveRecoveryPolicy.shouldRecover(readAdaptiveFailure(), System.currentTimeMillis())) {
+            showAdaptiveRecovery()
+            return
+        }
+        try {
+            webView = WebView(this).apply {
+                setBackgroundColor(Color.parseColor("#0B0B0D"))
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                )
+            }
+            rootContainer.addView(webView)
+        } catch (_: Throwable) {
+            registerAdaptiveFailure()
+            showAdaptiveRecovery()
+            return
+        }
 
         eventDispatcher = NativeEventDispatcher(
             webView = webView,
@@ -584,10 +621,12 @@ class MainActivity : AppCompatActivity() {
             onRequestRuntimePermissions = { keys, reqId -> launchRuntimePermissionsRequest(keys, reqId) },
             onOpenPermissionSettings = { key, reqId -> launchSpecialPermissionSettings(key, reqId) },
             onRequestDefaultLauncher = { reqId -> requestHomeLauncherRoleOrChooser(reqId) },
+            onUiReady = { onAdaptiveUiReady() },
+            onAppsRefresh = { refreshInstalledApps() },
         )
 
         configureWebView(webView)
-        setupBackNavigation()
+        coreReady = true
 
         obdManager.start()
         bleTpmsManager.start()
@@ -616,6 +655,7 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (!coreReady || recoveryView != null) return
         if (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Intent.ACTION_MAIN) {
             if (isTrustedOriginLoaded) {
                 eventDispatcher.dispatch(
@@ -631,6 +671,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (!coreReady) return
         audioController.register()
         brightnessController.registerObserver()
         capabilitiesProvider.registerReceivers()
@@ -649,6 +690,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        hostResumed = true
+        if (!coreReady) return
+        if (!webViewDestroyed) webView.onResume()
+        if (uiReady && recoveryView == null) {
+            eventDispatcher.dispatch("moondrive:lifecycle", JSONObject().put("foreground", true))
+        } else scheduleAdaptiveTimeout()
         obdManager.onHostResume()
         bleTpmsManager.onHostResume()
         anrWatchdog.setForegroundActive(true)
@@ -663,10 +710,15 @@ class MainActivity : AppCompatActivity() {
         lightSensorController.pushCurrentState()
         phoneController.refreshOnResume()
         pushHardwareStateSync()
-        refreshInstalledApps()
+        if (uiReady) refreshInstalledApps()
     }
 
     override fun onPause() {
+        hostResumed = false
+        mainUiHandler.removeCallbacks(startupTimeout)
+        if (!coreReady) { super.onPause(); return }
+        if (uiReady && !webViewDestroyed) eventDispatcher.dispatch("moondrive:lifecycle", JSONObject().put("foreground", false))
+        if (!webViewDestroyed) webView.onPause()
         anrWatchdog.setForegroundActive(false)
         wakeLockController.releaseOnPauseOrStop(window, isFinishing)
         obdManager.onHostPause()
@@ -675,6 +727,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        if (!coreReady) { super.onStop(); return }
         anrWatchdog.setForegroundActive(false)
         wakeLockController.releaseOnPauseOrStop(window, isFinishing)
         audioController.unregister()
@@ -694,6 +747,7 @@ class MainActivity : AppCompatActivity() {
         val shouldFullClear = level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
             level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
             level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+        if (shouldFullClear && uiReady && !webViewDestroyed) eventDispatcher.dispatch("moondrive:memory-pressure", JSONObject().put("level", level))
         val cleared = when {
             shouldFullClear -> jsBridge.clearAppIconCache()
             level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ->
@@ -715,6 +769,7 @@ class MainActivity : AppCompatActivity() {
     override fun onLowMemory() {
         super.onLowMemory()
         if (::jsBridge.isInitialized) {
+            if (uiReady && !webViewDestroyed) eventDispatcher.dispatch("moondrive:memory-pressure", JSONObject().put("level", 100))
             val cleared = jsBridge.clearAppIconCache()
             if (cleared > 0 && ::systemEventLog.isInitialized) {
                 systemEventLog.recordInternalOnly(
@@ -730,6 +785,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        mainUiHandler.removeCallbacks(startupTimeout)
+        recoveryView?.dispose()
+        if (!coreReady) {
+            destroyAdaptiveWebView()
+            telemetryExecutor.shutdownNow()
+            appsExecutor.shutdownNow()
+            super.onDestroy()
+            return
+        }
         unregisterPackageReceiver()
         finishFakeHomeReset()
         anrWatchdog.release()
@@ -755,12 +819,7 @@ class MainActivity : AppCompatActivity() {
         locationController.stop()
         lightSensorController.release()
         phoneController.release()
-        if (::webView.isInitialized) {
-            revokeBridgeTrust(webView)
-            webView.stopLoading()
-            (webView.parent as? ViewGroup)?.removeView(webView)
-            webView.destroy()
-        }
+        destroyAdaptiveWebView()
         super.onDestroy()
     }
 
@@ -960,17 +1019,78 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshInstalledApps() {
-        if (!::jsBridge.isInitialized || !isTrustedOriginLoaded ||
+        if (!::jsBridge.isInitialized || !isTrustedOriginLoaded || !uiReady || webViewDestroyed ||
             isFinishing || isDestroyed || appsExecutor.isShutdown) return
-        appsExecutor.execute {
-            val apps = runCatching { jsBridge.queryInstalledAppsArray() }.getOrNull()
-                ?: return@execute
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed && isTrustedOriginLoaded) {
-                    eventDispatcher.dispatch("moondrive:apps", JSONObject().apply { put("apps", apps) })
+        if (appsRefreshRunning) { appsRefreshPending = true; return }
+        appsRefreshRunning = true
+        try {
+            appsExecutor.execute {
+                val apps = runCatching { jsBridge.queryInstalledAppsArray() }.getOrNull()
+                runOnUiThread {
+                    appsRefreshRunning = false
+                    if (!isFinishing && !isDestroyed && isTrustedOriginLoaded && !webViewDestroyed && apps != null) {
+                        eventDispatcher.dispatch("moondrive:apps", JSONObject().put("apps", apps))
+                    }
+                    if (appsRefreshPending) { appsRefreshPending = false; refreshInstalledApps() }
                 }
             }
+        } catch (_: RejectedExecutionException) { appsRefreshRunning = false }
+    }
+
+    private fun readAdaptiveFailure(): AdaptiveRecoveryPolicy.Failure {
+        val prefs = getSharedPreferences("moondrive_adaptive_recovery", MODE_PRIVATE)
+        return AdaptiveRecoveryPolicy.Failure(prefs.getInt("count", 0), prefs.getLong("at", 0L))
+    }
+
+    private fun registerAdaptiveFailure(): AdaptiveRecoveryPolicy.Failure {
+        val failure = AdaptiveRecoveryPolicy.record(readAdaptiveFailure(), System.currentTimeMillis())
+        getSharedPreferences("moondrive_adaptive_recovery", MODE_PRIVATE).edit()
+            .putInt("count", failure.count).putLong("at", failure.atMs).apply()
+        return failure
+    }
+
+    private fun scheduleAdaptiveTimeout() {
+        mainUiHandler.removeCallbacks(startupTimeout)
+        if (hostResumed && !uiReady && recoveryView == null && !webViewDestroyed) {
+            mainUiHandler.postDelayed(startupTimeout, 25_000L)
         }
+    }
+
+    private fun onAdaptiveUiReady() {
+        if (uiReady || recoveryView != null || webViewDestroyed || isFinishing || isDestroyed) return
+        uiReady = true
+        mainUiHandler.removeCallbacks(startupTimeout)
+        eventDispatcher.flushPending()
+        eventDispatcher.dispatch("moondrive:lifecycle", JSONObject().put("foreground", hostResumed))
+        pushPermissionsSync()
+        pushHardwareStateSync()
+        refreshInstalledApps()
+        maybeAutoRequestRuntimePermissions()
+    }
+
+    private fun destroyAdaptiveWebView() {
+        if (webViewDestroyed || !::webView.isInitialized) return
+        webViewDestroyed = true
+        uiReady = false
+        mainUiHandler.removeCallbacks(startupTimeout)
+        if (::eventDispatcher.isInitialized) eventDispatcher.detach()
+        runCatching { revokeBridgeTrust(webView) }
+        runCatching { webView.stopLoading() }
+        runCatching { (webView.parent as? ViewGroup)?.removeView(webView) }
+        runCatching { webView.destroy() }
+    }
+
+    private fun showAdaptiveRecovery() {
+        if (recoveryView != null || isFinishing || isDestroyed) return
+        mainUiHandler.removeCallbacks(startupTimeout)
+        destroyAdaptiveWebView()
+        if (::wakeLockController.isInitialized) wakeLockController.releaseOnError("adaptive_recovery")
+        val nativeView = AdaptiveRecoveryView(this, appsExecutor) {
+            getSharedPreferences("moondrive_adaptive_recovery", MODE_PRIVATE).edit().clear().apply()
+            recreate()
+        }
+        recoveryView = nativeView
+        rootContainer.addView(nativeView)
     }
 
     private fun registerPackageReceiver() {
@@ -1312,6 +1432,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateTrustedOriginState(url: String?, targetWebView: WebView?) {
+        if (webViewDestroyed || recoveryView != null) return
         val trusted = eventDispatcher.isTrustedUrl(url)
         currentMainFrameUrl = if (trusted) url else null
         isTrustedOriginLoaded = trusted
@@ -1336,9 +1457,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun configureAutomotiveWindow() {
-        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        }
+        // Respect actual head-unit orientation and display configuration; do not force landscape.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.systemBarsBehavior =
@@ -1371,8 +1490,12 @@ class MainActivity : AppCompatActivity() {
             setSupportMultipleWindows(false)
             mediaPlaybackRequiresUserGesture = false
 
-            // Заранее рисует область за краем экрана: меньше «пустых» мест при быстрой прокрутке
-            offscreenPreRaster = true
+            // Avoid extra offscreen buffers on low-memory head units.
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            val memory = android.app.ActivityManager.MemoryInfo()
+            val constrained = am?.isLowRamDevice == true ||
+                runCatching { am?.getMemoryInfo(memory); memory.totalMem in 1L..(1800L * 1048576L) }.getOrDefault(false)
+            offscreenPreRaster = !constrained
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 safeBrowsingEnabled = true
@@ -1551,6 +1674,8 @@ class MainActivity : AppCompatActivity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 updateTrustedOriginState(url, view)
+                uiReady = false
+                scheduleAdaptiveTimeout()
                 if (!isTrustedOriginLoaded) {
                     systemEventLog.recordInternalOnly(
                         level = SystemEventLog.LEVEL_ERROR,
@@ -1583,7 +1708,7 @@ class MainActivity : AppCompatActivity() {
                     pushPermissionsSync()
                     pushHardwareStateSync()
                     lightSensorController.pushCurrentState()
-                    maybeAutoRequestRuntimePermissions()
+                    // Permission prompts are deferred until the real UI-ready handshake.
                 }
             }
 
@@ -1603,6 +1728,8 @@ class MainActivity : AppCompatActivity() {
                         status = BridgeResult.STATUS_ERROR,
                         message = "Ошибка загрузки интерфейса WebView (${error?.errorCode})",
                     )
+                    registerAdaptiveFailure()
+                    showAdaptiveRecovery()
                 }
             }
 
@@ -1619,9 +1746,11 @@ class MainActivity : AppCompatActivity() {
                     status = BridgeResult.STATUS_ERROR,
                     message = "Процесс рендеринга WebView аварийно завершился; выполняется перезапуск",
                 )
-                view?.let { revokeBridgeTrust(it) }
+                val failure = registerAdaptiveFailure()
+                destroyAdaptiveWebView()
                 if (!isFinishing && !isDestroyed) {
-                    recreate()
+                    if (AdaptiveRecoveryPolicy.shouldRecover(failure, System.currentTimeMillis())) showAdaptiveRecovery()
+                    else recreate()
                 }
                 return true
             }
@@ -1699,7 +1828,7 @@ class MainActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (::webView.isInitialized && webView.canGoBack()) {
+                    if (::webView.isInitialized && !webViewDestroyed && recoveryView == null && webView.canGoBack()) {
                         webView.goBack()
                     }
                 }

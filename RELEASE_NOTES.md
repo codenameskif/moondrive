@@ -1,3 +1,24 @@
+# MoonDrive 1.5.0 Adaptive
+
+### Русский
+- Adaptive, Lite, Balanced, Ultra; выбор качества по памяти, CPU, возможностям WebView и частоте кадров, реакция на нехватку памяти.
+- Более лёгкий старт: асинхронный каталог приложений, отложенные кэши и второстепенные экраны; ограничение эффектов и визуализатора.
+- Совместимость с WebView: проверки возможностей, упрощённая карта и нативный аварийный интерфейс при сбоях загрузки.
+- Пресеты разрешения, адаптивная сетка и безопасные системные отступы; управление оборудованием по доступным возможностям.
+- Локальная диагностика, сохранение рабочих столов и настроек Cockpit; Android versionCode 16.
+
+### English
+- Automatic and manual performance profiles, resource-aware visual effects, bounded frame-rate sampling, and low-memory handling.
+- Deferred caches and screen loading, async app enumeration, legacy feature guards, and native recovery HOME.
+- Compact, portrait and wide-screen layouts, capability-aware hardware controls, local performance report. Cockpit settings preserved.
+
+### Қазақша
+- Adaptive, Lite, Balanced, Ultra өнімділік режимдері; жад пен WebView мүмкіндіктеріне қарай бейімделу.
+- Қосымшаларды асинхронды жүктеу, жеңіл графикалық әсерлер және WebView ақауынан кейінгі нативті қалпына келтіру экраны.
+- Әртүрлі экрандарға бейімделу, жабдық мүмкіндіктеріне сәйкес басқару және жергілікті диагностика. Cockpit баптаулары сақталады.
+
+---
+
 # MoonDrive 1.4.0 Cockpit
 
 ### Русский

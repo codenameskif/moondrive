@@ -34,6 +34,8 @@ export type DistanceUnitMode = 'same' | 'km' | 'mi';
 export type SpeedVolumeSourceMode = 'auto' | 'obd' | 'gps';
 export type ResolutionPreset =
   | 'auto'
+  | '800x480'
+  | '1920x1080'
   | '1024x600'
   | '1280x720'
   | '2000x1200'
@@ -462,6 +464,7 @@ export interface ThemeSettings {
   fontFamily: FontFamilyKey;
   wakeLock: boolean;
   effectsMode: EffectsMode;
+  performanceMode?: import('../utils/adaptive').PerformanceMode;
   lastFps: number | null;
 }
 
