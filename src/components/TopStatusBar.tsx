@@ -4,26 +4,29 @@ import {
   Activity,
   ArrowUpDown,
   Bell,
-  Bluetooth,
-  CloudSun,
-  Cpu,
-  Droplets,
-  Flame,
-  Gauge,
-  Moon,
   Plane,
-  Radio,
   Satellite,
   Signal,
-  Sun,
   Thermometer,
   ThermometerSnowflake,
-  Wifi,
   WifiOff,
   Wind,
-  Wrench,
 } from 'lucide-react';
-import { FuelSolid, MapPinSolid } from './icons/SolidIcons';
+import {
+  BluetoothSolid,
+  CloudSunSolid,
+  CpuSolid,
+  DropletSolid,
+  FlameSolid,
+  FuelSolid,
+  GaugeSolid,
+  MapPinSolid,
+  MoonSolid,
+  RadioSolid,
+  SunSolid,
+  WifiSolid,
+  WrenchSolid,
+} from './icons/SolidIcons';
 import { DEFAULT_OBD_THRESHOLDS, DEFAULT_STATUS_BAR_ICON_ORDER } from '../data/defaults';
 import type { WeatherData } from '../hooks/useWeather';
 import type {
@@ -333,7 +336,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={t('Обороты двигателя')}
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
-            <Gauge className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
+            <GaugeSolid className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{v !== null ? t('{} об', Math.round(v)) : t('— об')}</span>
           </span>
         );
@@ -344,7 +347,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
         const unit = speedUnitLabel(speedUnit, language);
         return (
           <span key={id} title={t('Скорость (ЭБУ)')} className="inline-flex items-center gap-1">
-            <Gauge className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400 shrink-0`} />
+            <GaugeSolid className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400 shrink-0`} />
             <span>{disp !== null ? `${disp} ${unit}` : `— ${unit}`}</span>
           </span>
         );
@@ -358,7 +361,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={t('Температура масла')}
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
-            <Droplets className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} fill="currentColor" />
+            <DropletSolid className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{t('Масло {}', formatObdTemp(v))}</span>
           </span>
         );
@@ -383,7 +386,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
         const v = vals.cons ?? null;
         return (
           <span key={id} title={t('Мгновенный расход')} className="inline-flex items-center gap-1">
-            <Flame className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400 shrink-0`} fill="currentColor" />
+            <FlameSolid className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400 shrink-0`} />
             <span>{v !== null ? t('{} л', v.toFixed(1)) : t('— л')}</span>
           </span>
         );
@@ -397,7 +400,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={t('Нагрузка двигателя')}
             className={`inline-flex items-center gap-1 ${levelColorClass(lvl)}`}
           >
-            <Cpu className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
+            <CpuSolid className={`${iconSizeClass} shrink-0 ${iconLevelClass(lvl)}`} />
             <span>{v !== null ? `${Math.round(v)}%` : '—%'}</span>
           </span>
         );
@@ -459,7 +462,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             : 'text-zinc-600 dark:text-zinc-400'
         }`}
       >
-        <Wrench className={`${iconSizeClass} shrink-0`} fill="currentColor" />
+        <WrenchSolid className={`${iconSizeClass} shrink-0`} />
         <span className="hidden md:inline">
           {minLeft !== null
             ? minLeft <= 0
@@ -489,7 +492,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             title={cityLabel ? `${cityLabel}: ${tempVal}` : t('Погода')}
             className={`${iconBtnHeightClass} inline-flex items-center gap-1.5 ${weatherTextClass} font-mono-tabular text-zinc-700 dark:text-zinc-300 ${pillHoverClass} car-transition cursor-pointer`}
           >
-            <CloudSun className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400 shrink-0`} />
+            <CloudSunSolid className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400 shrink-0`} />
             <span>{tempVal}</span>
             {showCityInWeather && cityLabel && (
               <span className={`font-sans ${sysTextClass} text-zinc-500 dark:text-zinc-400 max-w-[90px] sm:max-w-[120px] truncate`}>
@@ -580,7 +583,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             className={`${iconBtnSizeClass} inline-flex items-center justify-center ${pillHoverClass} car-transition cursor-pointer`}
           >
             {network.online && hardware.wifiEnabled && !hardware.airplaneMode ? (
-              <Wifi className={`${iconSizeClass} text-zinc-900 dark:text-zinc-100`} />
+              <WifiSolid className={`${iconSizeClass} text-zinc-900 dark:text-zinc-100`} />
             ) : (
               <WifiOff className={`${iconSizeClass} text-zinc-500 dark:text-zinc-400`} />
             )}
@@ -596,7 +599,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             aria-label="Bluetooth"
             className={`${iconBtnSizeClass} inline-flex items-center justify-center ${pillHoverClass} car-transition cursor-pointer`}
           >
-            <Bluetooth
+            <BluetoothSolid
               className={`${iconSizeClass} ${
                 hardware.bluetoothEnabled && !hardware.airplaneMode
                   ? 'text-[var(--accent-color)]'
@@ -678,7 +681,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             aria-label={t('Точка доступа')}
             className={`${iconBtnSizeClass} inline-flex items-center justify-center ${pillHoverClass} car-transition cursor-pointer`}
           >
-            <Radio
+            <RadioSolid
               className={`${iconSizeClass} ${
                 hardware.hotspotEnabled && !hardware.airplaneMode
                   ? 'text-[var(--accent-color)]'
@@ -698,19 +701,9 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             className={`${iconBtnSizeClass} flex items-center justify-center text-zinc-700 dark:text-zinc-300 ${pillHoverClass} car-transition cursor-pointer`}
           >
             {isDark ? (
-              <Moon
-                className={`${iconSizeClass} text-[var(--accent-color)]`}
-                fill="currentColor"
-                stroke="currentColor"
-                strokeWidth={0.5}
-              />
+              <MoonSolid className={`${iconSizeClass} text-[var(--accent-color)]`} />
             ) : (
-              <Sun
-                className={iconSizeClass}
-                fill="currentColor"
-                stroke="currentColor"
-                strokeWidth={2}
-              />
+              <SunSolid className={iconSizeClass} />
             )}
           </button>
         );

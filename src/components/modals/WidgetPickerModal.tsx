@@ -3,9 +3,7 @@ import { createPortal } from 'react-dom';
 import {
  Activity,
  Armchair,
- ArrowLeft,
  ArrowLeftRight,
- ArrowRight,
  Car,
  CheckCircle2,
  Clock,
@@ -20,6 +18,7 @@ import {
  Maximize2,
  Music2,
  Navigation,
+ ParkingSquare,
  Phone,
  Play,
  PlusCircle,
@@ -51,6 +50,7 @@ const PICKABLE_WIDGETS: readonly WidgetId[] = [
  'engine_warmup',
  'maintenance',
  'vehicle_health',
+ 'parking',
  'contacts',
  'eco',
 ];
@@ -59,7 +59,6 @@ interface WidgetPickerModalProps {
  open: boolean;
  targetWidgetId: WidgetId | null;
  activeWidgets?: readonly WidgetId[];
- onMoveWidget?: (targetWidgetId: WidgetId, direction: -1 | 1) => void;
  onClose: () => void;
  onSelectWidget: (nextWidgetId: WidgetId) => void;
 }
@@ -68,7 +67,6 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  open,
  targetWidgetId,
  activeWidgets = [],
- onMoveWidget,
  onClose,
  onSelectWidget,
 }) => {
@@ -90,10 +88,6 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
 
  const targetMeta = WIDGET_CATALOG[targetWidgetId];
  const targetSlotIdx = activeWidgets.indexOf(targetWidgetId);
- const canMovePrev = Boolean(onMoveWidget && targetSlotIdx > 0);
- const canMoveNext = Boolean(
-  onMoveWidget && targetSlotIdx !== -1 && targetSlotIdx < activeWidgets.length - 1,
- );
 
  const renderPreview = (widgetId: WidgetId) => {
  if (widgetId === 'media') {
@@ -568,6 +562,41 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  );
  }
 
+ if (widgetId === 'parking') {
+ return (
+ <div
+ aria-hidden="true"
+ className="rounded-xl bg-zinc-100/80 dark:bg-white/[0.06] p-2.5 h-[98px] flex flex-col justify-between"
+ >
+ <div className="flex items-center justify-between gap-2">
+ <span className="inline-flex items-center gap-1.5 text-[9px] font-semibold text-zinc-700 dark:text-zinc-200 truncate">
+ <ParkingSquare className="w-3 h-3 text-sky-500 shrink-0"/>
+ {t('Парковка')}
+ </span>
+ <span className="text-[8px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400">
+ {t('Осталось')}
+ </span>
+ </div>
+ <div className="flex items-baseline justify-between gap-2">
+ <span className="font-mono-tabular text-xl font-bold leading-none text-zinc-900 dark:text-zinc-100">
+ 01:24:10
+ </span>
+ <span className="font-mono-tabular text-[9px] font-semibold text-zinc-500 dark:text-zinc-400 shrink-0">
+ 180 {t('м')}
+ </span>
+ </div>
+ <div className="space-y-1">
+ <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-white/[0.1] overflow-hidden">
+ <div className="h-full w-[38%] rounded-full bg-emerald-500"/>
+ </div>
+ <div className="text-[8px] text-zinc-500 dark:text-zinc-400 truncate">
+ B2 · C-14
+ </div>
+ </div>
+ </div>
+ );
+ }
+
  if (widgetId === 'map') {
  return (
  <div
@@ -819,69 +848,6 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  </button>
  </div>
  </div>
-
- {onMoveWidget && targetSlotIdx !== -1 && activeWidgets.length > 1 && (
-  <div className="rounded-2xl bg-zinc-100/80 dark:bg-[#14161B] p-2.5 flex items-center gap-2">
-   <button
-    type="button"
-    disabled={!canMovePrev}
-    onClick={() => onMoveWidget(targetWidgetId, -1)}
-    aria-label={t('Переместить назад')}
-    title={t('Переместить назад')}
-    className="w-9 h-9 rounded-xl grid place-items-center text-zinc-700 dark:text-zinc-200 bg-white dark:bg-[#2A2D36] hover:bg-zinc-50 dark:hover:bg-[#333742] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer car-transition shrink-0 shadow-xs"
-   >
-    <ArrowLeft className="w-4 h-4"/>
-   </button>
-
-   <div
-    className={`flex-1 min-w-0 grid gap-1.5 ${
-     activeWidgets.length <= 2
-      ? 'grid-cols-2'
-      : activeWidgets.length === 4
-       ? 'grid-cols-2 sm:grid-cols-4'
-       : 'grid-cols-3'
-    }`}
-   >
-    {activeWidgets.map((slotId, idx) => {
-     const slotMeta = WIDGET_CATALOG[slotId];
-     const isActiveSlot = slotId === targetWidgetId;
-     return (
-      <div
-       key={slotId}
-       aria-current={isActiveSlot ? 'true' : undefined}
-       className={`px-2.5 py-2 rounded-xl flex items-center gap-1.5 min-w-0 car-transition ${
-        isActiveSlot
-         ? 'bg-zinc-200/90 dark:bg-white/[0.12] text-zinc-900 dark:text-white'
-         : 'bg-white/75 dark:bg-white/[0.04] text-zinc-500 dark:text-zinc-400'
-       }`}
-      >
-       <span
-        className={`font-mono-tabular text-[10px] font-bold w-4 h-4 rounded-md grid place-items-center shrink-0 ${
-         isActiveSlot
-          ? 'bg-[var(--accent-color)] text-[var(--accent-contrast)]'
-          : 'bg-zinc-200/80 dark:bg-white/[0.08] text-zinc-600 dark:text-zinc-300'
-        }`}
-       >
-        {idx + 1}
-       </span>
-       <span className="text-[11px] font-semibold truncate">{t(slotMeta.title)}</span>
-      </div>
-     );
-    })}
-   </div>
-
-   <button
-    type="button"
-    disabled={!canMoveNext}
-    onClick={() => onMoveWidget(targetWidgetId, 1)}
-    aria-label={t('Переместить вперёд')}
-    title={t('Переместить вперёд')}
-    className="w-9 h-9 rounded-xl grid place-items-center text-zinc-700 dark:text-zinc-200 bg-white dark:bg-[#2A2D36] hover:bg-zinc-50 dark:hover:bg-[#333742] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer car-transition shrink-0 shadow-xs"
-   >
-    <ArrowRight className="w-4 h-4"/>
-   </button>
-  </div>
- )}
 
  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
  {PICKABLE_WIDGETS.map((widgetId) => {

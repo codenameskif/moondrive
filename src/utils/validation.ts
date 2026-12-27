@@ -31,6 +31,7 @@ import type {
   MapProviderMode,
   ObdThresholdKey,
   OsmTileSource,
+  ParkingAlertSound,
   PinnedAndroidAppMeta,
   PinnedContactItem,
   QuickMapAppTarget,
@@ -169,6 +170,7 @@ const VALID_HORIZONTAL_SWIPE_ACTIONS: HorizontalSwipeAction[] = ['track', 'none'
 const VALID_SWIPE_SENSITIVITIES: SwipeSensitivity[] = ['low', 'medium', 'high'];
 const VALID_ANDROID_TARGETS: AndroidTarget[] = ['android-6', 'android-7+'];
 const VALID_TOUCH_SOUND_STYLES: TouchSoundStyle[] = ['ios', 'soft', 'click', 'glass', 'wood'];
+const VALID_PARKING_ALERT_SOUNDS: ParkingAlertSound[] = ['chime', 'bell', 'radar', 'gentle'];
 const VALID_DOCK_APPS: BuiltinDockItemId[] = [
   'navi',
   'media',
@@ -235,7 +237,7 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'video',
   'cam360',
 ];
-const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather', 'contacts', 'eco', 'vehicle_metrics', 'calendar', 'engine_warmup', 'maintenance', 'vehicle_health', 'map'];
+const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather', 'contacts', 'eco', 'vehicle_metrics', 'calendar', 'engine_warmup', 'maintenance', 'vehicle_health', 'map', 'parking'];
 const VALID_VEHICLE_METRIC_KEYS: VehicleMetricKey[] = [
   'range',
   'fuelLiters',
@@ -567,6 +569,16 @@ export function sanitizeLauncherSettings(
       duckingOnReverse: Boolean(
         input.audioSettings?.duckingOnReverse ?? defaults.audioSettings.duckingOnReverse ?? true,
       ),
+      parkingAlertEnabled: Boolean(
+        input.audioSettings?.parkingAlertEnabled ??
+          defaults.audioSettings.parkingAlertEnabled ??
+          true,
+      ),
+      parkingAlertSound:
+        input.audioSettings?.parkingAlertSound &&
+        VALID_PARKING_ALERT_SOUNDS.includes(input.audioSettings.parkingAlertSound)
+          ? input.audioSettings.parkingAlertSound
+          : (defaults.audioSettings.parkingAlertSound ?? 'chime'),
       brightness: clampInt(input.audioSettings?.brightness, 5, 100, defaults.audioSettings.brightness),
       eqPreset:
         input.audioSettings?.eqPreset && VALID_EQ_PRESETS.includes(input.audioSettings.eqPreset)

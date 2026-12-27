@@ -158,7 +158,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             language: lang,
           });
           return (
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5">
+            <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-300">
                   {t('Напоминания по пробегу')}
@@ -235,7 +235,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
 
         {/* Модель авто и пробег / интервалы */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
+          <label className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               {t('Модель автомобиля (отображается на виджете)')}
             </span>
@@ -264,7 +264,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
+          <label className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               {t('Текущий пробег ({})', distLabel)}
             </span>
@@ -287,7 +287,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
+          <label className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
               <span>{t('Последняя замена масла ({})', distLabel)}</span>
               <span
@@ -323,7 +323,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
+          <label className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               {t('Интервал масла ({})', distLabel)}
             </span>
@@ -349,7 +349,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
+          <label className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
               <span>{t('Последнее ТО ({})', distLabel)}</span>
               <span
@@ -385,7 +385,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
+          <label className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               {t('Интервал ТО ({})', distLabel)}
             </span>
@@ -411,7 +411,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
+          <label className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">{t('Объём бака (литры)')}</span>
             <NumericInput
               min={10}
@@ -432,7 +432,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             />
           </label>
 
-          <label className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
+          <label className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               {t('Цена топлива за 1 л ({})', currencySymbol)}
             </span>
@@ -665,7 +665,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
         <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <div className="text-sm font-semibold">{t('Сезонная резина')}</div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] ">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] ">
             <div>
               <div className="text-sm font-medium">{t('Установленная резина')}</div>
             </div>
@@ -687,7 +687,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
           </div>
 
           {/* Настройка дат смены резины */}
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
+          <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-sm font-medium">{t('Настройка дат смены резины')}</div>
@@ -825,7 +825,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
               {t('Добавить обслуживание: масло, ТО, фильтры, свечи, тормоза, страховка...')}
             </div>
           </div>
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
+          <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
               {t('Отслеживаемые пункты')}
               {maint.customItems.length > 0 && (
@@ -907,7 +907,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5 text-xs"
+                    className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -1174,7 +1174,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             </div>
           )}
 
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
+          <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-sm font-medium">{t('Резервная копия настроек и истории ТО')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">

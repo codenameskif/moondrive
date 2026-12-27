@@ -110,4 +110,14 @@ describe('ILL headlights & head-unit settings behavior', () => {
     expect(fallback.themeSettings.nightOnHeadlights).toBe(true);
     expect(fallback.mediaSettings.autoFetchCovers).toBe(true);
   });
+
+  it('disables backdrop blur and looping animations when eco/reduce-motion mode is enabled', async () => {
+    const fs = await import('node:fs');
+    const css = fs.readFileSync('src/index.css', 'utf8');
+    expect(css).toContain('--md-card-blur: none;');
+    expect(css).toContain('--md-chrome-blur: none;');
+    expect(css).toContain('backdrop-filter: none !important;');
+    expect(css).toContain('will-change: auto !important;');
+    expect(css).toContain('.reduce-motion .vinyl-spinning');
+  });
 });

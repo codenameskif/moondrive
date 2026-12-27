@@ -270,4 +270,33 @@ describe('MapView', () => {
     fireEvent.click(screen.getByLabelText('Сбросить маршрут'));
     expect(window.localStorage.getItem('moondrive:active-route:v1')).toBeNull();
   });
+
+  it('renders maneuver label without ellipsis truncation on the active route card', () => {
+    window.localStorage.setItem(
+      'moondrive:active-route:v1',
+      JSON.stringify({
+        destination: {
+          name: 'Длинное название улицы и ориентира для проверки переноса',
+          lat: 55.7539,
+          lng: 37.6208,
+        },
+        selectedRouteIndex: 0,
+        savedAt: Date.now(),
+      }),
+    );
+
+    render(
+      <MapView
+        isDark
+        gps={baseGps}
+        telemetry={baseTelemetry}
+        quickMapApp="yandex"
+        language="ru"
+      />,
+    );
+
+    const label = screen.getByTestId('route-turn-label');
+    expect(label.className).not.toContain('truncate');
+    expect(label.className).toContain('break-words');
+  });
 });

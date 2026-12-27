@@ -7,13 +7,11 @@ import {
   ChevronRight,
   ChevronUp,
   Circle,
-  Map as MapIcon,
-  Music,
   PinOff,
   Plus,
-  Sliders,
   X,
 } from 'lucide-react';
+import { MapPinSolid, MusicNoteSolid, SlidersSolid } from './icons/SolidIcons';
 import {
   ALL_DOCK_APP_IDS,
   DEFAULT_DOCK_MAX_APPS,
@@ -623,9 +621,9 @@ export const BottomDock = React.memo<BottomDockProps>(({
                   className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-left cursor-pointer"
                 >
                   {quickMenu.appId === 'media' ? (
-                    <Music className="w-4 h-4 text-[var(--accent-color)]" />
+                    <MusicNoteSolid className="w-4 h-4 text-[var(--accent-color)]" />
                   ) : (
-                    <MapIcon className="w-4 h-4 text-[var(--accent-color)]" />
+                    <MapPinSolid className="w-4 h-4 text-[var(--accent-color)]" />
                   )}
                   {quickMenu.appId === 'media'
                     ? t('Какой плеер открывать')
@@ -643,7 +641,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
               }}
               className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-left cursor-pointer"
             >
-              <Sliders className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+              <SlidersSolid className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
               {t('Сменить приложение')}
             </button>
 
@@ -733,7 +731,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
                       }`}
                     >
                       <span className="text-[var(--accent-color)] shrink-0">
-                        {renderDockIcon(k, dockIconOverrides, 'w-6 h-6', androidApps, pinnedAndroidApps)}
+                        {renderDockIcon(k, dockIconOverrides, 'w-6 h-6', androidApps, pinnedAndroidApps, true)}
                       </span>
                       <div className="flex-1 min-w-0">
                         <b className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -775,7 +773,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
                           }`}
                         >
                           <span className="text-[var(--accent-color)] shrink-0 w-6 h-6 flex items-center justify-center">
-                            {renderDockIcon(k, dockIconOverrides, 'w-6 h-6', androidApps, pinnedAndroidApps)}
+                            {renderDockIcon(k, dockIconOverrides, 'w-6 h-6', androidApps, pinnedAndroidApps, true)}
                           </span>
                           <div className="flex-1 min-w-0">
                             <b className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">

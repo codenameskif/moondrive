@@ -23,8 +23,9 @@ export const MapCompassBadge = React.memo<MapCompassBadgeProps>(
     const cardinal = headingToCardinal(normHeading);
     const needleRotation = -normMapBearing;
 
+    const courseLabel = t('Курс {}°', roundedHeading);
     const ariaLabel = hasGpsFix
-      ? [t('Компас'), `${cardinal} ${t('Курс {}°', roundedHeading)}`, t('Ориентация на север')].join('. ')
+      ? [t('Компас'), `${cardinal} ${courseLabel}`, t('Ориентация на север')].join('. ')
       : [t('Компас'), t('Ориентация на север')].join('. ');
 
     return (
@@ -33,11 +34,11 @@ export const MapCompassBadge = React.memo<MapCompassBadgeProps>(
         onClick={onResetNorth}
         aria-label={ariaLabel}
         title={ariaLabel}
-        className={`w-[40px] h-[40px] rounded-full flex items-center justify-center car-transition cursor-pointer active:scale-95 shrink-0 ${surfaceCls}`}
+        className={`w-12 h-12 rounded-full flex items-center justify-center car-transition cursor-pointer active:scale-95 shrink-0 ${surfaceCls}`}
       >
         <svg
-          width="19"
-          height="19"
+          width="22"
+          height="22"
           viewBox="0 0 28 28"
           aria-hidden="true"
           className="shrink-0"

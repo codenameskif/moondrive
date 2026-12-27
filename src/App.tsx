@@ -63,6 +63,7 @@ import {
   computeWarmupBaseTempC,
   computeWarmupPercent,
 } from './utils/driverBriefing';
+import type { HomeScenarioDefinition } from './utils/homeScenarios';
 import {
   getNavigatorLabel,
   launchExternalNavigator,
@@ -72,7 +73,18 @@ import { hasTpmsReadings } from './utils/tpms';
 import { applyGpsSpeedCorrection } from './utils/units';
 import { getAppLocale, t, useLang } from './utils/i18n';
 import { getNativeBridge } from './utils/nativeBridge';
-import { playUiClickSound, primeAlertAudio } from './utils/soundAlert';
+import {
+  computeParkingTimerStatus,
+  getParkingExpiryKey,
+  loadParkingSpot,
+  PARKING_CHANGED_EVENT,
+  PARKING_STORAGE_KEY,
+} from './utils/parking';
+import {
+  playParkingTimerAlertSound,
+  playUiClickSound,
+  primeAlertAudio,
+} from './utils/soundAlert';
 import {
   HEAD_UNIT_SHORTCUT_META,
   launchHeadUnitShortcut,
@@ -87,6 +99,7 @@ import type {
   HeadUnitShortcutId,
   OsmNearbyPoi,
   OsmPoiKind,
+  ParkingAlertSound,
   TouchSoundStyle,
   PinnedAndroidAppMeta,
   PinnedContactItem,
@@ -186,6 +199,67 @@ function MoonDriveAppShell() {
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown, true);
       document.removeEventListener('click', handleGlobalClick, true);
+    };
+  }, []);
+
+  const parkingAlertEnabledRef = useRef<boolean>(
+    profile.audioSettings.parkingAlertEnabled !== false,
+  );
+  parkingAlertEnabledRef.current = profile.audioSettings.parkingAlertEnabled !== false;
+  const parkingAlertSoundRef = useRef<ParkingAlertSound>(
+    profile.audioSettings.parkingAlertSound ?? 'chime',
+  );
+  parkingAlertSoundRef.current = profile.audioSettings.parkingAlertSound ?? 'chime';
+  const alertedParkingKeysRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    let intervalId: number | null = null;
+
+    const stopPolling = () => {
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+        intervalId = null;
+      }
+    };
+
+    const checkExpiry = (isInitialLoad = false) => {
+      const spot = loadParkingSpot();
+      const expiryKey = getParkingExpiryKey(spot);
+      if (!spot || !expiryKey) {
+        stopPolling();
+        return;
+      }
+      const status = computeParkingTimerStatus(spot, Date.now());
+      if (status.isExpired) {
+        if (!alertedParkingKeysRef.current.has(expiryKey)) {
+          alertedParkingKeysRef.current.add(expiryKey);
+          const staleMs = status.remainingMs !== null ? Math.abs(status.remainingMs) : 0;
+          if ((!isInitialLoad || staleMs < 10_000) && parkingAlertEnabledRef.current) {
+            playParkingTimerAlertSound(parkingAlertSoundRef.current);
+          }
+        }
+        stopPolling();
+        return;
+      }
+      if (intervalId === null) {
+        intervalId = window.setInterval(() => checkExpiry(false), 1000);
+      }
+    };
+
+    const handleParkingChanged = () => checkExpiry(false);
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === PARKING_STORAGE_KEY) {
+        checkExpiry(false);
+      }
+    };
+
+    checkExpiry(true);
+    window.addEventListener(PARKING_CHANGED_EVENT, handleParkingChanged);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      stopPolling();
+      window.removeEventListener(PARKING_CHANGED_EVENT, handleParkingChanged);
+      window.removeEventListener('storage', handleStorage);
     };
   }, []);
 
@@ -1048,6 +1122,47 @@ function MoonDriveAppShell() {
     },
     [updateProfile],
   );
+  const handleReorderWidget = useCallback(
+    (sourceId: WidgetId, targetId: WidgetId) => {
+      if (sourceId === targetId) return;
+      updateProfile((p) => {
+        const list = [...p.launcherLayout.homeWidgets];
+        const fromIdx = list.indexOf(sourceId);
+        const toIdx = list.indexOf(targetId);
+        if (fromIdx === -1 || toIdx === -1) return p;
+        const [moved] = list.splice(fromIdx, 1);
+        list.splice(toIdx, 0, moved);
+        return {
+          ...p,
+          launcherLayout: {
+            ...p.launcherLayout,
+            homeWidgets: list,
+          },
+        };
+      });
+    },
+    [updateProfile],
+  );
+  const handleApplyHomeScenario = useCallback(
+    (scenario: HomeScenarioDefinition) => {
+      updateProfile((p) => {
+        const nextSizes = { ...p.launcherLayout.widgetSizes };
+        for (const id of scenario.widgets) {
+          nextSizes[id] = scenario.preset === 'three-columns' ? 'column' : 'compact';
+        }
+        return {
+          ...p,
+          launcherLayout: {
+            ...p.launcherLayout,
+            homePreset: scenario.preset,
+            homeWidgets: [...scenario.widgets],
+            widgetSizes: nextSizes,
+          },
+        };
+      });
+    },
+    [updateProfile],
+  );
   const handleUpdatePinnedContacts = useCallback(
     (next: PinnedContactItem[]) => {
       updateProfile((p) => ({
@@ -1516,8 +1631,14 @@ function MoonDriveAppShell() {
                   tempUnit={profile.mapWeatherSettings.tempUnit}
                   backgroundStyle={profile.themeSettings.backgroundStyle ?? 'orbit'}
                   hideBackground
-                  reduceMotion={profile.themeSettings.reduceMotion}
-                  playLaunchAnimation={!homeLaunchIntroDone && profile.themeSettings.effectsMode !== 'off'}
+                  reduceMotion={
+                    profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off'
+                  }
+                  playLaunchAnimation={
+                    !homeLaunchIntroDone &&
+                    !profile.themeSettings.reduceMotion &&
+                    profile.themeSettings.effectsMode !== 'off'
+                  }
                   onLaunchAnimationDone={handleHomeLaunchIntroDone}
                   startupBriefingDone={startupBriefingDone}
                   onStartupBriefingDone={handleStartupBriefingDone}
@@ -1576,6 +1697,8 @@ function MoonDriveAppShell() {
                   expandedWidget={expandedWidget}
                   onToggleExpandWidget={handleToggleExpandWidget}
                   onReplaceWidget={handleReplaceWidget}
+                  onReorderWidget={handleReorderWidget}
+                  onApplyHomeScenario={handleApplyHomeScenario}
                   hardwareModules={profile.hardwareModules}
                   calendarReminders={profile.calendarReminders}
                   onUpdatePinnedContacts={handleUpdatePinnedContacts}
@@ -1607,7 +1730,9 @@ function MoonDriveAppShell() {
                     audioSettings={profile.audioSettings}
                     speedVolumeStatus={speedVolumeStatus}
                     isLiked={audio.currentTrack ? audio.likedIds.includes(audio.currentTrack.id) : false}
-                    reduceMotion={profile.themeSettings.reduceMotion}
+                    reduceMotion={
+                      profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off'
+                    }
                     shuffle={audio.shuffle}
                     repeat={audio.repeat}
                     onToggleShuffle={handleToggleShuffle}
@@ -1903,7 +2028,9 @@ function MoonDriveAppShell() {
               rpmWarn={profile.safetySettings.obdThresholds.rpm.warn}
               rpmCrit={profile.safetySettings.obdThresholds.rpm.crit}
               backgroundStyle={profile.themeSettings.backgroundStyle ?? 'orbit'}
-              reduceMotion={profile.themeSettings.reduceMotion}
+              reduceMotion={
+                profile.themeSettings.reduceMotion || profile.themeSettings.effectsMode === 'off'
+              }
               volume={profile.audioSettings.volume}
               isPlaying={audio.isPlaying}
               currentTrack={audio.currentTrack}

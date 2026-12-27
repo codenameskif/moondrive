@@ -97,7 +97,7 @@ export const MapWeatherTab = React.memo<MapWeatherTabProps>(({
         </div>
 
         {/* Единицы температуры */}
-        <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] ">
+        <div className="flex items-center justify-between gap-4 px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] ">
           <div>
             <div className="text-sm font-medium">{t('Единицы температуры')}</div>
           </div>

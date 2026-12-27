@@ -420,8 +420,13 @@ export async function loadSpeedCamerasIndex(options?: {
 
     // 2) Fetch bundled same-origin binary (or configured URL)
     try {
-      const res = await fetch(targetUrl, { cache: options?.forceRefresh ? 'reload' : 'default' });
-      if (!res.ok) return false;
+      const init: RequestInit = { cache: options?.forceRefresh ? 'reload' : 'default' };
+      let res = await fetch(targetUrl, init).catch(() => null);
+      // Сборка Android распаковывает .gz-ассеты и убирает расширение: в APK лежит cameras-world.bin
+      if (!res?.ok && targetUrl.endsWith('.gz')) {
+        res = await fetch(targetUrl.slice(0, -'.gz'.length), init);
+      }
+      if (!res?.ok) return activeIndex !== null;
       const buf = await res.arrayBuffer();
       const rawBytes = new Uint8Array(buf);
       const unpacked = await decompressSpeedCamerasPayload(rawBytes);

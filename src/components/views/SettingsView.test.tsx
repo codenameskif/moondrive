@@ -290,6 +290,35 @@ describe('SettingsView separate top-level categories', () => {
     ).toBeInTheDocument();
   });
 
+  it('toggles parking expiry alert and selects melody in Музыка tab', () => {
+    const onUpdateSettings = vi.fn();
+    render(
+      <SettingsView
+        {...makeSettingsViewProps('media', vi.fn())}
+        onUpdateSettings={onUpdateSettings}
+      />,
+    );
+
+    expect(screen.getByText('Оповещение парковки')).toBeInTheDocument();
+    const parkingToggle = screen.getByRole('switch', { name: /Сигнал окончания парковки/i });
+    expect(parkingToggle).toHaveAttribute('aria-checked', 'true');
+
+    const bellRadio = screen.getByRole('radio', { name: 'Колокольчик' });
+    const parkingBlock = bellRadio.closest('[data-no-global-click-sound="true"]') as HTMLElement;
+    expect(within(parkingBlock).queryByRole('button', { name: 'Тест' })).toBeNull();
+    fireEvent.click(bellRadio);
+    const soundUpdater = onUpdateSettings.mock.calls[0][0] as (
+      prev: typeof DEFAULT_SETTINGS,
+    ) => typeof DEFAULT_SETTINGS;
+    expect(soundUpdater(DEFAULT_SETTINGS).audioSettings.parkingAlertSound).toBe('bell');
+
+    fireEvent.click(parkingToggle);
+    const toggleUpdater = onUpdateSettings.mock.calls[1][0] as (
+      prev: typeof DEFAULT_SETTINGS,
+    ) => typeof DEFAULT_SETTINGS;
+    expect(toggleUpdater(DEFAULT_SETTINGS).audioSettings.parkingAlertEnabled).toBe(false);
+  });
+
   it('renders О программе as a separate sidebar tab matching the layout without update channel row', () => {
     const onUpdateSettings = vi.fn();
     function InteractiveAboutHarness() {
@@ -427,5 +456,33 @@ describe('SettingsView separate top-level categories', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Экран' }));
     expect(screen.queryByText('Виджет «Эко-рейтинг» на главном экране')).not.toBeInTheDocument();
+  });
+
+  it('uses uniform px-5 py-4 padding on standalone settings toggle cards across tabs', () => {
+    function Harness() {
+      const [category, setCategory] = useState<SettingsCategory>('media');
+      return <SettingsView {...makeSettingsViewProps(category, setCategory)} />;
+    }
+
+    const { container } = render(<Harness />);
+    const standaloneSwitches = Array.from(container.querySelectorAll('button[role="switch"]')).filter(
+      (btn) => btn.className.includes('rounded-xl'),
+    );
+    expect(standaloneSwitches.length).toBeGreaterThan(0);
+    for (const sw of standaloneSwitches) {
+      expect(sw.className).toContain('px-5');
+      expect(sw.className).toContain('py-4');
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Авто и безопасность' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Безопасность' }));
+    const safeSwitches = Array.from(container.querySelectorAll('button[role="switch"]')).filter(
+      (btn) => btn.className.includes('w-full') && btn.className.includes('rounded-xl'),
+    );
+    expect(safeSwitches.length).toBeGreaterThan(0);
+    for (const sw of safeSwitches) {
+      expect(sw.className).toContain('px-5');
+      expect(sw.className).toContain('py-4');
+    }
   });
 });

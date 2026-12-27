@@ -1,4 +1,4 @@
-import type { TouchSoundStyle } from '../types/launcher';
+import type { ParkingAlertSound, TouchSoundStyle } from '../types/launcher';
 import { emitNavPromptEvent } from './audioDucking';
 
 let sharedAlertAudioCtx: AudioContext | null = null;
@@ -161,6 +161,73 @@ export function playFatigueReminderBeep(): void {
       };
       osc.start(now + n.offset);
       osc.stop(now + n.offset + n.dur + 0.02);
+    }
+  });
+}
+
+export function playParkingTimerAlertSound(
+  style: ParkingAlertSound = 'chime',
+  forcePreview = false,
+): void {
+  if (!forcePreview && systemSoundGainScale <= 0) return;
+  const gainScale = forcePreview ? Math.max(0.25, systemSoundGainScale) : systemSoundGainScale;
+  if (!forcePreview) {
+    emitNavPromptEvent(true, 2200);
+  }
+  withResumedAlertAudioContext((ctx) => {
+    const now = ctx.currentTime + 0.01;
+    const scheduleNote = (
+      offset: number,
+      freq: number,
+      dur: number,
+      peak: number,
+      type: OscillatorType = 'sine',
+    ) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now + offset);
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * gainScale), now + offset + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+      osc.start(now + offset);
+      osc.stop(now + offset + dur + 0.03);
+    };
+
+    switch (style) {
+      case 'bell': {
+        scheduleNote(0, 1046.5, 0.55, 0.18, 'sine');
+        scheduleNote(0, 2093, 0.35, 0.08, 'sine');
+        scheduleNote(0.32, 1046.5, 0.65, 0.18, 'sine');
+        scheduleNote(0.32, 2093, 0.4, 0.08, 'sine');
+        break;
+      }
+      case 'radar': {
+        scheduleNote(0, 880, 0.14, 0.18, 'triangle');
+        scheduleNote(0.2, 880, 0.14, 0.18, 'triangle');
+        scheduleNote(0.4, 1174.7, 0.24, 0.2, 'triangle');
+        break;
+      }
+      case 'gentle': {
+        scheduleNote(0, 587.3, 0.26, 0.13, 'sine');
+        scheduleNote(0.22, 880, 0.34, 0.14, 'sine');
+        scheduleNote(0.48, 1174.7, 0.48, 0.12, 'sine');
+        break;
+      }
+      case 'chime':
+      default: {
+        scheduleNote(0, 523.3, 0.22, 0.16, 'sine');
+        scheduleNote(0.14, 659.3, 0.22, 0.16, 'sine');
+        scheduleNote(0.28, 784, 0.26, 0.18, 'sine');
+        scheduleNote(0.44, 1046.5, 0.46, 0.18, 'sine');
+        break;
+      }
     }
   });
 }

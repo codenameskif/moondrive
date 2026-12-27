@@ -160,7 +160,7 @@ export const AboutApkTab: React.FC<AboutApkTabProps> = ({
 
       {apkSubTab === 'permissions' && (
         <div className="space-y-4">
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
+          <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-sm font-medium">{t('Разрешения Android')}</div>
@@ -378,7 +378,7 @@ export const AboutApkTab: React.FC<AboutApkTabProps> = ({
       {apkSubTab === 'diagnostics' && (
         <div className="space-y-4">
           {/* Совместимость ГУ (FYT / Teyes / TS10 / Topway) и единый экспорт */}
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
+          <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
@@ -479,7 +479,7 @@ export const AboutApkTab: React.FC<AboutApkTabProps> = ({
           </div>
 
           {/* Диагностика функций устройства */}
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
+          <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-sm font-medium">{t('Диагностика функций устройства')}</div>
@@ -577,7 +577,7 @@ export const AboutApkTab: React.FC<AboutApkTabProps> = ({
           </div>
 
           {/* Единый журнал ошибок и системных событий */}
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
+          <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-sm font-medium">
@@ -734,7 +734,7 @@ export const AboutApkTab: React.FC<AboutApkTabProps> = ({
           </div>
 
           {/* Телеметрия ANRWatchdog */}
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
+          <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-sm font-medium">{t('Телеметрия ANRWatchdog')}</div>

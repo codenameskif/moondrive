@@ -14,8 +14,12 @@ export function ensureMapLibreWorkerUrl(): string {
   if (globalThis.origin === 'null') {
     initializedWorkerUrl = `data:text/javascript;charset=utf-8,${encodeURIComponent(maplibreWorkerCode)}`;
   } else if (typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
-    const blob = new Blob([maplibreWorkerCode], { type: 'text/javascript' });
-    initializedWorkerUrl = URL.createObjectURL(blob);
+    try {
+      const blob = new Blob([maplibreWorkerCode], { type: 'text/javascript' });
+      initializedWorkerUrl = URL.createObjectURL(blob);
+    } catch {
+      initializedWorkerUrl = `data:text/javascript;charset=utf-8,${encodeURIComponent(maplibreWorkerCode)}`;
+    }
   }
   if (initializedWorkerUrl) {
     setWorkerUrl(initializedWorkerUrl);

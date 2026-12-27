@@ -59,3 +59,182 @@ export const CloudRainSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4'
     />
   </svg>
 );
+
+/** Solid music note matching the dock media icon. */
+export const MusicNoteSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M12 3v10.55a4 4 0 1 0 2 3.45V7h4V3h-6Z" />
+  </svg>
+);
+
+/** Solid palette with transparent paint wells. */
+export const PaletteSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M12 2.25c-5.38 0-9.75 4.03-9.75 9 0 4.97 4.37 9 9.75 9 .95 0 1.75-.74 1.75-1.66 0-.42-.16-.8-.42-1.1-.26-.28-.41-.65-.41-1.05 0-.89.73-1.6 1.63-1.6h1.96c2.89 0 5.24-2.19 5.24-4.9 0-4.25-4.37-7.69-9.75-7.69ZM7.25 11.5a1.35 1.35 0 1 0 0-2.7 1.35 1.35 0 0 0 0 2.7Zm3.2-3.4a1.35 1.35 0 1 0 0-2.7 1.35 1.35 0 0 0 0 2.7Zm4.3.2a1.35 1.35 0 1 0 0-2.7 1.35 1.35 0 0 0 0 2.7Zm3 3.2a1.35 1.35 0 1 0 0-2.7 1.35 1.35 0 0 0 0 2.7Z"
+    />
+  </svg>
+);
+
+/** Solid screen frame highlighting a filled top status bar. */
+export const PanelTopSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M4.5 3.5A2.5 2.5 0 0 0 2 6v12a2.5 2.5 0 0 0 2.5 2.5h15A2.5 2.5 0 0 0 22 18V6a2.5 2.5 0 0 0-2.5-2.5h-15Zm-.25 6.25h15.5V18a.25.25 0 0 1-.25.25h-15a.25.25 0 0 1-.25-.25V9.75Z"
+    />
+  </svg>
+);
+
+/** Solid sun and cloud silhouette. */
+export const CloudSunSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M15.6 3.5a.9.9 0 0 1 .9.9v1.1a.9.9 0 1 1-1.8 0V4.4a.9.9 0 0 1 .9-.9Zm4.9 2.03a.9.9 0 0 1 0 1.27l-.78.78a.9.9 0 1 1-1.27-1.27l.78-.78a.9.9 0 0 1 1.27 0ZM22 10.9a.9.9 0 0 1-.9.9h-1.1a.9.9 0 1 1 0-1.8h1.1a.9.9 0 0 1 .9.9ZM11.88 8.37a3.9 3.9 0 0 1 6.84 3.59 4.55 4.55 0 0 0-2.92-1.06 4.6 4.6 0 0 0-3.92-2.53Z" />
+    <path d="M6.4 19.5h10.2a3.4 3.4 0 0 0 .38-6.78 4.85 4.85 0 0 0-9.36-1.02A3.95 3.95 0 0 0 6.4 19.5Z" />
+  </svg>
+);
+
+/** Solid open hand silhouette for touch gestures. */
+export const HandSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M10.5 2.75a1.25 1.25 0 0 1 2.5 0V10h.75V4.25a1.25 1.25 0 0 1 2.5 0V10h.75V6.75a1.25 1.25 0 0 1 2.5 0V14a7 7 0 0 1-7 7h-1.1a7 7 0 0 1-5.4-2.54l-2.67-3.2a1.35 1.35 0 0 1 2.02-1.78L7 14.95V5.25a1.25 1.25 0 0 1 2.5 0V10h1V2.75Z" />
+  </svg>
+);
+
+/** Solid lightning bolt for automation scenarios. */
+export const ZapSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M13.68 2.24a.9.9 0 0 1 .76.98l-.7 5.78h5.36a.9.9 0 0 1 .72 1.44l-8.4 11.2a.9.9 0 0 1-1.61-.66l.7-5.98H4.9a.9.9 0 0 1-.73-1.42l8.1-11a.9.9 0 0 1 1.41-.34Z" />
+  </svg>
+);
+
+/** Solid front-view car silhouette with cutout windshield and headlights. */
+export const CarSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M7.15 4.25A2.75 2.75 0 0 0 4.6 5.98L3.1 9.75A3 3 0 0 0 2 12.08v5.17c0 .69.56 1.25 1.25 1.25h.5v1a1.5 1.5 0 0 0 3 0v-1h10.5v1a1.5 1.5 0 0 0 3 0v-1h.5c.69 0 1.25-.56 1.25-1.25v-5.17a3 3 0 0 0-1.1-2.33l-1.5-3.77a2.75 2.75 0 0 0-2.55-1.73H7.15Zm-.85 2.47A1 1 0 0 1 7.23 6h9.54a1 1 0 0 1 .93.63l1.2 3.12H5.1l1.2-3.03ZM6.75 15a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm10.5 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"
+    />
+  </svg>
+);
+
+/** Solid settings sliders icon. */
+export const SlidersSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M3 6.25a1 1 0 0 1 1-1h4.18a3 3 0 0 1 5.64 0H20a1 1 0 1 1 0 2h-6.18a3 3 0 0 1-5.64 0H4a1 1 0 0 1-1-1Zm0 5.75a1 1 0 0 1 1-1h10.18a3 3 0 0 1 5.64 0H20a1 1 0 1 1 0 2h-.18a3 3 0 0 1-5.64 0H4a1 1 0 0 1-1-1Zm0 5.75a1 1 0 0 1 1-1h1.18a3 3 0 0 1 5.64 0H20a1 1 0 1 1 0 2h-9.18a3 3 0 0 1-5.64 0H4a1 1 0 0 1-1-1Z" />
+  </svg>
+);
+
+/** Solid Wi-Fi signal icon with bold arcs and dot. */
+export const WifiSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M12 4.5C7.9 4.5 4.2 6.13 1.48 8.78a1.1 1.1 0 1 0 1.54 1.57A12.95 12.95 0 0 1 12 6.7c3.52 0 6.71 1.4 9.05 3.66a1.1 1.1 0 1 0 1.52-1.58A15.14 15.14 0 0 0 12 4.5Zm0 4.8a10.4 10.4 0 0 0-7.2 2.89 1.1 1.1 0 1 0 1.53 1.58A8.2 8.2 0 0 1 12 11.5c2.22 0 4.23.88 5.7 2.31a1.1 1.1 0 1 0 1.52-1.58A10.35 10.35 0 0 0 12 9.3Zm0 4.8a5.65 5.65 0 0 0-3.85 1.51 1.1 1.1 0 1 0 1.5 1.6A3.46 3.46 0 0 1 12 16.3c.91 0 1.74.35 2.36.93a1.1 1.1 0 0 0 1.5-1.6A5.64 5.64 0 0 0 12 14.1Zm0 4.1a1.85 1.85 0 1 0 0 3.7 1.85 1.85 0 0 0 0-3.7Z" />
+  </svg>
+);
+
+/** Solid archive box icon for backup and restore. */
+export const ArchiveSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M4 3.5A1.5 1.5 0 0 0 2.5 5v2A1.5 1.5 0 0 0 4 8.5h16A1.5 1.5 0 0 0 21.5 7V5A1.5 1.5 0 0 0 20 3.5H4Z" />
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M4 10h16v8.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10Zm5.5 3a.9.9 0 0 0 0 1.8h5a.9.9 0 1 0 0-1.8h-5Z"
+    />
+  </svg>
+);
+
+/** Solid processor chip icon for system and APK updates. */
+export const CpuSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M9 2.5a.9.9 0 0 1 .9.9V5h1.2V3.4a.9.9 0 0 1 1.8 0V5h1.2V3.4a.9.9 0 0 1 1.8 0V5h.1A3 3 0 0 1 19 8v.1h1.6a.9.9 0 1 1 0 1.8H19v1.2h1.6a.9.9 0 1 1 0 1.8H19v1.2h1.6a.9.9 0 1 1 0 1.8H19v.1a3 3 0 0 1-3 3h-.1v1.6a.9.9 0 1 1-1.8 0V19h-1.2v1.6a.9.9 0 1 1-1.8 0V19H9.9v1.6a.9.9 0 1 1-1.8 0V19H8a3 3 0 0 1-3-3v-.1H3.4a.9.9 0 1 1 0-1.8H5v-1.2H3.4a.9.9 0 1 1 0-1.8H5V9.9H3.4a.9.9 0 1 1 0-1.8H5V8a3 3 0 0 1 3-3h.1V3.4a.9.9 0 0 1 .9-.9Zm.5 6.5a.5.5 0 0 0-.5.5v5a.5.5 0 0 0 .5.5h5a.5.5 0 0 0 .5-.5v-5a.5.5 0 0 0-.5-.5h-5Z"
+    />
+  </svg>
+);
+
+/** Solid info badge icon with crisp inner cutout. */
+export const InfoSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M12 2.25a9.75 9.75 0 1 0 0 19.5 9.75 9.75 0 0 0 0-19.5Zm0 4.5a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Zm-1 4.25a1 1 0 0 1 2 0v5.25a1 1 0 1 1-2 0V11Z"
+    />
+  </svg>
+);
+
+/** Solid sun silhouette for day theme triggers. */
+export const SunSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="4.6" />
+    <path d="M12 1.9a1 1 0 0 1 1 1v1.45a1 1 0 1 1-2 0V2.9a1 1 0 0 1 1-1Zm0 17.75a1 1 0 0 1 1 1v1.45a1 1 0 1 1-2 0v-1.45a1 1 0 0 1 1-1ZM1.9 12a1 1 0 0 1 1-1h1.45a1 1 0 1 1 0 2H2.9a1 1 0 0 1-1-1Zm17.75 0a1 1 0 0 1 1-1h1.45a1 1 0 1 1 0 2h-1.45a1 1 0 0 1-1-1ZM4.86 4.86a1 1 0 0 1 1.41 0l1.03 1.03a1 1 0 1 1-1.42 1.41L4.86 6.27a1 1 0 0 1 0-1.41Zm12.84 12.84a1 1 0 0 1 1.42 0l1.02 1.03a1 1 0 0 1-1.41 1.41l-1.03-1.02a1 1 0 0 1 0-1.42ZM19.14 4.86a1 1 0 0 1 0 1.41l-1.02 1.03a1 1 0 1 1-1.42-1.41l1.03-1.03a1 1 0 0 1 1.41 0ZM6.3 17.7a1 1 0 0 1 0 1.42l-1.03 1.02a1 1 0 1 1-1.41-1.41l1.02-1.03a1 1 0 0 1 1.42 0Z" />
+  </svg>
+);
+
+/** Solid crescent moon silhouette for night theme triggers. */
+export const MoonSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M12.2 2.5a.9.9 0 0 1 .93 1.15A7.25 7.25 0 0 0 20.35 12.9a.9.9 0 0 1 1.12 1.12A9.75 9.75 0 1 1 11.15 2.54c.36-.05.7-.05 1.05-.04Z" />
+  </svg>
+);
+
+/** Solid lightbulb silhouette for headlight triggers. */
+export const LightbulbSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M12 2.25A6.75 6.75 0 0 0 7.7 14.2c.68.58 1.15 1.38 1.24 2.27l.06.53h6l.06-.53c.09-.89.56-1.69 1.24-2.27A6.75 6.75 0 0 0 12 2.25ZM9 18.75a.9.9 0 0 1 .9-.9h4.2a.9.9 0 1 1 0 1.8H9.9a.9.9 0 0 1-.9-.9Zm1.35 2.65a.9.9 0 0 1 .9-.9h1.5a.9.9 0 1 1 0 1.8h-1.5a.9.9 0 0 1-.9-.9Z" />
+  </svg>
+);
+
+/** Solid droplet icon for oil/fluid indicators. */
+export const DropletSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M12.7 2.64a.95.95 0 0 0-1.4 0C9.3 4.86 5.25 9.85 5.25 14a6.75 6.75 0 1 0 13.5 0c0-4.15-4.05-9.14-6.05-11.36Z" />
+  </svg>
+);
+
+/** Solid flame icon for fuel consumption. */
+export const FlameSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M12.56 2.15a.8.8 0 0 1 .91.47c.86 2.02 2.38 3.63 3.74 5.13 1.4 1.54 2.54 3.24 2.54 5.75a7.75 7.75 0 1 1-15.5 0c0-2.6 1.24-4.7 2.93-6.17a.8.8 0 0 1 1.33.62c-.04.92.22 1.66.62 2.13.06-2.8 1.15-5.65 3.1-7.68a.8.8 0 0 1 .33-.25Z" />
+  </svg>
+);
+
+/** Solid wrench silhouette for maintenance icons. */
+export const WrenchSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M15.4 2.5a6.1 6.1 0 0 0-5.73 8.18l-6.1 6.1a2.15 2.15 0 1 0 3.04 3.04l6.1-6.1A6.1 6.1 0 0 0 21.1 6.53a.75.75 0 0 0-1.25-.29l-2.75 2.75-2.09-.42-.42-2.09 2.75-2.75a.75.75 0 0 0-.29-1.25A6.1 6.1 0 0 0 15.4 2.5Z" />
+  </svg>
+);
+
+/** Solid radio broadcast icon. */
+export const RadioSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="2.6" />
+    <path d="M7.76 7.76a6 6 0 0 0 0 8.48l1.42-1.42a4 4 0 0 1 0-5.64L7.76 7.76Zm8.48 0-1.42 1.42a4 4 0 0 1 0 5.64l1.42 1.42a6 6 0 0 0 0-8.48Zm-11.31-2.83a10 10 0 0 0 0 14.14l1.41-1.41a8 8 0 0 1 0-11.32L4.93 4.93Zm14.14 0-1.41 1.41a8 8 0 0 1 0 11.32l1.41 1.41a10 10 0 0 0 0-14.14Z" />
+  </svg>
+);
+
+/** Solid gauge icon for speed and RPM indicators. */
+export const GaugeSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M12 2.75a9.25 9.25 0 1 0 0 18.5 9.25 9.25 0 0 0 0-18.5Zm4.2 6.05a1 1 0 0 1 0 1.41l-2.54 2.55a2.1 2.1 0 1 1-1.42-1.42l2.55-2.54a1 1 0 0 1 1.41 0ZM7 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm10-2a1 1 0 1 1 0 2 1 1 0 0 1 0-2Zm-5-4a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"
+    />
+  </svg>
+);
+
+/** Solid Bluetooth glyph. */
+export const BluetoothSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M11.6 2.12a1 1 0 0 1 1.07.17l5 4.4a1 1 0 0 1 .02 1.48L13.5 12l4.2 3.83a1 1 0 0 1-.03 1.48l-5 4.4A1 1 0 0 1 11 21v-6.77l-3.32 3.03a1 1 0 1 1-1.36-1.48L10.48 12 6.32 8.22a1 1 0 0 1 1.36-1.48L11 9.77V3a1 1 0 0 1 .6-.88Zm1.4 3.08v4.52l2.48-2.26L13 5.2Zm0 9.08v4.52l2.48-2.26L13 14.28Z" />
+  </svg>
+);

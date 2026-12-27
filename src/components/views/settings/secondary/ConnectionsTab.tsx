@@ -273,7 +273,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
               </div>
 
               {isNativeAndroid && (
-                <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#222222] space-y-2 text-xs">
+                <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222] space-y-2 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                       {t('Состояние ГУ и MCU')}

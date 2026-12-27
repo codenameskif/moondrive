@@ -57,7 +57,8 @@ export type WidgetId =
   | 'engine_warmup'
   | 'maintenance'
   | 'vehicle_health'
-  | 'map';
+  | 'map'
+  | 'parking';
 
 export type VehicleMetricKey =
   | 'range'
@@ -208,6 +209,7 @@ export type CurrencyCode = 'RUB' | 'KZT' | 'BYN' | 'UAH' | 'UZS' | 'KGS' | 'USD'
 export type TireCountryCode = 'ru' | 'kz' | 'by' | 'ua' | 'eu' | 'fi' | 'ca';
 export type LanguageCode = 'auto' | 'ru' | 'en' | 'kk';
 export type TouchSoundStyle = 'ios' | 'soft' | 'click' | 'glass' | 'wood';
+export type ParkingAlertSound = 'chime' | 'bell' | 'radar' | 'gentle';
 export type StatusBarIconId =
   | 'fuel'
   | 'coolant'
@@ -498,6 +500,8 @@ export interface AudioSettings {
   duckingLevelPct?: number;
   duckingOnNav?: boolean;
   duckingOnReverse?: boolean;
+  parkingAlertEnabled?: boolean;
+  parkingAlertSound?: ParkingAlertSound;
   brightness: number;
   eqPreset: EqPreset;
   eqBands: [number, number, number, number, number];

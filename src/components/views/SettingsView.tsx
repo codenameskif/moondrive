@@ -1,21 +1,19 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { RotateCcw, Search, X } from 'lucide-react';
 import {
-  Archive,
-  Car,
-  CloudSun,
-  Cpu,
-  Hand,
-  Info,
-  Music,
-  Palette,
-  PanelTop,
-  RotateCcw,
-  Search,
-  SlidersHorizontal,
-  Wifi,
-  X,
-  Zap,
-} from 'lucide-react';
+  ArchiveSolid,
+  CarSolid,
+  CloudSunSolid,
+  CpuSolid,
+  HandSolid,
+  InfoSolid,
+  MusicNoteSolid,
+  PaletteSolid,
+  PanelTopSolid,
+  SlidersSolid,
+  WifiSolid,
+  ZapSolid,
+} from '../icons/SolidIcons';
 import { DEFAULT_SETTINGS } from '../../data/defaults';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 import { filterSettingsSearch, type SettingsSearchItem } from '../../utils/settingsSearchIndex';
@@ -121,18 +119,18 @@ export function resolveSettingsTopTab(cat: SettingsCategory): SettingsTopTab {
 
 export function getSettingsTopCats(): { id: SettingsTopTab; label: string; icon: React.ReactNode }[] {
   return [
-    { id: 'view', label: t('Экран'), icon: <Palette className="w-4 h-4 shrink-0" /> },
-    { id: 'bar', label: t('Строка состояния'), icon: <PanelTop className="w-4 h-4 shrink-0" /> },
-    { id: 'wx', label: t('Карта и погода'), icon: <CloudSun className="w-4 h-4 shrink-0" /> },
-    { id: 'media', label: t('Музыка'), icon: <Music className="w-4 h-4 shrink-0" /> },
-    { id: 'gestures', label: t('Жесты'), icon: <Hand className="w-4 h-4 shrink-0" /> },
-    { id: 'automation', label: t('Сценарии'), icon: <Zap className="w-4 h-4 shrink-0" /> },
-    { id: 'maint', label: t('Авто и безопасность'), icon: <Car className="w-4 h-4 shrink-0" /> },
-    { id: 'system', label: t('Основное'), icon: <SlidersHorizontal className="w-4 h-4 shrink-0" /> },
-    { id: 'connections', label: t('Связь и авто'), icon: <Wifi className="w-4 h-4 shrink-0" /> },
-    { id: 'backup', label: t('Копия и сброс'), icon: <Archive className="w-4 h-4 shrink-0" /> },
-    { id: 'apk', label: t('Система и обновления'), icon: <Cpu className="w-4 h-4 shrink-0" /> },
-    { id: 'about', label: t('О программе'), icon: <Info className="w-4 h-4 shrink-0" /> },
+    { id: 'view', label: t('Экран'), icon: <PaletteSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'bar', label: t('Строка состояния'), icon: <PanelTopSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'wx', label: t('Карта и погода'), icon: <CloudSunSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'media', label: t('Музыка'), icon: <MusicNoteSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'gestures', label: t('Жесты'), icon: <HandSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'automation', label: t('Сценарии'), icon: <ZapSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'maint', label: t('Авто и безопасность'), icon: <CarSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'system', label: t('Основное'), icon: <SlidersSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'connections', label: t('Связь и авто'), icon: <WifiSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'backup', label: t('Копия и сброс'), icon: <ArchiveSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'apk', label: t('Система и обновления'), icon: <CpuSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'about', label: t('О программе'), icon: <InfoSolid className="w-4 h-4 shrink-0" /> },
   ];
 }
 
@@ -625,7 +623,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                     key={item.id}
                     type="button"
                     onClick={() => handleSelectSearchResult(item)}
-                    className="w-full min-h-[56px] px-4 py-3 rounded-xl bg-zinc-50 dark:bg-[#222222] hover:bg-zinc-100 dark:hover:bg-[#282828] text-left flex items-center justify-between gap-3 cursor-pointer car-transition"
+                    className="w-full min-h-[56px] px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222] hover:bg-zinc-100 dark:hover:bg-[#282828] text-left flex items-center justify-between gap-4 cursor-pointer car-transition"
                   >
                     <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
                       {t(item.titleKey)}

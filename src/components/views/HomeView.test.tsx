@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../data/defaults';
+import { useLocalSettings } from '../../hooks/useLocalSettings';
 import type { CarTelemetry, HomeLayoutPreset, LauncherLayout, WidgetId } from '../../types/launcher';
 import { setLanguage } from '../../utils/i18n';
 import { LauncherOverlayContext } from '../LauncherOverlayContext';
@@ -268,7 +269,7 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     vi.useRealTimers();
   });
 
-  it('opens widget picker on long-tap with all widgets selectable and replaces the slot', () => {
+  it('enters inline widget edit mode on long-tap with replace buttons and no swap arrows', () => {
     vi.useFakeTimers();
     const onReplaceWidget = vi.fn();
     const props = makeHomeProps({
@@ -296,7 +297,7 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     const speedSlot = container.querySelector('[data-widget-slot="speed_trip"]') as HTMLElement;
     expect(speedSlot).toBeTruthy();
 
-    // Short press does not open picker
+    // Short press does not enter edit mode or open picker
     fireEvent.pointerDown(speedSlot, { button: 0, clientX: 100, clientY: 100 });
     act(() => {
       vi.advanceTimersByTime(300);
@@ -305,6 +306,7 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     act(() => {
       vi.advanceTimersByTime(400);
     });
+    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeNull();
     expect(screen.queryByRole('dialog', { name: 'Выбор виджета' })).toBeNull();
 
     // Drag cancels long press
@@ -313,13 +315,27 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     act(() => {
       vi.advanceTimersByTime(650);
     });
+    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeNull();
     expect(screen.queryByRole('dialog', { name: 'Выбор виджета' })).toBeNull();
 
-    // Real long press opens picker
+    // Real long press enters inline edit mode with floating controls above widgets
     fireEvent.pointerDown(speedSlot, { button: 0, clientX: 100, clientY: 100 });
     act(() => {
       vi.advanceTimersByTime(600);
     });
+
+    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Выбор виджета' })).toBeNull();
+
+    expect(
+      screen.queryByRole('button', {
+        name: /Поменять местами/,
+      }),
+    ).toBeNull();
+
+    // Replace button above widget opens WidgetPickerModal for that slot
+    const replaceSpeedBtn = screen.getByRole('button', { name: 'Замена: Поездка и скорость' });
+    fireEvent.click(replaceSpeedBtn);
 
     const dialog = screen.getByRole('dialog', { name: 'Выбор виджета' });
     expect(dialog).toBeInTheDocument();
@@ -345,15 +361,205 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     expect(contactsOption).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Отмена' })).toBeNull();
 
-    const moveBackBtn = within(dialog).getByRole('button', { name: 'Переместить назад' });
-    fireEvent.click(moveBackBtn);
-    expect(onReplaceWidget).toHaveBeenCalledWith('speed_trip', 'clock_weather');
-
     fireEvent.click(appsOption);
     expect(onReplaceWidget).toHaveBeenCalledWith('speed_trip', 'apps');
     expect(screen.queryByRole('dialog', { name: 'Выбор виджета' })).toBeNull();
+
+    // Edit mode stays open until Done or Escape
+    const doneBtn = screen.getByRole('button', { name: 'Готово' });
+    fireEvent.click(doneBtn);
+    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeNull();
+
+    // Escape also exits edit mode
+    fireEvent.pointerDown(speedSlot, { button: 0, clientX: 100, clientY: 100 });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeNull();
     host.remove();
   });
+
+  it('reorders widgets via shift-insert drag-and-drop inside inline edit mode', () => {
+    vi.useFakeTimers();
+    const onReplaceWidget = vi.fn();
+    const onReorderWidget = vi.fn();
+    const props = makeHomeProps({
+      homePreset: 'bottom-row',
+      homeWidgets: ['media', 'clock_weather', 'speed_trip'],
+    });
+
+    const { container } = render(
+      <HomeView
+        {...props}
+        expandedWidget={null}
+        onToggleExpandWidget={vi.fn()}
+        onReplaceWidget={onReplaceWidget}
+        onReorderWidget={onReorderWidget}
+      />,
+    );
+
+    const mediaSlot = container.querySelector('[data-widget-slot="media"]') as HTMLElement;
+    const clockSlot = container.querySelector('[data-widget-slot="clock_weather"]') as HTMLElement;
+    const speedSlot = container.querySelector('[data-widget-slot="speed_trip"]') as HTMLElement;
+    expect(mediaSlot).toBeTruthy();
+    expect(clockSlot).toBeTruthy();
+    expect(speedSlot).toBeTruthy();
+
+    const makeRect = (left: number) => ({
+      x: left,
+      y: 400,
+      left,
+      right: left + 200,
+      top: 400,
+      bottom: 600,
+      width: 200,
+      height: 200,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(mediaSlot, 'getBoundingClientRect').mockReturnValue(makeRect(0));
+    vi.spyOn(clockSlot, 'getBoundingClientRect').mockReturnValue(makeRect(220));
+    vi.spyOn(speedSlot, 'getBoundingClientRect').mockReturnValue(makeRect(440));
+
+    // Enter inline edit mode via long press
+    fireEvent.pointerDown(mediaSlot, { button: 0, pointerId: 1, clientX: 100, clientY: 500 });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    const editRoot = container.querySelector('[data-widget-edit-mode="true"]');
+    expect(editRoot).toBeTruthy();
+    expect(editRoot).toHaveAttribute('data-gesture-ignore', 'true');
+
+    // Hover highlight in edit mode before dragging
+    fireEvent.pointerEnter(clockSlot);
+    expect(clockSlot).toHaveAttribute('data-widget-hovered', 'true');
+    fireEvent.pointerLeave(clockSlot);
+    expect(clockSlot).not.toHaveAttribute('data-widget-hovered', 'true');
+
+    // Drag media (1) over clock_weather (2) -> clock shifts to slot 1 (-220px), speed stays at slot 3
+    fireEvent.pointerDown(mediaSlot, { button: 0, pointerId: 2, clientX: 100, clientY: 500 });
+    fireEvent.pointerMove(mediaSlot, { pointerId: 2, clientX: 300, clientY: 500 });
+
+    expect(mediaSlot).toHaveAttribute('data-widget-dragging', 'true');
+    expect(clockSlot).toHaveAttribute('data-widget-drop-target', 'true');
+    expect(container.querySelector('[data-widget-target-frame="clock_weather"]')).toBeTruthy();
+    expect(clockSlot).toHaveAttribute('data-widget-preview-swapped', 'true');
+    expect(clockSlot.style.transform).toBe('translate3d(-220px, 0px, 0px)');
+    expect(speedSlot.style.transform).toBe('translate3d(0px, 0px, 0px)');
+    expect(screen.queryByRole('button', { name: 'Замена: Поездка и скорость' })).toBeNull();
+
+    // Continue dragging media (1) over speed_trip (3) -> clock STAYS at slot 1 (-220px), speed shifts to slot 2 (-220px)
+    fireEvent.pointerMove(mediaSlot, { pointerId: 2, clientX: 520, clientY: 500 });
+    expect(speedSlot).toHaveAttribute('data-widget-drop-target', 'true');
+    expect(container.querySelector('[data-widget-target-frame="speed_trip"]')).toBeTruthy();
+    expect(container.querySelector('[data-widget-target-frame="clock_weather"]')).toBeNull();
+    expect(clockSlot).toHaveAttribute('data-widget-preview-swapped', 'true');
+    expect(speedSlot).toHaveAttribute('data-widget-preview-swapped', 'true');
+    expect(clockSlot.style.transform).toBe('translate3d(-220px, 0px, 0px)');
+    expect(speedSlot.style.transform).toBe('translate3d(-220px, 0px, 0px)');
+
+    // Drop commits shift-insert reorder and clears drag indicators while keeping edit mode open
+    fireEvent.pointerUp(mediaSlot, { pointerId: 2, clientX: 520, clientY: 500 });
+    expect(onReorderWidget).toHaveBeenCalledWith('media', 'speed_trip');
+    expect(onReplaceWidget).not.toHaveBeenCalled();
+    expect(mediaSlot).not.toHaveAttribute('data-widget-dragging', 'true');
+    expect(speedSlot).not.toHaveAttribute('data-widget-drop-target', 'true');
+    expect(container.querySelector('[data-widget-target-frame]')).toBeNull();
+    expect(clockSlot).not.toHaveAttribute('data-widget-preview-swapped', 'true');
+    expect(speedSlot).not.toHaveAttribute('data-widget-preview-swapped', 'true');
+    expect(clockSlot.style.transform).toBe('');
+    expect(speedSlot.style.transform).toBe('');
+    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Готово' }));
+    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeNull();
+    expect(container.querySelector('[data-gesture-ignore="true"]')).toBeNull();
+  });
+
+  it('plays settling fly animation on widget drop when motion is enabled', () => {
+    vi.useFakeTimers();
+    const onReorderWidget = vi.fn();
+    const props = makeHomeProps({
+      homePreset: 'bottom-row',
+      homeWidgets: ['media', 'clock_weather', 'speed_trip'],
+    });
+
+    const { container } = render(
+      <HomeView
+        {...props}
+        reduceMotion={false}
+        expandedWidget={null}
+        onToggleExpandWidget={vi.fn()}
+        onReplaceWidget={vi.fn()}
+        onReorderWidget={onReorderWidget}
+      />,
+    );
+
+    const mediaSlot = container.querySelector('[data-widget-slot="media"]') as HTMLElement;
+    const clockSlot = container.querySelector('[data-widget-slot="clock_weather"]') as HTMLElement;
+    const makeRect = (left: number) => ({
+      x: left,
+      y: 400,
+      left,
+      right: left + 200,
+      top: 400,
+      bottom: 600,
+      width: 200,
+      height: 200,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(mediaSlot, 'getBoundingClientRect').mockReturnValue(makeRect(0));
+    vi.spyOn(clockSlot, 'getBoundingClientRect').mockReturnValue(makeRect(220));
+
+    fireEvent.pointerDown(mediaSlot, { button: 0, pointerId: 1, clientX: 100, clientY: 500 });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    fireEvent.pointerDown(mediaSlot, { button: 0, pointerId: 2, clientX: 100, clientY: 500 });
+    fireEvent.pointerMove(mediaSlot, { pointerId: 2, clientX: 300, clientY: 500 });
+    fireEvent.pointerUp(mediaSlot, { pointerId: 2, clientX: 300, clientY: 500 });
+
+    expect(onReorderWidget).toHaveBeenCalledWith('media', 'clock_weather');
+    expect(mediaSlot).toHaveAttribute('data-widget-settling', 'true');
+
+    act(() => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(mediaSlot).not.toHaveAttribute('data-widget-settling', 'true');
+  });
+
+  it('persists reordered home widgets locally in localStorage across reloads', () => {
+    localStorage.clear();
+    const { result, unmount } = renderHook(() => useLocalSettings());
+
+    act(() => {
+      result.current.updateSettings((prev) => ({
+        ...prev,
+        launcherLayout: {
+          ...prev.launcherLayout,
+          homeWidgets: ['clock_weather', 'speed_trip', 'media'],
+        },
+      }));
+    });
+
+    const savedRaw = localStorage.getItem('moondrive_launcher_profile_v1');
+    expect(savedRaw).toBeTruthy();
+    expect(JSON.parse(savedRaw!).launcherLayout.homeWidgets).toEqual([
+      'clock_weather',
+      'speed_trip',
+      'media',
+    ]);
+    unmount();
+
+    const { result: reloaded } = renderHook(() => useLocalSettings());
+    expect(reloaded.current.settings.launcherLayout.homeWidgets).toEqual([
+      'clock_weather',
+      'speed_trip',
+      'media',
+    ]);
+  });
+
 
   it('paginates 6 apps per page with swipe and page controls and launches apps', async () => {
     const onNavigateScreen = vi.fn();
@@ -673,5 +879,119 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
 
     fireEvent.click(within(weatherSection).getByText('+12°'));
     expect(onOpenFullWeather).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves a parking spot with GPS, edits note, opens maps back to car, and confirms clearing', () => {
+    vi.useFakeTimers();
+    const onOpenMaps = vi.fn();
+    const props = makeHomeProps({
+      homePreset: 'bottom-row',
+      homeWidgets: ['parking', 'clock_weather', 'speed_trip'],
+    });
+
+    render(
+      <HomeView
+        {...props}
+        gps={{
+          ...props.gps,
+          available: true,
+          latitude: 43.238949,
+          longitude: 76.889709,
+        }}
+        onOpenMaps={onOpenMaps}
+        expandedWidget={null}
+        onToggleExpandWidget={vi.fn()}
+        onReplaceWidget={vi.fn()}
+      />,
+    );
+
+    const parkingSection = screen.getByRole('region', { name: 'Парковка' });
+    expect(within(parkingSection).getByText('Платная стоянка')).toBeInTheDocument();
+
+    fireEvent.click(within(parkingSection).getByRole('button', { name: 'Запустить таймер' }));
+    const timerValue = within(parkingSection).getByTestId('parking-timer-value');
+    expect(timerValue).toHaveTextContent('00:00');
+    expect(timerValue.className).toContain('text-[40px]');
+    expect(within(parkingSection).queryByText('На стоянке')).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(within(parkingSection).getByTestId('parking-timer-value')).toHaveTextContent('00:05');
+
+    // Navigate back to saved car
+    fireEvent.click(within(parkingSection).getByRole('button', { name: 'К машине' }));
+    expect(onOpenMaps).toHaveBeenCalledTimes(1);
+
+    // Two-tap reset confirmation
+    fireEvent.click(within(parkingSection).getByRole('button', { name: 'Выехал' }));
+    fireEvent.click(within(parkingSection).getByRole('button', { name: 'Точно?' }));
+    expect(within(parkingSection).getByText('Платная стоянка')).toBeInTheDocument();
+  });
+
+  it('shows active warnings pill on HomeView across layouts and opens warnings modal', () => {
+    const onOpenWarnings = vi.fn();
+    const props = makeHomeProps({
+      homePreset: 'three-columns',
+      homeWidgets: ['media', 'vehicle_tpms', 'clock_weather'],
+    });
+
+    render(
+      <HomeView
+        {...props}
+        telemetry={{
+          ...TEST_TELEMETRY,
+          voltage12v: 11.4,
+        }}
+        onOpenWarnings={onOpenWarnings}
+        expandedWidget={null}
+        onToggleExpandWidget={vi.fn()}
+      />,
+    );
+
+    const alertsBtn = screen.getByTestId('home-alerts-button');
+    expect(alertsBtn).toBeInTheDocument();
+    fireEvent.click(alertsBtn);
+    expect(onOpenWarnings).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches home layout scenarios from inline edit mode when onApplyHomeScenario is provided', () => {
+    vi.useFakeTimers();
+    const onApplyHomeScenario = vi.fn();
+    const props = makeHomeProps({
+      homePreset: 'bottom-row',
+      homeWidgets: ['media', 'clock_weather', 'map'],
+    });
+
+    const { container } = render(
+      <HomeView
+        {...props}
+        expandedWidget={null}
+        onToggleExpandWidget={vi.fn()}
+        onReplaceWidget={vi.fn()}
+        onApplyHomeScenario={onApplyHomeScenario}
+      />,
+    );
+
+    const mapSlot = container.querySelector('[data-widget-slot="map"]') as HTMLElement;
+    fireEvent.pointerDown(mapSlot, { button: 0, clientX: 100, clientY: 100 });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+
+    const scenarioGroup = screen.getByRole('group', { name: 'Сценарий главного экрана' });
+    const doneBtn = screen.getByRole('button', { name: 'Готово' });
+    expect(scenarioGroup.parentElement?.className).toContain('flex-col');
+    expect(
+      scenarioGroup.compareDocumentPosition(doneBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(scenarioGroup).getByRole('button', { name: 'Город' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.click(within(scenarioGroup).getByRole('button', { name: 'Парковка' }));
+    expect(onApplyHomeScenario).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'parking', widgets: ['parking', 'weather', 'apps'] }),
+    );
   });
 });

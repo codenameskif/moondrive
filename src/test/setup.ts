@@ -41,8 +41,9 @@ if (typeof window !== 'undefined') {
   if (typeof HTMLCanvasElement !== 'undefined') {
     const noop = () => {};
     const gradientStub = () => ({ addColorStop: noop });
-    HTMLCanvasElement.prototype.getContext = (() =>
-      new Proxy(
+    HTMLCanvasElement.prototype.getContext = ((contextId: string) => {
+      if (contextId !== '2d') return null;
+      return new Proxy(
         {
           createLinearGradient: gradientStub,
           createRadialGradient: gradientStub,
@@ -60,7 +61,8 @@ if (typeof window !== 'undefined') {
             return true;
           },
         },
-      )) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+      );
+    }) as unknown as typeof HTMLCanvasElement.prototype.getContext;
   }
 
   if (typeof HTMLMediaElement !== 'undefined') {

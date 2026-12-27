@@ -99,7 +99,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                 );
           return (
             <div className="space-y-3">
-              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#222222] space-y-2.5">
+              <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222] space-y-2.5">
                 <div className="flex items-center justify-between text-sm font-medium">
                   <span>{t('Яркость экрана')}</span>
                   <span className="font-mono-tabular text-xs font-semibold">
@@ -582,7 +582,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
             }));
           };
           return (
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#222222]">
+            <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222]">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
@@ -621,7 +621,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
         })()}
 
         {/* Имя водителя */}
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#222222] flex items-center justify-between gap-4">
+        <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222] flex items-center justify-between gap-4">
           <label
             htmlFor="driver-name-input"
             className="text-sm font-medium text-zinc-900 dark:text-zinc-100 shrink-0"
@@ -906,7 +906,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
             {t('Производительность')}
           </div>
 
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#222222] flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
+          <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222] flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-sm font-medium">{t('Эффекты')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -936,7 +936,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
             />
           </div>
 
-          <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#222222] flex flex-wrap items-center justify-between gap-3">
+          <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222] flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium">{t('Проверка скорости')}</div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400">

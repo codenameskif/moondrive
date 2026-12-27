@@ -1,21 +1,23 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
-  Bluetooth,
   BluetoothOff,
-  Car,
   ChevronDown,
   ChevronUp,
-  Gauge,
-  Lightbulb,
   LightbulbOff,
-  Moon,
   Play,
   Plus,
-  Sun,
   Trash2,
-  Wifi,
 } from 'lucide-react';
+import {
+  BluetoothSolid,
+  CarSolid,
+  GaugeSolid,
+  LightbulbSolid,
+  MoonSolid,
+  SunSolid,
+  WifiSolid,
+} from '../../icons/SolidIcons';
 import { DEFAULT_SETTINGS } from '../../../data/defaults';
 import {
   describeAutomationAction,
@@ -67,24 +69,24 @@ function getActionOptions(): Array<{ value: AutomationActionType; label: string 
 function renderTriggerIcon(trigger: AutomationTriggerType) {
   switch (trigger) {
     case 'bt_connected':
-      return <Bluetooth className="w-4 h-4 shrink-0" />;
+      return <BluetoothSolid className="w-4 h-4 shrink-0" />;
     case 'bt_disconnected':
       return <BluetoothOff className="w-4 h-4 shrink-0" />;
     case 'headlights_on':
-      return <Lightbulb className="w-4 h-4 shrink-0" />;
+      return <LightbulbSolid className="w-4 h-4 shrink-0" />;
     case 'headlights_off':
       return <LightbulbOff className="w-4 h-4 shrink-0" />;
     case 'speed_above':
     case 'speed_below':
-      return <Gauge className="w-4 h-4 shrink-0" />;
+      return <GaugeSolid className="w-4 h-4 shrink-0" />;
     case 'night_time':
-      return <Moon className="w-4 h-4 shrink-0" />;
+      return <MoonSolid className="w-4 h-4 shrink-0" />;
     case 'day_time':
-      return <Sun className="w-4 h-4 shrink-0" />;
+      return <SunSolid className="w-4 h-4 shrink-0" />;
     case 'obd_connected':
-      return <Car className="w-4 h-4 shrink-0" />;
+      return <CarSolid className="w-4 h-4 shrink-0" />;
     case 'wifi_connected':
-      return <Wifi className="w-4 h-4 shrink-0" />;
+      return <WifiSolid className="w-4 h-4 shrink-0" />;
   }
 }
 

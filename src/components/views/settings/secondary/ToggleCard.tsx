@@ -22,8 +22,8 @@ export const ToggleCard: React.FC<{
       disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
     } ${
       grouped
-        ? `py-3.5 px-1 ${disabled ? '' : 'hover:bg-zinc-900/[0.03] dark:hover:bg-white/[0.03]'}`
-        : `p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] ${
+        ? `py-3.5 px-2 ${disabled ? '' : 'hover:bg-zinc-900/[0.03] dark:hover:bg-white/[0.03]'}`
+        : `px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] ${
             disabled ? '' : 'hover:bg-zinc-100/80 dark:hover:bg-zinc-700/70'
           }`
     }`}

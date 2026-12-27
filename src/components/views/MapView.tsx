@@ -1474,7 +1474,6 @@ export const MapView: React.FC<MapViewProps> = ({
         }}
         className="pointer-events-none absolute top-2 z-10 flex flex-col gap-1.5"
       >
-
         {/* Wrong-Way One-Way Road Warning Banner */}
         {osmRoadInfo?.wrongWay && (
           <div
@@ -1503,53 +1502,6 @@ export const MapView: React.FC<MapViewProps> = ({
             <span className="truncate">{t('Офлайн-режим · кэш карт')}</span>
           </div>
         )}
-
-        {/* Unobtrusive Road Weather Advisory (Rain / Fog / Snow / Storm / Black Ice) */}
-        {roadWeatherAlert &&
-          roadWeatherAlert.kind !== dismissedWeatherKind &&
-          !osmRoadInfo?.wrongWay &&
-          !pickMode && (
-            <div
-              role="status"
-              className={`pointer-events-auto rounded-2xl px-3 py-2 flex items-center gap-2.5 shadow-[0_8px_24px_rgba(15,23,42,0.12)] dark:backdrop-blur-md dark:shadow-[0_10px_28px_rgba(0,0,0,0.38)] ${
-                roadWeatherAlert.kind === 'ice'
-                  ? 'bg-sky-50/95 text-sky-950 dark:bg-sky-950/78 dark:text-sky-100'
-                  : roadWeatherAlert.kind === 'storm'
-                    ? 'bg-indigo-50/95 text-indigo-950 dark:bg-indigo-950/78 dark:text-indigo-100'
-                    : roadWeatherAlert.kind === 'fog'
-                      ? 'bg-amber-50/95 text-amber-950 dark:bg-amber-950/78 dark:text-amber-100'
-                      : 'bg-white text-zinc-900 dark:bg-[#0d1118]/76 dark:text-zinc-100'
-              }`}
-            >
-              {roadWeatherAlert.kind === 'ice' ? (
-                <Snowflake className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-300" />
-              ) : roadWeatherAlert.kind === 'storm' ? (
-                <CloudLightning className="w-4 h-4 shrink-0 text-indigo-500 dark:text-indigo-300" />
-              ) : roadWeatherAlert.kind === 'fog' ? (
-                <CloudFog className="w-4 h-4 shrink-0 text-amber-500 dark:text-amber-300" />
-              ) : roadWeatherAlert.kind === 'snow' ? (
-                <CloudSnow className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-300" />
-              ) : (
-                <CloudRainSolid className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-300" />
-              )}
-              <div className="min-w-0 flex-1 leading-tight">
-                <div className="text-xs font-bold truncate">
-                  {getRoadWeatherAlertCopy(roadWeatherAlert.kind).title}
-                </div>
-                <div className="text-[11px] opacity-80 truncate">
-                  {getRoadWeatherAlertCopy(roadWeatherAlert.kind).hint}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDismissedWeatherKind(roadWeatherAlert.kind)}
-                aria-label={t('Скрыть предупреждение')}
-                className="w-7 h-7 rounded-lg flex items-center justify-center opacity-70 hover:opacity-100 hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
 
         {/* Pick / Assign Shortcut Mode Banner */}
         {pickMode && (
@@ -1803,7 +1755,7 @@ export const MapView: React.FC<MapViewProps> = ({
       >
         <div
           ref={searchContainerRef}
-          className="flex flex-col items-start gap-1.5 min-w-0 flex-1 max-w-[390px]"
+          className="flex flex-col items-start gap-1.5 min-w-0 flex-1 max-w-[430px]"
         >
           {signToast && (
             <div
@@ -1820,6 +1772,54 @@ export const MapView: React.FC<MapViewProps> = ({
               )}
             </div>
           )}
+
+          {/* Unobtrusive Road Weather Advisory (docked bottom-left above search / route card) */}
+          {roadWeatherAlert &&
+            roadWeatherAlert.kind !== dismissedWeatherKind &&
+            !osmRoadInfo?.wrongWay &&
+            !pickMode && (
+              <div
+                role="status"
+                data-testid="road-weather-alert"
+                className={`pointer-events-auto w-full rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-[0_8px_24px_rgba(15,23,42,0.12)] dark:backdrop-blur-md dark:shadow-[0_10px_28px_rgba(0,0,0,0.38)] ${
+                  roadWeatherAlert.kind === 'ice'
+                    ? 'bg-sky-50/95 text-sky-950 dark:bg-sky-950/85 dark:text-sky-100'
+                    : roadWeatherAlert.kind === 'storm'
+                      ? 'bg-indigo-50/95 text-indigo-950 dark:bg-indigo-950/85 dark:text-indigo-100'
+                      : roadWeatherAlert.kind === 'fog'
+                        ? 'bg-amber-50/95 text-amber-950 dark:bg-amber-950/85 dark:text-amber-100'
+                        : 'bg-white text-zinc-900 dark:bg-[#0d1118]/85 dark:text-zinc-100'
+                }`}
+              >
+                {roadWeatherAlert.kind === 'ice' ? (
+                  <Snowflake className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-300" />
+                ) : roadWeatherAlert.kind === 'storm' ? (
+                  <CloudLightning className="w-4 h-4 shrink-0 text-indigo-500 dark:text-indigo-300" />
+                ) : roadWeatherAlert.kind === 'fog' ? (
+                  <CloudFog className="w-4 h-4 shrink-0 text-amber-500 dark:text-amber-300" />
+                ) : roadWeatherAlert.kind === 'snow' ? (
+                  <CloudSnow className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-300" />
+                ) : (
+                  <CloudRainSolid className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-300" />
+                )}
+                <div className="min-w-0 flex-1 leading-tight">
+                  <div className="text-xs font-bold truncate">
+                    {getRoadWeatherAlertCopy(roadWeatherAlert.kind).title}
+                  </div>
+                  <div className="text-[11px] opacity-80 truncate">
+                    {getRoadWeatherAlertCopy(roadWeatherAlert.kind).hint}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDismissedWeatherKind(roadWeatherAlert.kind)}
+                  aria-label={t('Скрыть предупреждение')}
+                  className="w-7 h-7 rounded-lg flex items-center justify-center opacity-70 hover:opacity-100 hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
           {/* Unified Search Card (docked bottom-left, expands upward above pill) */}
           {(!destination || searchOpen || Boolean(assigningShortcutId)) && (
@@ -2045,32 +2045,36 @@ export const MapView: React.FC<MapViewProps> = ({
                 );
               })()}
 
-              <div className="flex items-center gap-2">
-                <div className="w-9 h-9 rounded-full bg-[var(--accent-color)] flex items-center justify-center shrink-0 shadow-[0_4px_12px_-2px_rgba(0,0,0,0.28)]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-12 h-12 rounded-full bg-[var(--accent-color)] flex items-center justify-center shrink-0 shadow-[0_6px_16px_-2px_rgba(0,0,0,0.32)]">
                   <ManeuverGlyph
                     maneuver={guidance?.nextManeuver ?? activeRoute?.nextManeuver ?? null}
-                    className="w-5 h-5 text-white"
+                    className="w-7 h-7 text-white"
                   />
                 </div>
                 <div className="flex-1 min-w-0 leading-tight">
-                  <div className="flex items-baseline gap-1 min-w-0">
-                    {guidance?.distanceToNextTurnM !== null && guidance?.distanceToNextTurnM !== undefined && !guidance.arrived && (
-                      <span className="text-[13px] font-extrabold text-[var(--accent-color)] font-mono-tabular shrink-0">
-                        {t('через {}', formatRouteDistance(guidance.distanceToNextTurnM))}
-                      </span>
-                    )}
-                    <span className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                      {guidance?.arrived
-                        ? t('Вы прибываете в пункт назначения')
-                        : guidance?.nextManeuver
-                          ? guidance.nextManeuver.label
-                          : destination.name}
-                    </span>
+                  {guidance?.distanceToNextTurnM !== null && guidance?.distanceToNextTurnM !== undefined && !guidance.arrived && (
+                    <div
+                      data-testid="route-turn-distance"
+                      className="text-[14px] font-black text-[var(--accent-color)] font-mono-tabular leading-tight"
+                    >
+                      {t('через {}', formatRouteDistance(guidance.distanceToNextTurnM))}
+                    </div>
+                  )}
+                  <div
+                    data-testid="route-turn-label"
+                    className="text-[14px] font-normal text-zinc-900 dark:text-zinc-100 leading-snug break-words"
+                  >
+                    {guidance?.arrived
+                      ? t('Вы прибываете в пункт назначения')
+                      : guidance?.nextManeuver
+                        ? guidance.nextManeuver.label
+                        : destination.name}
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 font-mono-tabular min-w-0">
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[12px] font-normal text-zinc-600 dark:text-zinc-300 font-mono-tabular min-w-0">
                     {rerouting ? (
                       <span className="font-sans text-[var(--accent-color)] flex items-center gap-1 min-w-0">
-                        <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                         <span className="truncate">{t('Перестроение маршрута...')}</span>
                       </span>
                     ) : activeRoute && guidance ? (
@@ -2098,12 +2102,12 @@ export const MapView: React.FC<MapViewProps> = ({
                       (guidance.distanceAfterNextTurnM ?? Number.POSITIVE_INFINITY) <= 400 && (
                         <span
                           title={guidance.followingManeuver.label}
-                          className="ml-auto hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-zinc-200/75 dark:bg-white/10 text-zinc-700 dark:text-zinc-200 font-sans text-[10px] font-bold shrink-0"
+                          className="ml-auto hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-200/75 dark:bg-white/10 text-zinc-700 dark:text-zinc-200 font-sans text-[11px] font-bold shrink-0"
                         >
                           <span className="opacity-70">{t('затем')}</span>
                           <ManeuverGlyph
                             maneuver={guidance.followingManeuver}
-                            className="w-3 h-3 text-current shrink-0"
+                            className="w-3.5 h-3.5 text-current shrink-0"
                           />
                         </span>
                       )}

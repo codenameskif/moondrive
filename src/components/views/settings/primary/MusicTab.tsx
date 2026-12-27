@@ -1,15 +1,23 @@
 import React, { useState } from "react";
-import { Bell, CheckCircle2, Music2, Navigation, Phone } from "lucide-react";
+import { Bell, CheckCircle2, Navigation, Phone } from "lucide-react";
 import { QUICK_MUSIC_OPTIONS } from "../../../../data/settingsCatalog";
-import type { LauncherSettings, SpeedVolumeSourceMode } from "../../../../types/launcher";
+import type {
+  LauncherSettings,
+  ParkingAlertSound,
+  SpeedVolumeSourceMode,
+} from "../../../../types/launcher";
 import type { NativePermissionsSnapshot } from "../../../../types/nativeBridge";
 import type { DuckingReason, DuckingState } from "../../../../utils/audioDucking";
 import { t, useLang } from "../../../../utils/i18n";
-import { playHazardAlertBeep } from "../../../../utils/soundAlert";
+import {
+  playHazardAlertBeep,
+  playParkingTimerAlertSound,
+} from "../../../../utils/soundAlert";
 import type { SpeedVolumeStatus } from "../../../../utils/speedVolume";
 import { convertSpeedValue, speedUnitLabel } from "../../../../utils/units";
 import { SegmentedSwitch } from "../../../SegmentedSwitch";
 import { ToggleSlider } from "../../../ToggleSlider";
+import { MusicNoteSolid } from "../../../icons/SolidIcons";
 import { ToggleCard } from "../secondary/ToggleCard";
 
 export interface MusicTabProps {
@@ -125,7 +133,7 @@ export const MusicTab = React.memo<MusicTabProps>(({
           };
 
           return (
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5">
+            <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5">
               <div className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
                 {t('Для перехвата музыки, радио и обложек в Android APK требуется системный доступ «Особые разрешения → Доступ к уведомлениям». В браузерной версии работают локальные аудиофайлы и встроенное радио.')}
               </div>
@@ -158,8 +166,8 @@ export const MusicTab = React.memo<MusicTabProps>(({
         })()}
       </div>
 
-      {/* Раздельная громкость источников, ducking и компенсация от скорости */}
-      <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
+      {/* Раздельная громкость источников */}
+      <div className="space-y-3 pt-5 border-t border-zinc-200/80 dark:border-zinc-700/80">
         <div>
           <div className="text-sm font-semibold">{t('Раздельная громкость источников')}</div>
           <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -167,46 +175,48 @@ export const MusicTab = React.memo<MusicTabProps>(({
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3.5">
+        <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3.5">
           {[
             {
               key: 'volume' as const,
               label: t('Медиа'),
               hint: t('Музыка, радио и внешние плееры'),
               value: settings.audioSettings.volume,
-              icon: <Music2 className="w-4 h-4 shrink-0 text-[var(--accent-color)]" />,
+              icon: <MusicNoteSolid className="w-4 h-4 shrink-0 text-[var(--accent-color)]" />,
             },
             {
               key: 'navVolume' as const,
               label: t('Подсказки навигации'),
               hint: t('Голосовые манёвры и камеры'),
               value: settings.audioSettings.navVolume ?? 75,
-              icon: <Navigation className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-400" />,
+              icon: <Navigation className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-400" fill="currentColor" />,
             },
             {
               key: 'callVolume' as const,
               label: t('Звонки (Bluetooth)'),
               hint: t('Громкая связь HFP во время вызова'),
               value: settings.audioSettings.callVolume ?? 80,
-              icon: <Phone className="w-4 h-4 shrink-0 text-emerald-500 dark:text-emerald-400" />,
+              icon: <Phone className="w-4 h-4 shrink-0 text-emerald-500 dark:text-emerald-400" fill="currentColor" />,
             },
             {
               key: 'systemVolume' as const,
               label: t('Системные звуки'),
               hint: t('Клики, предупреждения OBD и скорости'),
               value: settings.audioSettings.systemVolume ?? 50,
-              icon: <Bell className="w-4 h-4 shrink-0 text-amber-500 dark:text-amber-400" />,
+              icon: <Bell className="w-4 h-4 shrink-0 text-amber-500 dark:text-amber-400" fill="currentColor" />,
               testAction: playHazardAlertBeep,
             },
           ].map((ch, idx) => (
             <div
               key={ch.key}
-              className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 ${
-                idx > 0 ? 'pt-3 border-t border-zinc-200/70 dark:border-zinc-700/70' : ''
+              className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 ${
+                idx > 0 ? 'pt-3.5 border-t border-zinc-200/70 dark:border-zinc-700/70' : ''
               }`}
             >
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                {ch.icon}
+              <div className="flex items-center gap-4 min-w-0 flex-1">
+                <span className="w-5 flex items-center justify-center shrink-0">
+                  {ch.icon}
+                </span>
                 <div className="min-w-0">
                   <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
                     {ch.label}
@@ -247,8 +257,13 @@ export const MusicTab = React.memo<MusicTabProps>(({
             </div>
           ))}
         </div>
+      </div>
 
-        {/* Приглушение музыки (ducking) */}
+      {/* Приглушение музыки (ducking) */}
+      <div className="space-y-3 pt-5 border-t border-zinc-200/80 dark:border-zinc-700/80">
+        <div>
+          <div className="text-sm font-semibold">{t('Приглушение музыки (ducking)')}</div>
+        </div>
         <ToggleCard
           label={t('Приглушение музыки (ducking)')}
           hint={t('Плавно убавляет музыку во время голосовых подсказок навигации и при включении заднего хода')}
@@ -273,7 +288,7 @@ export const MusicTab = React.memo<MusicTabProps>(({
                 ? t('Активно: подсказка навигации')
                 : t('Ожидание события');
           return (
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3.5">
+            <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3.5">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
@@ -382,6 +397,66 @@ export const MusicTab = React.memo<MusicTabProps>(({
             </div>
           );
         })()}
+      </div>
+
+      {/* Оповещение парковки */}
+      <div
+        data-no-global-click-sound="true"
+        className="space-y-3 pt-5 border-t border-zinc-200/80 dark:border-zinc-700/80"
+      >
+        <div>
+          <div className="text-sm font-semibold">{t('Оповещение парковки')}</div>
+        </div>
+        <ToggleCard
+          label={t('Сигнал окончания парковки')}
+          hint={t('Звуковое оповещение, когда оплаченное время стоянки истечёт')}
+          checked={settings.audioSettings.parkingAlertEnabled !== false}
+          onChange={(v) => {
+            onUpdateSettings((p) => ({
+              ...p,
+              audioSettings: { ...p.audioSettings, parkingAlertEnabled: v },
+            }));
+            if (v) {
+              playParkingTimerAlertSound(
+                settings.audioSettings.parkingAlertSound ?? 'chime',
+                true,
+              );
+            }
+          }}
+        />
+
+        {settings.audioSettings.parkingAlertEnabled !== false && (
+          <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
+            <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              {t('Мелодия сигнала')}
+            </div>
+            <SegmentedSwitch<ParkingAlertSound>
+              value={settings.audioSettings.parkingAlertSound ?? 'chime'}
+              options={[
+                { value: 'chime', label: t('Перезвон') },
+                { value: 'bell', label: t('Колокольчик') },
+                { value: 'radar', label: t('Радар') },
+                { value: 'gentle', label: t('Мягкий') },
+              ]}
+              onChange={(parkingAlertSound) => {
+                onUpdateSettings((p) => ({
+                  ...p,
+                  audioSettings: { ...p.audioSettings, parkingAlertSound },
+                }));
+                playParkingTimerAlertSound(parkingAlertSound, true);
+              }}
+              size="sm"
+              ariaLabel={t('Мелодия сигнала')}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Компенсация громкости от скорости */}
+      <div className="space-y-3 pt-5 border-t border-zinc-200/80 dark:border-zinc-700/80">
+        <div>
+          <div className="text-sm font-semibold">{t('Компенсация громкости от скорости')}</div>
+        </div>
         <ToggleCard
           label={t('Компенсация громкости от скорости')}
           hint={t('Плавная автоподстройка громкости на скорости по данным CAN, OBD или GPS')}
@@ -427,7 +502,7 @@ export const MusicTab = React.memo<MusicTabProps>(({
           ];
 
           return (
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3.5">
+            <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3.5">
               {/* Live status readout */}
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-zinc-200/80 dark:border-zinc-700">
                 <div className="min-w-0">
@@ -570,7 +645,7 @@ export const MusicTab = React.memo<MusicTabProps>(({
       </div>
 
       {/* Приложение для кнопки «Музыка» */}
-      <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
+      <div className="space-y-3 pt-5 border-t border-zinc-200/80 dark:border-zinc-700/80">
         <div>
           <div className="text-sm font-semibold">{t('Приложение для кнопки «Музыка»')}</div>
           <div className="text-xs text-zinc-500 dark:text-zinc-400">

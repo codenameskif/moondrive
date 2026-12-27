@@ -135,7 +135,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
         />
 
         <div
-          className={`p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3 car-transition ${
+          className={`px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3 car-transition ${
             safety.speedLimitAlert ? '' : 'opacity-50 pointer-events-none select-none'
           }`}
           aria-disabled={!safety.speedLimitAlert}
@@ -249,7 +249,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
               const roadLimitActive = roadAssistOn && (safety.osmUseRoadLimit ?? true);
               return (
                 <div
-                  className={`p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3 car-transition ${
+                  className={`px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3 car-transition ${
                     roadLimitActive ? '' : 'opacity-50 pointer-events-none select-none'
                   }`}
                   aria-disabled={!roadLimitActive}
@@ -285,7 +285,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
               const hazardAlertsOn = roadAssistOn && (safety.osmHazardAlertsEnabled ?? true);
               const hazardSoundActive = hazardAlertsOn && (safety.osmHazardSoundEnabled ?? true);
               return (
-                <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
+                <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-sm font-medium">
@@ -410,7 +410,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
             }`}
             aria-disabled={!(safety.fatigueAlertEnabled ?? true)}
           >
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
+            <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-sm font-medium">{t('Интервал до отдыха')}</div>
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -435,7 +435,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
               />
             </div>
 
-            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
+            <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-sm font-medium">{t('Сокращать интервал ночью')}</div>
@@ -713,7 +713,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
         </div>
 
         {/* Журнал событий */}
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5">
+        <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold">{t('Журнал событий ({})', obdEvents.length)}</span>
             {confirmAction === 'clear-obd-events' && obdEvents.length > 0 ? (

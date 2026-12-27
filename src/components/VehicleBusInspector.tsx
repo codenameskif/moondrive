@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Layers, Radio } from 'lucide-react';
+import { CpuSolid, RadioSolid } from './icons/SolidIcons';
 import { useVehicleBusSnapshot } from '../contexts/VehicleBusContext';
 import {
   VEHICLE_KEY_LIST,
@@ -94,11 +94,11 @@ export const VehicleBusInspector: React.FC = () => {
   const totalLive = Object.keys(snapshot.entries).length;
 
   return (
-    <div className="space-y-3">
-      <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
+    <div className="space-y-4">
+      <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Layers className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
+            <CpuSolid className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
             <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               {t('Единая шина данных (Vehicle Bus)')}
             </span>
@@ -108,18 +108,18 @@ export const VehicleBusInspector: React.FC = () => {
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mr-1 inline-flex items-center gap-1">
-            <Radio className="w-3.5 h-3.5" />
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 inline-flex items-center gap-1.5">
+            <RadioSolid className="w-3.5 h-3.5" />
             {t('Источники:')}
           </span>
           {snapshot.sources.length === 0 ? (
-            <span className="text-[11px] text-zinc-400">{t('Нет активных источников')}</span>
+            <span className="text-xs text-zinc-400">{t('Нет активных источников')}</span>
           ) : (
             snapshot.sources.map((src) => (
               <span
                 key={src.id}
-                className="px-2 py-0.5 rounded-md text-[11px] font-mono-tabular font-semibold bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-600 text-zinc-700 dark:text-zinc-200"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-mono-tabular font-semibold bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-600 text-zinc-700 dark:text-zinc-200"
                 title={formatSourceKind(src.kind)}
               >
                 {src.label} · {src.kind}
@@ -129,7 +129,7 @@ export const VehicleBusInspector: React.FC = () => {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-2">
         {DOMAIN_ORDER.map((domain) => {
           const active = domainFilter === domain;
           return (
@@ -137,10 +137,10 @@ export const VehicleBusInspector: React.FC = () => {
               key={domain}
               type="button"
               onClick={() => setDomainFilter(domain)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold car-transition cursor-pointer border ${
+              className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold car-transition cursor-pointer border ${
                 active
                   ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
-                  : 'bg-white dark:bg-[#2A2D36] text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-[#333742]'
+                  : 'bg-zinc-50 dark:bg-[#333742] text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-[#3a3e4b]'
               }`}
             >
               {getDomainLabel(domain)}
@@ -150,11 +150,11 @@ export const VehicleBusInspector: React.FC = () => {
       </div>
 
       {liveEntries.length === 0 ? (
-        <div className="p-6 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-center text-xs text-zinc-500 dark:text-zinc-400">
+        <div className="p-5 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-center text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
           {t('Нет живых сигналов в выбранном домене. Подключите OBD-II, GPS или запустите Демо.')}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {liveEntries.map((entry) => {
             const def = VEHICLE_KEYS[entry.key as VehicleKeyId];
             const ageSec = Math.max(0, Math.round((snapshot.updatedAt - entry.updatedAt) / 1000));
@@ -169,20 +169,20 @@ export const VehicleBusInspector: React.FC = () => {
             return (
               <div
                 key={entry.key}
-                className="p-2.5 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 flex flex-col gap-1"
+                className="px-3.5 py-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-col justify-between gap-2"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-tabular text-[11px] font-bold text-zinc-900 dark:text-zinc-100 truncate">
+                  <span className="font-mono-tabular text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                     {entry.key}
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-[#333742] text-[10px] font-mono-tabular font-semibold text-zinc-600 dark:text-zinc-300 shrink-0">
+                  <span className="px-1.5 py-0.5 rounded-md bg-white dark:bg-[#2A2D36] border border-zinc-200/80 dark:border-zinc-600/80 text-[10px] font-mono-tabular font-semibold text-zinc-600 dark:text-zinc-300 shrink-0">
                     {entry.source.label}
                   </span>
                 </div>
-                <div className="text-sm font-mono-tabular font-bold text-zinc-900 dark:text-zinc-50 truncate">
+                <div className="text-base font-mono-tabular font-bold leading-none text-zinc-900 dark:text-zinc-50 truncate">
                   {formatBusValue(entry)}
                 </div>
-                <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-500 dark:text-zinc-400">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
                   <span className={`font-semibold uppercase ${qualityCls}`}>
                     {entry.quality}
                   </span>

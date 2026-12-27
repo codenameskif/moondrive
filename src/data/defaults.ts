@@ -123,6 +123,8 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     duckingLevelPct: 25,
     duckingOnNav: true,
     duckingOnReverse: true,
+    parkingAlertEnabled: true,
+    parkingAlertSound: 'chime',
     brightness: 70,
     eqPreset: 'flat',
     eqBands: [0, 0, 0, 0, 0],
@@ -175,6 +177,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
       maintenance: 'compact',
       vehicle_health: 'compact',
       map: 'compact',
+      parking: 'compact',
     },
     showMapTile: false,
     showHomeCompass: false,
@@ -416,6 +419,7 @@ export const WIDGET_CATALOG: Record<WidgetId, { title: string; subtitle: string 
   maintenance: { title: 'Ближайшее ТО', subtitle: 'Контроль масла, резины, сервиса и напоминаний по пробегу' },
   vehicle_health: { title: 'Здоровье авто', subtitle: 'Интегральная оценка систем: ЭБУ, АКБ, ОЖ, масло, шины и смесь' },
   map: { title: 'Карта', subtitle: 'Живая мини-карта, трек скорости, улица и маршрут' },
+  parking: { title: 'Парковка', subtitle: 'Таймер стоянки, заметка места и возврат к авто по GPS' },
 };
 
 export const DOCK_CATALOG: Record<BuiltinDockItemId, { label: string; sub: string }> = {

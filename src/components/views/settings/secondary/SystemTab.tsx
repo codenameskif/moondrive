@@ -205,7 +205,7 @@ export const SystemTab: React.FC<SystemTabProps> = ({
 
             {/* Демо-поездка */}
             <div className="space-y-2.5 pt-4 border-t border-zinc-200/80 dark:border-zinc-700/80">
-              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#222222] flex flex-wrap items-center justify-between gap-3">
+              <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222] flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
                   <Navigation className="w-4 h-4 text-[var(--accent-color)] shrink-0 mt-0.5" />
                   <div className="min-w-0">
@@ -245,7 +245,7 @@ export const SystemTab: React.FC<SystemTabProps> = ({
               <button
                 type="button"
                 onClick={() => onRequestDefaultLauncher()}
-                className="w-full min-h-[56px] p-3.5 rounded-xl bg-zinc-50 dark:bg-[#222222] flex items-center justify-between gap-3 text-left cursor-pointer"
+                className="w-full min-h-[56px] px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222] flex items-center justify-between gap-3 text-left cursor-pointer"
               >
                 <div>
                   <div className="text-sm font-medium">{t('Лаунчер по умолчанию (HOME)')}</div>

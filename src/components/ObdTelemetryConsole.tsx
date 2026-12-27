@@ -1,13 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
-  Bluetooth,
   CheckCircle2,
   Copy,
   Download,
   FlaskConical,
-  Layers,
   Minus,
   OctagonAlert,
   Play,
@@ -22,10 +19,15 @@ import {
   TrendingDown,
   TrendingUp,
   Usb,
-  Wifi,
-  Wrench,
   X,
 } from 'lucide-react';
+import {
+  BluetoothSolid,
+  CpuSolid,
+  GaugeSolid,
+  WifiSolid,
+  WrenchSolid,
+} from './icons/SolidIcons';
 import { DEFAULT_CUSTOM_PID_PRESETS } from '../data/settingsCatalog';
 import type {
   CanBusStatus,
@@ -426,7 +428,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
           : 'text-zinc-600 dark:text-zinc-400';
 
     return (
-      <div key={`${keyPrefix}-${guide.code}`} className={`p-3.5 rounded-xl border ${cardTone} space-y-2.5`}>
+      <div key={`${keyPrefix}-${guide.code}`} className={`p-4 rounded-2xl border ${cardTone} space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="font-mono-tabular text-sm font-bold text-zinc-900 dark:text-zinc-100">
@@ -496,14 +498,14 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
   const renderDtcGroup = (title: string, modeHint: string, codes: string[]) => {
     if (!codes.length) return null;
     return (
-      <div className="space-y-2">
+      <div className="space-y-3">
         <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-          <span className="font-semibold text-zinc-800 dark:text-zinc-200">{title}</span>
+          <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{title}</span>
           <span className="font-mono-tabular">
             {modeHint} · {codes.length}
           </span>
         </div>
-        <div className="space-y-2">
+        <div className="space-y-3">
           {codes.map((code) => renderDtcGuideCard(getDtcDetailedGuide(code), title))}
         </div>
       </div>
@@ -514,8 +516,8 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
     <div className="flex flex-col h-full min-h-0 gap-2.5 sm:gap-3">
       {/* Header Control Bar */}
       <div className="shrink-0 flex flex-wrap min-[600px]:flex-nowrap items-center justify-between gap-2 sm:gap-3 pb-2.5 border-b border-zinc-200 dark:border-zinc-700">
-        <div className="flex-1 min-w-0 flex items-center gap-2.5">
-          <Activity className="w-5 h-5 text-[var(--accent-color)] shrink-0" />
+        <div className="flex-1 min-w-0 flex items-center gap-3.5">
+          <GaugeSolid className="w-5 h-5 text-[var(--accent-color)] shrink-0" />
           <div className="min-w-0 flex-1">
             <div className="text-sm sm:text-base font-display font-semibold text-zinc-900 dark:text-zinc-100 truncate">
               {t('Диагностика OBD-II и телеметрия')}
@@ -568,7 +570,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 onClick={onConnectBleObd}
                 className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Bluetooth className="w-3.5 h-3.5 shrink-0" />
+                <BluetoothSolid className="w-3.5 h-3.5 shrink-0" />
                 BLE
               </button>
               {onConnectWifiObd && (
@@ -577,7 +579,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                   onClick={onConnectWifiObd}
                   className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Wifi className="w-3.5 h-3.5 shrink-0" />
+                  <WifiSolid className="w-3.5 h-3.5 shrink-0" />
                   Wi-Fi
                 </button>
               )}
@@ -643,8 +645,8 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
         <aside className="flex flex-row min-[480px]:flex-col gap-1 p-1.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 overflow-x-auto min-[480px]:overflow-x-hidden min-[480px]:overflow-y-auto car-scroll shrink-0">
           {(
             [
-              { id: 'live', label: t('Датчики'), icon: <Activity className="w-4 h-4 shrink-0" /> },
-              { id: 'bus', label: t('Шина данных'), icon: <Layers className="w-4 h-4 shrink-0" /> },
+              { id: 'live', label: t('Датчики'), icon: <GaugeSolid className="w-4 h-4 shrink-0" /> },
+              { id: 'bus', label: t('Шина данных'), icon: <CpuSolid className="w-4 h-4 shrink-0" /> },
               {
                 id: 'dtc',
                 label: isConnected ? t('Ошибки DTC ({})', totalDtcCount) : t('Ошибки DTC'),
@@ -653,7 +655,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
               {
                 id: 'custom',
                 label: t('Свои PID ({})', customPids.length),
-                icon: <Wrench className="w-4 h-4 shrink-0" fill="currentColor" />,
+                icon: <WrenchSolid className="w-4 h-4 shrink-0" />,
               },
               {
                 id: 'log',
@@ -717,11 +719,11 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
             />
 
             {/* Quick Summary Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs font-mono-tabular">
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono-tabular">
+              <div className="px-3.5 py-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
                 <div className="text-zinc-500 dark:text-zinc-400">Check Engine (MIL)</div>
                 <div
-                  className={`text-sm font-semibold mt-1 ${
+                  className={`text-sm font-bold leading-snug mt-1 ${
                     obdState.mil?.on
                       ? 'text-amber-600 dark:text-amber-400'
                       : obdState.mil
@@ -736,36 +738,36 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                     : '—'}
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
+              <div className="px-3.5 py-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
                 <div className="text-zinc-500 dark:text-zinc-400">{t('Пробег (ЭБУ)')}</div>
-                <div className="text-sm font-semibold mt-1 text-zinc-900 dark:text-zinc-100">
+                <div className="text-sm font-bold leading-snug mt-1 text-zinc-900 dark:text-zinc-100">
                   {obdState.values.odo != null
                     ? t('{} км', formatNumber(Math.round(obdState.values.odo)))
                     : '—'}
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
+              <div className="px-3.5 py-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
                 <div className="text-zinc-500 dark:text-zinc-400">{t('Мгновенный расход')}</div>
-                <div className="text-sm font-semibold mt-1 text-zinc-900 dark:text-zinc-100">
+                <div className="text-sm font-bold leading-snug mt-1 text-zinc-900 dark:text-zinc-100">
                   {obdState.values.cons != null ? t('{} л/100км', obdState.values.cons.toFixed(1)) : '—'}
                 </div>
               </div>
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
+              <div className="px-3.5 py-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700">
                 <div className="text-zinc-500 dark:text-zinc-400">{t('Давление масла')}</div>
-                <div className="text-sm font-semibold mt-1 text-zinc-900 dark:text-zinc-100">
+                <div className="text-sm font-bold leading-snug mt-1 text-zinc-900 dark:text-zinc-100">
                   {obdState.values.oilp != null ? t('{} бар', obdState.values.oilp.toFixed(2)) : '—'}
                 </div>
               </div>
             </div>
 
             {/* Early Parameter Drift Monitoring (Pre-Check Engine) */}
-            <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="space-y-0.5 min-w-0">
-                  <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                     {t('Ранний контроль дрейфа (до Check Engine)')}
                   </div>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-snug">
                     {t('Отслеживает скрытую просадку бортсети и рост температуры после прогрева ещё до пороговых тревог.')}
                   </p>
                 </div>
@@ -785,7 +787,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                           key={item.id}
                           type="button"
                           onClick={() => onChangeDemoScenario(item.id)}
-                          className={`min-h-[36px] px-2.5 rounded-lg text-[11px] font-semibold car-transition cursor-pointer ${
+                          className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold car-transition cursor-pointer ${
                             active
                               ? 'text-white'
                               : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100'
@@ -805,11 +807,11 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
               </div>
 
               {driftReport.activeFindings.length > 0 && (
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {driftReport.activeFindings.map((finding) => (
                     <div
                       key={finding.id}
-                      className={`p-3 rounded-xl border space-y-1 ${
+                      className={`p-3.5 rounded-xl border space-y-1.5 ${
                         finding.severity === 'crit'
                           ? 'border-red-500/40 bg-red-500/8'
                           : 'border-amber-500/40 bg-amber-500/8'
@@ -844,7 +846,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 {driftReport.channels.map((ch) => {
                   const statusTone =
                     ch.status === 'crit' || ch.status === 'threshold'
@@ -863,7 +865,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                     <div
                       key={ch.channel}
                       title={ch.detail}
-                      className={`p-2.5 rounded-xl bg-white dark:bg-[#2A2D36] border ${cellBorder} space-y-1`}
+                      className={`px-3.5 py-3 rounded-xl bg-white dark:bg-[#2A2D36] border ${cellBorder} flex flex-col justify-between gap-1.5`}
                     >
                       <div className="flex items-center justify-between gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
                         <span className="truncate">{ch.label}</span>
@@ -908,7 +910,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 return (
                   <div
                     key={k}
-                    className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-2 ${
+                    className={`p-4 rounded-2xl border flex flex-col justify-between gap-2.5 ${
                       lvl === 'bad'
                         ? 'border-red-500/45 bg-red-500/5'
                         : lvl === 'warn'
@@ -917,7 +919,9 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="text-xs text-zinc-500 dark:text-zinc-400">{t(def.n)}</span>
+                      <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300 leading-snug">
+                        {t(def.n)}
+                      </span>
                       {lvl !== 'ok' && (
                         <span
                           className={`text-[11px] font-semibold shrink-0 ${
@@ -931,10 +935,12 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                       )}
                     </div>
                     <div className="flex items-baseline gap-1.5 font-mono-tabular">
-                      <span className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">
+                      <span className="text-3xl font-bold leading-none text-zinc-900 dark:text-zinc-100">
                         {formatPidVal(k, rawVal)}
                       </span>
-                      <span className="text-xs text-zinc-500 dark:text-zinc-400">{getPidUnit(k)}</span>
+                      <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                        {getPidUnit(k)}
+                      </span>
                     </div>
                     <SparklineSvg
                       data={hist}
@@ -954,11 +960,11 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
 
             {/* Active Custom PIDs */}
             {customPids.some((p) => p.enabled) && (
-              <div className="space-y-2">
-                <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              <div className="space-y-3">
+                <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   {t('Активные пользовательские PID')}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {customPids
                     .filter((p) => p.enabled)
                     .map((cp) => {
@@ -972,17 +978,19 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                       return (
                         <div
                           key={cp.id}
-                          className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-1.5"
+                          className="px-3.5 py-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-col justify-between gap-2"
                         >
                           <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                            <span className="font-medium text-zinc-700 dark:text-zinc-300 truncate">
                               {displayName}
                             </span>
-                            <span className="font-mono-tabular text-zinc-400 shrink-0">{cp.cmd}</span>
+                            <span className="font-mono-tabular text-[11px] text-zinc-400 shrink-0">{cp.cmd}</span>
                           </div>
-                          <div className="font-mono-tabular text-lg font-bold text-zinc-900 dark:text-zinc-100">
-                            {val != null && Number.isFinite(val) ? val.toFixed(cp.decimals) : '—'}{' '}
-                            <span className="text-xs font-normal text-zinc-500">{displayUnit}</span>
+                          <div className="flex items-baseline gap-1 font-mono-tabular">
+                            <span className="text-lg font-bold leading-none text-zinc-900 dark:text-zinc-100">
+                              {val != null && Number.isFinite(val) ? val.toFixed(cp.decimals) : '—'}
+                            </span>
+                            <span className="text-xs text-zinc-500 dark:text-zinc-400">{displayUnit}</span>
                           </div>
                           <SparklineSvg data={hist} max={cp.max} height={26} />
                         </div>
@@ -993,11 +1001,11 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
             )}
 
             {/* Extended Sensor Grid */}
-            <div className="space-y-2">
-              <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+            <div className="space-y-3">
+              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 {t('Все параметры ЭБУ (PID Mode 01)')}
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                 {OBD_PIDS.filter((p) => !HERO_OBD_PIDS.includes(p.k)).map((def) => {
                   const rawVal = obdState.values[def.k];
                   const lvl = getPidAlertLevel(def.k, rawVal);
@@ -1011,7 +1019,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                   return (
                     <div
                       key={def.k}
-                      className={`p-3 rounded-xl border flex flex-col justify-between gap-1.5 ${
+                      className={`px-3.5 py-3 rounded-xl border flex flex-col justify-between gap-2 ${
                         lvl === 'bad'
                           ? 'border-red-500/45 bg-red-500/5'
                           : lvl === 'warn'
@@ -1020,7 +1028,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                       }`}
                     >
                       <div className="flex items-start justify-between gap-1.5">
-                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight">
+                        <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300 leading-tight">
                           {t(def.n)}
                         </span>
                         {lvl !== 'ok' && (
@@ -1036,10 +1044,10 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                         )}
                       </div>
                       <div className="flex items-baseline gap-1 font-mono-tabular">
-                        <span className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                        <span className="text-lg font-bold leading-none text-zinc-900 dark:text-zinc-100">
                           {formatPidVal(def.k, rawVal)}
                         </span>
-                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <span className="text-xs text-zinc-500 dark:text-zinc-400">
                           {getPidUnit(def.k)}
                         </span>
                       </div>
@@ -1050,9 +1058,9 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                         alertLevel={lvl}
                         height={26}
                       />
-                      <div className="flex items-center justify-between text-[10px] font-mono-tabular text-zinc-400">
-                        <span>{mmMin !== null ? mmMin.toFixed(def.dec) : '—'}</span>
-                        <span>{mmMax !== null ? mmMax.toFixed(def.dec) : '—'}</span>
+                      <div className="flex items-center justify-between text-[11px] font-mono-tabular text-zinc-500 dark:text-zinc-400">
+                        <span>{t('мин')} {mmMin !== null ? mmMin.toFixed(def.dec) : '—'}</span>
+                        <span>{t('макс')} {mmMax !== null ? mmMax.toFixed(def.dec) : '—'}</span>
                       </div>
                     </div>
                   );
@@ -1128,7 +1136,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                       <button
                         type="button"
                         onClick={() => setConfirmClearDtc(null)}
-                        className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium cursor-pointer"
+                        className="min-h-[44px] px-3.5 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
                       >
                         {t('Отмена')}
                       </button>
@@ -1228,23 +1236,23 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
 
                 {/* Freeze Frame */}
                 {obdState.ff && !obdState.ff.none && obdState.ff.vals && obdState.ff.vals.length > 0 && (
-                  <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                         {t('Стоп-кадр условий неисправности (Mode 02)')}
                       </span>
-                      <span className="font-mono-tabular font-bold text-[var(--accent-color)]">
+                      <span className="text-xs font-mono-tabular font-bold text-[var(--accent-color)]">
                         {t('Код: {}', obdState.ff.code ?? '')}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono-tabular">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs font-mono-tabular">
                       {obdState.ff.vals.map(([label, val]) => (
                         <div
                           key={label}
-                          className="p-2.5 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700"
+                          className="px-3.5 py-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700"
                         >
                           <div className="text-zinc-500 dark:text-zinc-400">{label}</div>
-                          <div className="font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                          <div className="text-sm font-bold leading-snug text-zinc-900 dark:text-zinc-100 mt-1">
                             {val}
                           </div>
                         </div>
@@ -1255,20 +1263,20 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
 
                 {/* Readiness Monitors */}
                 {obdState.readiness && obdState.readiness.items.length > 0 && (
-                  <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                         {t('Мониторы готовности систем (Mode 01 · PID 01)')}
                       </span>
-                      <span className="text-zinc-500 dark:text-zinc-400">
+                      <span className="text-xs text-zinc-500 dark:text-zinc-400">
                         {obdState.readiness.diesel ? t('Дизель') : t('Бензин / Искровое зажигание')}
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
                       {obdState.readiness.items.map((item) => (
                         <div
                           key={item.name}
-                          className="px-3 py-2 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-2"
+                          className="px-3.5 py-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-2"
                         >
                           <span className="text-zinc-700 dark:text-zinc-300 truncate">{item.name}</span>
                           <span
@@ -1291,10 +1299,10 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
             {/* Offline Smart DTC Lookup */}
             <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
               <div className="space-y-0.5">
-                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   {t('Справочник и расшифровка кода DTC (офлайн)')}
                 </div>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-snug">
                   {t('Введите любой код OBD-II, чтобы узнать срочность, можно ли ехать и с чего начать проверку.')}
                 </p>
               </div>
@@ -1308,7 +1316,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                     onChange={(e) => setManualDtcQuery(e.target.value.toUpperCase())}
                     maxLength={6}
                     placeholder={t('Код ошибки (напр. P0300, P0171)')}
-                    className="w-full min-h-[42px] pl-9 pr-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs font-semibold uppercase focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]"
+                    className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs font-semibold uppercase focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]"
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1317,7 +1325,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                       key={sample}
                       type="button"
                       onClick={() => setManualDtcQuery(sample)}
-                      className={`min-h-[38px] px-2.5 rounded-lg border font-mono-tabular text-xs font-semibold cursor-pointer car-transition ${
+                      className={`min-h-[40px] px-3 rounded-xl border font-mono-tabular text-xs font-semibold cursor-pointer car-transition ${
                         manualDtcNormalized === sample
                           ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white'
                           : 'bg-white dark:bg-[#2A2D36] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
@@ -1343,8 +1351,8 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
         {tab === 'custom' && (
           <div className="space-y-4">
             {/* Presets */}
-            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-2.5">
-              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
+              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 {t('Быстрое добавление расширенных PID (UDS / Mode 21–22)')}
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1374,49 +1382,49 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
               onSubmit={handleAddCustomPid}
               className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3"
             >
-              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 {t('Добавить свой параметр (PID + формула)')}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <input
                   type="text"
                   value={pidName}
                   onChange={(e) => setPidName(e.target.value)}
                   placeholder={t('Название (напр. Темп. АКПП)')}
-                  className="min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 focus:outline-none"
+                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]"
                 />
                 <input
                   type="text"
                   value={pidHeader}
                   onChange={(e) => setPidHeader(e.target.value)}
                   placeholder={t('CAN Header (напр. 7E1, опц.)')}
-                  className="min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 font-mono-tabular focus:outline-none"
+                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 font-mono-tabular focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]"
                 />
                 <input
                   type="text"
                   value={pidCmd}
                   onChange={(e) => setPidCmd(e.target.value)}
                   placeholder={t('HEX команда (напр. 221E1C)')}
-                  className="min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 font-mono-tabular focus:outline-none"
+                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 font-mono-tabular focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]"
                 />
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <input
                   type="text"
                   value={pidFormula}
                   onChange={(e) => setPidFormula(e.target.value)}
                   placeholder={t('Формула: (A*256+B)*0.01')}
-                  className="col-span-2 min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 font-mono-tabular focus:outline-none"
+                  className="col-span-2 min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 font-mono-tabular focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]"
                 />
                 <input
                   type="text"
                   value={pidUnit}
                   onChange={(e) => setPidUnit(e.target.value)}
                   placeholder={t('Ед. (°C, бар)')}
-                  className="min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 focus:outline-none"
+                  className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]"
                 />
-                <div className="flex gap-1.5">
+                <div className="flex gap-2">
                   <NumericInput
                     min={0}
                     max={3}
@@ -1425,7 +1433,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                     value={pidDec}
                     onChange={setPidDec}
                     title={t('Знаков после запятой')}
-                    className="w-16 min-h-[42px] px-2 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-center focus:outline-none"
+                    className="w-16 min-h-[44px] px-2 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]"
                   />
                   <NumericInput
                     min={1}
@@ -1434,7 +1442,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                     value={pidMax}
                     onChange={setPidMax}
                     title={t('Максимум шкалы')}
-                    className="flex-1 min-w-0 min-h-[42px] px-2 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 font-mono-tabular focus:outline-none"
+                    className="flex-1 min-w-0 min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 font-mono-tabular focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)]"
                   />
                 </div>
               </div>
@@ -1452,11 +1460,11 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
 
             {/* Saved Custom PIDs */}
             {customPids.length === 0 ? (
-              <div className="p-4 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-600 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400 text-left">
+              <div className="p-5 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-600 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400 text-center">
                 {t('Пользовательских PID пока нет. Выберите готовый пресет выше или добавьте свой.')}
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-3">
                 {customPids.map((cp) => {
                   const liveVal = obdState.values[`custom:${cp.id}`];
                   const isPreset = DEFAULT_CUSTOM_PID_PRESETS.some(
@@ -1467,7 +1475,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                   return (
                     <div
                       key={cp.id}
-                      className="p-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3 text-xs"
+                      className="px-4 py-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3 text-xs"
                     >
                       <label className="flex items-center gap-3 min-w-0 cursor-pointer">
                         <input
@@ -1507,14 +1515,14 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                                 setConfirmDeletePidId(null);
                                 onUpdateCustomPids((prev) => prev.filter((item) => item.id !== cp.id));
                               }}
-                              className="min-h-[38px] px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                              className="min-h-[40px] px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
                             >
                               {t('Удалить')}
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeletePidId(null)}
-                              className="min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                              className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
                             >
                               {t('Отмена')}
                             </button>
@@ -1524,9 +1532,9 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                             type="button"
                             onClick={() => setConfirmDeletePidId(cp.id)}
                             aria-label={t('Удалить {}', displayName)}
-                            className="min-w-[38px] min-h-[38px] rounded-lg bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-zinc-500 hover:text-red-500 cursor-pointer"
+                            className="min-w-[40px] min-h-[40px] rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-zinc-500 hover:text-red-500 cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         )}
                       </div>
@@ -1539,9 +1547,9 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
         )}
 
         {tab === 'log' && (
-          <div className="space-y-3">
+          <div className="space-y-4">
             {/* Counters & Controls */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3">
               <div className="font-mono-tabular text-xs text-zinc-600 dark:text-zinc-400">
                 TX: <strong className="text-zinc-900 dark:text-zinc-100">{obdState.counters.tx}</strong> · RX:{' '}
                 <strong className="text-zinc-900 dark:text-zinc-100">{obdState.counters.rx}</strong> ·{' '}
@@ -1550,7 +1558,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 cursor-pointer px-2">
+                <label className="inline-flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer px-2 min-h-[40px]">
                   <input
                     type="checkbox"
                     checked={obdState.showPoll}
@@ -1563,7 +1571,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 <button
                   type="button"
                   onClick={handleCopyLog}
-                  className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   {copiedReport ? t('Скопировано') : t('Копировать')}
@@ -1571,7 +1579,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 <button
                   type="button"
                   onClick={handleDownloadReport}
-                  className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   {t('Скачать .txt')}
@@ -1584,14 +1592,14 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                         setConfirmClearLog(null);
                         onClearLog();
                       }}
-                      className="min-h-[38px] px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                      className="min-h-[40px] px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
                     >
                       {t('Подтвердить')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmClearLog(null)}
-                      className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
+                      className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-xs font-medium cursor-pointer"
                     >
                       {t('Отмена')}
                     </button>
@@ -1601,7 +1609,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                     type="button"
                     onClick={() => setConfirmClearLog(true)}
                     disabled={visibleLog.length === 0}
-                    className="min-h-[38px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] text-xs font-medium text-red-600 dark:text-red-400 disabled:opacity-40 cursor-pointer"
+                    className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#2A2D36] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-red-600 dark:text-red-400 disabled:opacity-40 cursor-pointer"
                   >
                     {t('Очистить')}
                   </button>
@@ -1617,7 +1625,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 onChange={(e) => setRawInput(e.target.value)}
                 placeholder={t('AT / OBD команда (например: ATZ, ATRV, 0100, 03, 0902, 221470)')}
                 disabled={!canStatus.connected || canStatus.source === 'can-ws'}
-                className="flex-1 min-h-[44px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs focus:outline-none disabled:opacity-50"
+                className="flex-1 min-h-[44px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-color)] disabled:opacity-50"
               />
               <button
                 type="submit"
@@ -1630,14 +1638,14 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
             </form>
 
             {/* Quick AT/PID Buttons */}
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {['ATZ', 'ATDP', 'ATRV', '0100', '0101', '03', '0902', '221470'].map((cmd) => (
                 <button
                   key={cmd}
                   type="button"
                   disabled={!canStatus.connected || canStatus.source === 'can-ws'}
                   onClick={() => void onSendRawCommand(cmd)}
-                  className="min-h-[32px] px-2.5 rounded-lg bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer disabled:opacity-40"
+                  className="min-h-[38px] px-3 rounded-xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 font-mono-tabular text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer disabled:opacity-40"
                 >
                   {cmd}
                 </button>
@@ -1645,7 +1653,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
             </div>
 
             {/* Log Terminal */}
-            <div className="p-3 rounded-2xl bg-zinc-950 text-zinc-200 border border-zinc-800 font-mono-tabular text-[11px] leading-relaxed h-64 overflow-y-auto car-scroll space-y-1">
+            <div className="p-4 rounded-2xl bg-zinc-950 text-zinc-200 border border-zinc-800 font-mono-tabular text-xs leading-relaxed h-64 overflow-y-auto car-scroll space-y-1">
               {visibleLog.length === 0 ? (
                 <div className="text-zinc-500">
                   {t('Журнал обмена ELM327 пуст. Запустите Демо OBD-II или отправьте команду.')}

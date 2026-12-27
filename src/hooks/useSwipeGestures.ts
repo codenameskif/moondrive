@@ -162,6 +162,13 @@ export function useSwipeGestures({
       const st = activeRef.current;
       if (!st || st.pointerId !== e.pointerId) return;
 
+      if (containerEl.querySelector('[data-widget-edit-mode="true"]')) {
+        activeRef.current = null;
+        clearHideTimer();
+        setHudState(null);
+        return;
+      }
+
       if (e.pointerType === 'mouse' && e.buttons === 0) {
         activeRef.current = null;
         return;

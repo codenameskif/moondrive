@@ -57,14 +57,25 @@ import { EngineWarmupCardWidget } from '../widgets/EngineWarmupCardWidget';
 import { HomeEcoWidget } from '../widgets/HomeEcoWidget';
 import { HomeFirstAidWidget } from '../widgets/HomeFirstAidWidget';
 import { MaintenanceCardWidget } from '../widgets/MaintenanceCardWidget';
+import { HomeAlertsButton } from '../widgets/HomeAlertsButton';
 import { MapWidget } from '../widgets/MapWidget';
 import { MediaWidget } from '../widgets/MediaWidget';
 import { NearestMaintenanceWidget } from '../widgets/NearestMaintenanceWidget';
+import { ParkingWidget } from '../widgets/ParkingWidget';
 import { SpeedTripWidget } from '../widgets/SpeedTripWidget';
 import { VehicleHealthWidget } from '../widgets/VehicleHealthWidget';
 import { VehicleMetricsWidget } from '../widgets/VehicleMetricsWidget';
 import { VehicleTpmsWidget } from '../widgets/VehicleTpmsWidget';
 import { WeatherWidget } from '../widgets/WeatherWidget';
+import { Check, Replace } from 'lucide-react';
+import { WIDGET_CATALOG } from '../../data/defaults';
+import { collectDetectedProblems } from '../../utils/driverBriefing';
+import {
+  detectActiveHomeScenario,
+  HOME_SCENARIOS,
+  type HomeScenarioDefinition,
+} from '../../utils/homeScenarios';
+import { t } from '../../utils/i18n';
 import type { MaintenanceModalTarget } from '../modals/NearestMaintenanceModal';
 
 interface HomeViewProps {
@@ -157,6 +168,8 @@ interface HomeViewProps {
   expandedWidget: WidgetId | null;
   onToggleExpandWidget: (id: WidgetId) => void;
   onReplaceWidget?: (targetId: WidgetId, nextId: WidgetId) => void;
+  onReorderWidget?: (sourceId: WidgetId, targetId: WidgetId) => void;
+  onApplyHomeScenario?: (scenario: HomeScenarioDefinition) => void;
   hardwareModules?: HardwareModules;
   calendarReminders?: CalendarReminder[];
   onUpdatePinnedContacts?: (next: PinnedContactItem[]) => void;
@@ -273,6 +286,8 @@ export const HomeView = React.memo<HomeViewProps>(({
   expandedWidget,
   onToggleExpandWidget,
   onReplaceWidget,
+  onReorderWidget,
+  onApplyHomeScenario,
   hardwareModules,
   calendarReminders,
   onUpdatePinnedContacts,
@@ -320,12 +335,111 @@ export const HomeView = React.memo<HomeViewProps>(({
   const plan = computeHomeGridPlan(layout.homeWidgets, effectiveSizes, layout.homePreset);
   const widgetStyle: HomeWidgetStyle = layout.homeWidgetStyle ?? 'compact';
   const isExpandedStyle = widgetStyle === 'expanded';
+  const activeScenarioId = detectActiveHomeScenario(layout.homePreset, layout.homeWidgets);
+  const detectedProblems = useMemo(
+    () =>
+      collectDetectedProblems({
+        now,
+        telemetry,
+        canStatus,
+        obdState,
+        obdEvents,
+        maintenanceSettings,
+        firstAidSettings,
+        safetySettings,
+        fatigueStatus,
+        weather,
+      }),
+    [
+      now,
+      telemetry,
+      canStatus,
+      obdState,
+      obdEvents,
+      maintenanceSettings,
+      firstAidSettings,
+      safetySettings,
+      fatigueStatus,
+      weather,
+      language,
+    ],
+  );
 
+  const [isEditingWidgets, setIsEditingWidgets] = useState(false);
   const [pickerTargetId, setPickerTargetId] = useState<WidgetId | null>(null);
   const [pressingWidgetId, setPressingWidgetId] = useState<WidgetId | null>(null);
+  const [hoveredWidgetId, setHoveredWidgetId] = useState<WidgetId | null>(null);
+  const [draggingWidgetId, setDraggingWidgetId] = useState<WidgetId | null>(null);
+  const [dragOverWidgetId, setDragOverWidgetId] = useState<WidgetId | null>(null);
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [dragSlotRects, setDragSlotRects] = useState<
+    Partial<Record<WidgetId, { left: number; top: number; width: number; height: number }>>
+  >({});
+  const [dragGridOrigin, setDragGridOrigin] = useState<{ left: number; top: number }>({
+    left: 0,
+    top: 0,
+  });
+  const [settlingWidget, setSettlingWidget] = useState<{
+    id: WidgetId;
+    x: number;
+    y: number;
+    animate: boolean;
+  } | null>(null);
+  const gridContainerRef = useRef<HTMLDivElement | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
+  const settleRafRef = useRef<number | null>(null);
+  const settleTimerRef = useRef<number | null>(null);
   const suppressNextClickRef = useRef(false);
+  const slotElementsRef = useRef<Partial<Record<WidgetId, HTMLDivElement | null>>>({});
+  const dragSessionRef = useRef<{
+    id: WidgetId;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    active: boolean;
+    overId: WidgetId | null;
+    gridOrigin: { left: number; top: number };
+    slotRects: Partial<
+      Record<WidgetId, { left: number; top: number; width: number; height: number }>
+    >;
+  } | null>(null);
+
+  const clearSettlingAnimation = () => {
+    if (settleRafRef.current !== null) {
+      window.cancelAnimationFrame(settleRafRef.current);
+      settleRafRef.current = null;
+    }
+    if (settleTimerRef.current !== null) {
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+    setSettlingWidget(null);
+  };
+
+  const startSettlingAnimation = (id: WidgetId, x: number, y: number) => {
+    if (reduceMotion) return;
+    if (Math.abs(x) < 1 && Math.abs(y) < 1) return;
+    clearSettlingAnimation();
+    setSettlingWidget({ id, x, y, animate: false });
+    settleRafRef.current = window.requestAnimationFrame(() => {
+      settleRafRef.current = null;
+      setSettlingWidget((curr) => (curr && curr.id === id ? { ...curr, animate: true } : curr));
+    });
+    settleTimerRef.current = window.setTimeout(() => {
+      settleTimerRef.current = null;
+      setSettlingWidget(null);
+    }, 300);
+  };
+
+  const resetDragState = () => {
+    dragSessionRef.current = null;
+    setDraggingWidgetId(null);
+    setDragOverWidgetId(null);
+    setDragOffset({ x: 0, y: 0 });
+    setDragSlotRects({});
+    setDragGridOrigin({ left: 0, top: 0 });
+  };
 
   const clearLongPressTimer = () => {
     if (longPressTimerRef.current !== null) {
@@ -336,7 +450,69 @@ export const HomeView = React.memo<HomeViewProps>(({
     setPressingWidgetId(null);
   };
 
-  useEffect(() => () => clearLongPressTimer(), []);
+  useEffect(
+    () => () => {
+      clearLongPressTimer();
+      clearSettlingAnimation();
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (plan.fullWidgetId || !onReplaceWidget) {
+      resetDragState();
+      setIsEditingWidgets(false);
+    }
+  }, [plan.fullWidgetId, onReplaceWidget]);
+
+  useEffect(() => {
+    if (!isEditingWidgets || pickerTargetId !== null) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        resetDragState();
+        suppressNextClickRef.current = false;
+        setIsEditingWidgets(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isEditingWidgets, pickerTargetId]);
+
+  const exitWidgetEditMode = () => {
+    clearLongPressTimer();
+    clearSettlingAnimation();
+    resetDragState();
+    setHoveredWidgetId(null);
+    suppressNextClickRef.current = false;
+    setIsEditingWidgets(false);
+  };
+
+  const resolveDropTargetWidgetId = (
+    draggedId: WidgetId,
+    clientX: number,
+    clientY: number,
+    snapshot?: Partial<
+      Record<WidgetId, { left: number; top: number; width: number; height: number }>
+    >,
+  ): WidgetId | null => {
+    const candidates = plan.placed.map((p) => p.id).filter((id) => id !== draggedId);
+    for (const candidateId of candidates) {
+      const snapped = snapshot?.[candidateId];
+      const el = slotElementsRef.current[candidateId];
+      const rect = snapped ?? el?.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+      if (
+        clientX >= rect.left &&
+        clientX <= rect.left + rect.width &&
+        clientY >= rect.top &&
+        clientY <= rect.top + rect.height
+      ) {
+        return candidateId;
+      }
+    }
+    return null;
+  };
 
   const handleWidgetPointerDown = (
     e: React.PointerEvent<HTMLDivElement>,
@@ -346,8 +522,47 @@ export const HomeView = React.memo<HomeViewProps>(({
     if (!onReplaceWidget || size === 'full' || e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (
-      target?.closest('input[type="range"], [role="slider"], [data-widget-longpress-ignore="true"]')
+      target?.closest(
+        'input[type="range"], [role="slider"], [data-widget-longpress-ignore="true"], [data-widget-edit-control="true"]',
+      )
     ) {
+      return;
+    }
+
+    if (isEditingWidgets) {
+      if (plan.placed.length < 2) return;
+      e.stopPropagation();
+      clearSettlingAnimation();
+      setHoveredWidgetId(null);
+      suppressNextClickRef.current = false;
+      const gridRect = gridContainerRef.current?.getBoundingClientRect();
+      const gridOrigin = gridRect
+        ? { left: gridRect.left, top: gridRect.top }
+        : { left: 0, top: 0 };
+      const slotRects: Partial<
+        Record<WidgetId, { left: number; top: number; width: number; height: number }>
+      > = {};
+      for (const p of plan.placed) {
+        const el = slotElementsRef.current[p.id];
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        slotRects[p.id] = { left: r.left, top: r.top, width: r.width, height: r.height };
+      }
+      dragSessionRef.current = {
+        id,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        active: false,
+        overId: null,
+        gridOrigin,
+        slotRects,
+      };
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore unsupported pointer capture
+      }
       return;
     }
 
@@ -365,11 +580,38 @@ export const HomeView = React.memo<HomeViewProps>(({
       } catch {
         // Ignore unsupported vibration
       }
-      setPickerTargetId(id);
+      setIsEditingWidgets(true);
     }, 550);
   };
 
   const handleWidgetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragSessionRef.current;
+    if (drag && drag.pointerId === e.pointerId) {
+      e.stopPropagation();
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      if (!drag.active) {
+        if (Math.hypot(dx, dy) < 8) return;
+        drag.active = true;
+        suppressNextClickRef.current = true;
+        setDragGridOrigin(drag.gridOrigin);
+        setDragSlotRects(drag.slotRects);
+        setDraggingWidgetId(drag.id);
+      }
+      const nextOver = resolveDropTargetWidgetId(drag.id, e.clientX, e.clientY, drag.slotRects);
+      if (nextOver !== drag.overId && nextOver !== null) {
+        try {
+          navigator.vibrate?.(8);
+        } catch {
+          // Ignore unsupported vibration
+        }
+      }
+      drag.overId = nextOver;
+      setDragOverWidgetId(nextOver);
+      setDragOffset({ x: dx, y: dy });
+      return;
+    }
+
     const start = longPressStartRef.current;
     if (!start) return;
     if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
@@ -377,16 +619,96 @@ export const HomeView = React.memo<HomeViewProps>(({
     }
   };
 
+  const handleWidgetPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragSessionRef.current;
+    if (drag && drag.pointerId === e.pointerId) {
+      e.stopPropagation();
+      try {
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+          e.currentTarget.releasePointerCapture?.(e.pointerId);
+        }
+      } catch {
+        // Ignore unsupported pointer capture
+      }
+      const wasActive = drag.active;
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      const targetId =
+        drag.overId ??
+        (wasActive
+          ? resolveDropTargetWidgetId(drag.id, e.clientX, e.clientY, drag.slotRects)
+          : null);
+      const sourceId = drag.id;
+      const sourceRect = drag.slotRects[sourceId];
+      const targetRect = targetId ? drag.slotRects[targetId] : undefined;
+      resetDragState();
+      if (wasActive && targetId && targetId !== sourceId) {
+        try {
+          navigator.vibrate?.(12);
+        } catch {
+          // Ignore unsupported vibration
+        }
+        if (sourceRect && targetRect) {
+          startSettlingAnimation(
+            sourceId,
+            sourceRect.left + dx - targetRect.left,
+            sourceRect.top + dy - targetRect.top,
+          );
+        }
+        if (onReorderWidget) {
+          onReorderWidget(sourceId, targetId);
+        } else if (onReplaceWidget) {
+          onReplaceWidget(sourceId, targetId);
+        }
+      } else if (wasActive) {
+        startSettlingAnimation(sourceId, dx, dy);
+      }
+      return;
+    }
+    clearLongPressTimer();
+  };
+
+  const handleWidgetPointerCancel = () => {
+    if (dragSessionRef.current) {
+      resetDragState();
+      return;
+    }
+    clearLongPressTimer();
+  };
+
   const handleWidgetClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!suppressNextClickRef.current) return;
-    e.preventDefault();
-    e.stopPropagation();
-    suppressNextClickRef.current = false;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-widget-edit-control="true"]')) {
+      suppressNextClickRef.current = false;
+      return;
+    }
+    if (suppressNextClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressNextClickRef.current = false;
+      return;
+    }
+    if (isEditingWidgets) {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsEditingWidgets(false);
+    }
   };
 
   const handleWidgetContextMenu = (e: React.MouseEvent<HTMLDivElement>, size: WidgetSize) => {
     if (!onReplaceWidget || size === 'full') return;
     e.preventDefault();
+  };
+
+  const handleBackgroundClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isEditingWidgets || pickerTargetId !== null) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-widget-edit-control="true"]')) return;
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
+    setIsEditingWidgets(false);
   };
 
   const cycleHandlers = useMemo<Record<WidgetId, () => void>>(
@@ -406,6 +728,7 @@ export const HomeView = React.memo<HomeViewProps>(({
       maintenance: () => onToggleExpandWidget('maintenance'),
       vehicle_health: () => onToggleExpandWidget('vehicle_health'),
       map: () => onToggleExpandWidget('map'),
+      parking: () => onToggleExpandWidget('parking'),
     }),
     [onToggleExpandWidget],
   );
@@ -675,6 +998,17 @@ export const HomeView = React.memo<HomeViewProps>(({
             onCycleSize={onCycleSize}
           />
         );
+      case 'parking':
+        return (
+          <ParkingWidget
+            size={size}
+            widgetStyle={widgetStyle}
+            gps={gps}
+            osmRoadInfo={osmRoadInfo}
+            onOpenMaps={onOpenMaps}
+            onCycleSize={onCycleSize}
+          />
+        );
     }
   };
 
@@ -791,10 +1125,18 @@ export const HomeView = React.memo<HomeViewProps>(({
     return `min-h-0 min-w-0 h-full ${COL_START_CLASS[item.colStart]} ${COL_SPAN_CLASS[item.colSpan]} ${ROW_START_CLASS[item.rowStart]} ${ROW_SPAN_CLASS[item.rowSpan]}`;
   };
 
+  const showWidgetEditControls = Boolean(isEditingWidgets && !hasFullWidget && onReplaceWidget);
+
+  const editControlSurfaceClass =
+    'bg-white/92 text-zinc-900 shadow-[0_8px_24px_rgba(0,0,0,0.2)] dark:bg-zinc-900/90 dark:text-white dark:shadow-[0_8px_24px_rgba(0,0,0,0.48)] backdrop-blur-md hover:scale-105 active:scale-95 transition-all duration-150';
+
   return (
     <div
       data-home-widget-style={widgetStyle}
       data-form-factor={formFactor}
+      data-widget-edit-mode={showWidgetEditControls ? 'true' : undefined}
+      data-gesture-ignore={showWidgetEditControls ? 'true' : undefined}
+      onClick={handleBackgroundClick}
       className={`relative h-full overflow-y-auto overflow-x-hidden car-scroll select-none touch-pan-y ${
         isPortrait
           ? hasFullWidget
@@ -819,8 +1161,92 @@ export const HomeView = React.memo<HomeViewProps>(({
         </div>
       )}
 
+      {showWidgetEditControls && (
+        <div
+          data-widget-edit-control="true"
+          className="pointer-events-auto absolute top-3 left-1/2 z-30 -translate-x-1/2 flex flex-col items-center justify-center gap-2.5 max-w-[calc(100%-24px)]"
+        >
+          {onApplyHomeScenario && (
+            <div
+              role="group"
+              aria-label={t('Сценарий главного экрана')}
+              className={`flex h-14 items-center gap-1 rounded-full px-1.5 ${editControlSurfaceClass}`}
+            >
+              {HOME_SCENARIOS.map((scenario) => {
+                const active = activeScenarioId === scenario.id;
+                return (
+                  <button
+                    key={scenario.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onApplyHomeScenario(scenario);
+                    }}
+                    className={`h-11 px-4 rounded-full text-xs sm:text-sm font-semibold car-transition cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'text-white'
+                        : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-900/10 dark:hover:bg-white/10'
+                    }`}
+                    style={
+                      active
+                        ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-contrast)' }
+                        : undefined
+                    }
+                  >
+                    {t(scenario.label)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              exitWidgetEditMode();
+            }}
+            className={`flex h-14 items-center gap-2.5 rounded-full px-8 text-base font-bold cursor-pointer ${editControlSurfaceClass}`}
+          >
+            <Check className="h-5 w-5" strokeWidth={2.6} />
+            <span>{t('Готово')}</span>
+          </button>
+        </div>
+      )}
+
+      {!isBottomCompactBarOnly &&
+        !showWidgetEditControls &&
+        !hasFullWidget &&
+        detectedProblems.length > 0 && (
+          <div className="pointer-events-auto absolute top-3 right-3 z-20">
+            <HomeAlertsButton
+              problems={detectedProblems}
+              onOpenWarnings={onOpenWarnings}
+              compact
+            />
+          </div>
+        )}
+
       {/* Adaptive Bento Grid (Standard 3×2 / Ultrawide Panoramic / Portrait Tesla-style) */}
-      <div className={gridClassName} style={gridInlineStyle}>
+      <div ref={gridContainerRef} className={gridClassName} style={gridInlineStyle}>
+        {draggingWidgetId && dragOverWidgetId && dragSlotRects[dragOverWidgetId] && (() => {
+          const targetRect = dragSlotRects[dragOverWidgetId]!;
+          return (
+            <div
+              aria-hidden="true"
+              data-widget-target-frame={dragOverWidgetId}
+              className="pointer-events-none absolute top-0 left-0 z-10 rounded-[var(--md-card-radius)] border border-zinc-900/15 bg-white/35 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_28px_rgba(0,0,0,0.08)] dark:border-white/20 dark:bg-white/[0.07] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_12px_32px_rgba(0,0,0,0.38)]"
+              style={{
+                width: `${targetRect.width}px`,
+                height: `${targetRect.height}px`,
+                transform: `translate3d(${targetRect.left - dragGridOrigin.left}px, ${targetRect.top - dragGridOrigin.top}px, 0)`,
+                transition: reduceMotion
+                  ? 'none'
+                  : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease',
+              }}
+            />
+          );
+        })()}
         {isBottomCompactBarOnly && (
           <div
             className={`${
@@ -829,7 +1255,7 @@ export const HomeView = React.memo<HomeViewProps>(({
                 : isUltrawide
                   ? `col-span-full row-start-1 flex items-center ${hideBriefingBanner ? 'justify-end' : 'justify-between'} gap-3.5 px-2 py-1 min-w-0`
                   : `col-span-full md:row-start-1 flex flex-col ${hideBriefingBanner ? 'justify-center' : 'justify-between'} gap-2 px-1.5 sm:px-2 lg:px-2.5 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2 min-w-0`
-            }`}
+            } ${showWidgetEditControls ? 'pointer-events-none opacity-25 transition-opacity duration-200' : 'transition-opacity duration-200'}`}
           >
             {isUltrawide ? (
               <>
@@ -882,11 +1308,18 @@ export const HomeView = React.memo<HomeViewProps>(({
                   </div>
                 )}
                 <div
-                  className={`flex flex-col items-end gap-1 shrink-0 ${
+                  className={`flex flex-col items-end gap-1.5 shrink-0 ${
                     launchActive ? 'widget-launch-in' : ''
                   }`}
                   style={launchActive ? { animationDelay: '100ms' } : undefined}
                 >
+                  {detectedProblems.length > 0 && (
+                    <HomeAlertsButton
+                      problems={detectedProblems}
+                      onOpenWarnings={onOpenWarnings}
+                      compact
+                    />
+                  )}
                   <NearestMaintenanceWidget
                     now={now}
                     telemetry={telemetry}
@@ -912,7 +1345,16 @@ export const HomeView = React.memo<HomeViewProps>(({
                 >
                   {isPortrait ? (
                     <>
-                      <div className="flex items-start justify-end gap-2 min-w-0">
+                      <div className="flex items-start justify-between gap-2 min-w-0">
+                        <div className="min-w-0 flex items-center">
+                          {detectedProblems.length > 0 && (
+                            <HomeAlertsButton
+                              problems={detectedProblems}
+                              onOpenWarnings={onOpenWarnings}
+                              compact
+                            />
+                          )}
+                        </div>
                         <div
                           className={`flex flex-col items-end gap-1 min-w-0 shrink-0 ${
                             launchActive ? 'widget-launch-in' : ''
@@ -961,7 +1403,14 @@ export const HomeView = React.memo<HomeViewProps>(({
                     </>
                   ) : (
                     <>
-                      <div className="hidden md:block" />
+                      <div className="hidden md:flex items-center justify-start min-w-0">
+                        {detectedProblems.length > 0 && (
+                          <HomeAlertsButton
+                            problems={detectedProblems}
+                            onOpenWarnings={onOpenWarnings}
+                          />
+                        )}
+                      </div>
 
                       {hasEcoCard && ecoSummary ? (
                         <div
@@ -1047,44 +1496,159 @@ export const HomeView = React.memo<HomeViewProps>(({
           </div>
         )}
 
-        {plan.placed.map((item, idx) => (
-          <div
-            key={item.id}
-            data-widget-slot={item.id}
-            onPointerDown={(e) => handleWidgetPointerDown(e, item.id, item.size)}
-            onPointerMove={handleWidgetPointerMove}
-            onPointerUp={clearLongPressTimer}
-            onPointerCancel={clearLongPressTimer}
-            onPointerLeave={clearLongPressTimer}
-            onClickCapture={handleWidgetClickCapture}
-            onContextMenu={(e) => handleWidgetContextMenu(e, item.size)}
-            className={`${getItemLayoutClass(item, idx, plan.placed.length)} ${
-              launchActive ? 'widget-launch-in' : ''
-            } ${pressingWidgetId === item.id ? 'widget-longpress-active' : ''}`}
-            style={
-              launchActive
-                ? { animationDelay: `${(isBottomCompactBarOnly ? 160 : 60) + idx * 75}ms` }
-                : undefined
+        {(() => {
+          const baseIds = plan.placed.map((p) => p.id);
+          const isAnyDragging = draggingWidgetId !== null;
+          const dragPreviewOrder = [...baseIds];
+          if (draggingWidgetId && dragOverWidgetId && draggingWidgetId !== dragOverWidgetId) {
+            const fromIdx = dragPreviewOrder.indexOf(draggingWidgetId);
+            const toIdx = dragPreviewOrder.indexOf(dragOverWidgetId);
+            if (fromIdx !== -1 && toIdx !== -1) {
+              const [moved] = dragPreviewOrder.splice(fromIdx, 1);
+              dragPreviewOrder.splice(toIdx, 0, moved);
             }
-          >
-            {renderWidget(item.id, item.size)}
-          </div>
-        ))}
+          }
+
+          return plan.placed.map((item, idx) => {
+          const widgetTitle = t(WIDGET_CATALOG[item.id].title);
+          const floatAbove = !isPortrait && (isBottomCompactBarOnly || item.rowStart === 2);
+          const verticalAnchorClass = floatAbove ? 'bottom-full mb-2.5' : 'top-2.5';
+
+          const isDraggingThis = draggingWidgetId === item.id;
+          const isDropTarget = dragOverWidgetId === item.id && draggingWidgetId !== null && !isDraggingThis;
+          const isHoveredInEdit = showWidgetEditControls && !isAnyDragging && hoveredWidgetId === item.id;
+          const isSettlingThis = !isAnyDragging && settlingWidget?.id === item.id;
+          const previewIdx = isAnyDragging && !isDraggingThis ? dragPreviewOrder.indexOf(item.id) : -1;
+          const destSlotId = previewIdx !== -1 ? baseIds[previewIdx] : undefined;
+          const destSlotRect = destSlotId && destSlotId !== item.id ? dragSlotRects[destSlotId] : undefined;
+          const selfOriginRect = destSlotRect ? dragSlotRects[item.id] : undefined;
+          const previewSwapShift =
+            destSlotRect && selfOriginRect
+              ? {
+                  x:
+                    destSlotRect.left +
+                    destSlotRect.width / 2 -
+                    (selfOriginRect.left + selfOriginRect.width / 2),
+                  y:
+                    destSlotRect.top +
+                    destSlotRect.height / 2 -
+                    (selfOriginRect.top + selfOriginRect.height / 2),
+                }
+              : null;
+
+          return (
+            <div
+              key={item.id}
+              ref={(el) => {
+                slotElementsRef.current[item.id] = el;
+              }}
+              data-widget-slot={item.id}
+              data-widget-dragging={isDraggingThis ? 'true' : undefined}
+              data-widget-drop-target={isDropTarget ? 'true' : undefined}
+              data-widget-hovered={isHoveredInEdit ? 'true' : undefined}
+              data-widget-settling={isSettlingThis ? 'true' : undefined}
+              data-widget-preview-swapped={previewSwapShift ? 'true' : undefined}
+              onPointerDown={(e) => handleWidgetPointerDown(e, item.id, item.size)}
+              onPointerEnter={() => {
+                if (showWidgetEditControls && !dragSessionRef.current) {
+                  setHoveredWidgetId(item.id);
+                }
+              }}
+              onPointerMove={handleWidgetPointerMove}
+              onPointerUp={handleWidgetPointerEnd}
+              onPointerCancel={handleWidgetPointerCancel}
+              onPointerLeave={() => {
+                if (!dragSessionRef.current) clearLongPressTimer();
+                setHoveredWidgetId((curr) => (curr === item.id ? null : curr));
+              }}
+              onClickCapture={handleWidgetClickCapture}
+              onContextMenu={(e) => handleWidgetContextMenu(e, item.size)}
+              className={`relative ${getItemLayoutClass(item, idx, plan.placed.length)} ${
+                isDraggingThis
+                  ? 'z-40 cursor-grabbing touch-none'
+                  : isSettlingThis
+                    ? 'z-30 cursor-grab touch-none'
+                    : showWidgetEditControls
+                      ? 'z-20 cursor-grab touch-none'
+                      : ''
+              } ${launchActive ? 'widget-launch-in' : ''} ${
+                pressingWidgetId === item.id ? 'widget-longpress-active' : ''
+              }`}
+              style={
+                isDraggingThis
+                  ? {
+                      transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0) scale(1.03)`,
+                      transition: 'none',
+                    }
+                  : isSettlingThis && settlingWidget
+                    ? {
+                        transform: settlingWidget.animate
+                          ? 'translate3d(0px, 0px, 0px) scale(1)'
+                          : `translate3d(${settlingWidget.x}px, ${settlingWidget.y}px, 0px) scale(1.03)`,
+                        transition: settlingWidget.animate
+                          ? 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+                          : 'none',
+                      }
+                    : isAnyDragging
+                      ? {
+                          transform: previewSwapShift
+                            ? `translate3d(${previewSwapShift.x}px, ${previewSwapShift.y}px, 0)`
+                            : 'translate3d(0, 0, 0)',
+                          transition: reduceMotion
+                            ? 'none'
+                            : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        }
+                      : launchActive
+                        ? { animationDelay: `${(isBottomCompactBarOnly ? 160 : 60) + idx * 75}ms` }
+                        : undefined
+              }
+            >
+              <div
+                className={`h-full w-full transition-[transform,opacity,box-shadow] duration-200 rounded-[var(--md-card-radius)] ${
+                  isDraggingThis
+                    ? 'shadow-[0_24px_56px_rgba(0,0,0,0.48)] ring-1 ring-zinc-900/15 dark:ring-white/25'
+                    : isHoveredInEdit
+                      ? 'scale-[0.99] ring-1 ring-zinc-900/20 shadow-[0_12px_30px_rgba(0,0,0,0.16)] dark:ring-white/25 dark:shadow-[0_12px_30px_rgba(0,0,0,0.4)]'
+                      : isDropTarget
+                        ? 'scale-[0.985] opacity-95'
+                        : showWidgetEditControls
+                          ? 'scale-[0.985] opacity-90'
+                          : ''
+                }`}
+              >
+                {renderWidget(item.id, item.size)}
+              </div>
+
+              {showWidgetEditControls && !isAnyDragging && (
+                <div
+                  data-widget-edit-control="true"
+                  className={`pointer-events-auto absolute ${verticalAnchorClass} left-1/2 z-30 flex -translate-x-1/2 items-center`}
+                >
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPickerTargetId(item.id);
+                    }}
+                    aria-label={t('Замена: {}', widgetTitle)}
+                    title={t('Замена: {}', widgetTitle)}
+                    className={`flex h-12 w-12 items-center justify-center rounded-full ${editControlSurfaceClass}`}
+                  >
+                    <Replace className="h-6 w-6" strokeWidth={2.1} />
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+          });
+        })()}
       </div>
 
       <WidgetPickerModal
         open={pickerTargetId !== null}
         targetWidgetId={pickerTargetId}
         activeWidgets={plan.placed.map((p) => p.id)}
-        onMoveWidget={(targetId, dir) => {
-          if (!onReplaceWidget) return;
-          const ordered = plan.placed.map((p) => p.id);
-          const idx = ordered.indexOf(targetId);
-          const nextIdx = idx + dir;
-          if (idx === -1 || nextIdx < 0 || nextIdx >= ordered.length) return;
-          const neighborId = ordered[nextIdx];
-          onReplaceWidget(targetId, neighborId);
-        }}
         onClose={() => {
           suppressNextClickRef.current = false;
           setPickerTargetId(null);
