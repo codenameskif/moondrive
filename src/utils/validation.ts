@@ -1,3 +1,4 @@
+import { sanitizeCockpitSettings } from './cockpit';
 import { t } from './i18n';
 import type {
   AccentColor,
@@ -661,6 +662,7 @@ export function sanitizeLauncherSettings(
         defaults.vehicleSettings.gpsSpeedOffsetKmh,
       ),
     },
+    cockpitSettings: sanitizeCockpitSettings(input.cockpitSettings ?? defaults.cockpitSettings),
     launcherLayout: {
       dockApps,
       dockMaxApps,

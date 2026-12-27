@@ -10,6 +10,7 @@ import type {
   VehicleMetricKey,
   WidgetId,
 } from '../types/launcher';
+import { defaultCockpitSettings } from '../utils/cockpit';
 import { DEFAULT_MANDATORY_GEAR_ITEMS } from './firstAidCatalog';
 
 export const DEFAULT_VEHICLE_WIDGET_METRICS: VehicleMetricKey[] = [
@@ -79,6 +80,7 @@ export const DEFAULT_OBD_THRESHOLDS: Record<
 };
 
 export const DEFAULT_SETTINGS: LauncherSettings = {
+  cockpitSettings: defaultCockpitSettings(),
   vehicleName: 'Автомобиль',
   driverName: '',
   carBrandLogo: 'none',

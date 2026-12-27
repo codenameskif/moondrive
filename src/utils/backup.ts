@@ -98,6 +98,7 @@ const MIGRATION_FLAG_KEYS = [
 const VALID_CHECKLIST_IDS = new Set(['fuel', 'fluids', 'tires', 'docs', 'safety', 'supplies']);
 
 const KNOWN_LAUNCHER_KEYS: ReadonlyArray<keyof LauncherSettings> = [
+  'cockpitSettings',
   'vehicleName',
   'driverName',
   'carBrandLogo',

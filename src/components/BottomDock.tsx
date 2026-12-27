@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ChevronUp,
   Circle,
+  SlidersHorizontal,
   PinOff,
   Plus,
   X,
@@ -50,6 +51,7 @@ interface BottomDockProps {
   speedVolumeBoost?: number;
   isDark?: boolean;
   onDockAction: (id: DockItemId) => void;
+  onOpenControlCenter?: () => void;
   onChangeDock: (
     nextApps: DockItemId[],
     nextOverrides?: Partial<Record<DockItemId, DockIconKey>>,
@@ -74,6 +76,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
   onChangeDock,
   onConfigureQuickLaunch,
   onBackHome,
+  onOpenControlCenter,
 }) => {
   useLang();
   const isSide = dockPosition === 'left' || dockPosition === 'right';
@@ -461,6 +464,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
     </>
   );
 
+  const controlButton=onOpenControlCenter && <button type="button" onClick={onOpenControlCenter} title={t('Центр управления')} aria-label={t('Центр управления')} className="w-[42px] h-[42px] rounded-full flex items-center justify-center m3e-spring shrink-0 cursor-pointer bg-zinc-100/90 dark:bg-zinc-700/60 text-zinc-700 dark:text-zinc-200 active:scale-90"><SlidersHorizontal className="w-[22px] h-[22px]"/></button>;
   const dockAriaLabel = isSide ? t('Панель навигации лаунчера') : t('Нижняя панель лаунчера');
 
   return (
@@ -486,7 +490,8 @@ export const BottomDock = React.memo<BottomDockProps>(({
             </nav>
 
             {/* Bottom: Circular Home Button */}
-            <div className="flex flex-col items-center w-[42px] shrink-0">
+            <div className="flex flex-col items-center w-[42px] shrink-0 gap-1">
+              {controlButton}
               <button
                 type="button"
                 onClick={onBackHome}
@@ -542,6 +547,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
             >
               {renderDockItems()}
             </nav>
+            {controlButton}
           </div>
         </footer>
       )}

@@ -1,3 +1,8 @@
+import { CockpitToolbar, CockpitEditor, ControlCenter, type ControlState } from './components/cockpit/CockpitUI';
+import { useCockpitAutoSwitch } from './hooks/useCockpitAutoSwitch';
+import { resolveHeadUnitShortcut } from './utils/headUnitShortcuts';
+import { t } from './utils/i18n';
+import type { CockpitAction, CockpitSettings, ControlTile } from './utils/cockpit';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DevicePairingTab } from './components/modals/DevicePairingModal';
 import { LauncherModalsHost } from './components/modals/LauncherModalsHost';
@@ -66,7 +71,7 @@ import { applyGpsSpeedCorrection } from './utils/units';
 import { useLang } from './utils/i18n';
 import { getNativeBridge } from './utils/nativeBridge';
 import { computeAudioDucking } from './utils/audioDucking';
-import type { ActiveScreen, DockItemId, WidgetId } from './types/launcher';
+import type { ActiveScreen, DockItemId, PinnedContactItem, VehicleMetricKey, WidgetId } from './types/launcher';
 
 export default function App() {
   return (
@@ -82,6 +87,7 @@ function MoonDriveAppShell() {
   useEffect(() => preloadSecondaryScreens(), []);
 
   const lang = useLang();
+  const [cockpitOverlay, setCockpitOverlay] = useState<'editor'|'control'|null>(null);
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
   const [expandedWidget, setExpandedWidget] = useState<WidgetId | null>(null);
   const [appsUtility, setAppsUtility] = useState<'none' | 'obd'>('none');
@@ -121,12 +127,35 @@ function MoonDriveAppShell() {
     resetDefaults,
   } = useLocalSettings();
 
+  const cockpitSettings = profile.cockpitSettings;
+  const activeDesktop = cockpitSettings.desktops.find(d=>d.id===cockpitSettings.activeDesktopId) ?? cockpitSettings.desktops[0];
+  const isClassic = activeDesktop.id==='classic';
+  const desktopBackground = activeDesktop.background ?? profile.themeSettings.backgroundStyle ?? 'orbit';
+  const homeLayout = useMemo(()=>isClassic ? profile.launcherLayout : {
+    ...profile.launcherLayout, homePreset: 'three-columns' as const, homeWidgetStyle:activeDesktop.style,
+    homeWidgets:activeDesktop.placements.map(p=>p.widget),
+    appsWidgetApps:activeDesktop.appsWidgetApps ?? profile.launcherLayout.appsWidgetApps,
+    pinnedContacts:activeDesktop.pinnedContacts ?? profile.launcherLayout.pinnedContacts,
+    vehicleWidgetMetrics:activeDesktop.vehicleWidgetMetrics ?? profile.launcherLayout.vehicleWidgetMetrics,
+  },[isClassic,profile.launcherLayout,activeDesktop]);
+  const selectDesktop = useCallback((id:string)=>{
+    setExpandedWidget(null);
+    updateProfile(p=>p.cockpitSettings.activeDesktopId===id?p:({...p,cockpitSettings:{...p.cockpitSettings,activeDesktopId:id}}));
+  },[updateProfile]);
+  const closeCockpitOverlay = useCallback(()=>setCockpitOverlay(null),[]);
+  const openControlCenter = useCallback(()=>{closeAllModals();setCockpitOverlay('control');},[closeAllModals]);
+  const saveCockpit = useCallback((settings:CockpitSettings)=>{
+    setExpandedWidget(null);
+    updateProfile(p=>({...p,cockpitSettings:settings}));
+    setCockpitOverlay(null);
+  },[updateProfile]);
+
   // Root clock: ticks every minute, or every second while tourniquet timer is active
   const now = useNow(profile.firstAidSettings.tourniquetTimer.running ? 1000 : 60_000);
 
   useEffect(() => {
     setExpandedWidget(null);
-  }, [profile.launcherLayout.homePreset]);
+  }, [profile.launcherLayout.homePreset, cockpitSettings.activeDesktopId]);
 
   useGlobalTouchSounds(
     profile.systemSettings.touchSoundsEnabled !== false,
@@ -396,6 +425,7 @@ function MoonDriveAppShell() {
 
   const handleNativeHomePressed = useCallback(() => {
     closeAllModals();
+    setCockpitOverlay(null);
     setExpandedWidget(null);
     setActiveScreen('home');
   }, [closeAllModals]);
@@ -539,6 +569,23 @@ function MoonDriveAppShell() {
     androidApps,
     updateProfile,
   });
+
+  const updateDesktopContacts = (next:PinnedContactItem[])=>{
+    if(isClassic){handleUpdatePinnedContacts(next);return;}
+    updateProfile(p=>({...p,cockpitSettings:{...p.cockpitSettings,desktops:p.cockpitSettings.desktops.map(d=>d.id===activeDesktop.id?{...d,pinnedContacts:next}:d)}}));
+  };
+  const updateDesktopMetrics=(next:VehicleMetricKey[])=>{
+    if(isClassic){handleUpdateVehicleWidgetMetrics(next);return;}
+    updateProfile(p=>({...p,cockpitSettings:{...p.cockpitSettings,desktops:p.cockpitSettings.desktops.map(d=>d.id===activeDesktop.id?{...d,vehicleWidgetMetrics:next}:d)}}));
+  };
+  const updateDesktopApps=(next:DockItemId[])=>{
+    if(isClassic){handleUpdateAppsWidgetApps(next);return;}
+    updateProfile(p=>{
+      const pinnedAndroidApps={...p.launcherLayout.pinnedAndroidApps};
+      for(const id of next){const pkg=getAndroidPackageFromDockId(id);if(!pkg)continue;const live=androidApps.find(a=>a.packageName===pkg);if(live)pinnedAndroidApps[pkg]={packageName:pkg,label:live.label,category:live.category,iconDataUrl:live.iconDataUrl};}
+      return {...p,launcherLayout:{...p.launcherLayout,pinnedAndroidApps},cockpitSettings:{...p.cockpitSettings,desktops:p.cockpitSettings.desktops.map(d=>d.id===activeDesktop.id?{...d,appsWidgetApps:next}:d)}};
+    });
+  };
 
   const { shortcutToast, handleLaunchShortcut, handleLaunchAndroidApp, clearShortcutToast, recentApps, clearRecentApps } = useShortcutLauncher({
     androidApps,
@@ -718,7 +765,7 @@ function MoonDriveAppShell() {
     activeScreen === 'home' &&
     !expandedWidget &&
     isPillStatusBar &&
-    profile.launcherLayout.homePreset === 'bottom-row';
+    (!isClassic || profile.launcherLayout.homePreset === 'bottom-row');
 
   const warmupWidgetVariant = showTopBriefing ? 'pill' : 'default';
   const warmupWidgetNode = useMemo(
@@ -932,7 +979,41 @@ function MoonDriveAppShell() {
       devicePairingOpen ||
       firstRunSetupOpen ||
       maintModalTarget !== null ||
-      blePickerOpen);
+      blePickerOpen || cockpitOverlay !== null);
+
+  const editingAllowed = liveSpeedKmh === null || liveSpeedKmh <= 5;
+  useCockpitAutoSwitch(cockpitSettings.autoSwitch,
+    activeScreen!=='home'||!!expandedWidget||hasBlockingModal||displayOff||powerOff||rebooting||drivingScreenMode!=='closed',
+    canStatus.source==='demo-emu' || speedReading?.source.kind==='demo' || speedReading?.quality==='degraded' ? null : liveSpeedKmh, selectDesktop);
+  useEffect(()=>{
+    if(cockpitOverlay==='editor' && !editingAllowed) setCockpitOverlay(null);
+    if(drivingScreenMode!=='closed'||displayOff||powerOff||rebooting) setCockpitOverlay(null);
+  },[cockpitOverlay,editingAllowed,drivingScreenMode,displayOff,powerOff,rebooting]);
+  const openCockpitEditor = useCallback(()=>{if(editingAllowed){closeAllModals();setCockpitOverlay('editor');}},[editingAllowed,closeAllModals]);
+  const actionAvailable = useCallback((id:CockpitAction)=>{
+    if(id==='carplay'||id==='android_auto'||id==='dvr'||id==='cam360') {
+      return isNativeAndroid && !!resolveHeadUnitShortcut(id,androidApps,profile.headUnitShortcuts).matchedApp;
+    }
+    return true;
+  },[isNativeAndroid,androidApps,profile.headUnitShortcuts]);
+  const controlAction = useCallback((id:CockpitAction)=>{setCockpitOverlay(null);handleDockAction(id);},[handleDockAction]);
+  const hardwareTile = (id:ControlTile):ControlState|null=>{
+    if(id==='theme') return {id,active:isDark,detail:isDark?t('Вкл.'):t('Выкл.'),onClick:handleQuickToggleNight};
+    if(id==='wifi'||id==='bluetooth'||id==='gps'||id==='hotspot'){
+      const config={
+        wifi:{allowed:capabilities.canToggleWifi,key:'wifiEnabled' as const,detail:profile.hardwareModules.wifiSsid},
+        bluetooth:{allowed:capabilities.canToggleBluetooth,key:'bluetoothEnabled' as const,detail:profile.hardwareModules.bluetoothDevice},
+        gps:{allowed:capabilities.canToggleGps,key:'gpsEnabled' as const,detail:''},
+        hotspot:{allowed:capabilities.canToggleHotspot,key:'hotspotEnabled' as const,detail:''},
+      }[id];
+      if(!isNativeAndroid||!config.allowed||typeof getNativeBridge()?.setHardwareModule!=='function') return null;
+      const active=profile.hardwareModules[config.key];
+      return {id,active,detail:active?(config.detail||t('Вкл.')):t('Выкл.'),onClick:()=>{void handleToggleHardware(config.key);}};
+    }
+    if(!actionAvailable(id))return null;
+    return {id,detail:id==='obd'?(canStatus.source==='demo-emu'?t('Демо'):canStatus.connected?t('Подключено'):t('Не подключено')):undefined,onClick:()=>controlAction(id)};
+  };
+  const controlTiles=cockpitOverlay==='control'?cockpitSettings.controlTiles.map(hardwareTile).filter((tile):tile is ControlState=>tile!==null):[];
 
   const swipeEnabled =
     (profile.swipeGestures?.enabled ?? profile.audioSettings.swipeGesturesEnabled ?? true) &&
@@ -986,6 +1067,7 @@ function MoonDriveAppShell() {
       speedVolumeBoost={audio.speedVolumeBoost}
       isDark={isDark}
       onDockAction={handleDockAction}
+      onOpenControlCenter={openControlCenter}
       onChangeDock={handleChangeDock}
       onConfigureQuickLaunch={handleConfigureQuickLaunch}
       onBackHome={handleBackHome}
@@ -1157,7 +1239,7 @@ function MoonDriveAppShell() {
               } ${activeScreen === 'home' ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.018]'}`}
             >
               <LauncherBackground
-                style={profile.themeSettings.backgroundStyle ?? 'orbit'}
+                style={desktopBackground}
                 variant="home"
               />
             </div>
@@ -1174,10 +1256,12 @@ function MoonDriveAppShell() {
               {activeScreen === 'home' && (
                 <div className="flex flex-col h-full w-full min-h-0 overflow-hidden">
                   {isPillStatusBar && !expandedWidget && statusBarNode}
+                  {!expandedWidget && <CockpitToolbar settings={cockpitSettings} desktop={activeDesktop} onSelect={selectDesktop} onEdit={openCockpitEditor} onControl={openControlCenter} onAction={handleDockAction} actionAvailable={actionAvailable} editingAllowed={editingAllowed}/>}
                   <div className="flex-1 min-h-0 overflow-hidden">
                     <HomeView
                   now={now}
-                  layout={profile.launcherLayout}
+                  layout={homeLayout}
+                  cockpitPlacements={isClassic?undefined:activeDesktop.placements}
                   formFactor={formFactor}
                   driverName={profile.driverName}
                   carBrandLogo={profile.carBrandLogo}
@@ -1202,7 +1286,7 @@ function MoonDriveAppShell() {
                   onOpenRoadChecklist={handleOpenRoadChecklist}
                   language={profile.systemSettings.language}
                   tempUnit={profile.mapWeatherSettings.tempUnit}
-                  backgroundStyle={profile.themeSettings.backgroundStyle ?? 'orbit'}
+                  backgroundStyle={desktopBackground}
                   hideBackground
                   reduceMotion={isReducedMotion}
                   playLaunchAnimation={!homeLaunchIntroDone && !isReducedMotion}
@@ -1264,14 +1348,14 @@ function MoonDriveAppShell() {
                   onOpenCalendar={handleToggleCalendarModal}
                   expandedWidget={expandedWidget}
                   onToggleExpandWidget={handleToggleExpandWidget}
-                  onReplaceWidget={handleReplaceWidget}
-                  onReorderWidget={handleReorderWidget}
-                  onApplyHomeScenario={handleApplyHomeScenario}
+                  onReplaceWidget={isClassic?handleReplaceWidget:undefined}
+                  onReorderWidget={isClassic?handleReorderWidget:undefined}
+                  onApplyHomeScenario={isClassic?handleApplyHomeScenario:undefined}
                   hardwareModules={profile.hardwareModules}
                   calendarReminders={profile.calendarReminders}
-                  onUpdatePinnedContacts={handleUpdatePinnedContacts}
-                  onUpdateAppsWidgetApps={handleUpdateAppsWidgetApps}
-                  onUpdateVehicleWidgetMetrics={handleUpdateVehicleWidgetMetrics}
+                  onUpdatePinnedContacts={updateDesktopContacts}
+                  onUpdateAppsWidgetApps={updateDesktopApps}
+                  onUpdateVehicleWidgetMetrics={updateDesktopMetrics}
                 />
                   </div>
                 </div>
@@ -1596,6 +1680,12 @@ function MoonDriveAppShell() {
             />
           )}
 
+          {cockpitOverlay==='editor' && <CockpitEditor settings={cockpitSettings} onSave={saveCockpit} onClose={closeCockpitOverlay}/>}
+          {cockpitOverlay==='control' && <ControlCenter tiles={controlTiles} onClose={closeCockpitOverlay} onEdit={openCockpitEditor} editingAllowed={editingAllowed}
+            volume={profile.audioSettings.volume} brightness={profile.audioSettings.brightness} effectiveVolume={audio.effectiveVolume} effectiveBrightness={effectiveBrightness}
+            onVolume={n=>handleVolumeDelta(n-profile.audioSettings.volume)} onBrightness={n=>handleBrightnessDelta(n-profile.audioSettings.brightness)}
+            muted={profile.audioSettings.volume===0} onMute={handleToggleMute} playing={audio.isPlaying} onPlay={audio.togglePlay} onPrev={audio.prevTrack} onNext={audio.nextTrack}
+            feedback={hardwareFeedback?.message} native={isNativeAndroid} volumeNative={isNativeAndroid&&capabilities.canSetVolume} brightnessNative={isNativeAndroid&&capabilities.canSetBrightness} autoBrightness={profile.themeSettings.autoBrightness===true}/>}
           <LauncherModalsHost
             profile={profile}
             updateProfile={updateProfile}

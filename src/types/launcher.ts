@@ -1,3 +1,5 @@
+import type { CockpitSettings } from '../utils/cockpit';
+
 export type ThemeMode = 'auto-time' | 'light' | 'dark';
 export type BackgroundStyle =
   | 'aero'
@@ -657,6 +659,7 @@ export interface LauncherSettings {
   audioSettings: AudioSettings;
   vehicleSettings: VehicleSettings;
   launcherLayout: LauncherLayout;
+  cockpitSettings: CockpitSettings;
   statusBarSettings: StatusBarSettings;
   mapWeatherSettings: MapWeatherSettings;
   mediaSettings: MediaSettingsConfig;

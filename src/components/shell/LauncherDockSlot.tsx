@@ -28,6 +28,7 @@ interface LauncherDockSlotProps {
   speedVolumeBoost: number;
   isDark: boolean;
   onDockAction: (id: DockItemId) => void;
+  onOpenControlCenter?: () => void;
   onChangeDock: (
     nextApps: DockItemId[],
     nextOverrides?: Partial<Record<DockItemId, DockIconKey>>,
@@ -52,6 +53,7 @@ export const LauncherDockSlot = React.memo<LauncherDockSlotProps>(({
   speedVolumeBoost,
   isDark,
   onDockAction,
+  onOpenControlCenter,
   onChangeDock,
   onConfigureQuickLaunch,
   onBackHome,
@@ -73,6 +75,7 @@ export const LauncherDockSlot = React.memo<LauncherDockSlotProps>(({
       speedVolumeBoost={speedVolumeBoost}
       isDark={isDark}
       onDockAction={onDockAction}
+      onOpenControlCenter={onOpenControlCenter}
       onChangeDock={onChangeDock}
       onConfigureQuickLaunch={onConfigureQuickLaunch}
       onBackHome={onBackHome}

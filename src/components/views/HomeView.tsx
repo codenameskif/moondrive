@@ -1,3 +1,4 @@
+import { computeCockpitPlan, type CockpitPlacement } from '../../utils/cockpit';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { FmPreset } from '../../hooks/useAudioEngine';
 import type { SpeedVolumeStatus } from '../../utils/speedVolume';
@@ -81,6 +82,7 @@ import type { MaintenanceModalTarget } from '../modals/NearestMaintenanceModal';
 interface HomeViewProps {
   now: Date;
   layout: LauncherLayout;
+  cockpitPlacements?: CockpitPlacement[];
   formFactor?: ScreenFormFactor;
   driverName: string;
   carBrandLogo?: import('../../types/launcher').CarBrandLogoId;
@@ -189,8 +191,9 @@ const ROW_START_CLASS: Record<1 | 2, string> = {
   2: 'md:row-start-2',
 };
 
-const COL_SPAN_CLASS: Record<1 | 3, string> = {
+const COL_SPAN_CLASS: Record<1 | 2 | 3, string> = {
   1: 'md:col-span-1',
+  2: 'md:col-span-2',
   3: 'md:col-span-3',
 };
 
@@ -202,6 +205,7 @@ const ROW_SPAN_CLASS: Record<1 | 2, string> = {
 export const HomeView = React.memo<HomeViewProps>(({
   now,
   layout,
+  cockpitPlacements,
   formFactor = 'standard',
   driverName,
   carBrandLogo = 'none',
@@ -334,7 +338,7 @@ export const HomeView = React.memo<HomeViewProps>(({
     ? { ...baseSizes, [expandedWidget]: 'full' }
     : baseSizes;
 
-  const plan = computeHomeGridPlan(layout.homeWidgets, effectiveSizes, layout.homePreset);
+  const plan = cockpitPlacements ? computeCockpitPlan(cockpitPlacements, expandedWidget) : computeHomeGridPlan(layout.homeWidgets, effectiveSizes, layout.homePreset);
   const widgetStyle: HomeWidgetStyle = layout.homeWidgetStyle ?? 'compact';
   const isExpandedStyle = widgetStyle === 'expanded';
   const activeScenarioId = detectActiveHomeScenario(layout.homePreset, layout.homeWidgets);
@@ -1017,7 +1021,7 @@ export const HomeView = React.memo<HomeViewProps>(({
 
   const isBottomCompactBarOnly =
     !plan.fullWidgetId &&
-    layout.homePreset === 'bottom-row' &&
+    !cockpitPlacements && layout.homePreset === 'bottom-row' &&
     plan.placed.length > 0 &&
     plan.placed.every((item) => item.rowStart === 2);
 
@@ -1034,6 +1038,7 @@ export const HomeView = React.memo<HomeViewProps>(({
       : isExpandedStyle
         ? 'gap-2.5 lg:gap-3'
         : 'gap-2 lg:gap-2.5';
+    if (cockpitPlacements) return `cockpit-live-grid ${isPortrait && !hasFullWidget ? 'cockpit-portrait-grid' : ''} ${hasFullWidget ? 'cockpit-full-grid' : ''} relative z-10 grid ${gapClass}`;
     if (isPortrait) {
       if (hasFullWidget) {
         return `relative z-10 grid grid-cols-1 h-full ${gapClass}`;
@@ -1070,7 +1075,7 @@ export const HomeView = React.memo<HomeViewProps>(({
 
   const ultrawideCols = Math.max(1, Math.min(4, plan.placed.length));
   const gridInlineStyle: React.CSSProperties | undefined = (() => {
-    if (!isUltrawide || hasFullWidget) return undefined;
+    if (cockpitPlacements || !isUltrawide || hasFullWidget) return undefined;
     if (isBottomCompactBarOnly) {
       return {
         gridTemplateColumns: `repeat(${ultrawideCols}, minmax(0, 1fr))`,
@@ -1097,6 +1102,7 @@ export const HomeView = React.memo<HomeViewProps>(({
     idx: number,
     total: number,
   ): string => {
+    if (cockpitPlacements) return `cockpit-live-widget min-w-0 min-h-0 ${isPortrait && !hasFullWidget && (item.colSpan>1 || item.rowSpan>1) ? 'cockpit-portrait-wide' : ''}`;
     if (isPortrait) {
       if (hasFullWidget) {
         return 'col-span-1 h-full min-h-0 min-w-0';
@@ -1230,6 +1236,7 @@ export const HomeView = React.memo<HomeViewProps>(({
           </div>
         )}
 
+      {cockpitPlacements && plan.placed.length===0 && <div className="absolute inset-0 z-20 flex items-center justify-center p-8 text-center text-sm opacity-70">{t('Рабочий стол пуст. Добавьте виджеты в редакторе.')}</div>}
       {/* Adaptive Bento Grid (Standard 3×2 / Ultrawide Panoramic / Portrait Tesla-style) */}
       <div ref={gridContainerRef} className={gridClassName} style={gridInlineStyle}>
         {draggingWidgetId && dragOverWidgetId && dragSlotRects[dragOverWidgetId] && (() => {
@@ -1577,7 +1584,10 @@ export const HomeView = React.memo<HomeViewProps>(({
               } ${launchActive ? 'widget-launch-in' : ''} ${
                 pressingWidgetId === item.id ? 'widget-longpress-active' : ''
               }`}
-              style={
+              style={cockpitPlacements ? {
+                ...(isPortrait && !hasFullWidget ? {} : {gridColumn: `${item.colStart} / span ${item.colSpan}`, gridRow: `${item.rowStart} / span ${item.rowSpan}`}),
+                ...(launchActive ? {animationDelay: `${60+idx*75}ms`} : {}),
+              } :
                 isDraggingThis
                   ? {
                       transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0) scale(1.03)`,

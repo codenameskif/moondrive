@@ -51,14 +51,19 @@ describe('App runtime diagnostics', () => {
       await act(async () => {
         await new Promise((r) => setTimeout(r, 100));
       });
-      process.stderr.write('3: buttons\n');
-      const buttons = screen.queryAllByRole('button');
-      process.stderr.write('3a: count=' + buttons.length + '\n');
-      for (let i = 0; i < Math.min(buttons.length, 15); i++) {
-        const btn = buttons[i];
-        process.stderr.write('click ' + i + ': ' + (btn.getAttribute('aria-label') || btn.textContent?.slice(0, 25)) + '\n');
-        fireEvent.click(btn);
+      // Click only local UI controls. Navigation geometry is covered by the Cockpit plan tests;
+      // the smoke does not test live mapping; the generic smoke must not invoke geolocation or a routing endpoint.
+      for (const name of ['Minimal', 'Performance', 'Classic', 'Cockpit']) {
+        const button = screen.getByRole('button', { name });
+        fireEvent.click(button);
+        if (button.getAttribute('aria-pressed') !== 'true') throw new Error('Failed workspace switch: ' + name);
       }
+      const center = document.querySelector<HTMLButtonElement>('.cockpit-control-btn');
+      if (!center) throw new Error('Control center entry point missing');
+      fireEvent.click(center);
+      const dialog = screen.getByRole('dialog');
+      if (!dialog) throw new Error('Control center did not open');
+      fireEvent.keyDown(document, { key: 'Escape' });
       process.stderr.write('4: done\n');
     } finally {
       errSpy.mockRestore();

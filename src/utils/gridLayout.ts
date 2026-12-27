@@ -4,7 +4,7 @@ export interface PlacedWidget {
   id: WidgetId;
   size: WidgetSize;
   colStart: 1 | 2 | 3;
-  colSpan: 1 | 3;
+  colSpan: 1 | 2 | 3;
   rowStart: 1 | 2;
   rowSpan: 1 | 2;
 }
