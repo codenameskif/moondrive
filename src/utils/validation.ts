@@ -1,5 +1,4 @@
 import { sanitizePerformanceMode } from './adaptive';
-import { RESOLUTION_PRESETS } from './screenLayout';
 import { sanitizeCockpitSettings } from './cockpit';
 import { t } from './i18n';
 import type {
@@ -743,7 +742,8 @@ export function sanitizeLauncherSettings(
       showHomeEco: Boolean(
         input.launcherLayout?.showHomeEco ?? defaults.launcherLayout.showHomeEco,
       ),
-      resolutionPreset: RESOLUTION_PRESETS.some(p=>p.id===input.launcherLayout?.resolutionPreset) ? input.launcherLayout!.resolutionPreset! : 'auto',
+      // Legacy 1.5.0 presets could shrink the UI and lock out settings. Always migrate to automatic.
+      resolutionPreset: 'auto',
       androidTarget:
         input.launcherLayout?.androidTarget && VALID_ANDROID_TARGETS.includes(input.launcherLayout.androidTarget)
           ? input.launcherLayout.androidTarget

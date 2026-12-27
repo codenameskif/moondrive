@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { advanceAdaptiveState, hardwareCeiling, initialAdaptiveState, normalizeDevicePerformance, sanitizePerformanceMode, visualPolicy, type WebFeatures } from './adaptive';
 import { DEFAULT_SETTINGS } from '../data/defaults';
 import { sanitizeLauncherSettings } from './validation';
-import { detectFormFactor, getResolutionPresetMeta, computePresetFrameStyle } from './screenLayout';
+import { detectFormFactor } from './screenLayout';
 const modern:WebFeatures={bigInt:true,cssGrid:true,resizeObserver:true,webgl:true};
 const high={totalRamMb:6144,availableRamMb:3000,cpuCores:8,sdkInt:35};
 const low={totalRamMb:1024,cpuCores:4,sdkInt:23,lowRam:true};
@@ -54,13 +54,12 @@ describe('Adaptive resource policy',()=>{
     expect(migrated.cockpitSettings).toEqual(DEFAULT_SETTINGS.cockpitSettings);
     const next=sanitizeLauncherSettings({...old,themeSettings:{...old.themeSettings,performanceMode:'lite'},launcherLayout:{...old.launcherLayout,resolutionPreset:'800x480'}},DEFAULT_SETTINGS);
     expect(next.themeSettings.performanceMode).toBe('lite');
-    expect(next.launcherLayout.resolutionPreset).toBe('800x480');
+    expect(next.launcherLayout.resolutionPreset).toBe('auto');
   });
-  it('supports compact, portrait and ultrawide layouts and bounded manual viewport presets',()=>{
+  it('supports compact, portrait and ultrawide real displays',()=>{
     expect(detectFormFactor(800,480)).toBe('standard');
     expect(detectFormFactor(768,1024)).toBe('portrait');
     expect(detectFormFactor(1920,720)).toBe('ultrawide');
-    expect(getResolutionPresetMeta('1920x1080')?.height).toBe(1080);
-    expect(computePresetFrameStyle('1920x1080',800,480).style).toMatchObject({width:'800px',height:'450px'});
+    expect(detectFormFactor(1920,1080)).toBe('standard');
   });
 });

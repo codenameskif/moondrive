@@ -1,3 +1,23 @@
+# MoonDrive 1.5.1 Adaptive — UI update
+
+### Русский
+- Убрана постоянная плашка рабочих столов с главного экрана, переключение перенесено в центр управления.
+- Компактная боковая панель управления с фиксированной кнопкой закрытия; регуляторы, мультимедиа, плитки и быстрые действия.
+- Свернутая диагностика Adaptive и один селектор профиля. Ручное разрешение убрано; старые значения сбрасываются в auto.
+- Android versionCode 17.
+
+### English
+- Dashboard toolbar removed; switch workspaces from the compact control sheet.
+- Fixed close control, compact level controls and playback; on-demand Adaptive diagnostics.
+- Automatic viewport sizing only; saved manual presets are safely migrated to auto.
+
+### Қазақша
+- Жұмыс үстелін таңдау басқару орталығына көшірілді.
+- Ықшам басқару панелі және жиналмалы Adaptive диагностикасы.
+- Экран өлшемі автоматты анықталады; бұрынғы қолмен қойылған өлшемдер auto күйіне қайтарылады.
+
+---
+
 # MoonDrive 1.5.0 Adaptive
 
 ### Русский

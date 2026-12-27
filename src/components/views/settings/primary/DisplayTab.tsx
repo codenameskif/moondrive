@@ -79,8 +79,6 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
           </h2>
         </div>
 
-        <AdaptivePanel settings={settings} onUpdateSettings={onUpdateSettings}/>
-
         {/* Яркость экрана */}
         {(() => {
           const autoInfo = computeEffectiveBrightness(
@@ -149,6 +147,8 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
             </div>
           );
         })()}
+
+        <AdaptivePanel settings={settings} onUpdateSettings={onUpdateSettings}/>
 
         {/* Макет главного экрана */}
         <div className="space-y-2.5">

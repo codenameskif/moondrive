@@ -2,7 +2,7 @@ import { resolveHeadUnitAccess } from './utils/headUnitCompatibility';
 import { AdaptiveContext } from './contexts/AdaptiveContext';
 import { useAdaptiveRuntime } from './hooks/useAdaptiveRuntime';
 import { MapRuntimeFallback } from './components/map/MapRuntimeFallback';
-import { CockpitToolbar, CockpitEditor, ControlCenter, type ControlState } from './components/cockpit/CockpitUI';
+import { CockpitEditor, ControlCenter, type ControlState } from './components/cockpit/CockpitUI';
 import { useCockpitAutoSwitch } from './hooks/useCockpitAutoSwitch';
 import { resolveHeadUnitShortcut } from './utils/headUnitShortcuts';
 import { t } from './utils/i18n';
@@ -679,7 +679,7 @@ function MoonDriveAppShell() {
     ],
   );
 
-  const { formFactor, frameStyle } = useScreenFormFactor(profile.launcherLayout.resolutionPreset);
+  const { formFactor } = useScreenFormFactor();
 
   const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
   const tourniquetTick = profile.firstAidSettings.tourniquetTimer.running
@@ -1236,9 +1236,7 @@ function MoonDriveAppShell() {
         <div
           ref={setFrameEl}
           data-form-factor={formFactor}
-          data-resolution-preset={profile.launcherLayout.resolutionPreset}
           data-adaptive={runtime.effective}
-          style={frameStyle}
           className="relative w-full h-full flex flex-col md-shell overflow-hidden"
         >
           {!isPillStatusBar && statusBarNode}
@@ -1272,7 +1270,6 @@ function MoonDriveAppShell() {
               {activeScreen === 'home' && (
                 <div className="flex flex-col h-full w-full min-h-0 overflow-hidden">
                   {isPillStatusBar && !expandedWidget && statusBarNode}
-                  {!expandedWidget && <CockpitToolbar settings={cockpitSettings} desktop={activeDesktop} onSelect={selectDesktop} onEdit={openCockpitEditor} onControl={openControlCenter} onAction={handleDockAction} actionAvailable={actionAvailable} editingAllowed={editingAllowed}/>}
                   <div className="flex-1 min-h-0 overflow-hidden">
                     <HomeView
                   now={now}
@@ -1698,10 +1695,11 @@ function MoonDriveAppShell() {
 
           {cockpitOverlay==='editor' && <CockpitEditor settings={cockpitSettings} onSave={saveCockpit} onClose={closeCockpitOverlay}/>}
           {cockpitOverlay==='control' && <ControlCenter tiles={controlTiles} onClose={closeCockpitOverlay} onEdit={openCockpitEditor} editingAllowed={editingAllowed}
+            workspace={{settings:cockpitSettings,desktop:activeDesktop,onSelect:id=>{selectDesktop(id);handleBackHome();closeCockpitOverlay();},onAction:controlAction,actionAvailable}}
             volume={profile.audioSettings.volume} brightness={profile.audioSettings.brightness} effectiveVolume={audio.effectiveVolume} effectiveBrightness={effectiveBrightness}
             onVolume={n=>handleVolumeDelta(n-profile.audioSettings.volume)} onBrightness={n=>handleBrightnessDelta(n-profile.audioSettings.brightness)}
             muted={profile.audioSettings.volume===0} onMute={handleToggleMute} playing={audio.isPlaying} onPlay={audio.togglePlay} onPrev={audio.prevTrack} onNext={audio.nextTrack}
-            feedback={hardwareFeedback?.message} native={isNativeAndroid} volumeNative={isNativeAndroid&&capabilities.canSetVolume} brightnessNative={isNativeAndroid&&capabilities.canSetBrightness} autoBrightness={profile.themeSettings.autoBrightness===true}/>}
+            feedback={hardwareFeedback?.message} volumeNative={isNativeAndroid&&capabilities.canSetVolume} brightnessNative={isNativeAndroid&&capabilities.canSetBrightness} autoBrightness={profile.themeSettings.autoBrightness===true}/>}
           <LauncherModalsHost
             profile={profile}
             updateProfile={updateProfile}

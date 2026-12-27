@@ -570,6 +570,7 @@ export interface LauncherLayout {
   showHomeCompass: boolean;
   showHomeTpms: boolean;
   showHomeEco: boolean;
+  /** Legacy backup field; migrated to auto. The viewport always controls actual layout. */
   resolutionPreset: ResolutionPreset;
   androidTarget: AndroidTarget;
 }

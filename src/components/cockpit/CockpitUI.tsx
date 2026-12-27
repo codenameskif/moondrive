@@ -1,6 +1,6 @@
 import { COCKPIT_LABELS } from '../../data/cockpitLabels';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, Car, Check, CircleGauge, Compass, Copy, Grid2X2, LayoutGrid, Moon, Music, Navigation, Pencil, Phone, Plus, Radio, RotateCcw, Settings, SlidersHorizontal, Sun, Trash2, Video, Wifi, X, type LucideIcon } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, Car, Check, ChevronRight, CircleGauge, Compass, Copy, Grid2X2, LayoutGrid, Moon, Music, Navigation, Pencil, Phone, Plus, Radio, RotateCcw, Settings, SkipBack, SkipForward, Play, Pause, Sun, Trash2, Video, Volume2, VolumeX, Wifi, X, type LucideIcon } from 'lucide-react';
 import { DOCK_CATALOG, WIDGET_CATALOG } from '../../data/defaults';
 import type { BackgroundStyle, WidgetId } from '../../types/launcher';
 import { t } from '../../utils/i18n';
@@ -13,23 +13,27 @@ const CONTROL_INFO: Partial<Record<ControlTile,{label:string;icon:LucideIcon}>> 
 function controlLabel(id:ControlTile) {return t(CONTROL_INFO[id]?.label ?? DOCK_CATALOG[id as CockpitAction].label);}
 function controlIcon(id:ControlTile) {return CONTROL_INFO[id]?.icon ?? ACTION_ICONS[id as CockpitAction] ?? Grid2X2;}
 const desktopName=(desktop:CockpitDesktop)=>desktop.name;
-export function CockpitToolbar({settings,desktop,onSelect,onEdit,onControl,onAction,actionAvailable,editingAllowed}:{settings:CockpitSettings;desktop:CockpitDesktop;onSelect:(id:string)=>void;onEdit:()=>void;onControl:()=>void;onAction:(id:CockpitAction)=>void;actionAvailable:(id:CockpitAction)=>boolean;editingAllowed:boolean}) {
-  return <div className="cockpit-toolbar" data-gesture-ignore="true">
-    <div className="cockpit-tabs car-scroll" role="group" aria-label={t('Рабочие столы')}>
-      {settings.desktops.map(d=><button key={d.id} type="button" className="cockpit-tab" aria-pressed={d.id===desktop.id} onClick={()=>onSelect(d.id)}>{desktopName(d)}</button>)}
+export type WorkspaceControls = {
+  settings:CockpitSettings; desktop:CockpitDesktop;
+  onSelect:(id:string)=>void; onAction:(id:CockpitAction)=>void;
+  actionAvailable:(id:CockpitAction)=>boolean;
+};
+export function WorkspaceList({settings,desktop,onSelect,onAction,actionAvailable}:WorkspaceControls) {
+  const actions=desktop.quickActions.filter(actionAvailable);
+  return <div className="md-workspace-content">
+    <div className="md-workspace-list" role="group" aria-label={t('Рабочие столы')}>
+      {settings.desktops.map(d=><button type="button" className="md-workspace-option" key={d.id} aria-pressed={d.id===desktop.id} onClick={()=>onSelect(d.id)}>
+        <LayoutGrid size={18}/><span>{desktopName(d)}</span>{d.id===desktop.id&&<Check size={18}/>}
+      </button>)}
     </div>
-    <div className="cockpit-actions car-scroll" role="group" aria-label={t('Быстрые действия')}>
-      {desktop.quickActions.filter(actionAvailable).map(id=>{const Icon=ACTION_ICONS[id]??Grid2X2;return <button className="cockpit-icon-btn" key={id} aria-label={t(DOCK_CATALOG[id].label)} title={t(DOCK_CATALOG[id].label)} onClick={()=>onAction(id)}><Icon size={20}/></button>;})}
-    </div>
-    <div className="cockpit-toolbar-end">
-      {settings.autoSwitch && <span className="cockpit-auto-dot" title={t('Автопереключение рабочих столов')}>AUTO</span>}
-      <button className="cockpit-icon-btn" disabled={!editingAllowed} onClick={onEdit} title={t('Настроить Cockpit')} aria-label={t('Настроить Cockpit')}><Pencil size={19}/></button>
-      <button className="cockpit-icon-btn cockpit-control-btn" onClick={onControl} title={t('Центр управления')} aria-label={t('Центр управления')}><SlidersHorizontal size={22}/></button>
-    </div>
+    {actions.length>0&&<section className="md-workspace-actions">
+      <h3>{t('Быстрые действия')}</h3>
+      <div className="md-control-tiles">{actions.map(id=>{const Icon=ACTION_ICONS[id]??Grid2X2;return <button type="button" className="md-control-tile" key={id} onClick={()=>onAction(id)}><Icon size={21}/><span>{t(DOCK_CATALOG[id].label)}</span></button>;})}</div>
+    </section>}
   </div>;
 }
 
-export function CockpitDialog({title,onClose,children,wide=false}:{title:string;onClose:()=>void;children:ReactNode;wide?:boolean}) {
+export function CockpitDialog({title,onClose,children,wide=false,sheet=false,onBack,onEdit}:{title:string;onClose:()=>void;children:ReactNode;wide?:boolean;sheet?:boolean;onBack?:()=>void;onEdit?:()=>void}) {
   const panel=useRef<HTMLDivElement>(null);
   const closeRef=useRef(onClose);
   closeRef.current=onClose;
@@ -47,9 +51,14 @@ export function CockpitDialog({title,onClose,children,wide=false}:{title:string;
     document.addEventListener('keydown',key);
     return ()=>{document.removeEventListener('keydown',key);if(prev?.isConnected)prev.focus();};
   },[]);
-  return <div className="cockpit-dialog-backdrop" data-gesture-ignore="true" onClick={onClose}>
-    <div ref={panel} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className={'cockpit-dialog '+(wide?'cockpit-dialog-wide':'')} onClick={e=>e.stopPropagation()}>
-      <header className="cockpit-dialog-header"><div><div className="cockpit-eyebrow">MOONDRIVE 1.5</div><h2>{title}</h2></div><button className="cockpit-icon-btn" onClick={onClose} aria-label={t('Закрыть')}><X size={24}/></button></header>
+  useEffect(()=>{panel.current?.focus();},[title]);
+  return <div className={'cockpit-dialog-backdrop'+(sheet?' md-control-backdrop':'')} data-gesture-ignore="true" onClick={onClose}>
+    <div ref={panel} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className={'cockpit-dialog '+(sheet?'md-control-sheet':wide?'cockpit-dialog-wide':'')} onClick={e=>e.stopPropagation()}>
+      <header className={sheet?'md-control-header':'cockpit-dialog-header'}>
+        <div className="md-control-heading">{onBack&&<button type="button" className="md-control-icon" onClick={onBack} aria-label={t('Назад')}><ArrowLeft size={22}/></button>}<h2>{title}</h2></div>
+        <div className="md-control-header-actions">{onEdit&&<button type="button" className="md-control-icon" onClick={onEdit} title={t('Настроить Cockpit')} aria-label={t('Настроить Cockpit')}><Pencil size={18}/></button>}
+        <button type="button" className={sheet?'md-control-icon':'cockpit-icon-btn'} onClick={onClose} aria-label={t('Закрыть')}><X size={22}/></button></div>
+      </header>
       {children}
     </div>
   </div>;
@@ -134,18 +143,52 @@ export function CockpitEditor({settings,onSave,onClose}:{settings:CockpitSetting
 }
 
 export interface ControlState {id:ControlTile; active?:boolean; detail?:string; onClick:()=>void}
-export function ControlCenter({tiles,onClose,onEdit,editingAllowed,volume,brightness,effectiveVolume,effectiveBrightness,onVolume,onBrightness,muted,onMute,playing,onPlay,onPrev,onNext,feedback,native,volumeNative,brightnessNative,autoBrightness}:{tiles:ControlState[];onClose:()=>void;onEdit:()=>void;editingAllowed:boolean;volume:number;brightness:number;effectiveVolume:number;effectiveBrightness:number;onVolume:(n:number)=>void;onBrightness:(n:number)=>void;muted:boolean;onMute:()=>void;playing:boolean;onPlay:()=>void;onPrev:()=>void;onNext:()=>void;feedback?:string;native:boolean;volumeNative:boolean;brightnessNative:boolean;autoBrightness:boolean}) {
-  return <CockpitDialog title={t('Центр управления')} onClose={onClose} wide>
-    <div className="cockpit-dialog-body car-scroll">
-      {!native&&<p className="cockpit-note">{t('Веб-режим: системные переключатели доступны на Android-устройстве.')}</p>}
-      <div className="cockpit-controls">
-        <div className="cockpit-slider-card"><Music size={23}/><label className="cockpit-field">{t('Громкость')} · {volume}%<input type="range" min={0} max={100} value={volume} onChange={e=>onVolume(+e.target.value)}/></label><button className="cockpit-btn" aria-pressed={muted} onClick={onMute}>{muted?t('Включить звук'):t(COCKPIT_LABELS.mute)}</button><small>{volumeNative?t('Системная'):t('Внутри лаунчера')} · {t('Фактически')}: {Math.round(effectiveVolume)}%</small></div>
-        <div className="cockpit-slider-card"><Sun size={23}/><label className="cockpit-field">{t('Яркость')} · {brightness}%<input type="range" min={5} max={100} value={brightness} onChange={e=>onBrightness(+e.target.value)}/></label><small>{brightnessNative?t('Системная'):t(COCKPIT_LABELS.software)} · {t('Фактически')}: {Math.round(effectiveBrightness)}%{autoBrightness?' · AUTO':''}</small></div>
-        <div className="cockpit-slider-card cockpit-playback"><Music size={23}/><strong>{t('Мультимедиа')}</strong><div className="cockpit-flex"><button className="cockpit-icon-btn" onClick={onPrev} aria-label={t('Предыдущий трек')}>⏮</button><button className="cockpit-primary" onClick={onPlay} aria-label={playing?t('Пауза'):t('Воспроизвести')}>{playing?'Ⅱ':'▶'}</button><button className="cockpit-icon-btn" onClick={onNext} aria-label={t('Следующий трек')}>⏭</button></div></div>
-      </div>
-      {feedback&&<p className="cockpit-feedback" role="status">{feedback}</p>}
-      <div className="cockpit-tile-grid">{tiles.map(({id,active,detail,onClick})=>{const Icon=controlIcon(id);return <button key={id} className="cockpit-tile" aria-pressed={active} onClick={onClick}><Icon size={23}/><span>{controlLabel(id)}</span>{detail&&<small>{detail}</small>}</button>;})}</div>
+type ControlCenterProps = {
+  tiles:ControlState[]; onClose:()=>void; onEdit:()=>void; editingAllowed:boolean;
+  volume:number; brightness:number; effectiveVolume:number; effectiveBrightness:number;
+  onVolume:(n:number)=>void; onBrightness:(n:number)=>void; muted:boolean; onMute:()=>void;
+  playing:boolean; onPlay:()=>void; onPrev:()=>void; onNext:()=>void; feedback?:string;
+  volumeNative:boolean; brightnessNative:boolean; autoBrightness:boolean;
+  workspace:WorkspaceControls;
+};
+function ControlSlider({label,value,min=0,onChange,icon:Icon,detail}:{label:string;value:number;min?:number;onChange:(n:number)=>void;icon:LucideIcon;detail?:string}) {
+  const fill=Math.max(0,Math.min(100,(value-min)*100/(100-min)));
+  return <div className="md-control-level">
+    <div className="md-control-level-top"><Icon size={18}/><label>{label}</label><output>{Math.round(value)}%</output></div>
+    <div className="md-control-range" style={{'--level-fill':fill+'%'} as CSSProperties}>
+      <input aria-label={label} type="range" min={min} max={100} value={value} onChange={e=>onChange(+e.target.value)}/>
     </div>
-    <footer className="cockpit-dialog-footer"><button className="cockpit-btn" disabled={!editingAllowed} onClick={onEdit}><Pencil size={17}/>{t('Настроить Cockpit')}</button><button className="cockpit-primary" onClick={onClose}>{t('Готово')}</button></footer>
+    {detail&&<small>{detail}</small>}
+  </div>;
+}
+export function ControlCenter({tiles,onClose,onEdit,editingAllowed,volume,brightness,effectiveVolume,effectiveBrightness,onVolume,onBrightness,muted,onMute,playing,onPlay,onPrev,onNext,feedback,volumeNative,brightnessNative,autoBrightness,workspace}:ControlCenterProps) {
+  const [page,setPage]=useState<'controls'|'workspaces'>('controls');
+  const actualVolume=effectiveVolume!==volume?t('Фактически')+': '+Math.round(effectiveVolume)+'%':undefined;
+  const volumeDetail=[volumeNative?undefined:t('Внутри лаунчера'),actualVolume].filter(Boolean).join(' · ')||undefined;
+  const brightnessDetail=autoBrightness||effectiveBrightness!==brightness ? t('Фактически')+': '+Math.round(effectiveBrightness)+'%'+(autoBrightness?' · AUTO':'') : brightnessNative?undefined:t(COCKPIT_LABELS.software);
+  return <CockpitDialog title={page==='controls'?t('Центр управления'):t('Рабочие столы')} onClose={onClose} sheet
+    onBack={page==='workspaces'?()=>setPage('controls'):undefined} onEdit={editingAllowed?onEdit:undefined}>
+    <div className="md-control-body car-scroll" key={page}>
+      {page==='workspaces'?<WorkspaceList {...workspace}/>:<>
+        <div className="md-control-levels">
+          <ControlSlider label={t('Громкость')} value={volume} onChange={onVolume} icon={muted?VolumeX:Volume2} detail={volumeDetail}/>
+          <ControlSlider label={t('Яркость')} value={brightness} min={5} onChange={onBrightness} icon={Sun} detail={brightnessDetail}/>
+        </div>
+        <div className="md-control-playback">
+          <button type="button" className="md-control-icon md-mute" aria-pressed={muted} onClick={onMute} aria-label={muted?t('Включить звук'):t(COCKPIT_LABELS.mute)}>{muted?<VolumeX size={22}/>:<Volume2 size={22}/>}</button>
+          <div className="md-control-player" role="group" aria-label={t('Мультимедиа')}>
+            <button type="button" className="md-control-icon" onClick={onPrev} aria-label={t('Предыдущий трек')}><SkipBack size={21}/></button>
+            <button type="button" className="md-control-icon md-control-play" onClick={onPlay} aria-label={playing?t('Пауза'):t('Воспроизвести')}>{playing?<Pause size={21} fill="currentColor"/>:<Play size={21} fill="currentColor"/>}</button>
+            <button type="button" className="md-control-icon" onClick={onNext} aria-label={t('Следующий трек')}><SkipForward size={21}/></button>
+          </div>
+          <span className="md-control-playback-spacer" aria-hidden="true"/>
+        </div>
+        {feedback&&<p className="md-control-feedback" role="status">{feedback}</p>}
+        <button type="button" className="md-workspace-entry" onClick={()=>setPage('workspaces')} aria-label={t('Рабочие столы')}>
+          <LayoutGrid size={20}/><span>{t('Рабочий стол')}</span><strong>{desktopName(workspace.desktop)}</strong><ChevronRight size={18}/>
+        </button>
+        {tiles.length>0&&<div className="md-control-tiles">{tiles.map(({id,active,detail,onClick})=>{const Icon=controlIcon(id);return <button type="button" key={id} className="md-control-tile" aria-pressed={active} title={detail} onClick={onClick}><div className="md-control-tile-icon"><Icon size={21}/>{active===true&&<span className="md-control-indicator" aria-hidden="true"/>}</div><span>{controlLabel(id)}</span>{detail&&<small>{detail}</small>}</button>;})}</div>}
+      </>}
+    </div>
   </CockpitDialog>;
 }
