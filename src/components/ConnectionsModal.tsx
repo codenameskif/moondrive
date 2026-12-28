@@ -170,7 +170,7 @@ function getPlatformVendorLabel(platform?: HeadUnitPlatformSnapshot | null): str
 
 export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
   open,
-  initialTab = 'bluetooth',
+  initialTab = 'system',
   onClose,
   hardware,
   network,
@@ -473,6 +473,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
           {/* Segmented Tab Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-2xl bg-zinc-200/75 dark:bg-zinc-700/80">
             {[
+              { id: 'system' as const, label: t('Экран и Система') },
               { id: 'bluetooth' as const, label: `Bluetooth (${sortedPaired.length})` },
               {
                 id: 'wifi' as const,
@@ -481,7 +482,6 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   : t('Wi-Fi и Сеть'),
               },
               { id: 'vehicle' as const, label: t('OBD-II и GPS') },
-              { id: 'system' as const, label: t('Экран и Система') },
             ].map((tab) => {
               const active = activeTab === tab.id;
               return (

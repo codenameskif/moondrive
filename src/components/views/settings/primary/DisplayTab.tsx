@@ -148,8 +148,6 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
           );
         })()}
 
-        <AdaptivePanel settings={settings} onUpdateSettings={onUpdateSettings}/>
-
         {/* Макет главного экрана */}
         <div className="space-y-2.5">
           <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
@@ -913,82 +911,55 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
             {t('Производительность')}
           </div>
 
-          <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222] flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
-            <div className="min-w-0">
-              <div className="text-sm font-medium">{t('Эффекты')}</div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                {t('«Отключены» убирают размытие, свечение, анимации и тени текста')}
-              </div>
-            </div>
-            <SegmentedSwitch<EffectsMode>
-              value={settings.themeSettings.effectsMode}
-              options={[
-                { value: 'auto', label: t('Авто') },
-                { value: 'on', label: t('Активны') },
-                { value: 'off', label: t('Отключены') },
-              ]}
-              onChange={(effectsMode) =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  themeSettings: {
-                    ...p.themeSettings,
-                    effectsMode,
-                    reduceMotion: effectsMode === 'off',
-                  },
-                }))
-              }
-              size="sm"
-              className="shrink-0"
-              ariaLabel={t('Эффекты')}
-            />
-          </div>
-
-          <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222] flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium">{t('Проверка скорости')}</div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                {settings.themeSettings.lastFps !== null
-                  ? settings.themeSettings.lastFps >= 45
-                    ? t('Последний замер: {} кадров/с (Отлично)', settings.themeSettings.lastFps)
-                    : t('Последний замер: {} кадров/с (Низкий FPS)', settings.themeSettings.lastFps)
-                  : t('«Авто» замеряет частоту кадров и предложит отключить эффекты, если устройство тормозит.')}
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {settings.themeSettings.lastFps !== null &&
-                settings.themeSettings.lastFps < 45 &&
-                !settings.themeSettings.reduceMotion && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings((p) => ({
+          <AdaptivePanel
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            onRunFpsCheck={runFpsCheck}
+            fpsTesting={fpsTesting}
+            effectsSlot={
+              <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222] flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium">{t('Эффекты')}</div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {t('«Отключены» убирают размытие, свечение, анимации и тени текста')}
+                  </div>
+                </div>
+                <SegmentedSwitch<EffectsMode>
+                  value={settings.themeSettings.effectsMode}
+                  options={[
+                    { value: 'auto', label: t('Авто') },
+                    { value: 'on', label: t('Активны') },
+                    { value: 'off', label: t('Отключены') },
+                  ]}
+                  onChange={(effectsMode) =>
+                    onUpdateSettings((p) => {
+                      const currentMode = p.themeSettings.performanceMode ?? 'adaptive';
+                      const nextPerformanceMode =
+                        effectsMode === 'off'
+                          ? 'lite'
+                          : effectsMode === 'auto'
+                            ? 'adaptive'
+                            : currentMode === 'lite' || currentMode === 'adaptive'
+                              ? 'balanced'
+                              : currentMode;
+                      return {
                         ...p,
                         themeSettings: {
                           ...p.themeSettings,
-                          effectsMode: 'off',
-                          reduceMotion: true,
+                          effectsMode,
+                          reduceMotion: effectsMode === 'off',
+                          performanceMode: nextPerformanceMode,
                         },
-                      }))
-                    }
-                    className="min-h-[38px] px-3 rounded-xl text-xs font-semibold cursor-pointer"
-                    style={{
-                      backgroundColor: 'var(--accent-color)',
-                      color: 'var(--accent-contrast)',
-                    }}
-                  >
-                    {t('Отключить эффекты')}
-                  </button>
-                )}
-              <button
-                type="button"
-                onClick={runFpsCheck}
-                disabled={fpsTesting}
-                className="min-h-[38px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer"
-              >
-                {fpsTesting ? t('Замер…') : t('Проверить')}
-              </button>
-            </div>
-          </div>
+                      };
+                    })
+                  }
+                  size="sm"
+                  className="shrink-0"
+                  ariaLabel={t('Эффекты')}
+                />
+              </div>
+            }
+          />
         </div>
       </div>
     );

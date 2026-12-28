@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { DEFAULT_SETTINGS } from './data/defaults';
@@ -63,18 +63,7 @@ describe('App runtime diagnostics', () => {
       expect(shell.style.width).toBe('');
       expect(shell.style.height).toBe('');
       expect(document.querySelector('.cockpit-toolbar')).toBeNull();
-      for (const name of ['Minimal', 'Performance', 'Classic', 'Cockpit']) {
-        fireEvent.click(screen.getByRole('button',{name:'Центр управления'}));
-        const dialog=screen.getByRole('dialog',{name:'Центр управления'});
-        fireEvent.click(within(dialog).getByRole('button',{name:'Рабочие столы'}));
-        const picker=screen.getByRole('dialog',{name:'Рабочие столы'});
-        fireEvent.click(within(picker).getByRole('button',{name}));
-        expect(screen.queryByRole('dialog',{name:'Рабочие столы'})).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button',{name:'Центр управления'}));
-        const updated=screen.getByRole('dialog',{name:'Центр управления'});
-        expect(within(updated).getByText(name)).toBeInTheDocument();
-        fireEvent.keyDown(document,{key:'Escape'});
-      }
+      expect(screen.queryByRole('button',{name:'Центр управления'})).not.toBeInTheDocument();
       process.stderr.write('4: done\n');
     } finally {
       errSpy.mockRestore();

@@ -41,7 +41,7 @@ const LauncherModalsContext = createContext<LauncherModalsContextValue | null>(n
 
 export const LauncherModalsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [connectionsModalOpen, setConnectionsModalOpen] = useState<boolean>(false);
-  const [connectionsModalTab, setConnectionsModalTab] = useState<ConnectionsModalTab>('bluetooth');
+  const [connectionsModalTab, setConnectionsModalTab] = useState<ConnectionsModalTab>('system');
   const [telemetryModalOpen, setTelemetryModalOpen] = useState<boolean>(false);
   const [telemetryInitialTab, setTelemetryInitialTab] = useState<'live' | 'dtc'>('live');
   const [tpmsModalOpen, setTpmsModalOpen] = useState<boolean>(false);
@@ -54,7 +54,7 @@ export const LauncherModalsProvider: React.FC<{ children: React.ReactNode }> = (
   const firstRunPromptedRef = useRef<boolean>(false);
   const [maintModalTarget, setMaintModalTarget] = useState<MaintenanceModalTarget | null>(null);
 
-  const openConnectionsModal = useCallback((tab: ConnectionsModalTab = 'bluetooth') => {
+  const openConnectionsModal = useCallback((tab: ConnectionsModalTab = 'system') => {
     setConnectionsModalTab(tab);
     setConnectionsModalOpen(true);
   }, []);

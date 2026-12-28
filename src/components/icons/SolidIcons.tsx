@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface SolidIconProps {
   className?: string;
@@ -236,5 +236,63 @@ export const GaugeSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) 
 export const BluetoothSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
     <path d="M11.6 2.12a1 1 0 0 1 1.07.17l5 4.4a1 1 0 0 1 .02 1.48L13.5 12l4.2 3.83a1 1 0 0 1-.03 1.48l-5 4.4A1 1 0 0 1 11 21v-6.77l-3.32 3.03a1 1 0 1 1-1.36-1.48L10.48 12 6.32 8.22a1 1 0 0 1 1.36-1.48L11 9.77V3a1 1 0 0 1 .6-.88Zm1.4 3.08v4.52l2.48-2.26L13 5.2Zm0 9.08v4.52l2.48-2.26L13 14.28Z" />
+  </svg>
+);
+
+/** Solid magnifying glass with crisp inner lens cutout. */
+export const SearchSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M10.75 3a7.75 7.75 0 1 0 4.65 13.96l3.92 3.92a1.25 1.25 0 0 0 1.77-1.77l-3.92-3.92A7.75 7.75 0 0 0 10.75 3Zm-5.15 7.75a5.15 5.15 0 1 1 10.3 0 5.15 5.15 0 0 1-10.3 0Z"
+    />
+  </svg>
+);
+
+/** Solid 2x2 grid icon matching the launcher dock apps button. */
+export const LayoutGridSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <rect x="3" y="3" width="8" height="8" rx="2.4" />
+    <rect x="13" y="3" width="8" height="8" rx="2.4" />
+    <rect x="3" y="13" width="8" height="8" rx="2.4" />
+    <rect x="13" y="13" width="8" height="8" rx="2.4" />
+  </svg>
+);
+
+/** Solid pushpin icon for pinned filters and items. */
+export const PinSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M15.7 3.25a1 1 0 0 1 .7.3l4.05 4.05a1 1 0 0 1-.27 1.6l-2.34 1.07-2.64 2.64.52 3.55a1 1 0 0 1-1.7.85l-3.03-3.03-5.13 5.13a1 1 0 0 1-1.42-1.42l5.13-5.13-3.03-3.03a1 1 0 0 1 .85-1.7l3.55.52 2.64-2.64 1.07-2.34a1 1 0 0 1 .85-.57Z" />
+  </svg>
+);
+
+/** Solid crossed-out pushpin icon for unpin actions. */
+export const PinOffSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => {
+  const maskId = useId();
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+        <rect width="24" height="24" fill="#fff" />
+        <path d="M2.2 2.2 21.8 21.8" stroke="#000" strokeWidth="4" strokeLinecap="round" />
+      </mask>
+      <path
+        mask={`url(#${maskId})`}
+        fill="currentColor"
+        d="M15.7 3.25a1 1 0 0 1 .7.3l4.05 4.05a1 1 0 0 1-.27 1.6l-2.34 1.07-2.64 2.64.52 3.55a1 1 0 0 1-1.7.85l-3.03-3.03-5.13 5.13a1 1 0 0 1-1.42-1.42l5.13-5.13-3.03-3.03a1 1 0 0 1 .85-1.7l3.55.52 2.64-2.64 1.07-2.34a1 1 0 0 1 .85-.57Z"
+      />
+      <path d="M3.2 3.2 20.8 20.8" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+    </svg>
+  );
+};
+
+/** Solid clock icon with crisp cutout hands. */
+export const ClockSolid: React.FC<SolidIconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M12 2.25a9.75 9.75 0 1 0 0 19.5 9.75 9.75 0 0 0 0-19.5Zm1 5.25a1 1 0 1 0-2 0v4.8c0 .32.15.62.4.8l3.2 2.4a1 1 0 1 0 1.2-1.6L13 11.8V7.5Z"
+    />
   </svg>
 );

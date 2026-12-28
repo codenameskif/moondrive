@@ -527,7 +527,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
           <button
             key={id}
             type="button"
-            onClick={() => onOpenConnections('wifi')}
+            onClick={() => onOpenConnections('system')}
             title={t('Передача данных')}
             className={`${iconBtnHeightClass} inline-flex items-center gap-1 ${sysTextClass} font-mono-tabular text-zinc-600 dark:text-zinc-400 ${pillHoverClass} car-transition cursor-pointer`}
           >
@@ -552,7 +552,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
           <button
             key={id}
             type="button"
-            onClick={() => onOpenConnections('wifi')}
+            onClick={() => onOpenConnections('system')}
             title={hardware.airplaneMode ? t('Режим полёта') : t('Сеть: {}', netLabel)}
             className={`${iconBtnHeightClass} inline-flex items-center gap-1.5 ${weatherTextClass} font-mono-tabular text-zinc-700 dark:text-zinc-300 ${pillHoverClass} car-transition cursor-pointer`}
           >
@@ -577,7 +577,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
           <button
             key={id}
             type="button"
-            onClick={() => onOpenConnections('wifi')}
+            onClick={() => onOpenConnections('system')}
             title="Wi-Fi"
             aria-label="Wi-Fi"
             className={`${iconBtnSizeClass} inline-flex items-center justify-center ${pillHoverClass} car-transition cursor-pointer`}
@@ -594,7 +594,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
           <button
             key={id}
             type="button"
-            onClick={() => onOpenConnections('bluetooth')}
+            onClick={() => onOpenConnections('system')}
             title="Bluetooth"
             aria-label="Bluetooth"
             className={`${iconBtnSizeClass} inline-flex items-center justify-center ${pillHoverClass} car-transition cursor-pointer`}
@@ -634,7 +634,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
           <button
             key={id}
             type="button"
-            onClick={() => onOpenConnections('vehicle')}
+            onClick={() => onOpenConnections('system')}
             title={gpsTitle}
             className={`${iconBtnHeightClass} inline-flex items-center gap-1 ${sysTextClass} font-mono-tabular ${pillHoverClass} car-transition cursor-pointer`}
           >
@@ -676,7 +676,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
           <button
             key={id}
             type="button"
-            onClick={() => onOpenConnections('wifi')}
+            onClick={() => onOpenConnections('system')}
             title={t('Точка доступа')}
             aria-label={t('Точка доступа')}
             className={`${iconBtnSizeClass} inline-flex items-center justify-center ${pillHoverClass} car-transition cursor-pointer`}

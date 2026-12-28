@@ -37,7 +37,7 @@ export function getHeadUnitShortcutText(id: HeadUnitShortcutId): {
       };
     case 'dvr':
       return {
-        title: t('Видеорегистратор'),
+        title: t('Регистратор'),
         hint: t('Штатный видеорегистратор (USB / ADAS DVR)'),
       };
     case 'cam360':
@@ -93,7 +93,7 @@ export const HEAD_UNIT_SHORTCUT_META: Record<
     labelKeywords: ['android auto', 'headunit reloaded', 'zlink', 'carlink', 'tlink', 'gearhead'],
   },
   dvr: {
-    titleKey: 'Видеорегистратор',
+    titleKey: 'Регистратор',
     shortTitleKey: 'DVR',
     hintKey: 'Штатный видеорегистратор (USB / ADAS DVR)',
     knownPackages: [

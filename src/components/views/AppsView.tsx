@@ -1,14 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AppWindow,
-  Pin,
-  PinOff,
   Search,
   X,
   RefreshCw,
-  Clock3,
-  LayoutGrid,
 } from 'lucide-react';
+import { ClockSolid, LayoutGridSolid, PinOffSolid, PinSolid, SearchSolid } from '../icons/SolidIcons';
 import {
   DEFAULT_DOCK_MAX_APPS,
   MAX_DOCK_APPS,
@@ -117,9 +114,9 @@ const AndroidAppCard = React.memo<AndroidAppCardProps>(({
       type="button"
       onClick={() => onLaunchAndroidApp(nativeApp.packageName, nativeApp.label)}
       aria-label={nativeApp.label}
-      className="flex-1 min-w-0 min-h-[48px] flex items-center gap-3 text-left cursor-pointer"
+      className="flex-1 min-w-0 min-h-[40px] flex items-center gap-2.5 text-left cursor-pointer"
     >
-      <span className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center shrink-0 overflow-hidden">
+      <span className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center shrink-0 overflow-hidden">
         {nativeApp.iconDataUrl ? (
           <img
             src={nativeApp.iconDataUrl}
@@ -154,13 +151,13 @@ const AndroidAppCard = React.memo<AndroidAppCardProps>(({
         }
         aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
         aria-pressed={pinned}
-        className={`app-directory-pin min-w-[44px] min-h-[48px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
+        className={`app-directory-pin min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
           pinned
             ? 'app-directory-pin-active'
             : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-white/[0.08] hover:text-zinc-800 dark:hover:text-zinc-200'
         }`}
       >
-        {pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
+        {pinned ? <PinOffSolid className="w-4 h-4" /> : <PinSolid className="w-4 h-4" />}
       </button>
     )}
   </div>
@@ -491,15 +488,15 @@ export const AppsView = React.memo<AppsViewProps>(({
         </div>
         <div className="app-directory-controls">
           <div className="app-directory-search">
-            <Search size={21} aria-hidden="true" />
+            <SearchSolid className="w-[18px] h-[18px] shrink-0 text-zinc-500 dark:text-zinc-400" />
             <input value={query} onChange={(event) => setQuery(event.target.value)} type="search" autoComplete="off"
               aria-label={t('Поиск приложений')} placeholder={t('Поиск приложений')} />
             {query && <button type="button" onClick={() => setQuery('')} className="app-directory-icon-button" aria-label={t('Очистить поиск')}><X size={19} /></button>}
           </div>
           <div className="app-directory-filters" role="group" aria-label={t('Фильтр приложений')}>
-            <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}><LayoutGrid size={17} />{t('Все')}</button>
-            <button type="button" aria-pressed={filter === 'pinned'} onClick={() => setFilter('pinned')}><Pin size={17} />{t('Закреплённые')}</button>
-            <button type="button" aria-pressed={filter === 'recent'} onClick={() => setFilter('recent')}><Clock3 size={17} />{t('Недавние')}</button>
+            <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}><LayoutGridSolid className="w-4 h-4 shrink-0" />{t('Все')}</button>
+            <button type="button" aria-pressed={filter === 'pinned'} onClick={() => setFilter('pinned')}><PinSolid className="w-4 h-4 shrink-0" />{t('Закреплённые')}</button>
+            <button type="button" aria-pressed={filter === 'recent'} onClick={() => setFilter('recent')}><ClockSolid className="w-4 h-4 shrink-0" />{t('Недавние')}</button>
           </div>
         </div>
       </header>
@@ -543,7 +540,7 @@ export const AppsView = React.memo<AppsViewProps>(({
       )}
       {visibleShortcuts.length > 0 && <section className="space-y-2.5">
         <h2 className="app-directory-section-title">{t('Модули автомобиля')}</h2>
-        <div className="app-directory-grid">
+        <div className="app-directory-shortcuts-grid">
           {visibleShortcuts.map((item) => {
             const pinned = pinnedSet.has(item.dockId);
             const dockFull = !pinned && dockCount >= effectiveMaxApps;
@@ -555,10 +552,10 @@ export const AppsView = React.memo<AppsViewProps>(({
                 <button
                   type="button"
                   onClick={item.action}
-                  className="flex-1 min-w-0 min-h-[48px] flex items-center gap-3 text-left cursor-pointer"
+                  className="flex-1 min-w-0 min-h-[40px] flex items-center gap-2 text-left cursor-pointer"
                 >
                   <span
-                    className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                       item.ready
                         ? 'bg-[color-mix(in_srgb,var(--accent-color)_16%,transparent)] text-[var(--accent-color)]'
                         : 'bg-zinc-100 dark:bg-[#333742] text-zinc-900 dark:text-zinc-100'
@@ -590,13 +587,13 @@ export const AppsView = React.memo<AppsViewProps>(({
                     }
                     aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
                     aria-pressed={pinned}
-                    className={`app-directory-pin min-w-[44px] min-h-[48px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
+                    className={`app-directory-pin min-w-[32px] min-h-[36px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
                       pinned
                         ? 'app-directory-pin-active'
                         : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-white/[0.08] hover:text-zinc-800 dark:hover:text-zinc-200'
                     }`}
                   >
-                    {pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
+                    {pinned ? <PinOffSolid className="w-4 h-4" /> : <PinSolid className="w-4 h-4" />}
                   </button>
                 )}
               </div>
@@ -623,9 +620,9 @@ export const AppsView = React.memo<AppsViewProps>(({
                 title={app.title}
                 aria-label={app.ariaLabel}
                 aria-pressed={app.ariaPressed}
-                className="flex-1 min-w-0 min-h-[48px] flex items-center gap-3 text-left cursor-pointer"
+                className="flex-1 min-w-0 min-h-[40px] flex items-center gap-2.5 text-left cursor-pointer"
               >
-                <span className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-900 dark:text-zinc-100 shrink-0">
+                <span className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-[#333742] flex items-center justify-center text-zinc-900 dark:text-zinc-100 shrink-0">
                   {app.icon}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -652,13 +649,13 @@ export const AppsView = React.memo<AppsViewProps>(({
                   }
                   aria-label={pinned ? t('Убрать из дока') : t('Закрепить в доке')}
         aria-pressed={pinned}
-                  className={`app-directory-pin min-w-[44px] min-h-[48px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
+                  className={`app-directory-pin min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center car-transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
                     pinned
                       ? 'app-directory-pin-active'
                       : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-white/[0.08] hover:text-zinc-800 dark:hover:text-zinc-200'
                   }`}
                 >
-                  {pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
+                  {pinned ? <PinOffSolid className="w-4 h-4" /> : <PinSolid className="w-4 h-4" />}
                 </button>
               )}
             </div>
