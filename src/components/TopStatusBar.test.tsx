@@ -164,7 +164,7 @@ describe('TopStatusBar skins and showOnlyActive', () => {
     expect(sysPill?.className).toContain('h-[40px]');
     const wifiBtn = screen.getByRole('button', { name: 'Wi-Fi' });
     expect(wifiBtn.className).toContain('rounded-full');
-    expect(wifiBtn.className).toContain('w-8');
+    expect(wifiBtn.className).toContain('w-[28px]');
     expect(wifiBtn.querySelector('svg')?.getAttribute('class')).toContain('w-4');
     expect(screen.getByRole('button', { name: 'Bluetooth' }).className).toContain('rounded-full');
   });

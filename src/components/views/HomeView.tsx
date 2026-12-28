@@ -1271,10 +1271,23 @@ export const HomeView = React.memo<HomeViewProps>(({
             <div className="vision-hero-clock">
               {weather?.locationLabel && <div className="vision-hero-place"><MapPin size={15} /> <span>{weather.locationLabel}</span></div>}
               <button type="button" className="vision-clock-button" onClick={onOpenCalendar} disabled={!onOpenCalendar} aria-label={t('Календарь')}>
-                <span className="vision-clock-digits">{now.toLocaleTimeString(getAppLocale(language), {
-                  hour: '2-digit', minute: '2-digit',
-                  ...(timeFormat === '12' ? {hour12: true} : timeFormat === '24' ? {hour12: false} : {}),
-                })}</span>
+                <span className="vision-clock-digits">
+                  {new Intl.DateTimeFormat(getAppLocale(language), {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    ...(timeFormat === '12' ? { hour12: true } : timeFormat === '24' ? { hour12: false } : {}),
+                  })
+                    .formatToParts(now)
+                    .map((part, idx) =>
+                      part.type === 'minute' ? (
+                        <span key={idx} className="vision-clock-minutes">
+                          {part.value}
+                        </span>
+                      ) : (
+                        <React.Fragment key={idx}>{part.value}</React.Fragment>
+                      ),
+                    )}
+                </span>
                 <span className="vision-clock-date">{now.toLocaleDateString(getAppLocale(language), {weekday:'long',day:'numeric',month:'long'})}</span>
               </button>
               {!hideBriefingBanner && (

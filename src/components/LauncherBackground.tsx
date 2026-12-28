@@ -1,6 +1,6 @@
 import React from 'react';
-import dragonDarkBgUrl from '../assets/images/dragon_japan_dark_1798201892905.jpg';
-import dragonLightBgUrl from '../assets/images/dragon_japan_light_1798201894107.jpg';
+import dragonDarkBgUrl from '../assets/images/dragon_final_dark_1798461033448.jpg';
+import dragonLightBgUrl from '../assets/images/dragon_light_final_1798461036000.jpg';
 import type { BackgroundStyle } from '../types/launcher';
 
 interface LauncherBackgroundProps {

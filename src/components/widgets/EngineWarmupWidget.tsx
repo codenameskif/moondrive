@@ -71,7 +71,7 @@ export const EngineWarmupWidget = React.memo<EngineWarmupWidgetProps>(({
  }
  className={
  isPill
- ? 'group md-topbar-pill h-[40px] rounded-full pl-[4px] pr-4 inline-flex items-center gap-2.5 max-w-full min-w-0 overflow-hidden cursor-pointer select-none focus:outline-none car-transition active:opacity-85'
+ ? 'group md-topbar-pill h-[40px] rounded-full pl-[6px] pr-4 inline-flex items-center gap-2.5 max-w-full min-w-0 overflow-hidden cursor-pointer select-none focus:outline-none car-transition active:opacity-85'
  : 'group inline-flex items-center gap-3.5 sm:gap-4 max-w-2xl cursor-pointer select-none focus:outline-none py-1 pr-2'
  }
  >
@@ -79,7 +79,7 @@ export const EngineWarmupWidget = React.memo<EngineWarmupWidgetProps>(({
  {!isPill && (
  <span
  className={`w-[3px] self-stretch min-h-[42px] rounded-full shrink-0 transition-colors duration-300 ${
- isReady ? 'bg-emerald-500' : thermalClasses.bar
+ isReady ? 'bg-[#4E8A6D] dark:bg-[#497B63]' : thermalClasses.bar
  }`}
  />
  )}
@@ -88,14 +88,14 @@ export const EngineWarmupWidget = React.memo<EngineWarmupWidgetProps>(({
  <div className="flex items-center justify-center shrink-0">
  {isPill ? (
  <span
- className={`w-[32px] h-[32px] rounded-full shadow-[0_3px_10px_-3px_rgba(0,0,0,0.3)] flex items-center justify-center shrink-0 transition-colors duration-500 ${
- isReady ? 'bg-emerald-500 text-white' : thermalClasses.badge
+ className={`w-[28px] h-[28px] rounded-full shadow-[0_3px_10px_-3px_rgba(0,0,0,0.3)] flex items-center justify-center shrink-0 transition-colors duration-500 ${
+ isReady ? 'bg-[#4E8A6D] dark:bg-[#497B63] text-[#F2F7F4]' : thermalClasses.badge
  }`}
  >
  {isReady ? (
- <Check className="w-[18px] h-[18px] shrink-0" strokeWidth={2.75} />
+ <Check className="w-[16px] h-[16px] shrink-0" strokeWidth={2.75} />
  ) : (
- <Thermometer className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+ <Thermometer className="w-[16px] h-[16px] shrink-0" strokeWidth={2.2} />
  )}
  </span>
  ) : isReady ? (

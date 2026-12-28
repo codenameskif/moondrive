@@ -119,7 +119,6 @@ const VALID_CAR_BRAND_LOGOS: CarBrandLogoId[] = [
   'haval',
 ];
 const VALID_ACCENTS: AccentColor[] = [
-  'coral',
   'nothing-red',
   'amber',
   'periwinkle',
@@ -127,15 +126,16 @@ const VALID_ACCENTS: AccentColor[] = [
   'deep-teal',
   'forest-sage',
   'dusty-lavender',
-  'warm-sand',
   'dusty-rose',
   'slate-mist',
 ];
 const LEGACY_ACCENT_MAP: Record<string, AccentColor> = {
+  'coral': 'nothing-red',
+  'warm-sand': 'nothing-red',
   'ice-blue': 'periwinkle',
   'apple-blue': 'ocean-slate',
   'apple-green': 'forest-sage',
-  'amber-signal': 'warm-sand',
+  'amber-signal': 'nothing-red',
   'pure-mono': 'slate-mist',
 };
 const VALID_FONT_SCALES: FontScaleIdx[] = [0, 1, 2, 3];

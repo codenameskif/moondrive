@@ -14,7 +14,6 @@ export type BackgroundStyle =
 export type DockStyle = 'm3-expressive';
 export type DockPosition = 'bottom' | 'left' | 'right';
 export type AccentColor =
-  | 'coral'
   | 'nothing-red'
   | 'amber'
   | 'periwinkle'
@@ -22,7 +21,6 @@ export type AccentColor =
   | 'deep-teal'
   | 'forest-sage'
   | 'dusty-lavender'
-  | 'warm-sand'
   | 'dusty-rose'
   | 'slate-mist';
 export type EqPreset = 'flat' | 'bass' | 'vocal' | 'stage' | 'custom';

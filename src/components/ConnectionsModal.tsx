@@ -51,6 +51,7 @@ import type {
 import { ToggleSlider } from './ToggleSlider';
 import { getNativeBridge } from '../utils/nativeBridge';
 import { ToggleTrack } from './ToggleSwitch';
+import { MoonSolid, SettingsSolid, SunSolid, VolumeSolid } from './icons/SolidIcons';
 import { t, useLang } from '../utils/i18n';
 
 export type ConnectionsModalTab = 'bluetooth' | 'wifi' | 'vehicle' | 'system';
@@ -1122,7 +1123,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
             <div className="vision-system-content">
               <div className="vision-system-sliders">
                 <QuickSliderRow
-                  icon={<Volume2 className="w-5 h-5" />}
+                  icon={<VolumeSolid className="w-5 h-5" />}
                   value={audio.volume}
                   min={0}
                   max={100}
@@ -1131,7 +1132,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 />
 
                 <QuickSliderRow
-                  icon={<Sun className="w-5 h-5" fill="currentColor" />}
+                  icon={<SunSolid className="w-5 h-5" />}
                   value={audio.brightness}
                   min={5}
                   max={100}
@@ -1140,16 +1141,94 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                 />
 
               </div>
-              <div className="vision-system-options">
-                <button type="button" className="vision-system-option" onClick={() => onThemeModeChange(isDark ? "light" : "dark")}>
-                  <Moon size={20}/><span><strong>{t('Ночной режим')}</strong><small>{themeLabel}</small></span><span className="vision-option-value">{nightStateLabel}</span>
-                </button>
-                {onAutoBrightnessChange && <button type="button" className="vision-system-option" role="switch" aria-checked={autoBrightness} onClick={() => onAutoBrightnessChange(!autoBrightness)}>
-                  <Sun size={20}/><span><strong>{t('Автояркость')}</strong></span><span className={`vision-toggle ${autoBrightness ? "on" : ""}`}><i/></span>
-                </button>}
-                <button type="button" className="vision-system-option" onClick={() => openNativePanelOrSettings('main')}>
-                  <Settings size={20}/><span><strong>{t('Настройки Android')}</strong></span><ExternalLink size={17}/>
-                </button>
+              <div className="vision-system-main-grid">
+                <div className="vision-system-options">
+                  <button type="button" className="vision-system-option" role="switch" aria-checked={isDark} onClick={() => onThemeModeChange(isDark ? "light" : "dark")}>
+                    <MoonSolid className="w-5 h-5" /><span><strong>{t('Ночной режим')}</strong><small>{themeLabel}</small></span><span className={`vision-toggle ${isDark ? "on" : ""}`}><i/></span>
+                  </button>
+                  {onAutoBrightnessChange && <button type="button" className="vision-system-option" role="switch" aria-checked={autoBrightness} onClick={() => onAutoBrightnessChange(!autoBrightness)}>
+                    <SunSolid className="w-5 h-5" /><span><strong>{t('Автояркость')}</strong></span><span className={`vision-toggle ${autoBrightness ? "on" : ""}`}><i/></span>
+                  </button>}
+                  <button type="button" className="vision-system-option" onClick={() => openNativePanelOrSettings('main')}>
+                    <SettingsSolid className="w-5 h-5" /><span><strong>{t('Настройки Android')}</strong></span><ExternalLink size={17}/>
+                  </button>
+                </div>
+
+                <div className="vision-power-actions grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleClose();
+                      onDisplayOff();
+                    }}
+                    className="min-h-[52px] px-3 py-2 rounded-2xl bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-2 text-center car-transition cursor-pointer"
+                  >
+                    <MonitorOff className="w-[18px] h-[18px] shrink-0" />
+                    <span className="text-xs font-medium truncate max-w-full">{t('Экран выкл.')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleClose();
+                      onOpenSettings();
+                    }}
+                    className="min-h-[52px] px-3 py-2 rounded-2xl bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-2 text-center car-transition cursor-pointer"
+                  >
+                    <SettingsSolid className="w-[18px] h-[18px] shrink-0" />
+                    <span className="text-xs font-medium truncate max-w-full">{t('Настройки')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendingPowerAction((prev) => (prev === 'reboot' ? null : 'reboot'))
+                    }
+                    className={`min-h-[52px] px-3 py-2 rounded-2xl flex items-center justify-center gap-2 text-center car-transition cursor-pointer ${
+                      pendingPowerAction === 'reboot'
+                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                        : 'bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200'
+                    }`}
+                  >
+                    <RotateCw className="w-[18px] h-[18px] shrink-0" />
+                    <span className="text-xs font-medium truncate max-w-full">{t('Перезагрузка')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendingPowerAction((prev) => (prev === 'shutdown' ? null : 'shutdown'))
+                    }
+                    className={`min-h-[52px] px-3 py-2 rounded-2xl flex items-center justify-center gap-2 text-center car-transition cursor-pointer ${
+                      pendingPowerAction === 'shutdown'
+                        ? ''
+                        : 'bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
+                    }`}
+                    style={
+                      pendingPowerAction === 'shutdown'
+                        ? {
+                            backgroundColor: 'var(--accent-color)',
+                            color: 'var(--accent-contrast)',
+                          }
+                        : undefined
+                    }
+                  >
+                    <Power
+                      className={`w-[18px] h-[18px] shrink-0 ${
+                        pendingPowerAction === 'shutdown' ? '' : 'text-[#D71921]'
+                      }`}
+                    />
+                    <span
+                      className={`text-xs font-medium truncate max-w-full ${
+                        pendingPowerAction === 'shutdown'
+                          ? ''
+                          : 'text-zinc-800 dark:text-zinc-200'
+                      }`}
+                    >
+                      {t('Выключение')}
+                    </span>
+                  </button>
+                </div>
               </div>
               <div className="vision-system-feedback space-y-2.5">
                 {isNativeAndroid && !capabilities.canWriteSettings && (
@@ -1216,82 +1295,6 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                       </button>
                     </div>
                   )}
-              </div>
-
-              <div className="vision-power-actions grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleClose();
-                    onDisplayOff();
-                  }}
-                  className="min-h-[52px] p-2 rounded-xl bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
-                >
-                  <MonitorOff className="w-5 h-5" />
-                  <span className="text-[11px] font-medium truncate max-w-full">{t('Экран выкл.')}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleClose();
-                    onOpenSettings();
-                  }}
-                  className="min-h-[52px] p-2 rounded-xl bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
-                >
-                  <Settings className="w-5 h-5" />
-                  <span className="text-[11px] font-medium truncate max-w-full">{t('Настройки')}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPendingPowerAction((prev) => (prev === 'reboot' ? null : 'reboot'))
-                  }
-                  className={`min-h-[52px] p-2 rounded-xl flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
-                    pendingPowerAction === 'reboot'
-                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                      : 'bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200'
-                  }`}
-                >
-                  <RotateCw className="w-5 h-5" />
-                  <span className="text-[11px] font-medium truncate max-w-full">{t('Перезагрузка')}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPendingPowerAction((prev) => (prev === 'shutdown' ? null : 'shutdown'))
-                  }
-                  className={`min-h-[52px] p-2 rounded-xl flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer col-span-2 sm:col-span-1 ${
-                    pendingPowerAction === 'shutdown'
-                      ? ''
-                      : 'bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
-                  }`}
-                  style={
-                    pendingPowerAction === 'shutdown'
-                      ? {
-                          backgroundColor: 'var(--accent-color)',
-                          color: 'var(--accent-contrast)',
-                        }
-                      : undefined
-                  }
-                >
-                  <Power
-                    className={`w-5 h-5 ${
-                      pendingPowerAction === 'shutdown' ? '' : 'text-[#D71921]'
-                    }`}
-                  />
-                  <span
-                    className={`text-[11px] font-medium truncate max-w-full ${
-                      pendingPowerAction === 'shutdown'
-                        ? ''
-                        : 'text-zinc-800 dark:text-zinc-200'
-                    }`}
-                  >
-                    {t('Выключение')}
-                  </span>
-                </button>
               </div>
 
               {pendingPowerAction && (

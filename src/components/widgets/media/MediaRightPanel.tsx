@@ -136,7 +136,7 @@ export const MediaRightPanel = React.memo<MediaRightPanelProps>(({
             : t('Треки ({})', tracks.length);
 
   return (
-    <div className="min-h-0 h-full flex flex-col gap-3 pt-0.5 md:pt-0">
+    <div className="vision-media-right min-h-0 h-full flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2 shrink-0 flex-wrap sm:flex-nowrap">
         <div className="min-w-0 flex items-center gap-2.5">
           <span className="text-xs sm:text-[13px] font-semibold text-zinc-700 dark:text-zinc-300 truncate">

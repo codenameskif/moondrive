@@ -816,7 +816,6 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {(
               [
-                { id: 'coral', label: t('Коралловый'), light: '#E8613D', dark: '#EB6A47' },
                 { id: 'nothing-red', label: t('Красный'), light: '#B4343A', dark: '#BF4248' },
                 { id: 'amber', label: t('Янтарный'), light: '#C97D00', dark: '#FFB83D' },
                 { id: 'periwinkle', label: t('Синий туман'), light: '#4E6FA8', dark: '#8FB2EB' },
@@ -824,7 +823,6 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                 { id: 'deep-teal', label: t('Морская волна'), light: '#186E67', dark: '#4AA89E' },
                 { id: 'forest-sage', label: t('Шалфей'), light: '#2D6F4B', dark: '#5EAD7E' },
                 { id: 'dusty-lavender', label: t('Лаванда'), light: '#69509B', dark: '#9D84CF' },
-                { id: 'warm-sand', label: t('Тёплый песок'), light: '#946835', dark: '#C79862' },
                 { id: 'dusty-rose', label: t('Пыльная роза'), light: '#8E4F62', dark: '#C27E92' },
                 { id: 'slate-mist', label: t('Графитовый'), light: '#4A5260', dark: '#9AA3B2' },
               ] as { id: AccentColor; label: string; light: string; dark: string }[]

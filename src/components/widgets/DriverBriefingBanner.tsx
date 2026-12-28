@@ -168,7 +168,7 @@ function renderSlideIcon(
 
  const badgeClass =
  level === 'ok'
- ? 'bg-emerald-500 text-white'
+ ? 'bg-[#4E8A6D] dark:bg-[#497B63] text-[#F2F7F4]'
  : level === 'warn'
  ? 'bg-amber-500 text-white'
  : level === 'crit'
@@ -184,7 +184,7 @@ function renderSlideIcon(
 
  return (
  <span
- className={`w-[32px] h-[32px] rounded-full shadow-[0_3px_10px_-3px_rgba(0,0,0,0.3)] flex items-center justify-center shrink-0 transition-colors duration-300 ${badgeClass}`}
+ className={`w-[28px] h-[28px] rounded-full shadow-[0_3px_10px_-3px_rgba(0,0,0,0.3)] flex items-center justify-center shrink-0 transition-colors duration-300 ${badgeClass}`}
  style={badgeStyle}
  >
  {iconEl}
@@ -195,7 +195,7 @@ function renderSlideIcon(
 function barColorClass(level: BriefingLevel): string {
  switch (level) {
  case 'ok':
- return 'bg-emerald-500';
+ return 'bg-[#4E8A6D] dark:bg-[#497B63]';
  case 'warn':
  return 'bg-amber-500';
  case 'crit':
@@ -486,7 +486,7 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  title={isPill && current.subtitle ? `${current.title} — ${current.subtitle}` : undefined}
  className={
  isPill
- ? 'group md-topbar-pill h-[40px] rounded-full pl-[4px] pr-4 inline-flex items-center gap-2.5 max-w-full min-w-0 overflow-hidden cursor-pointer select-none focus:outline-none car-transition active:opacity-85'
+ ? 'group md-topbar-pill h-[40px] rounded-full pl-[6px] pr-4 inline-flex items-center gap-2.5 max-w-full min-w-0 overflow-hidden cursor-pointer select-none focus:outline-none car-transition active:opacity-85'
  : 'group inline-flex items-center gap-3.5 sm:gap-4 max-w-4xl cursor-pointer select-none focus:outline-none bg-transparent py-1 pr-2'
  }
  >
@@ -503,7 +503,7 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  {current.id === 'greeting' && carBrandLogo !== 'none' ? (
  isPill ? (
  <span
- className={`w-[32px] h-[32px] rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-[0_3px_10px_-3px_rgba(0,0,0,0.3)] flex items-center justify-center shrink-0 ${
+ className={`w-[28px] h-[28px] rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-[0_3px_10px_-3px_rgba(0,0,0,0.3)] flex items-center justify-center shrink-0 ${
  reduceMotion ? '' : 'briefing-slide-in'
  }`}
  >

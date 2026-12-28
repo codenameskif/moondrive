@@ -93,7 +93,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
   const [draggingId, setDraggingId] = useState<DockItemId | null>(null);
 
   const visibleDockApps: DockItemId[] = dockApps
-    .filter((item): item is DockItemId => item !== 'home')
+    .filter((item): item is DockItemId => item !== 'home' && item !== 'connectivity')
     .slice(0, effectiveMaxApps);
 
   const itemRefs = useRef<Map<DockItemId, HTMLButtonElement>>(new Map());

@@ -190,9 +190,9 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
   const barStyle = statusBarSettings?.style ?? 'pill';
   const isPill = barStyle === 'pill';
   const showOnlyActive = statusBarSettings?.showOnlyActive ?? false;
-  const iconSizeClass = isPill ? 'w-4.5 h-4.5' : 'w-3.5 h-3.5';
-  const iconBtnSizeClass = isPill ? 'w-8 h-8' : 'w-7 h-7';
-  const iconBtnHeightClass = isPill ? 'h-8 px-1.5' : 'h-7 px-1.5';
+  const iconSizeClass = isPill ? 'w-4 h-4' : 'w-3.5 h-3.5';
+  const iconBtnSizeClass = isPill ? 'w-[28px] h-[28px]' : 'w-7 h-7';
+  const iconBtnHeightClass = isPill ? 'h-[28px] px-1.5' : 'h-7 px-1.5';
   const sysTextClass = isPill ? 'text-xs' : 'text-[11px]';
   const weatherTextClass = isPill ? 'text-xs' : 'text-xs';
   const obdTextClass = isPill ? 'text-xs' : 'text-xs';
@@ -767,7 +767,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
           aria-label={canOpenCalendar ? t('Открыть календарь') : undefined}
           aria-expanded={canOpenCalendar ? calendarOpen : undefined}
           title={canOpenCalendar ? t('Календарь') : undefined}
-          className={`${isPill ? 'h-8' : 'h-7'} flex items-center gap-2 whitespace-nowrap car-transition ${
+          className={`${isPill ? 'h-[28px]' : 'h-7'} flex items-center gap-2 whitespace-nowrap car-transition ${
             systemVisibleIds.length > 0 || Boolean(demoTripActive)
               ? isPill
                 ? 'pl-3 pr-2 ml-0.5 border-l border-zinc-900/10 dark:border-white/15 rounded-r-full'
@@ -845,7 +845,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
         {hasSystemContent && (
           <div
             data-pill-group="system"
-            className="md-topbar-pill h-[40px] px-2.5 rounded-full flex items-center shrink-0 max-w-full overflow-x-auto no-scrollbar"
+            className="md-topbar-pill h-[40px] pl-[6px] pr-2.5 rounded-full flex items-center shrink-0 max-w-full overflow-x-auto no-scrollbar"
           >
             {systemNode}
           </div>
