@@ -1004,7 +1004,7 @@ function MoonDriveAppShell() {
     [frameEl, modalHostEl, dropdownHostEl],
   );
 
-  const dockPosition = profile.themeSettings.dockPosition ?? 'left';
+  const dockPosition = formFactor === 'portrait' ? 'bottom' : (profile.themeSettings.dockPosition ?? 'left');
   const isMapFullscreenDock = activeScreen === 'map';
   const mapDockInset = useMemo(
     () =>
@@ -1205,7 +1205,7 @@ function MoonDriveAppShell() {
                 isReducedMotion ? '' : 'md-screen-bg-layer'
               } ${activeScreen === 'home' ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.018]'}`}
             >
-              {!runtime.simpleBackground && <LauncherBackground
+              {!runtime.simpleBackground && !(isClassic && homeLayout.homePreset === 'bottom-row' && !expandedWidget && homeLayout.homeWidgets.length <= 3 && homeLayout.homeWidgets.every(id => homeLayout.widgetSizes[id] !== 'column')) && <LauncherBackground
                 style={desktopBackground}
                 variant="home"
               />}
@@ -1213,6 +1213,7 @@ function MoonDriveAppShell() {
             {dockPosition === 'left' && renderedDockNode}
 
             <div className="relative z-10 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+              {isPillStatusBar && activeScreen !== "map" && !(activeScreen === "home" && expandedWidget) && statusBarNode}
               <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
               <ScreenTransition
                 activeScreen={activeScreen}
@@ -1222,7 +1223,6 @@ function MoonDriveAppShell() {
               >
               {activeScreen === 'home' && (
                 <div className="flex flex-col h-full w-full min-h-0 overflow-hidden">
-                  {isPillStatusBar && !expandedWidget && statusBarNode}
                   <div className="flex-1 min-h-0 overflow-hidden">
                     <HomeView
                   now={now}
@@ -1254,6 +1254,7 @@ function MoonDriveAppShell() {
                   tempUnit={profile.mapWeatherSettings.tempUnit}
                   backgroundStyle={desktopBackground}
                   hideBackground
+                  simpleBackground={runtime.simpleBackground}
                   reduceMotion={isReducedMotion}
                   playLaunchAnimation={!homeLaunchIntroDone && !isReducedMotion}
                   onLaunchAnimationDone={handleHomeLaunchIntroDone}

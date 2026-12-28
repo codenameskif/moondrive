@@ -624,5 +624,5 @@ export const WeatherView: React.FC<WeatherViewProps> = ({
     );
   }
 
-  return <div className={containerClass}>{innerBody}</div>;
+  return <div className={`vision-weather-screen ${containerClass}`}>{innerBody}</div>;
 };

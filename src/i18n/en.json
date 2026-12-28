@@ -3043,7 +3043,6 @@
   "Хранить в салоне под рукой для выхода на дорогу вне города в тёмное время.": "Keep inside the cabin for stepping onto roads outside towns at night.",
   "Цена топлива за 1 л ({})": "Fuel price per L ({})",
   "Центр": "Center",
-  "Центр подключений": "Connections",
   "Центр управления: Wi-Fi, BT, GPS, 4G": "Control center: Wi-Fi, BT, GPS, 4G",
   "Цифровые": "Digital",
   "Цифровые и аналоговые часы с датой": "Digital and analog clock with date",
@@ -3277,5 +3276,12 @@
   "Неизвестно": "Unknown",
   "Лаунчер": "Launcher",
   "Доступно": "Available",
-  "Недоступно": "Unavailable"
+  "Недоступно": "Unavailable",
+  "Автояркость": "Auto brightness",
+  "Настройки Android": "Android settings",
+  "Навигация": "Navigation",
+  "Загрузка...": "Loading…",
+  "Открыть карты": "Open maps",
+  "Вкл.": "On",
+  "Выкл.": "Off"
 }

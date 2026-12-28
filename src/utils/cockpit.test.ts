@@ -7,7 +7,7 @@ describe('Cockpit settings and layout',()=>{
   it('ships five independent non-overlapping workspaces',()=>{
     const settings=defaultCockpitSettings();
     expect(settings.desktops).toHaveLength(5);
-    expect(settings.activeDesktopId).toBe('cockpit');
+    expect(settings.activeDesktopId).toBe('classic');
     for(const d of settings.desktops) {
       expect(d.placements.every((p,i)=>canPlace(p,d.placements.filter((_,j)=>i!==j)))).toBe(true);
       if(d.id!=='classic')expect(computeCockpitPlan(d.placements,null).usedSlots).toBe(6);

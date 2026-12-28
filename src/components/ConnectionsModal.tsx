@@ -98,6 +98,8 @@ interface ConnectionsModalProps {
   ramTotalGb: number | null;
   onAudioChange: (patch: Partial<AudioSettings>) => void;
   onThemeModeChange: (mode: ThemeMode) => void;
+  autoBrightness?: boolean;
+  onAutoBrightnessChange?: (enabled: boolean) => void;
   onDisplayOff: () => void;
   onOpenSettings: () => void;
   onOpenDevicePairing?: (tab?: 'bluetooth' | 'obd' | 'tpms') => void;
@@ -126,21 +128,15 @@ const QuickSliderRow: React.FC<QuickSliderRowProps> = ({
   const clamped = Math.min(max, Math.max(min, value));
 
   return (
-    <div className="flex items-center gap-2.5">
-      <div className="w-20 h-10 shrink-0 flex items-center justify-start gap-2.5 pl-1 text-zinc-900 dark:text-zinc-100">
-        {icon}
-        <span className="font-mono-tabular text-base font-semibold">{clamped}</span>
+    <div className="vision-system-slider">
+      <div className="vision-system-slider-head">
+        {icon}<span>{ariaLabel}</span>
+        <strong>{clamped}%</strong>
       </div>
 
-      <ToggleSlider
-        value={clamped}
-        min={min}
-        max={max}
-        ariaLabel={ariaLabel}
-        onChange={onChange}
-        size="md"
-        className="flex-1"
-      />
+      <input type="range" className="vision-system-range" min={min} max={max} value={clamped} aria-label={ariaLabel}
+        onChange={e => onChange(Number(e.currentTarget.value))}
+        style={{'--vision-range-pct': `${(clamped-min)/(max-min)*100}%`} as React.CSSProperties} />
     </div>
   );
 };
@@ -206,6 +202,8 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
   ramTotalGb,
   onAudioChange,
   onThemeModeChange,
+  autoBrightness = false,
+  onAutoBrightnessChange,
   onDisplayOff,
   onOpenSettings,
   onOpenDevicePairing,
@@ -287,6 +285,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
     onThemeModeChange(next);
   };
 
+  const nightStateLabel = isDark ? t('Вкл.') : t('Выкл.');
   const themeLabel =
     themeMode === 'auto-time' ? t('Авто тема') : themeMode === 'light' ? t('День') : t('Ночь');
 
@@ -348,15 +347,15 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={t('Центр подключений')}
-        className="w-full max-w-2xl max-h-full md-card-lg shadow-lg flex flex-col overflow-hidden"
+        aria-label={t('Экран и Система')}
+        className="vision-system-dialog w-full max-h-full md-card-lg flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header + Quick Hardware Switch Strip + Tab Selector */}
-        <div className="px-4 sm:px-5 pt-3.5 sm:pt-4 pb-3 space-y-3 shrink-0 bg-zinc-50/70 dark:bg-[#333742]/40">
+        <div className="vision-system-head px-4 sm:px-5 pt-3.5 sm:pt-4 pb-3 shrink-0">
           <div className="flex items-center justify-between gap-3">
             <h2 className="font-display text-base sm:text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
-              {t('Центр подключений')}
+              {t('Экран и Система')}
             </h2>
             <button
               type="button"
@@ -368,7 +367,45 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
               <X className="w-5 h-5" />
             </button>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {/* Segmented Tab Bar */}
+          <div className="vision-system-tabs grid grid-cols-2 sm:grid-cols-4 gap-1 p-1">
+            {[
+              { id: 'system' as const, label: t('Экран и Система') },
+              { id: 'bluetooth' as const, label: `Bluetooth (${sortedPaired.length})` },
+              {
+                id: 'wifi' as const,
+                label: wifiState?.networks?.length
+                  ? t('Wi-Fi и Сеть ({})', wifiState.networks.length)
+                  : t('Wi-Fi и Сеть'),
+              },
+              { id: 'vehicle' as const, label: t('OBD-II и GPS') },
+            ].map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  aria-pressed={active}
+                  className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
+                    active
+                      ? 'bg-white dark:bg-[#2A2D36] text-zinc-900 dark:text-zinc-100 shadow-sm'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Main Scrollable Body */}
+        <div
+          ref={bodyScrollRef}
+          className="vision-system-body flex-1 min-h-0 overflow-y-auto car-scroll p-4 sm:p-5 space-y-3"
+        >
+          {activeTab !== "system" && (          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button
               type="button"
               role="switch"
@@ -470,43 +507,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
             </button>
           </div>
 
-          {/* Segmented Tab Bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-2xl bg-zinc-200/75 dark:bg-zinc-700/80">
-            {[
-              { id: 'system' as const, label: t('Экран и Система') },
-              { id: 'bluetooth' as const, label: `Bluetooth (${sortedPaired.length})` },
-              {
-                id: 'wifi' as const,
-                label: wifiState?.networks?.length
-                  ? t('Wi-Fi и Сеть ({})', wifiState.networks.length)
-                  : t('Wi-Fi и Сеть'),
-              },
-              { id: 'vehicle' as const, label: t('OBD-II и GPS') },
-            ].map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
-                    active
-                      ? 'bg-white dark:bg-[#2A2D36] text-zinc-900 dark:text-zinc-100 shadow-sm'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Main Scrollable Body */}
-        <div
-          ref={bodyScrollRef}
-          className="flex-1 min-h-0 overflow-y-auto car-scroll p-4 sm:p-5 space-y-4"
-        >
+          )}
           {displayBanner && (
             <div className="px-3.5 py-2 rounded-2xl bg-zinc-100 dark:bg-[#333742] text-xs text-zinc-700 dark:text-zinc-300 flex items-center justify-between gap-2">
               <span className="min-w-0">{displayBanner}</span>
@@ -1118,8 +1119,8 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
 
           {/* TAB 4: DISPLAY, VOLUME & SYSTEM */}
           {activeTab === 'system' && (
-            <div className="space-y-4">
-              <div className="space-y-2.5">
+            <div className="vision-system-content">
+              <div className="vision-system-sliders">
                 <QuickSliderRow
                   icon={<Volume2 className="w-5 h-5" />}
                   value={audio.volume}
@@ -1138,6 +1139,19 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   onChange={(nextVal) => onAudioChange({ brightness: nextVal })}
                 />
 
+              </div>
+              <div className="vision-system-options">
+                <button type="button" className="vision-system-option" onClick={() => onThemeModeChange(isDark ? "light" : "dark")}>
+                  <Moon size={20}/><span><strong>{t('Ночной режим')}</strong><small>{themeLabel}</small></span><span className="vision-option-value">{nightStateLabel}</span>
+                </button>
+                {onAutoBrightnessChange && <button type="button" className="vision-system-option" role="switch" aria-checked={autoBrightness} onClick={() => onAutoBrightnessChange(!autoBrightness)}>
+                  <Sun size={20}/><span><strong>{t('Автояркость')}</strong></span><span className={`vision-toggle ${autoBrightness ? "on" : ""}`}><i/></span>
+                </button>}
+                <button type="button" className="vision-system-option" onClick={() => openNativePanelOrSettings('main')}>
+                  <Settings size={20}/><span><strong>{t('Настройки Android')}</strong></span><ExternalLink size={17}/>
+                </button>
+              </div>
+              <div className="vision-system-feedback space-y-2.5">
                 {isNativeAndroid && !capabilities.canWriteSettings && (
                   <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-zinc-600 dark:text-zinc-400">
                     <span>{t('Яркость работает в пределах окна приложения')}</span>
@@ -1204,30 +1218,17 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              <div className="vision-power-actions grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
                     handleClose();
                     onDisplayOff();
                   }}
-                  className="min-h-[82px] p-2.5 rounded-2xl bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
+                  className="min-h-[52px] p-2 rounded-xl bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
                 >
                   <MonitorOff className="w-5 h-5" />
                   <span className="text-[11px] font-medium truncate max-w-full">{t('Экран выкл.')}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={cycleThemeMode}
-                  className={`min-h-[82px] p-2.5 rounded-2xl flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
-                    isDark
-                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                      : 'bg-zinc-50 dark:bg-[#333742] text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
-                  }`}
-                >
-                  {isDark ? <Moon className="w-5 h-5" fill="currentColor" /> : <Sun className="w-5 h-5" fill="currentColor" />}
-                  <span className="text-[11px] font-medium truncate max-w-full">{themeLabel}</span>
                 </button>
 
                 <button
@@ -1236,7 +1237,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                     handleClose();
                     onOpenSettings();
                   }}
-                  className="min-h-[82px] p-2.5 rounded-2xl bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
+                  className="min-h-[52px] p-2 rounded-xl bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer"
                 >
                   <Settings className="w-5 h-5" />
                   <span className="text-[11px] font-medium truncate max-w-full">{t('Настройки')}</span>
@@ -1247,7 +1248,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   onClick={() =>
                     setPendingPowerAction((prev) => (prev === 'reboot' ? null : 'reboot'))
                   }
-                  className={`min-h-[82px] p-2.5 rounded-2xl flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
+                  className={`min-h-[52px] p-2 rounded-xl flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer ${
                     pendingPowerAction === 'reboot'
                       ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
                       : 'bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200'
@@ -1262,7 +1263,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
                   onClick={() =>
                     setPendingPowerAction((prev) => (prev === 'shutdown' ? null : 'shutdown'))
                   }
-                  className={`min-h-[82px] p-2.5 rounded-2xl flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer col-span-2 sm:col-span-1 ${
+                  className={`min-h-[52px] p-2 rounded-xl flex flex-col items-center justify-center gap-2 text-center car-transition cursor-pointer col-span-2 sm:col-span-1 ${
                     pendingPowerAction === 'shutdown'
                       ? ''
                       : 'bg-zinc-50 dark:bg-[#333742] hover:bg-zinc-200/70 dark:hover:bg-zinc-700'
@@ -1345,6 +1346,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
             </div>
           )}
         </div>
+        <footer className="vision-system-footer"><button type="button" className="vision-primary" onClick={handleClose}>{t('Готово')}</button></footer>
       </div>
     </div>
   );

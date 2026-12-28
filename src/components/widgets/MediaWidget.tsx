@@ -358,7 +358,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
         disabled={!canTogglePlayback}
         onClick={onTogglePlay}
         aria-label={isPlaying ? t('Пауза') : t('Воспроизвести')}
-        className="w-15 h-15 rounded-full bg-white text-zinc-900 hover:bg-white/90 flex items-center justify-center disabled:opacity-40 car-transition cursor-pointer shrink-0 shadow-sm active:scale-95"
+        className="vision-play w-15 h-15 rounded-full bg-white text-zinc-900 hover:bg-white/90 flex items-center justify-center disabled:opacity-40 car-transition cursor-pointer shrink-0 shadow-sm active:scale-95"
       >
         {isPlaying ? (
           <Pause className="w-6.5 h-6.5 fill-current" />
@@ -535,7 +535,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
           onClick={handleOpenVisualizerFullscreen}
           aria-label={t('Открыть визуализатор спектра на весь экран')}
           title={t('Нажмите для полноэкранного визуализатора')}
-          className={`relative ${
+          className={`vision-stage-cover relative ${
             isFullLeft ? 'w-32 h-32 lg:w-40 lg:h-40 xl:w-44 xl:h-44' : 'w-28 h-28 xl:w-32 xl:h-32'
           } shrink-0 flex items-center justify-center rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-white/70`}
         >
@@ -550,7 +550,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
             fmFrequency={fmFrequency}
             className="absolute inset-0 w-full h-full pointer-events-none"
           />
-          <div className="relative w-[76%] h-[76%] rounded-full overflow-hidden bg-zinc-900/90 flex items-center justify-center shadow-[0_10px_28px_rgba(0,0,0,0.38)]">
+          <div className="vision-stage-art relative w-[76%] h-[76%] rounded-full overflow-hidden bg-zinc-900/90 flex items-center justify-center shadow-[0_10px_28px_rgba(0,0,0,0.38)]">
             {showArtwork ? (
               <img
                 src={externalArtwork}
@@ -593,14 +593,14 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
   };
 
   const renderCompactPlayer = () => (
-    <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between gap-2">
+    <div className="vision-compact-player">
       <div className="flex items-center justify-between gap-2 min-w-0">
         <button
           type="button"
           onClick={handleOpenSourceApp}
           title={audioAppTitle}
           aria-label={audioAppTitle}
-          className="flex items-center gap-2 min-w-0 text-left text-white/95 hover:text-white cursor-pointer car-transition"
+          className="flex items-center gap-2 min-w-0 text-left text-zinc-700 dark:text-zinc-300 cursor-pointer car-transition"
         >
           {nativeMediaApp?.iconDataUrl ? (
             <img
@@ -609,28 +609,32 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               className="w-5 h-5 rounded-full object-contain shrink-0 bg-white/90 p-0.5"
             />
           ) : (
-            <span className="w-5.5 h-5.5 rounded-full bg-white text-zinc-900 flex items-center justify-center shrink-0">
+            <span className="w-5.5 h-5.5 rounded-full bg-zinc-100 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0">
               <SourceAppIcon className="w-3.5 h-3.5" />
             </span>
           )}
-          <span className="text-xs sm:text-[13px] font-medium truncate">
-            {sourceDisplayName}
+          <span className="text-xs sm:text-[13px] font-semibold truncate">
+            {t('Мультимедиа')}
           </span>
         </button>
 
         <div className="flex items-center gap-0.5 shrink-0">
           {isExpandedStyle && renderFavoriteButton(true)}
-          <WidgetSizeButton size={size} onCycle={onCycleSize} light />
+          <WidgetSizeButton size={size} onCycle={onCycleSize} />
         </div>
       </div>
 
-      <div className="min-w-0 max-w-[78%] flex flex-col justify-center gap-0.5">
+      <div className="vision-song-row">
+        <button type="button" className="vision-song-art" aria-label={t('Мультимедиа')} onClick={onOpenFullMedia}>
+          {showArtwork ? <img src={externalArtwork} alt="" onError={handleArtworkError}/> : <SourceAppIcon className="w-[26px] h-[26px]"/>}
+        </button>
+        <div className="min-w-0 flex-1 flex flex-col justify-center gap-1">
         {isFm ? (
           <>
-            <h3 className="font-display text-[17px] sm:text-xl font-bold text-white leading-tight truncate">
+            <h3 className="vision-track-title font-display text-[17px] sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 leading-tight truncate">
               {t('FM {} МГц', fmFrequency)}
             </h3>
-            <p className="text-xs sm:text-[13px] text-white/80 truncate">
+            <p className="text-xs sm:text-[13px] text-zinc-600 dark:text-zinc-400 truncate">
               {t('FM Радио ГУ')}
             </p>
           </>
@@ -638,37 +642,39 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
           <>
             <h3
               onClick={onOpenFullMedia}
-              className="font-display text-[17px] sm:text-xl font-bold text-white leading-tight truncate cursor-pointer hover:underline"
+              className="vision-track-title font-display text-[17px] sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 leading-tight truncate cursor-pointer hover:underline"
             >
               {track.title}
             </h3>
-            <p className="text-xs sm:text-[13px] text-white/80 truncate">
-              {track.artist}
+            <p className="text-xs sm:text-[13px] text-zinc-600 dark:text-zinc-400 truncate">
+              {track.artist}<span className="vision-source-suffix"> · {sourceDisplayName}</span>
             </p>
           </>
         ) : (
           <>
-            <h3 className="font-display text-base sm:text-lg font-bold text-white leading-tight truncate">
+            <h3 className="vision-track-title font-display text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100 leading-tight truncate">
               {activeSource === 'bluetooth' ? t('Нет BT Audio потока') : t('Треки не выбраны')}
             </h3>
             {activeSource === 'bluetooth' && (
-              <p className="text-xs sm:text-[13px] text-white/75 truncate">
+              <p className="text-xs sm:text-[13px] text-zinc-600 dark:text-zinc-400 truncate">
                 {t('Подключите устройство')}
               </p>
             )}
           </>
         )}
+        {!track && !isFm && activeSource !== "bluetooth" && <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">{sourceDisplayName}</p>}
+        </div>
       </div>
 
       <div className="flex flex-col gap-1 shrink-0">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-3 -ml-1.5">
+        <div className="vision-transport-row">
+          <div className="vision-transport-main">
             <button
               type="button"
               disabled={!canSkipTracks || isFm}
               onClick={onPrev}
               aria-label={t('Предыдущий трек')}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
             >
               <SkipBack className="w-5 h-5 fill-current" />
             </button>
@@ -678,7 +684,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               disabled={!canTogglePlayback}
               onClick={onTogglePlay}
               aria-label={isPlaying ? t('Пауза') : t('Воспроизвести')}
-              className="w-10 h-10 rounded-full flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer shrink-0"
+              className="vision-play w-10 h-10 rounded-full flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer shrink-0"
             >
               {isPlaying ? (
                 <Pause className="w-7 h-7 fill-current" />
@@ -692,7 +698,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               disabled={!canSkipTracks || isFm}
               onClick={onNext}
               aria-label={t('Следующий трек')}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-white hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
             >
               <SkipForward className="w-5 h-5 fill-current" />
             </button>
@@ -704,7 +710,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               onClick={handlePickFiles}
               title={t('Выбрать аудиофайлы')}
               aria-label={t('Выбрать аудиофайлы')}
-              className="w-9 h-9 -mr-1 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/15 active:scale-[0.95] car-transition cursor-pointer shrink-0"
+              className="w-9 h-9 -mr-1 rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:text-zinc-100 hover:bg-white/15 active:scale-[0.95] car-transition cursor-pointer shrink-0"
             >
               <CirclePlus className="w-5.5 h-5.5" />
             </button>
@@ -719,8 +725,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
           hasTrack={Boolean(track)}
           durationSec={durationSec}
           fmPresetCount={fmPresets.length}
-          showTimes={isExpandedStyle}
-          light
+          showTimes={true}
           onSeek={onSeek}
         />
       </div>
@@ -729,6 +734,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
 
   return (
     <section
+      data-vision-media={size}
       className={`md-card relative flex flex-col justify-between h-full min-h-0 overflow-hidden ${
         size !== 'full' ? 'border-transparent!' : ''
       } ${isExpandedStyle ? 'gap-2.5' : 'gap-2'} ${
@@ -743,9 +749,9 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               : 'p-3.5'
       }`}
     >
-      {size !== 'full' && (
+      {size === 'column' && (
         <MediaCoverBackdrop
-          orientation={size === 'compact' ? 'horizontal' : 'vertical'}
+          orientation="vertical"
           tint={coverTint}
           artworkUrl={externalArtwork}
           showArtwork={showArtwork}
@@ -769,17 +775,8 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
       />
 
       {size === 'full' ? (
-        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[minmax(280px,42%)_minmax(0,1fr)] gap-3.5 md:gap-4">
-          <div className="relative overflow-hidden rounded-2xl p-4 lg:p-5 flex flex-col justify-between gap-3 min-h-0 h-full">
-            <MediaCoverBackdrop
-              orientation="full-left"
-              tint={coverTint}
-              artworkUrl={externalArtwork}
-              showArtwork={showArtwork}
-              activeSource={activeSource}
-              onArtworkError={handleArtworkError}
-            />
-
+        <div className="vision-media-grid flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[minmax(280px,42%)_minmax(0,1fr)] gap-3.5 md:gap-4">
+          <div className="vision-media-stage relative overflow-hidden rounded-2xl p-4 lg:p-5 flex flex-col justify-between gap-3 min-h-0 h-full">
             <div className="relative z-10 flex items-center justify-between gap-2 shrink-0">
               {renderSourceBadge(true)}
               {renderFavoriteButton()}

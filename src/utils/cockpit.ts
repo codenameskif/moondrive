@@ -39,7 +39,7 @@ export function getCockpitPreset(id: string): CockpitDesktop | undefined {
   return preset && {...preset, placements:preset.placements.map(item => ({...item})), quickActions:[...preset.quickActions]};
 }
 export function defaultCockpitSettings(): CockpitSettings {
-  return {activeDesktopId:'cockpit', desktops:PRESET_IDS.map(id=>getCockpitPreset(id)!), autoSwitch:false, controlTiles:[...CONTROL_TILES]};
+  return {activeDesktopId:'classic', desktops:PRESET_IDS.map(id=>getCockpitPreset(id)!), autoSwitch:false, controlTiles:[...CONTROL_TILES]};
 }
 export function canPlace(placement: CockpitPlacement, others: CockpitPlacement[]): boolean {
   const {x,y,w,h,widget}=placement;
@@ -97,7 +97,7 @@ export function sanitizeCockpitSettings(input:unknown): CockpitSettings {
     if(typeof d.id!=='string' || !/^custom-[a-z0-9-]{1,48}$/.test(d.id) || desktops.some(x=>x.id===d.id)) continue;
     desktops.push(sanitizeDesktop(data,{id:d.id,name:'Custom',placements:[],quickActions:[],style:'compact'}));
   }
-  return {activeDesktopId:desktops.some(d=>d.id===raw.activeDesktopId)?raw.activeDesktopId as string:'cockpit',desktops,autoSwitch:raw.autoSwitch===true,controlTiles:validList(raw.controlTiles,CONTROL_TILES,defaults.controlTiles,CONTROL_TILES.length)};
+  return {activeDesktopId:desktops.some(d=>d.id===raw.activeDesktopId)?raw.activeDesktopId as string:defaults.activeDesktopId,desktops,autoSwitch:raw.autoSwitch===true,controlTiles:validList(raw.controlTiles,CONTROL_TILES,defaults.controlTiles,CONTROL_TILES.length)};
 }
 export function computeCockpitPlan(placements:CockpitPlacement[], expanded:WidgetId|null):HomeGridPlan {
   const active = expanded && placements.some(p=>p.widget===expanded) ? [p(expanded,0,0,3,2)] : placements;

@@ -640,10 +640,11 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   );
 
   return (
-    <div className="h-full p-2 overflow-hidden">
-      <div className="h-full grid grid-cols-1 md:grid-cols-[minmax(208px,max-content)_1fr] gap-2">
+    <div className="vision-settings h-full p-2 flex flex-col overflow-hidden">
+      <h1 className="vision-screen-title">{t('Настройки')}</h1>
+      <div className="vision-settings-layout flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[minmax(208px,max-content)_1fr] gap-2">
         {/* Left Navigation Sidebar — 3 grouped sections across 12 driving-safe categories */}
-        <aside className="md-card p-2 flex md:flex-col gap-1 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto car-scroll shrink-0">
+        <aside className="vision-settings-nav md-card p-2 flex md:flex-col gap-1 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto car-scroll shrink-0">
           {topCats.map((item, idx) => {
             const active = activeTopTab === item.id;
             const dotColor = dotColorFor(item.id);
@@ -667,6 +668,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
                 <button
                   type="button"
                   onClick={() => handleSelectTopTab(item.id)}
+                  aria-pressed={active}
                   className={`min-h-[46px] px-3.5 rounded-xl flex items-center gap-2.5 text-left text-xs sm:text-sm font-medium car-transition cursor-pointer whitespace-nowrap shrink-0 ${
                     active
                       ? 'md-dock-btn-active'
@@ -685,7 +687,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
         {/* Right Detail Panel */}
         <section
           ref={detailScrollRef}
-          className="md-card p-5 sm:p-6 overflow-y-auto car-scroll space-y-5"
+          className="vision-settings-content md-card p-5 sm:p-6 min-h-0 overflow-y-auto car-scroll space-y-5"
         >
           {/* Global Settings Search Bar */}
           <div className="relative">

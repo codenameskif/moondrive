@@ -11,7 +11,7 @@ import type { SettingsCategory } from '../views/SettingsView';
 
 export type DockPosition = 'left' | 'right' | 'bottom';
 
-export const DOCK_SIZE_PX = 58;
+export const DOCK_SIZE_PX = 72;
 
 interface LauncherDockSlotProps {
   activeScreen: ActiveScreen;

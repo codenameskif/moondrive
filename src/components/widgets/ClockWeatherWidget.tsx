@@ -34,6 +34,7 @@ interface ClockWeatherWidgetProps {
  now: Date;
  gps: GpsReading;
  showMapTile: boolean;
+ heroClock?: boolean;
  weather: WeatherData | null;
  weatherLoading: boolean;
  weatherError: string | null;
@@ -51,6 +52,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  now,
  gps,
  showMapTile,
+ heroClock = false,
  weather,
  weatherLoading,
  weatherError,
@@ -62,7 +64,7 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  onCycleSize,
 }) => {
  useLang();
- const clock = useNow(1000);
+ const clock = useNow(heroClock ? 60_000 : 1000);
  const isExpandedStyle = widgetStyle === 'expanded';
 
  if (size === 'full') {
@@ -80,6 +82,34 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  onCycleSize={onCycleSize}
  />
  );
+ }
+
+ if (heroClock && size === 'compact') {
+   const format = (n: number | undefined) => n === undefined || !Number.isFinite(n) ? '—°' : formatSignedTemp(n, tempUnit);
+   const forecast = weather?.hourly3h ?? [];
+   const currentCondition = weather ? describeWmoCode(weather.weatherCode) : weatherLoading ? t('Загрузка...') : t('Нет данных о погоде');
+   const feelsText = t('Ощущ. {}', format(weather?.apparentTempC));
+   const noForecast = weatherError || t('Нет данных о погоде');
+   return (
+     <section className="md-card vision-weather-card" aria-label={t('Погода')}>
+       <div className="vision-widget-heading">
+         <span>{renderWeatherGlyph(weather?.weatherCode, weather?.isDay ?? true, 'w-5 h-5')} {t('Погода')}</span>
+         <div className="flex items-center gap-1">
+           <button type="button" className="vision-icon-button" onClick={onRefreshWeather} aria-label={t('Обновить погоду')} disabled={weatherLoading}><RefreshCw size={17}/></button>
+           <WidgetSizeButton size={size} onCycle={onCycleSize}/>
+         </div>
+       </div>
+       <button type="button" className="vision-weather-main" onClick={onOpenFullWeather} disabled={!onOpenFullWeather}>
+         <span className="vision-weather-temp">{format(weather?.temperatureC)}</span>
+         <span className="vision-weather-glyph">{renderWeatherGlyph(weather?.weatherCode, weather?.isDay ?? true, 'w-12 h-12')}</span>
+       </button>
+       <div className="vision-weather-condition">{currentCondition}{weather && ` · ${feelsText}`}</div>
+       {isExpandedStyle && !weather && <div className="vision-weather-condition">{feelsText}</div>}
+       <div className="vision-weather-forecast">
+         {forecast.length ? forecast.slice(0, 4).map((h, idx) => <div key={idx}><span>{h.timeLabel}</span>{renderWeatherGlyph(h.weatherCode,h.isDay,'w-5 h-5')}<strong>{format(h.temperatureC)}</strong></div>) : <span>{noForecast}</span>}
+       </div>
+     </section>
+   );
  }
 
  const emptyTemp = `—${tempUnitLabel(tempUnit)}`;

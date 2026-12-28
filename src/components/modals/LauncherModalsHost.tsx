@@ -385,6 +385,8 @@ export const LauncherModalsHost: React.FC<LauncherModalsHostProps> = ({
  onDisconnectCan={disconnectCan}
  audio={profile.audioSettings}
  themeMode={profile.themeSettings.mode}
+ autoBrightness={profile.themeSettings.autoBrightness}
+ onAutoBrightnessChange={(autoBrightness) => updateProfile(p => ({...p, themeSettings:{...p.themeSettings, autoBrightness}}))}
  isDark={isDark}
  ramTotalGb={ramTotalGb}
  onAudioChange={(patch: Partial<AudioSettings>) =>

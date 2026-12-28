@@ -1,6 +1,13 @@
 import '@testing-library/jest-dom/vitest';
-import { afterEach } from 'vitest';
+import { afterEach, vi } from 'vitest';
 import { setLanguage } from '../utils/i18n';
+
+// UI tests are deterministic and never send device GPS coordinates to live services.
+// Tests for weather/maps/network set their own fetch mock explicitly.
+vi.stubGlobal('fetch', async () => { throw new Error('Network disabled in offline UI QA'); });
+if (typeof navigator !== 'undefined') {
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, value: undefined });
+}
 
 // Язык не должен утекать из одного теста в другой.
 // Сбрасываем на русский (язык ключей) после каждого теста.

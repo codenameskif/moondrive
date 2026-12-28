@@ -468,7 +468,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
       {isSide ? (
         <aside
           aria-label={dockAriaLabel}
-          data-dock-style="m3-expressive"
+          data-dock-style="m3-expressive" data-vision-dock="true"
           data-dock-position={dockPosition}
           data-gesture-ignore="true"
           className={`relative z-20 shrink-0 py-[8px] select-none ${
@@ -508,7 +508,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
         </aside>
       ) : (
         <footer
-          data-dock-style="m3-expressive"
+          data-dock-style="m3-expressive" data-vision-dock="true"
           data-dock-position="bottom"
           data-gesture-ignore="true"
           className="relative z-20 shrink-0 px-[8px] pt-0 pb-[8px] select-none"

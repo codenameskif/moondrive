@@ -1425,7 +1425,7 @@ export const MapView: React.FC<MapViewProps> = ({
   return (
     <section
       aria-label={t('Встроенная карта')}
-      className="relative w-full h-full overflow-hidden bg-[#eef1f6] dark:bg-[#181b22]"
+      className="vision-map relative w-full h-full overflow-hidden bg-[#eef1f6] dark:bg-[#181b22]"
     >
       <OpenFreeVectorMap
         theme={resolvedTheme}

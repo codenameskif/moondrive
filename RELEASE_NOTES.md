@@ -1,3 +1,9 @@
+# MoonDrive 1.6.0 Vision
+
+Интерфейс первого макета Vision реализован в рабочем проекте; см. [VISION_1.6.md](VISION_1.6.md).
+
+---
+
 # MoonDrive 1.5.1 Adaptive — UI update
 
 ### Русский

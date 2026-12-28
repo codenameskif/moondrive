@@ -154,8 +154,8 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     gpsSpeedOffsetKmh: 0,
   },
   launcherLayout: {
-    dockApps: ['navi', 'media', 'apps', 'obd', 'settings'],
-    dockMaxApps: 5,
+    dockApps: ['navi', 'media', 'apps', 'obd', 'settings', 'connectivity'],
+    dockMaxApps: 6,
     dockIconOverrides: {},
     appsWidgetApps: [],
     pinnedAndroidApps: {},

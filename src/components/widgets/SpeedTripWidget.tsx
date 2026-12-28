@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Camera, Navigation } from 'lucide-react';
+import { AlertTriangle, Camera, Gauge, Navigation } from 'lucide-react';
 import { DEFAULT_OBD_THRESHOLDS } from '../../data/defaults';
 import { CURRENCY_OPTIONS } from '../../data/settingsCatalog';
 import type {
@@ -245,10 +245,11 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  : 'p-3.5 sm:p-4'
  }`}
  >
- {/* COMPACT (1/6): Big Speedometer (no header) + Expand & RPM on right + 3 bottom metrics */}
+ {/* Compact trip card */}
  {size === 'compact' && (
  <>
- <div className="flex-1 min-h-0 flex items-stretch justify-between gap-2">
+ <div className="vision-trip-label"><Gauge size={18} /> {t('Поездка и скорость')}</div>
+ <div className="vision-trip-speed flex-1 min-h-0 flex items-stretch justify-between gap-2">
  <div className="flex-1 min-w-0 flex items-center overflow-hidden">
  <div className="flex items-end gap-1.5 min-w-0">
  <span

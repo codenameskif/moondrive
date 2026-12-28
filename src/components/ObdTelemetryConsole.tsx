@@ -513,7 +513,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 gap-2.5 sm:gap-3">
+    <div className="vision-vehicle-console flex flex-col h-full min-h-0 gap-2.5 sm:gap-3">
       {/* Header Control Bar */}
       <div className="shrink-0 flex flex-wrap min-[600px]:flex-nowrap items-center justify-between gap-2 sm:gap-3 pb-2.5 border-b border-zinc-200 dark:border-zinc-700">
         <div className="flex-1 min-w-0 flex items-center gap-3.5">
@@ -670,6 +670,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
+                aria-pressed={active}
                 className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-start gap-2 car-transition cursor-pointer whitespace-nowrap shrink-0 min-[480px]:w-full ${
                   active
                     ? 'bg-white dark:bg-[#2A2D36] text-zinc-900 dark:text-zinc-100 shadow-sm'

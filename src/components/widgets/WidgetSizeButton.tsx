@@ -24,7 +24,7 @@ export const WidgetSizeButton: React.FC<WidgetSizeButtonProps> = ({
  onClick={onCycle}
  title={label}
  aria-label={label}
- className={`w-8 h-8 md:w-9 md:h-9 rounded-xl inline-flex items-center justify-center car-transition active:scale-90 cursor-pointer shrink-0 ${
+ className={`vision-widget-expand w-8 h-8 md:w-9 md:h-9 rounded-xl inline-flex items-center justify-center car-transition active:scale-90 cursor-pointer shrink-0 ${
  light
  ? 'text-white/90 hover:text-white hover:bg-white/15 drop-shadow-xs'
  : isFull

@@ -359,6 +359,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       aria-modal="true"
       aria-label={t('Экран режима вождения')}
       data-gesture-surface="true"
+      data-vision-drive="true"
       className={`dark absolute inset-0 z-[65] flex flex-col justify-between bg-[#101010] text-white select-none overflow-hidden ${
         reduceMotion ? '' : 'md-driving-spring-in'
       }`}
@@ -470,10 +471,10 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       </header>
 
       {/* Center: Left Alerts Wing + Central Speedometer Gauge + Right Trip Stats Wing */}
-      <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center px-4 sm:px-6 text-center overflow-hidden">
-        <div className="w-full max-w-5xl grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-5 lg:gap-7">
+      <div className="vision-drive-body relative z-10 flex-1 min-h-0 flex items-center justify-center px-4 sm:px-6 text-center overflow-hidden">
+        <div data-vision-drive-detail={Boolean((isOverspeed && overspeedDeltaDisplay !== null) || upcomingHazard || inTunnel || fatigueStatus?.due || hasTripStats)} className="vision-drive-grid w-full max-w-5xl grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-5 lg:gap-7">
           {/* Left Wing: Overspeed / Hazard / Fatigue alerts */}
-          <div className="min-w-0 flex flex-col items-center sm:items-end justify-center gap-3 order-1">
+          <div className="vision-drive-alerts min-w-0 flex flex-col items-center sm:items-end justify-center gap-3 order-1">
             {isOverspeed && overspeedDeltaDisplay !== null && (
               <div
                 role="status"
@@ -555,7 +556,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
           </div>
 
           {/* Center Column: Speedometer Gauge + Road Limit */}
-          <div className="flex flex-col items-center justify-center justify-self-center order-2 shrink-0">
+          <div className="vision-drive-gauge flex flex-col items-center justify-center justify-self-center order-2 shrink-0">
             <div
               className={`relative flex flex-col items-center justify-center shrink-0 ${
                 hasLiveRpm
@@ -738,7 +739,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
           </div>
 
           {/* Right Wing: Stacked Trip Stats */}
-          <div className="min-w-0 flex flex-col items-center sm:items-start justify-center order-3">
+          <div className="vision-drive-trip min-w-0 flex flex-col items-center sm:items-start justify-center order-3">
             {hasTripStats && (
               <div
                 role="region"
@@ -776,7 +777,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       </div>
 
       {/* Bottom Row: Mute on left, Mini-player centered, Right spacer */}
-      <footer className="relative z-10 shrink-0 flex items-center justify-between gap-3 sm:gap-4 px-5 sm:px-7 pb-3.5 sm:pb-5">
+      <footer className="vision-drive-media relative z-10 shrink-0 flex items-center justify-between gap-3 sm:gap-4 px-5 sm:px-7 pb-3.5 sm:pb-5">
         <button
           type="button"
           onClick={() => {

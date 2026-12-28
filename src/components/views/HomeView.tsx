@@ -68,7 +68,7 @@ import { VehicleHealthWidget } from '../widgets/VehicleHealthWidget';
 import { VehicleMetricsWidget } from '../widgets/VehicleMetricsWidget';
 import { VehicleTpmsWidget } from '../widgets/VehicleTpmsWidget';
 import { WeatherWidget } from '../widgets/WeatherWidget';
-import { Check, Replace } from 'lucide-react';
+import { Check, Gauge, MapPin, Navigation, Replace } from 'lucide-react';
 import { WIDGET_CATALOG } from '../../data/defaults';
 import { collectDetectedProblems } from '../../utils/driverBriefing';
 import {
@@ -76,7 +76,7 @@ import {
   HOME_SCENARIOS,
   type HomeScenarioDefinition,
 } from '../../utils/homeScenarios';
-import { t } from '../../utils/i18n';
+import { getAppLocale, t } from '../../utils/i18n';
 import type { MaintenanceModalTarget } from '../modals/NearestMaintenanceModal';
 
 interface HomeViewProps {
@@ -109,6 +109,7 @@ interface HomeViewProps {
   tempUnit?: TempUnit;
   backgroundStyle?: BackgroundStyle;
   hideBackground?: boolean;
+  simpleBackground?: boolean;
   reduceMotion: boolean;
   playLaunchAnimation?: boolean;
   onLaunchAnimationDone?: () => void;
@@ -231,6 +232,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   tempUnit = 'c',
   backgroundStyle = 'orbit',
   hideBackground = false,
+  simpleBackground = false,
   reduceMotion,
   playLaunchAnimation = false,
   onLaunchAnimationDone,
@@ -739,6 +741,13 @@ export const HomeView = React.memo<HomeViewProps>(({
     [onToggleExpandWidget],
   );
 
+  const isBottomCompactBarOnly =
+    !plan.fullWidgetId &&
+    !cockpitPlacements && layout.homePreset === 'bottom-row' &&
+    plan.placed.length > 0 &&
+    plan.placed.every((item) => item.rowStart === 2);
+
+  const mapHeroSubtitle = t('Открыть карты');
   const renderWidget = (id: WidgetId, size: WidgetSize) => {
     const onCycleSize = cycleHandlers[id];
 
@@ -803,6 +812,7 @@ export const HomeView = React.memo<HomeViewProps>(({
             now={now}
             gps={gps}
             showMapTile={layout.showMapTile}
+            heroClock={isBottomCompactBarOnly && !layout.homeWidgets.includes("weather")}
             weather={weather}
             weatherLoading={weatherLoading}
             weatherError={weatherError}
@@ -1019,12 +1029,6 @@ export const HomeView = React.memo<HomeViewProps>(({
     }
   };
 
-  const isBottomCompactBarOnly =
-    !plan.fullWidgetId &&
-    !cockpitPlacements && layout.homePreset === 'bottom-row' &&
-    plan.placed.length > 0 &&
-    plan.placed.every((item) => item.rowStart === 2);
-
   const isUltrawide = formFactor === 'ultrawide';
   const isPortrait = formFactor === 'portrait';
   const hasFullWidget = Boolean(plan.fullWidgetId);
@@ -1142,6 +1146,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   return (
     <div
       data-home-widget-style={widgetStyle}
+      data-vision-hero={isBottomCompactBarOnly ? "true" : undefined}
       data-cockpit-full={hasFullWidget ? 'true' : 'false'}
       data-form-factor={formFactor}
       data-widget-edit-mode={showWidgetEditControls ? 'true' : undefined}
@@ -1160,7 +1165,7 @@ export const HomeView = React.memo<HomeViewProps>(({
       }`}
     >
       {/* Subtle Automotive Abstract Background */}
-      {!hideBackground && (
+      {!hideBackground && !isBottomCompactBarOnly && (
         <div
           aria-hidden="true"
           className={`pointer-events-none absolute inset-0 overflow-hidden select-none text-zinc-900 dark:text-zinc-100 ${
@@ -1239,7 +1244,7 @@ export const HomeView = React.memo<HomeViewProps>(({
 
       {cockpitPlacements && plan.placed.length===0 && <div className="absolute inset-0 z-20 flex items-center justify-center p-8 text-center text-sm opacity-70">{t('Рабочий стол пуст. Добавьте виджеты в редакторе.')}</div>}
       {/* Adaptive Bento Grid (Standard 3×2 / Ultrawide Panoramic / Portrait Tesla-style) */}
-      <div ref={gridContainerRef} className={gridClassName} style={gridInlineStyle}>
+      <div ref={gridContainerRef} className={`${gridClassName} ${isBottomCompactBarOnly ? "vision-home-grid" : ""}`} style={gridInlineStyle}>
         {draggingWidgetId && dragOverWidgetId && dragSlotRects[dragOverWidgetId] && (() => {
           const targetRect = dragSlotRects[dragOverWidgetId]!;
           return (
@@ -1259,252 +1264,59 @@ export const HomeView = React.memo<HomeViewProps>(({
           );
         })()}
         {isBottomCompactBarOnly && (
-          <div
-            className={`${
-              isPortrait
-                ? `col-span-2 flex flex-col ${hideBriefingBanner ? 'justify-center' : 'justify-between'} gap-2 px-1 pt-1 pb-1 min-w-0`
-                : isUltrawide
-                  ? `col-span-full row-start-1 flex items-center ${hideBriefingBanner ? 'justify-end' : 'justify-between'} gap-3.5 px-2 py-1 min-w-0`
-                  : `col-span-full md:row-start-1 flex flex-col ${hideBriefingBanner ? 'justify-center' : 'justify-between'} gap-2 px-1.5 sm:px-2 lg:px-2.5 pt-1 sm:pt-1.5 pb-1.5 sm:pb-2 min-w-0`
-            } ${showWidgetEditControls ? 'pointer-events-none opacity-25 transition-opacity duration-200' : 'transition-opacity duration-200'}`}
+          <section
+            className={`vision-hero ${showWidgetEditControls ? 'pointer-events-none opacity-25' : ''}`}
+            data-vision-wall={backgroundStyle}
           >
-            {isUltrawide ? (
-              <>
-                {!hideBriefingBanner && (
-                  <div
-                    className={`min-w-0 flex-1 ${launchActive ? 'widget-launch-in' : ''}`}
-                    style={launchActive ? { animationDelay: '60ms' } : undefined}
-                  >
-                    <DriverBriefingBanner
-                      now={now}
-                      driverName={driverName}
-                      carBrandLogo={carBrandLogo}
-                      telemetry={telemetry}
-                      canStatus={canStatus}
-                      obdState={obdState}
-                      obdEvents={obdEvents}
-                      maintenanceSettings={maintenanceSettings}
-                      firstAidSettings={firstAidSettings}
-                      safetySettings={safetySettings}
-                      fatigueStatus={fatigueStatus}
-                      weather={weather}
-                      weatherLoading={weatherLoading}
-                      weatherError={weatherError}
-                      reduceMotion={reduceMotion}
-                      startupDone={startupBriefingDone}
-                      onStartupDone={onStartupBriefingDone}
-                      warmupWidget={warmupWidget}
-                      onRefreshWeather={onRefreshWeather}
-                      onOpenWarnings={onOpenWarnings}
-                    />
-                  </div>
-                )}
-                {hasEcoCard && ecoSummary && (
-                  <div
-                    className={`w-[280px] xl:w-[320px] shrink-0 ${
-                      launchActive ? 'widget-launch-in' : ''
-                    }`}
-                    style={launchActive ? { animationDelay: '85ms' } : undefined}
-                  >
-                    <HomeEcoWidget
-                      ecoSummary={ecoSummary}
-                      rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
-                      obdConnected={canStatus.connected || Boolean(obdState?.demo)}
-                      obdState={obdState}
-                      speedKmh={telemetry.speedKmh ?? gps.speedKmh}
-                      speedUnit={vehicleSettings.speedUnit}
-                      reduceMotion={reduceMotion}
-                      onOpenDetails={onOpenRoadChecklist}
-                    />
-                  </div>
-                )}
-                <div
-                  className={`flex flex-col items-end gap-1.5 shrink-0 ${
-                    launchActive ? 'widget-launch-in' : ''
-                  }`}
-                  style={launchActive ? { animationDelay: '100ms' } : undefined}
-                >
-                  {detectedProblems.length > 0 && (
-                    <HomeAlertsButton
-                      problems={detectedProblems}
-                      onOpenWarnings={onOpenWarnings}
-                      compact
-                    />
-                  )}
-                  <NearestMaintenanceWidget
-                    now={now}
-                    telemetry={telemetry}
-                    maintenanceSettings={maintenanceSettings}
-                    firstAidSettings={firstAidSettings}
-                    distanceUnit={vehicleSettings.distanceUnit}
-                    speedUnit={vehicleSettings.speedUnit}
-                    language={language}
-                    weather={weather}
-                    onOpenMaintenance={onOpenMaintenance}
-                    onOpenTarget={onOpenMaintenanceTarget}
-                  />
-                </div>
-              </>
-            ) : (
-              <>
-                <div
-                  className={
-                    isPortrait
-                      ? 'flex flex-col gap-2 min-w-0'
-                      : 'grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(240px,320px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_340px_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_372px_minmax(0,1fr)] items-center gap-2.5 sm:gap-3.5 min-w-0'
-                  }
-                >
-                  {isPortrait ? (
-                    <>
-                      <div className="flex items-start justify-between gap-2 min-w-0">
-                        <div className="min-w-0 flex items-center">
-                          {detectedProblems.length > 0 && (
-                            <HomeAlertsButton
-                              problems={detectedProblems}
-                              onOpenWarnings={onOpenWarnings}
-                              compact
-                            />
-                          )}
-                        </div>
-                        <div
-                          className={`flex flex-col items-end gap-1 min-w-0 shrink-0 ${
-                            launchActive ? 'widget-launch-in' : ''
-                          }`}
-                          style={launchActive ? { animationDelay: '90ms' } : undefined}
-                        >
-                          <NearestMaintenanceWidget
-                            now={now}
-                            telemetry={telemetry}
-                            maintenanceSettings={maintenanceSettings}
-                            firstAidSettings={firstAidSettings}
-                            distanceUnit={vehicleSettings.distanceUnit}
-                            speedUnit={vehicleSettings.speedUnit}
-                            language={language}
-                            weather={weather}
-                            onOpenMaintenance={onOpenMaintenance}
-                            onOpenTarget={onOpenMaintenanceTarget}
-                          />
-                          <HomeFirstAidWidget
-                            now={now}
-                            firstAidSettings={firstAidSettings}
-                            onOpenKit={onOpenKit}
-                            onOpenTarget={onOpenMaintenanceTarget}
-                          />
-                        </div>
-                      </div>
-                      {hasEcoCard && ecoSummary && (
-                        <div
-                          className={`w-full flex justify-center ${
-                            launchActive ? 'widget-launch-in' : ''
-                          }`}
-                          style={launchActive ? { animationDelay: '65ms' } : undefined}
-                        >
-                          <HomeEcoWidget
-                            ecoSummary={ecoSummary}
-                            rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
-                            obdConnected={canStatus.connected || Boolean(obdState?.demo)}
-                            obdState={obdState}
-                            speedKmh={telemetry.speedKmh ?? gps.speedKmh}
-                            speedUnit={vehicleSettings.speedUnit}
-                            reduceMotion={reduceMotion}
-                            onOpenDetails={onOpenRoadChecklist}
-                          />
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <div className="hidden md:flex items-center justify-start min-w-0">
-                        {detectedProblems.length > 0 && (
-                          <HomeAlertsButton
-                            problems={detectedProblems}
-                            onOpenWarnings={onOpenWarnings}
-                          />
-                        )}
-                      </div>
-
-                      {hasEcoCard && ecoSummary ? (
-                        <div
-                          className={`min-w-0 w-full md:justify-self-center flex justify-center ${
-                            launchActive ? 'widget-launch-in' : ''
-                          }`}
-                          style={launchActive ? { animationDelay: '65ms' } : undefined}
-                        >
-                          <HomeEcoWidget
-                            ecoSummary={ecoSummary}
-                            rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
-                            obdConnected={canStatus.connected || Boolean(obdState?.demo)}
-                            obdState={obdState}
-                            speedKmh={telemetry.speedKmh ?? gps.speedKmh}
-                            speedUnit={vehicleSettings.speedUnit}
-                            reduceMotion={reduceMotion}
-                            onOpenDetails={onOpenRoadChecklist}
-                          />
-                        </div>
-                      ) : (
-                        <div className="hidden md:block" />
-                      )}
-
-                      <div
-                        className={`flex flex-col items-end gap-1 min-w-0 md:justify-self-end shrink-0 ${
-                          launchActive ? 'widget-launch-in' : ''
-                        }`}
-                        style={launchActive ? { animationDelay: '90ms' } : undefined}
-                      >
-                        <NearestMaintenanceWidget
-                          now={now}
-                          telemetry={telemetry}
-                          maintenanceSettings={maintenanceSettings}
-                          firstAidSettings={firstAidSettings}
-                          distanceUnit={vehicleSettings.distanceUnit}
-                          speedUnit={vehicleSettings.speedUnit}
-                          language={language}
-                          weather={weather}
-                          onOpenMaintenance={onOpenMaintenance}
-                          onOpenTarget={onOpenMaintenanceTarget}
-                        />
-                        <HomeFirstAidWidget
-                          now={now}
-                          firstAidSettings={firstAidSettings}
-                          onOpenKit={onOpenKit}
-                          onOpenTarget={onOpenMaintenanceTarget}
-                        />
-                      </div>
-                    </>
-                  )}
-                </div>
-                {!hideBriefingBanner && (
-                  <div
-                    className={`min-w-0 ${launchActive ? 'widget-launch-in' : ''}`}
-                    style={launchActive ? { animationDelay: '130ms' } : undefined}
-                  >
-                    <DriverBriefingBanner
-                      now={now}
-                      driverName={driverName}
-                      carBrandLogo={carBrandLogo}
-                      telemetry={telemetry}
-                      canStatus={canStatus}
-                      obdState={obdState}
-                      obdEvents={obdEvents}
-                      maintenanceSettings={maintenanceSettings}
-                      firstAidSettings={firstAidSettings}
-                      safetySettings={safetySettings}
-                      fatigueStatus={fatigueStatus}
-                      weather={weather}
-                      weatherLoading={weatherLoading}
-                      weatherError={weatherError}
-                      reduceMotion={reduceMotion}
-                      startupDone={startupBriefingDone}
-                      onStartupDone={onStartupBriefingDone}
-                      warmupWidget={warmupWidget}
-                      onRefreshWeather={onRefreshWeather}
-                      onOpenWarnings={onOpenWarnings}
-                    />
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+            <div className="vision-hero-clock">
+              {weather?.locationLabel && <div className="vision-hero-place"><MapPin size={15} /> <span>{weather.locationLabel}</span></div>}
+              <button type="button" className="vision-clock-button" onClick={onOpenCalendar} disabled={!onOpenCalendar} aria-label={t('Календарь')}>
+                <span className="vision-clock-digits">{now.toLocaleTimeString(getAppLocale(language), {
+                  hour: '2-digit', minute: '2-digit',
+                  ...(timeFormat === '12' ? {hour12: true} : timeFormat === '24' ? {hour12: false} : {}),
+                })}</span>
+                <span className="vision-clock-date">{now.toLocaleDateString(getAppLocale(language), {weekday:'long',day:'numeric',month:'long'})}</span>
+              </button>
+              {!hideBriefingBanner && (
+                <DriverBriefingBanner
+                  now={now} driverName={driverName} carBrandLogo={carBrandLogo}
+                  telemetry={telemetry} canStatus={canStatus} obdState={obdState}
+                  obdEvents={obdEvents} maintenanceSettings={maintenanceSettings}
+                  firstAidSettings={firstAidSettings} safetySettings={safetySettings}
+                  fatigueStatus={fatigueStatus} weather={weather} weatherLoading={weatherLoading}
+                  weatherError={weatherError} reduceMotion={reduceMotion}
+                  startupDone={startupBriefingDone} onStartupDone={onStartupBriefingDone}
+                  warmupWidget={warmupWidget} onRefreshWeather={onRefreshWeather}
+                  onOpenWarnings={onOpenWarnings} variant="pill"
+                />
+              )}
+            </div>
+            {!simpleBackground && backgroundStyle !== "orbit" && backgroundStyle !== "dragon" && <div aria-hidden="true" className="absolute inset-0 pointer-events-none opacity-50"><LauncherBackground style={backgroundStyle} variant="home"/></div>}
+            <div className="vision-hero-orbit" aria-hidden="true"><i /></div>
+            <div className="vision-hero-actions">
+              {detectedProblems.length > 0 && <HomeAlertsButton problems={detectedProblems} onOpenWarnings={onOpenWarnings} compact />}
+              <button type="button" className="vision-hero-action" onClick={onOpenMaps} disabled={!onOpenMaps}>
+                <Navigation size={23} /><span><strong>{t('Навигация')}</strong><small>{mapHeroSubtitle}</small></span>
+              </button>
+              <button type="button" className="vision-hero-action" onClick={onOpenVehicleView}>
+                <Gauge size={23} /><span><strong>{t('Автомобиль')}</strong><small>
+                  {t('Телеметрия')}
+                </small></span>
+              </button>
+              <div className="vision-hero-maintenance">
+                <NearestMaintenanceWidget now={now} telemetry={telemetry} maintenanceSettings={maintenanceSettings}
+                  firstAidSettings={firstAidSettings} distanceUnit={vehicleSettings.distanceUnit} speedUnit={vehicleSettings.speedUnit}
+                  language={language} weather={weather} onOpenMaintenance={onOpenMaintenance} onOpenTarget={onOpenMaintenanceTarget} />
+                <HomeFirstAidWidget now={now} firstAidSettings={firstAidSettings} onOpenKit={onOpenKit} onOpenTarget={onOpenMaintenanceTarget} />
+              </div>
+              {hasEcoCard && ecoSummary && (
+                <div className="vision-hero-eco"><HomeEcoWidget ecoSummary={ecoSummary}
+                  rpm={telemetry.rpm ?? obdState?.values.rpm ?? null} obdConnected={canStatus.connected || Boolean(obdState?.demo)}
+                  obdState={obdState} speedKmh={telemetry.speedKmh ?? gps.speedKmh} speedUnit={vehicleSettings.speedUnit}
+                  reduceMotion={reduceMotion} onOpenDetails={onOpenRoadChecklist} /></div>
+              )}
+            </div>
+          </section>
         )}
 
         {(() => {
