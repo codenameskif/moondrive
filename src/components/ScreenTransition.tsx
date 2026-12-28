@@ -184,6 +184,7 @@ export const ScreenTransition: React.FC<ScreenTransitionProps> = ({
       )}
       <div
         key={state.currentKey}
+        data-active-screen={state.currentScreen}
         className={`relative z-10 h-full w-full overflow-hidden ${enterClass}`}
       >
         {children}

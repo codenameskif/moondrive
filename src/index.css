@@ -1838,3 +1838,23 @@ html.theme-switching *::after {
   .vision-map .map-quick-pill > .map-more-shortcut { padding-left: 6px; padding-right: 6px; gap: 4px; }
   .vision-hero-actions > .vision-hero-action { flex-basis: 100%; }
 }
+
+/* 1.7.2: the directory search owns a row on narrow screens. All filters
+   remain reachable; on wider screens they wrap as a group when necessary. */
+.app-directory-filters { flex: 0 0 auto; flex-wrap: wrap; min-width: 0; overflow-x: visible; }
+.app-directory-filters button { min-width: 0; }
+@media (max-width: 650px) {
+  .app-directory-controls { align-items: stretch; }
+  .app-directory-search, .app-directory-filters { flex: 1 0 100%; width: 100%; max-width: 100%; }
+  .app-directory-filters button { flex: 1 1 auto; padding: 0 6px; gap: 4px; font-size: 12px; white-space: normal; }
+  .app-directory-heading { flex-wrap: wrap; gap: 6px; }
+  .app-directory-heading h1 { min-width: 0; }
+}
+
+@media (max-width: 650px) {
+  /* OBD controls include USB/BLE/Wi-Fi/close. Keep the whole group within
+     the console, rather than extending its intrinsic width past the display. */
+  .vision-vehicle-console > div:first-child > div:first-child { flex-basis: 100%; }
+  .vision-vehicle-console > div:first-child > div:last-child { flex: 1 1 100%; min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .vision-vehicle-console > div:first-child > div:last-child > button { max-width: 100%; }
+}

@@ -1,0 +1,412 @@
+#!/usr/bin/env python3
+"""Browser-based layout regression gate for the built MoonDrive Android web bundle.
+
+All eight ActiveScreen routes, installed-app filters, active route guidance,
+settings categories and the major system/driving overlays. No network or live
+vehicle data is needed. On failure, exit nonzero and save diagnostics.
+"""
+from contextlib import contextmanager
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import argparse
+import json
+import os
+import re
+import threading
+import traceback
+
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+ARTIFACTS = Path(os.environ.get("MOONDRIVE_RESPONSIVE_RESULTS",str(ROOT / "responsive-results")))
+VIEWPORTS = [(300,512), (320,568), (390,820), (480,800), (600,1000),
+             (480,320), (800,480), (1024,600), (1280,720), (1920,720), (1920,1080)]
+# 76 installed apps plus internal modules, mirroring a real head unit.
+APPS = [{"packageName": f"test.app{i}", "label": name} for i, name in enumerate(
+    ["2ГИС", "70mai", "Безопасность", "Галерея", "Диктофон", "Диск", "Документы"] +
+    [f"Приложение {i} — тестовый длинный заголовок" for i in range(69)])]
+ROUTE = {
+    "destination":{"name":"Пункт назначения","lat":55.7525,"lng":37.65},
+    "selectedRouteIndex":0,
+    "route":{"coords":[[55.75,37.618],[55.75,37.627],[55.7525,37.627],[55.7525,37.65]],
+             "distanceMeters":2260,"durationMillis":420000,
+             "steps":[{"type":"depart","label":"Старт","distanceMeters":570,"cumDistanceM":0,"streetName":"улица Тестовая"},
+                      {"type":"turn","modifier":"right","label":"Поверните направо · улица Курмангазы","distanceMeters":275,"cumDistanceM":570,"streetName":"улица Курмангазы"},
+                      {"type":"arrive","label":"Пункт назначения","distanceMeters":1400,"cumDistanceM":845,"streetName":"улица Тестовая"}]}}
+PROFILE_KEY = "moondrive_launcher_profile_v1"
+COVERED_SCREENS = {"home","apps","phone","checklist","weather","media","map","settings"}
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+@contextmanager
+def serve_bundle():
+    directory = ROOT / "dist"
+    if not (directory / "index.html").is_file():
+        raise RuntimeError("dist/index.html missing; run npm run build:android first")
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(directory)))
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{httpd.server_port}/"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join()
+
+def rect(locator):
+    expect(locator).to_be_visible(timeout=10000)
+    result = locator.bounding_box()
+    assert result and result["width"] > 0 and result["height"] > 0, f"Zero-size element: {locator}"
+    return result
+
+def inside(inner, outer, label, axes="xy"):
+    for axis, size in (("x","width"),("y","height")):
+        if axis in axes:
+            assert (inner[axis] >= outer[axis]-2 and
+                    inner[axis]+inner[size] <= outer[axis]+outer[size]+2), f"{label}: out of bounds {inner} vs {outer}"
+
+def separate(a, b, label):
+    assert (a["x"]+a["width"]<=b["x"]+2 or b["x"]+b["width"]<=a["x"]+2 or
+            a["y"]+a["height"]<=b["y"]+2 or b["y"]+b["height"]<=a["y"]+2), f"{label}: overlap {a}, {b}"
+
+def no_horizontal_overflow(locator, name):
+    sizes = locator.evaluate("(e) => [e.scrollWidth,e.clientWidth]")
+    assert sizes[0] <= sizes[1]+3, f"{name}: horizontal overflow {sizes}"
+
+def layout_root(page, selector):
+    root = page.locator(selector)
+    bounds = rect(root)
+    viewport = {"x":0,"y":0,**page.viewport_size}
+    inside(bounds, viewport, selector)
+    assert bounds["height"] >= 70 and bounds["width"] >= 150, f"{selector} has no usable space: {bounds}"
+    no_horizontal_overflow(root, selector)
+    return root
+
+def require_controls_inside(root, name):
+    """Reject horizontally clipped buttons, ignoring intentionally scrollable strips.
+
+    Vertical scroll is normal for lists/settings. A horizontal strip (e.g. settings
+    categories or the dock) is allowed only when its overflow is actually scrollable.
+    """
+    bad = root.evaluate("""root => {
+      const r = root.getBoundingClientRect(), bad = [];
+      for (const el of root.querySelectorAll('button,input,select,[role="button"],[role="switch"]')) {
+        const b = el.getBoundingClientRect(), s = getComputedStyle(el);
+        if (!b.width || !b.height || s.visibility === 'hidden' || s.display === 'none' ||
+            el.closest('[aria-hidden="true"]') || b.bottom <= r.top || b.top >= r.bottom) continue;
+        let clipped = b.left < r.left-3 || b.right > r.right+3, scrollable = false;
+        for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
+          const ps = getComputedStyle(p), pr = p.getBoundingClientRect();
+          if (['auto','scroll'].includes(ps.overflowX) && p.scrollWidth > p.clientWidth+3) {
+            scrollable = true; break;
+          }
+          if (['hidden','clip'].includes(ps.overflowX) &&
+              (b.left < pr.left-3 || b.right > pr.right+3)) clipped = true;
+        }
+        if (clipped && !scrollable) bad.push((el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0,80));
+      }
+      return bad.slice(0,12);
+    }""")
+    assert not bad, f"{name}: clipped horizontal controls: {bad}"
+
+def click(locator):
+    locator.click(timeout=10000)
+
+def dock(page, name):
+    click(page.locator('[data-dock-position]').get_by_role('button',name=name,exact=True))
+
+def screen(page, name):
+    root = page.locator(f'[data-active-screen="{name}"]')
+    expect(root.locator(':scope > *').first).to_be_visible(timeout=15000)
+    page.evaluate("document.fonts.ready")
+    return layout_root(page, f'[data-active-screen="{name}"]')
+
+def check_home(page, root):
+    hero = root.locator(".vision-hero")
+    expect(hero).to_be_visible()
+    actions = hero.locator(".vision-hero-actions")
+    btns = actions.locator(".vision-hero-action").all()
+    assert len(btns) == 2, "Home shortcuts missing"
+    inside(rect(actions), rect(hero), "home actions")
+    for btn in btns:
+        inside(rect(btn), rect(actions), "home shortcut")
+    separate(rect(btns[0]), rect(btns[1]), "home shortcuts")
+    alert = actions.get_by_test_id("home-alerts-button")
+    if alert.count():
+        inside(rect(alert), rect(actions), "OBD alert")
+        for btn in btns:
+            separate(rect(alert), rect(btn), "OBD alert vs shortcut")
+    bar = page.locator('[data-status-bar-style="pill"]')
+    if bar.count():
+        for group in bar.locator(':scope > *').all():
+            inside(rect(group),rect(bar),"status group")
+    no_horizontal_overflow(root, "home")
+
+def check_apps(page, root, tr, narrow):
+    directory = root.locator(".app-directory")
+    expect(directory.get_by_role("button",name="2ГИС",exact=True)).to_be_visible(timeout=10000)
+    assert directory.locator(".app-directory-grid .app-directory-card").count() >= len(APPS), "Native apps fixture missing"
+    search = directory.locator(".app-directory-search")
+    filters = directory.locator(".app-directory-filters")
+    controls = directory.locator(".app-directory-controls")
+    inside(rect(search),rect(controls),"app search")
+    inside(rect(filters),rect(controls),"app filters")
+    separate(rect(search),rect(filters),"search / filters")
+    if narrow:
+        assert rect(filters)["y"] >= rect(search)["y"]+rect(search)["height"]-1, "App filters must occupy second row"
+        assert rect(search)["width"] >= rect(controls)["width"]-3, "Search must use full row"
+    no_horizontal_overflow(filters, "app filters")
+    buttons = filters.locator("button").all()
+    assert len(buttons)==3, "Missing app filters"
+    for btn in buttons:
+        inside(rect(btn),rect(filters),"app filter")
+        click(btn)
+        expect(btn).to_have_attribute("aria-pressed","true")
+    click(buttons[0])
+    field = search.locator("input")
+    field.fill("2ГИС")
+    expect(directory.get_by_role("button",name="2ГИС",exact=True)).to_be_visible()
+    assert directory.locator(".app-directory-grid .app-directory-card").count()==1, "Search failed"
+    click(search.get_by_role("button",name=tr("Очистить поиск")))
+    assert directory.locator(".app-directory-grid .app-directory-card").count() >= len(APPS)
+    no_horizontal_overflow(directory,"applications")
+
+def check_map(page, root):
+    card = root.get_by_test_id("route-guidance-card")
+    label = root.get_by_test_id("route-turn-label")
+    quick = root.locator(".map-quick-destinations")
+    island = page.locator('[data-dock-over-map] .m3e-dock-island')
+    inside(rect(label),rect(card),"maneuver")
+    assert rect(label)["width"] >= 100, f"Maneuver squeezed: {rect(label)}"
+    inside(rect(card),rect(root),"route card")
+    inside(rect(quick),rect(root),"quick destinations")
+    separate(rect(card),rect(quick),"route card / quick destinations")
+    separate(rect(card),rect(island),"route card / dock")
+    separate(rect(quick),rect(island),"quick destinations / dock")
+    for btn in root.locator(".map-route-actions button").all():
+        inside(rect(btn),rect(card),"route action")
+    if page.viewport_size["height"] > page.viewport_size["width"]:
+        assert rect(island)["width"] >= page.viewport_size["width"]-20, "Portrait dock is not full width"
+
+def check_settings(page, root):
+    nav = root.locator(".vision-settings-nav")
+    content = root.locator(".vision-settings-content")
+    inside(rect(nav),rect(root),"settings categories")
+    inside(rect(content),rect(root),"settings details")
+    separate(rect(nav),rect(content),"settings navigation/details")
+    assert nav.locator("button").count() == 12, "Settings category inventory changed: update coverage"
+    for btn in nav.locator("button").all():
+        click(btn)
+        expect(btn).to_have_attribute("aria-pressed","true")
+        no_horizontal_overflow(content,"settings details")
+    click(nav.locator("button").first)
+
+def check_system(page, tr):
+    # Wi-Fi status icon opens the existing system dialog. No settings are changed.
+    click(page.locator('[data-status-bar-style="pill"]').get_by_role("button",name="Wi-Fi",exact=True))
+    dialog = layout_root(page,'.vision-system-dialog')
+    tabs = dialog.locator(".vision-system-tabs button")
+    assert tabs.count()==4
+    for btn in tabs.all():
+        click(btn)
+        expect(btn).to_have_attribute("aria-pressed","true")
+        no_horizontal_overflow(dialog.locator(".vision-system-body"),"system body")
+    close = dialog.get_by_role("button",name=tr("Закрыть"),exact=True)
+    inside(rect(close),rect(dialog),"system close")
+    click(close)
+    expect(dialog).to_have_count(0)
+
+def check_wizard(page, tr):
+    dock(page,tr("Настройки"))
+    root=screen(page,"settings")
+    click(root.locator(".vision-settings-nav").get_by_role("button",name=tr("О программе"),exact=True))
+    click(root.get_by_role("button",name=re.compile("^"+re.escape(tr("Мастер настройки (3 шага)")))))
+    wizard=page.get_by_role("dialog",name=tr("Мастер настройки MoonDrive"))
+    inside(rect(wizard),{"x":0,"y":0,**page.viewport_size},"first-run wizard")
+    radios=wizard.get_by_role("radiogroup",name=tr("Шаги мастера настройки")).get_by_role("radio")
+    assert radios.count()==3
+    for radio in radios.all():
+        click(radio)
+        expect(radio).to_have_attribute("aria-checked","true")
+    click(wizard.get_by_role("button",name=tr("Закрыть"),exact=True))
+    expect(wizard).to_have_count(0)
+
+def check_demo_alerts(page, tr):
+    # Actual demo mode creates the alert/status state from the user's screenshot.
+    dock(page,tr("Настройки"))
+    root=screen(page,"settings")
+    click(root.locator(".vision-settings-nav").get_by_role("button",name=tr("Основное"),exact=True))
+    click(root.get_by_role("button",name=tr("Запустить"),exact=True))
+    dock(page,tr("Домой"))
+    root=screen(page,"home")
+    stop=page.get_by_role("button",name=tr("Остановить демо-поездку"))
+    expect(stop).to_be_visible(timeout=10000)
+    alert=root.get_by_test_id("home-alerts-button")
+    expect(alert).to_be_visible(timeout=10000)
+    check_home(page,root)
+    click(alert)
+    dialog=page.locator('[aria-labelledby="warnings-modal-title"]')
+    inside(rect(dialog),{"x":0,"y":0,**page.viewport_size},"warnings dialog")
+    click(dialog.get_by_role("button",name=tr("Закрыть"),exact=True))
+    expect(dialog).to_have_count(0)
+    click(stop)
+
+def profile_context(browser, base, language, theme, width, height):
+    ctx = browser.new_context(viewport={"width":width,"height":height}, locale=language,
+                              has_touch=True, reduced_motion="reduce", service_workers="block")
+    ctx.route("**/*",lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
+    ctx.add_init_script("""localStorage.setItem('moondrive_first_run_setup_done_v1','1');
+      window.MoonDriveBridge = {getInstalledApps:()=>JSON.stringify("""+json.dumps(APPS,ensure_ascii=False)+""")};
+      Object.defineProperty(navigator,'geolocation',{value:{
+        watchPosition(cb){setTimeout(()=>cb({coords:{latitude:55.75,longitude:37.618,heading:90,speed:2,accuracy:4,altitude:null},timestamp:Date.now()}),100);return 1;},
+        clearWatch(){}, getCurrentPosition(cb){cb({coords:{latitude:55.75,longitude:37.618,heading:90,speed:2,accuracy:4},timestamp:Date.now()});}
+      },configurable:true});
+      if(!localStorage.getItem('moondrive:active-route:v1')){
+        const route = """+json.dumps(ROUTE,ensure_ascii=False)+""";route.savedAt=Date.now();
+        localStorage.setItem('moondrive:active-route:v1',JSON.stringify(route));}
+    """)
+    page=ctx.new_page()
+    errors=[]
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(base,wait_until="networkidle")
+    expect(page.locator(".vision-hero")).to_be_visible(timeout=15000)
+    profile=page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",PROFILE_KEY)
+    profile["themeSettings"].update(mode=theme,backgroundStyle="kitsune",reduceMotion=True)
+    profile["systemSettings"].update(language=language,autoCheckUpdates=False)
+    profile["safetySettings"]["autoDrivingMode"]=False
+    page.evaluate("([key,profile])=>localStorage.setItem(key,JSON.stringify(profile))",[PROFILE_KEY,profile])
+    page.reload(wait_until="networkidle")
+    expect(page.locator(".vision-hero")).to_be_visible(timeout=15000)
+    return ctx,page,errors
+
+def run_case(page, tr, width, height, full, lang):
+    page.set_viewport_size({"width":width,"height":height})
+    print(f"Checking {width}x{height}",flush=True)
+    dock(page,tr("Домой"))
+    root=screen(page,"home")
+    check_home(page,root)
+    require_controls_inside(root,"home")
+    print("  home",flush=True)
+    dock(page,tr("Приложения"))
+    root=screen(page,"apps")
+    check_apps(page,root,tr,width<=650)
+    require_controls_inside(root,"apps")
+    print("  apps",flush=True)
+    for name,label in [("phone","Телефон BT"),("checklist","В дорогу"),("weather","Погода")]:
+        click(root.locator(".app-directory").get_by_role("button",name=re.compile("^"+re.escape(tr(label)))).first)
+        view=screen(page,name)
+        require_controls_inside(view,name)
+        print("  "+name,flush=True)
+        dock(page,tr("Приложения"))
+        root=screen(page,"apps")
+    dock(page,tr("Медиа"))
+    root=screen(page,"media")
+    expect(root.locator('[data-vision-media]')).to_be_visible()
+    require_controls_inside(root,"media")
+    print("  media",flush=True)
+    dock(page,tr("Карты"))
+    root=screen(page,"map")
+    check_map(page,root)
+    print("  map",flush=True)
+    dock(page,tr("Настройки"))
+    root=screen(page,"settings")
+    if full:
+        check_settings(page,root)
+    require_controls_inside(root,"settings")
+    print("  settings",flush=True)
+    if full:
+        # OBD opens as an apps utility, not a ninth ActiveScreen.
+        dock(page,tr("OBD-II CAN"))
+        root=screen(page,"apps")
+        console=root.locator(".vision-vehicle-console")
+        expect(console).to_be_visible(timeout=10000)
+        close=console.get_by_role("button",name=tr("Закрыть диагностику"))
+        inside(rect(close),rect(root),"OBD close")
+        click(close)
+        expect(console).to_have_count(0)
+        print("  obd",flush=True)
+        dock(page,tr("Домой"))
+        check_system(page,tr)
+        print("  system",flush=True)
+        dock(page,tr("Настройки"))
+        root=screen(page,"settings")
+        click(root.locator(".vision-settings-nav").get_by_role("button",name=tr("Авто и безопасность"),exact=True))
+        click(root.get_by_role("radio",name=tr("Безопасность"),exact=True))
+        click(root.get_by_role("button",name=tr("Проверить"),exact=True).first)
+        driving=layout_root(page,'[data-vision-drive="true"]')
+        exit_test=driving.get_by_role("button",name=tr("Завершить тест"))
+        inside(rect(exit_test),rect(driving),"driving exit")
+        click(exit_test)
+        expect(driving).to_have_count(0)
+        print("  driving",flush=True)
+        if lang=="ru" and (width,height) in [(390,820),(480,320)]:
+            check_wizard(page,tr)
+            print("  wizard (3 steps)",flush=True)
+        if lang=="ru" and (width,height)==(390,820):
+            check_demo_alerts(page,tr)
+            print("  demo alerts",flush=True)
+    dock(page,tr("Домой"))
+    screen(page,"home")
+
+def main():
+    # Fail closed when a developer adds a new route without adding a browser check.
+    declaration = re.search(r"export type ActiveScreen\s*=\s*([^;]+);",
+                            (ROOT/"src/types/launcher.ts").read_text())
+    assert declaration, "ActiveScreen definition not found"
+    actual = set(re.findall(r"[\'\"]([^\'\"]+)[\'\"]", declaration.group(1)))
+    assert actual == COVERED_SCREENS, f"Update responsive route coverage: {actual ^ COVERED_SCREENS}"
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--size", action="append", help="Only selected WxH cases (debugging)")
+    parser.add_argument("--locale", choices=["ru","en","kk"], help="Only one locale (debugging)")
+    args=parser.parse_args()
+    sizes=[tuple(map(int,s.lower().split("x"))) for s in args.size] if args.size else VIEWPORTS
+    # Full matrix in Russian; English and Kazakh exercise the narrow translations
+    # and a common landscape size. Both light and dark themes are represented.
+    suites=[("ru","dark",sizes)] if not args.locale else [(args.locale,"light" if args.locale=="en" else "dark",sizes)]
+    if not args.locale:
+        suites.extend([("en","light",sizes if args.size else [(300,512),(390,820),(800,480)]),
+                       ("kk","dark",sizes if args.size else [(300,512),(390,820),(800,480)])])
+    ARTIFACTS.mkdir(parents=True,exist_ok=True)
+    results=[]
+    with serve_bundle() as base, sync_playwright() as pw:
+        options={"headless":True,"args":["--disable-dev-shm-usage","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]}
+        if os.environ.get("MOONDRIVE_CHROMIUM"):
+            options["executable_path"]=os.environ["MOONDRIVE_CHROMIUM"]
+        browser=pw.chromium.launch(**options)
+        try:
+            for lang,theme,case_sizes in suites:
+                translations={} if lang=="ru" else json.loads((ROOT/"src"/"i18n"/f"{lang}.json").read_text())
+                tr=lambda key: translations.get(key,key)
+                for w,h in case_sizes:
+                    name=f"{lang}-{theme}-{w}x{h}"
+                    ctx=None
+                    try:
+                        ctx,page,errors=profile_context(browser,base,lang,theme,w,h)
+                        run_case(page,tr,w,h,full=True,lang=lang)
+                        assert not errors, f"Unhandled JS errors: {errors}"
+                        results.append({"case":name,"status":"passed"})
+                        print(f"PASS {name}: 8 screens + 12 settings categories + OBD / system / driving",flush=True)
+                    except Exception as error:
+                        results.append({"case":name,"status":"failed","error":str(error)})
+                        print(f"FAIL {name}: {error}",flush=True)
+                        traceback.print_exc()
+                        if ctx and ctx.pages:
+                            try:
+                                ctx.pages[0].screenshot(path=str(ARTIFACTS/f"{name}.png"),timeout=5000)
+                                (ARTIFACTS/f"{name}.html").write_text(ctx.pages[0].content())
+                            except Exception as capture_error:
+                                print(f"Diagnostic capture failed: {capture_error}",flush=True)
+                    finally:
+                        if ctx: ctx.close()
+                        (ARTIFACTS/"report.json").write_text(json.dumps(results,ensure_ascii=False,indent=2))
+        finally:
+            browser.close()
+    failed=sum(r["status"]=="failed" for r in results)
+    print(f"Responsive checks: {len(results)-failed}/{len(results)} passed",flush=True)
+    return 1 if failed or not results else 0
+
+if __name__=="__main__":
+    raise SystemExit(main())

@@ -1,0 +1,2 @@
+# Test-only tooling; never copied into Android assets.
+playwright==1.62.0
