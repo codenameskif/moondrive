@@ -32,6 +32,7 @@ import {
 } from '../utils/backup';
 import { safeLocalStorageSet } from '../utils/errorLog';
 import { t, useLang } from '../utils/i18n';
+import { hasValidGpsCoordinates, updateGpsFreshness, type GpsFreshness } from '../utils/gpsFreshness';
 
 const SAVED_BT_STORAGE_KEY = 'moondrive_saved_bt_v1';
 const LEGACY_SAVED_BT_STORAGE_KEY = 'monodrive_saved_bt_v1';
@@ -117,12 +118,8 @@ export function normalizeNativeGpsPatch(
   prev: GpsReading,
   patch: Partial<GpsReading>,
 ): GpsReading {
-  const hasCoords =
-    typeof patch.latitude === 'number' &&
-    Number.isFinite(patch.latitude) &&
-    typeof patch.longitude === 'number' &&
-    Number.isFinite(patch.longitude);
-  const available = patch.available ?? (hasCoords ? true : prev.available);
+  const hasCoords = hasValidGpsCoordinates(patch);
+  const available = patch.available === false ? false : hasCoords || prev.available;
 
   let speedKmh: number | null;
   if (!available) {
@@ -152,21 +149,21 @@ export function normalizeNativeGpsPatch(
   return {
     available,
     latitude:
-      typeof patch.latitude === 'number' && Number.isFinite(patch.latitude)
-        ? Number(patch.latitude.toFixed(5))
+      !available ? null : hasCoords
+        ? Number(patch.latitude!.toFixed(5))
         : prev.latitude,
     longitude:
-      typeof patch.longitude === 'number' && Number.isFinite(patch.longitude)
-        ? Number(patch.longitude.toFixed(5))
+      !available ? null : hasCoords
+        ? Number(patch.longitude!.toFixed(5))
         : prev.longitude,
     headingDeg,
     altitudeM:
-      typeof patch.altitudeM === 'number' && Number.isFinite(patch.altitudeM)
+      !available ? null : typeof patch.altitudeM === 'number' && Number.isFinite(patch.altitudeM)
         ? Math.round(patch.altitudeM)
         : prev.altitudeM,
     speedKmh,
     accuracyM:
-      typeof patch.accuracyM === 'number' && Number.isFinite(patch.accuracyM)
+      !available ? null : typeof patch.accuracyM === 'number' && Number.isFinite(patch.accuracyM)
         ? Math.round(patch.accuracyM)
         : prev.accuracyM,
     satellites:
@@ -547,14 +544,47 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       a.satellites === b.satellites &&
       a.error === b.error;
 
-    const applyNativeGps = (patch: Partial<GpsReading> | null) => {
-      if (!patch) return false;
-      nativeGpsActiveRef.current = true;
+    let freshness: GpsFreshness | null = null;
+    let expiryTimer: number | undefined;
+    let disposed = false;
+    nativeGpsActiveRef.current = false;
+    const clearExpiry = () => {
+      if (expiryTimer !== undefined) window.clearTimeout(expiryTimer);
+      expiryTimer = undefined;
+    };
+    const checkExpiry = () => {
+      clearExpiry();
+      if (disposed || !freshness) return;
+      const now = Date.now();
+      if (now >= freshness.positionUntil) {
+        freshness = null;
+        setGpsErrorCode('waiting');
+        setGps(prev => prev.available || prev.speedKmh !== null || prev.headingDeg !== null
+          ? { ...prev, available: false, latitude: null, longitude: null, speedKmh: null, headingDeg: null, altitudeM: null, accuracyM: null, error: null }
+          : prev);
+        return;
+      }
+      if (now >= freshness.motionUntil) {
+        setGps(prev => prev.speedKmh !== null || prev.headingDeg !== null
+          ? { ...prev, speedKmh: null, headingDeg: null } : prev);
+      }
+      const next = now < freshness.motionUntil ? freshness.motionUntil : freshness.positionUntil;
+      expiryTimer = window.setTimeout(checkExpiry, Math.max(1, next - now));
+    };
+    const applyReading = (patch: Partial<GpsReading>) => {
+      if (disposed) return;
+      freshness = updateGpsFreshness(freshness, patch, Date.now());
       setGpsErrorCode(null);
-      setGps((prev) => {
+      setGps(prev => {
         const next = normalizeNativeGpsPatch(prev, patch);
         return isSameGpsReading(prev, next) ? prev : next;
       });
+      checkExpiry();
+    };
+    const applyNativeGps = (patch: Partial<GpsReading> | null) => {
+      if (!patch || disposed) return false;
+      nativeGpsActiveRef.current = true;
+      applyReading(patch);
       return true;
     };
 
@@ -576,9 +606,10 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
     if (!hasNativeLocationApi && typeof navigator !== 'undefined' && navigator.geolocation) {
       watchId = navigator.geolocation.watchPosition(
         (pos) => {
-          if (nativeGpsActiveRef.current) return;
+          if (disposed || nativeGpsActiveRef.current) return;
           const next: GpsReading = {
             available: true,
+            fixAgeMs: Math.max(0, Date.now() - pos.timestamp),
             latitude: Number(pos.coords.latitude.toFixed(5)),
             longitude: Number(pos.coords.longitude.toFixed(5)),
             headingDeg:
@@ -595,11 +626,12 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
             satellites: null,
             error: null,
           };
-          setGpsErrorCode(null);
-          setGps((prev) => (isSameGpsReading(prev, next) ? prev : next));
+          applyReading(next);
         },
         (err) => {
-          if (nativeGpsActiveRef.current) return;
+          if (disposed || nativeGpsActiveRef.current) return;
+          freshness = null;
+          clearExpiry();
           setGpsErrorCode(err.code === 1 ? 'denied' : 'waiting');
           setGps((prev) =>
             !prev.available && prev.error === null
@@ -607,6 +639,12 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
               : {
                   ...prev,
                   available: false,
+                  latitude: null,
+                  longitude: null,
+                  speedKmh: null,
+                  headingDeg: null,
+                  altitudeM: null,
+                  accuracyM: null,
                   error: null,
                 },
           );
@@ -622,7 +660,24 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       }));
     }
 
+    const refreshLocation = () => {
+      if (disposed || document.hidden) return;
+      checkExpiry();
+      if (hasNativeLocationApi) {
+        try { applyNativeGps(parseBridgePayload<Partial<GpsReading>>(bridge?.getLocation?.())); }
+        catch { /* optional old head-unit bridge */ }
+      }
+    };
+    const onLifecycle = (e: Event) => {
+      if ((e as CustomEvent<{foreground?: boolean}>).detail?.foreground === true) refreshLocation();
+    };
+    document.addEventListener('visibilitychange', refreshLocation);
+    window.addEventListener('moondrive:lifecycle', onLifecycle);
     return () => {
+      disposed = true;
+      clearExpiry();
+      document.removeEventListener('visibilitychange', refreshLocation);
+      window.removeEventListener('moondrive:lifecycle', onLifecycle);
       unsubNativeGps();
       if (watchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
         navigator.geolocation.clearWatch(watchId);

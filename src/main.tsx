@@ -8,26 +8,62 @@ import './index.css';
 installGlobalErrorHandlers();
 
 const scheduleIdleHydration = () => {
-  // Do not compete with the first paint; yield between independent disk/cache tasks.
-  const tasks: Array<()=>Promise<unknown>>=[
-    ()=>hydrateAppErrorLog(),
-    ()=>import('./utils/coverArt.ts').then(m=>m.hydrateCoverArtCache()),
-    ()=>import('./utils/osmRoadData.ts').then(m=>m.hydrateOsmRoadCacheFromLocalDb()),
-    ()=>import('./utils/localDb.ts').then(db=>db.readAutoOptimizeDbFromStorage()?db.optimizeLocalDb({force:false}):null),
+  // Restore GPS track first, then perform low-priority disk work one task at a time.
+  const tasks: Array<() => Promise<unknown>> = [
+    () => import('./utils/gpsTrack.ts').then(m => m.hydrateGpsTrackFromLocalDb()),
+    () => hydrateAppErrorLog(),
+    () => import('./utils/coverArt.ts').then(m => m.hydrateCoverArtCache()),
+    () => import('./utils/osmRoadData.ts').then(m => m.hydrateOsmRoadCacheFromLocalDb()),
+    () => import('./utils/localDb.ts').then(db => db.readAutoOptimizeDbFromStorage() ? db.optimizeLocalDb({ force: false }) : null),
   ];
-  const win=window as Window&{requestIdleCallback?:(cb:()=>void,opts?:{timeout:number})=>number};
-  const next=()=>{
-    if(document.hidden){window.setTimeout(next,3000);return;}
-    const task=tasks.shift();
-    if(!task)return;
-    Promise.resolve().then(task).catch(()=>{}).finally(()=>window.setTimeout(schedule,1600));
+  const win = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    cancelIdleCallback?: (id: number) => void;
   };
-  const schedule=()=>{if(win.requestIdleCallback)win.requestIdleCallback(next,{timeout:5000});else next();};
-  // Keep GPS storage restoration on the former early-idle schedule, before low-priority cache warming.
-  const restoreGps=()=>void import('./utils/gpsTrack.ts').then(m=>m.hydrateGpsTrackFromLocalDb()).catch(()=>{});
-  if(win.requestIdleCallback)win.requestIdleCallback(restoreGps,{timeout:2500});
-  else window.setTimeout(restoreGps,1500);
-  window.setTimeout(schedule,5000);
+  let timer: number | undefined, idle: number | undefined;
+  let running = false, nativeForeground = true;
+  const visible = () => nativeForeground && !document.hidden;
+  const cancelPending = () => {
+    if (timer !== undefined) window.clearTimeout(timer);
+    if (idle !== undefined) win.cancelIdleCallback?.(idle);
+    timer = idle = undefined;
+  };
+  const schedule = (delay: number) => {
+    if (!visible() || running || timer !== undefined || idle !== undefined || !tasks.length) return;
+    timer = window.setTimeout(() => {
+      timer = undefined;
+      if (!visible()) return;
+      if (win.requestIdleCallback) idle = win.requestIdleCallback(next, { timeout: 5000 });
+      else next();
+    }, delay);
+  };
+  const onVisibility = () => {
+    if (!visible()) cancelPending();
+    else schedule(1000);
+  };
+  const onLifecycle = (event: Event) => {
+    nativeForeground = (event as CustomEvent<{ foreground?: boolean }>).detail?.foreground !== false;
+    onVisibility();
+  };
+  const cleanup = () => {
+    cancelPending();
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('moondrive:lifecycle', onLifecycle);
+  };
+  function next() {
+    idle = undefined;
+    if (!visible() || running || !tasks.length) return;
+    running = true;
+    const task = tasks.shift()!;
+    void Promise.resolve().then(task).catch(() => {}).finally(() => {
+      running = false;
+      if (tasks.length) schedule(1600);
+      else cleanup();
+    });
+  }
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('moondrive:lifecycle', onLifecycle);
+  schedule(1500);
 };
 
 const mountApp = () => {

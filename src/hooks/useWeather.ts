@@ -316,7 +316,7 @@ class CodedWeatherError extends Error {
   }
 }
 
-export function useWeather(gps: GpsReading, online: boolean) {
+export function useWeather(gps: GpsReading, online: boolean, active = true) {
   const lang = useLang();
   const [savedLocation, setSavedLocation] = useState<SavedWeatherLocation | null>(() =>
     loadSavedLocation(),
@@ -618,6 +618,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
   );
 
   const refreshWeather = useCallback(async () => {
+    if (!active) return;
     activeControllerRef.current?.abort();
     langCityControllerRef.current?.abort();
     langCityControllerRef.current = null;
@@ -743,10 +744,11 @@ export function useWeather(gps: GpsReading, online: boolean) {
         setLoading(false);
       }
     }
-  }, [fetchForecast, online, resolveCachedCityName, savedLocation]);
+  }, [active, fetchForecast, online, resolveCachedCityName, savedLocation]);
 
   // Initial fetch, manual city / online status change, and 15-minute periodic refresh
   useEffect(() => {
+    if (!active) { setLoading(false); return; }
     void refreshWeather();
 
     const timer = window.setInterval(() => {
@@ -758,7 +760,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
       activeControllerRef.current?.abort();
       activeControllerRef.current = null;
     };
-  }, [refreshWeather]);
+  }, [active, refreshWeather]);
 
   // Auto-GPS updates: only trigger a refetch on initial GPS fix or real movement >= 5 km (with 3 min cooldown).
   // Completely ignored when a manual city is saved.
@@ -781,7 +783,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
 
   // Re-localize auto-detected city name when app language changes (without full forecast refetch)
   useEffect(() => {
-    if (savedLocation !== null || !online) return;
+    if (!active || savedLocation !== null || !online) return;
     const coords = lastFetchedCoordsRef.current;
     const source = lastFetchedSourceRef.current;
     if (!coords || (source !== 'gps' && source !== 'ip')) return;
@@ -811,7 +813,7 @@ export function useWeather(gps: GpsReading, online: boolean) {
         langCityControllerRef.current = null;
       }
     };
-  }, [lang, online, resolveCachedCityName, savedLocation]);
+  }, [active, lang, online, resolveCachedCityName, savedLocation]);
 
   useEffect(() => {
     return () => {

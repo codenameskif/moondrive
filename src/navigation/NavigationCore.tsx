@@ -1,0 +1,215 @@
+import { useRoadAssist } from './roadAssist';
+import { haversineDistanceMeters } from '../utils/osmRoadData';
+import { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback, type ReactNode, type SetStateAction } from 'react';
+import type { GpsReading, OsmRoadMatch } from '../types/launcher';
+import type { VectorRouteTarget } from '../components/map/OpenFreeVectorMap';
+import { computeMapRoutes, type MapRouteResult } from '../utils/mapRouting';
+import { appendGpsTrackPoint, loadGpsTrack, saveGpsTrack, setCachedGpsTrack } from '../utils/gpsTrack';
+import { INITIAL_OFF_ROUTE_STATE, buildRouteCumulativeDistances, clearActiveRouteDestination, computeActiveGuidance, detectSharpBends, evaluateOffRoute, loadActiveRouteDestination, saveActiveRouteDestination, snapPositionToRoute } from '../utils/mapNavigation';
+import { loadMapPreferences } from '../utils/mapPreferences';
+import { EMPTY_POSITION, filterPosition, usableFix, validCoordinate } from './position';
+
+const PROGRESS_KEY='moondrive:navigation-progress:v1';
+function routeFingerprint(route: MapRouteResult|null):string {
+  if(!route)return '';
+  const a=route.coords[0],b=route.coords[route.coords.length-1];
+  return [route.coords.length,Math.round(route.distanceMeters),a?.map(v=>v.toFixed(5)).join(','),b?.map(v=>v.toFixed(5)).join(',')].join(':');
+}
+function restoreProgress(route:MapRouteResult|null):number {
+  try{const p=JSON.parse(localStorage.getItem(PROGRESS_KEY)||'null');if(p&&route&&p.key===routeFingerprint(route)&&Date.now()-p.at<24*60*60*1000&&Number.isInteger(p.index)&&p.index>=0&&p.index<route.coords.length-1)return p.index;}catch{/* ignore */}
+  return 0;
+}
+function useController(gps: GpsReading, speedKmh: number | null, online: boolean, road: OsmRoadMatch|undefined, roadEnabled:boolean, roadSound:boolean) {
+  const [initial] = useState(() => loadActiveRouteDestination());
+  const [destination, setTarget] = useState<VectorRouteTarget | null>(initial?.destination ?? null);
+  const [routes, setRoutes] = useState<MapRouteResult[]>(() => initial?.route ? [{
+    ...initial.route, nextManeuver: initial.route.nextManeuver ?? null, steps: initial.route.steps ?? [],
+  }] : []);
+  const [selectedRouteIndex, selectIndex] = useState(0);
+  const [status, setStatus] = useState<'idle' | 'waiting' | 'loading' | 'failed'>('idle');
+  const [rerouting, setRerouting] = useState(false);
+  const [manualLocation, setManualLocation] = useState<{lat: number; lng: number} | null>(null);
+  const [routeRevision, setRevision] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const [gpsTrack, setGpsTrack] = useState(loadGpsTrack);
+  const filterRef = useRef(EMPTY_POSITION);
+  const [fix, setFix] = useState(gps);
+  useEffect(() => {
+    const result = filterPosition(filterRef.current, gps, Date.now());
+    filterRef.current = result.state;
+    setFix(result.fix);
+  }, [gps.available, gps.latitude, gps.longitude, gps.headingDeg, gps.speedKmh, gps.accuracyM, gps.fixAgeMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hasFix = usableFix(fix) && usableFix(gps);
+  const liveOrigin = hasFix ? { lat: fix.latitude!, lng: fix.longitude! } : null;
+  const origin = liveOrigin ?? manualLocation;
+  const originRef = useRef(origin);
+  originRef.current = origin;
+  const targetRef = useRef(destination);
+  targetRef.current = destination;
+  const abortRef = useRef<AbortController | null>(null);
+  const offRoute = useRef(INITIAL_OFF_ROUTE_STATE);
+  const [initialSnapIndex] = useState(() => restoreProgress(routes[0]??null));
+  const snapIndex = useRef(initialSnapIndex);
+  const lastProgressSave = useRef(0);
+  const lastChecked = useRef('');
+  const requested = useRef(false);
+  const lastTrack = useRef(gpsTrack);
+  const unsaved = useRef(0);
+  const setDestination = useCallback((action: SetStateAction<VectorRouteTarget | null>) => {
+    const prev = targetRef.current;
+    const next = typeof action === 'function' ? action(prev) : action;
+    if (next && !validCoordinate(next.lat, next.lng)) return;
+    if (!next || !prev || prev.lat !== next.lat || prev.lng !== next.lng || JSON.stringify([prev.waypoints,prev.avoid]) !== JSON.stringify([next.waypoints,next.avoid])) {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      requested.current = false;
+      setRoutes([]);
+      selectIndex(0);
+      setStatus('idle');
+      setRerouting(false);
+      snapIndex.current = 0;
+      offRoute.current = INITIAL_OFF_ROUTE_STATE;
+      lastChecked.current = '';
+      try{localStorage.removeItem(PROGRESS_KEY);}catch{/* storage unavailable */}
+      if (!next) clearActiveRouteDestination();
+    }
+    targetRef.current = next;
+    setTarget(next);
+  }, []);
+  const activeRoute = routes[selectedRouteIndex] ?? routes[0] ?? null;
+  const targetKey = destination ? JSON.stringify([destination.lat,destination.lng,destination.waypoints,destination.avoid]) : '';
+  const hasOrigin = origin !== null;
+  const requestRoute = useCallback(async (isReroute: boolean) => {
+    const from = originRef.current, target = targetRef.current;
+    if (!from || !target || abortRef.current) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    requested.current = true;
+    if (isReroute) setRerouting(true);
+    else setStatus('loading');
+    let found: MapRouteResult[] = [];
+    try { found = await computeMapRoutes(from.lat, from.lng, target.lat, target.lng, { signal: controller.signal, offline: !online, waypoints: target.waypoints, avoid: target.avoid }); }
+    catch { /* a failed provider must never replace a valid route */ }
+    if (controller.signal.aborted || abortRef.current !== controller) return;
+    abortRef.current = null;
+    setRerouting(false);
+    if (found.length) {
+      snapIndex.current = 0;
+      setRoutes(found);
+      selectIndex(0);
+      setStatus('idle');
+      if (!isReroute) setRevision(n => n+1);
+    } else setStatus('failed');
+  }, [online]);
+  useEffect(() => {
+    if (!targetKey || activeRoute) return;
+    if (!hasOrigin) { setStatus('waiting'); return; }
+    if (!requested.current) void requestRoute(false);
+  }, [targetKey, activeRoute, hasOrigin, retry, requestRoute]);
+  useEffect(() => {
+    if (status !== 'failed' || !destination || activeRoute) return;
+    const timer = setTimeout(() => { requested.current = false; setRetry(n => n+1); }, 30_000);
+    return () => clearTimeout(timer);
+  }, [status, destination, activeRoute, retry]);
+  useEffect(() => {
+    if (online && status === 'failed') {
+      if(activeRoute) void requestRoute(true);
+      else {requested.current = false;setRetry(n=>n+1);}
+    }
+    // retry immediately when connectivity returns, not on every failed response
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online]);
+  useEffect(() => {
+    const refresh = () => { requested.current = false; setRetry(n=>n+1); };
+    window.addEventListener('moondrive:routing-graph-updated', refresh);
+    return () => window.removeEventListener('moondrive:routing-graph-updated', refresh);
+  }, []);
+  useEffect(() => () => { abortRef.current?.abort(); abortRef.current = null; requested.current = false; }, []);
+  useEffect(() => {
+    if (destination) saveActiveRouteDestination(destination, selectedRouteIndex, activeRoute ?? undefined);
+  }, [destination, activeRoute, selectedRouteIndex]);
+
+  const routeCumDist = useMemo(() => activeRoute ? buildRouteCumulativeDistances(activeRoute.coords) : [], [activeRoute]);
+  const sharpBends = useMemo(() => activeRoute ? detectSharpBends(activeRoute) : [], [activeRoute]);
+  const routeSnap = useMemo(() => {
+    if (!activeRoute || !hasFix) return null;
+    return snapPositionToRoute(activeRoute.coords, routeCumDist, fix.latitude!, fix.longitude!, snapIndex.current,
+      (speedKmh ?? fix.speedKmh ?? 0) >= 5 ? fix.headingDeg : null);
+  }, [activeRoute, routeCumDist, hasFix, fix.latitude, fix.longitude, fix.headingDeg, speedKmh, fix.speedKmh]);
+  const reverseHeading=routeSnap && fix.headingDeg!==null && (speedKmh??fix.speedKmh??0)>=12 &&
+    Math.abs(((fix.headingDeg-routeSnap.bearingDeg+540)%360)-180)>115;
+  const reliableSnap = routeSnap && !reverseHeading && routeSnap.distanceM <= Math.max(45, (fix.accuracyM ?? 15) * 1.5) ? routeSnap : null;
+  const guidance = useMemo(() => {
+    if (!activeRoute) return null;
+    const computed = computeActiveGuidance(activeRoute,reliableSnap,routeCumDist[routeCumDist.length-1]??0,sharpBends);
+    if(!reliableSnap) return {...computed,nextManeuver:null,followingManeuver:null,distanceToNextTurnM:null,distanceAfterNextTurnM:null,upcomingBend:null,arrived:false};
+    const end=activeRoute.coords[activeRoute.coords.length-1];
+    const arrived=computed.arrived && (fix.accuracyM??20)<=35 && haversineDistanceMeters(fix.latitude!,fix.longitude!,end[0],end[1])<=45;
+    return {...computed,arrived};
+  }, [activeRoute, reliableSnap, routeCumDist, sharpBends, fix.latitude,fix.longitude,fix.accuracyM]);
+  useEffect(() => {
+    if (reliableSnap) {
+      snapIndex.current = reliableSnap.segmentIndex;
+      if(Date.now()-lastProgressSave.current>=15000){
+        lastProgressSave.current=Date.now();
+        try{localStorage.setItem(PROGRESS_KEY,JSON.stringify({key:routeFingerprint(activeRoute),index:snapIndex.current,at:Date.now()}));}catch{/* storage unavailable */}
+      }
+    }
+    if (!routeSnap || !hasFix || !destination || !activeRoute || !loadMapPreferences().autoReroute || abortRef.current) return;
+    const key = `${fix.latitude},${fix.longitude}`;
+    if (lastChecked.current === key) return;
+    lastChecked.current = key;
+    const thresholdM = Math.max(65, (fix.accuracyM ?? 15) * 2);
+    const result = evaluateOffRoute(offRoute.current, reverseHeading ? Math.max(routeSnap.distanceM,thresholdM+10) : routeSnap.distanceM, speedKmh ?? fix.speedKmh, Date.now(),
+      { thresholdM, severeM: Math.max(180, thresholdM*3), requiredStrikes: 3, cooldownMs: 30_000 });
+    offRoute.current = result.nextState;
+    if (result.shouldReroute) void requestRoute(true);
+  }, [routeSnap, reliableSnap, hasFix, destination, activeRoute, fix.latitude, fix.longitude, fix.accuracyM, fix.speedKmh, speedKmh, reverseHeading, requestRoute]);
+  // Drop reached via points without recomputing the current route. Rerouting then uses only the remaining stops.
+  useEffect(() => {
+    if(!destination?.waypoints?.length||!activeRoute||!reliableSnap)return;
+    const via=destination.waypoints[0];
+    if(haversineDistanceMeters(fix.latitude!,fix.longitude!,via.lat,via.lng)>Math.max(45,fix.accuracyM??20))return;
+    const next={...destination,waypoints:destination.waypoints.slice(1)};
+    targetRef.current=next;setTarget(next);
+  },[destination,activeRoute,reliableSnap,fix.latitude,fix.longitude,fix.accuracyM]);
+  useEffect(()=>{
+    if(!guidance?.arrived||destination?.waypoints?.length)return;
+    const timer=setTimeout(()=>setDestination(null),4000);
+    return ()=>clearTimeout(timer);
+  },[guidance?.arrived,destination,setDestination]);
+  const setSelectedRouteIndex = useCallback((index: SetStateAction<number>) => {
+    selectIndex(prev => {
+      const next = typeof index === 'function' ? index(prev) : index;
+      if (next < 0 || next >= routes.length || next === prev) return prev;
+      snapIndex.current = 0;
+      offRoute.current = INITIAL_OFF_ROUTE_STATE;
+      lastChecked.current = '';
+      return next;
+    });
+  }, [routes.length]);
+  useEffect(() => {
+    if (!hasFix) return;
+    const next = appendGpsTrackPoint(lastTrack.current, { lat: fix.latitude!, lng: fix.longitude!, speedKmh: speedKmh ?? fix.speedKmh ?? 0, timestamp: Date.now() });
+    if (next === lastTrack.current) return;
+    lastTrack.current = next;
+    setCachedGpsTrack(next);
+    setGpsTrack(next);
+    if (++unsaved.current >= 10) { unsaved.current = 0; saveGpsTrack(next); }
+  }, [hasFix, fix.latitude, fix.longitude, fix.speedKmh, speedKmh]);
+  useEffect(() => {
+    const flush = () => { if (unsaved.current) { saveGpsTrack(lastTrack.current); unsaved.current = 0; } };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', flush);
+    return () => { window.removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', flush); flush(); };
+  }, []);
+  const assist=useRoadAssist(fix,hasFix,speedKmh,road,activeRoute,routeCumDist,reliableSnap,roadEnabled,roadSound);
+  return { ...assist, fix, hasFix, destination, setDestination, routes, selectedRouteIndex, setSelectedRouteIndex, activeRoute,
+    routeCumDist, sharpBends, routeSnap: reliableSnap, guidance, gpsTrack, status, rerouting, routeRevision, manualLocation, setManualLocation };
+}
+const NavigationContext = createContext<ReturnType<typeof useController> | null>(null);
+export const useNavigation = () => useContext(NavigationContext);
+export function NavigationProvider({ gps, speedKmh, online = true, road, roadEnabled=true, roadSound=true, children }: { gps: GpsReading; speedKmh: number | null; online?: boolean; road?: OsmRoadMatch; roadEnabled?:boolean; roadSound?:boolean; children: ReactNode }) {
+  const session = useController(gps, speedKmh, online, road, roadEnabled, roadSound);
+  return <NavigationContext.Provider value={session}>{children}</NavigationContext.Provider>;
+}

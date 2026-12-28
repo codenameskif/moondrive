@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { advanceAdaptiveState, hardwareCeiling, initialAdaptiveState, normalizeDevicePerformance, probeWebGL, readWebFeatures, visualPolicy, type AdaptiveSample, type DevicePerformanceInfo, type PerformanceMode } from '../utils/adaptive';
+import { advanceAdaptiveState, initialAdaptiveState, normalizeDevicePerformance, probeWebGL, readWebFeatures, visualPolicy, type AdaptiveSample, type DevicePerformanceInfo, type PerformanceMode } from '../utils/adaptive';
 import { getNativeBridge, parseBridgePayload } from '../utils/nativeBridge';
 
 const EMPTY_SAMPLE:AdaptiveSample={fps:null,longFrames:0,totalFrames:0};
@@ -60,8 +60,8 @@ export function useAdaptiveRuntime(mode:PerformanceMode, allowSampling:boolean) 
     const run=()=>{
       if(disposed||document.hidden)return;
       const currentDevice=readDevice();
-      setDevice(currentDevice);
-      const shouldProbe=webRef.current.bigInt && (modeRef.current==='ultra'||modeRef.current==='balanced'||(modeRef.current==='adaptive' && hardwareCeiling(currentDevice,webRef.current)!=='lite'));
+      setDevice(prev => Object.keys({...prev,...currentDevice}).every(key => prev[key as keyof DevicePerformanceInfo] === currentDevice[key as keyof DevicePerformanceInfo]) ? prev : currentDevice);
+      const shouldProbe=webRef.current.bigInt;
       const currentWeb=webRef.current.webgl===null && shouldProbe ?{...webRef.current,webgl:probeWebGL()}:webRef.current;
       setWeb(currentWeb);
       start=0;last=0;frames=0;longFrames=0;

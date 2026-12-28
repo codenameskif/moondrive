@@ -106,7 +106,13 @@ export function applyTelemetryPatchWithTrip(
     tracker.lastTickMs = nowMs;
   }
 
-  return next;
+  if (patch.tiresBar && (['fl', 'fr', 'rl', 'rr'] as const).every(key =>
+    next.tiresBar[key].bar === prev.tiresBar[key].bar &&
+    next.tiresBar[key].tempC === prev.tiresBar[key].tempC)) {
+    next.tiresBar = prev.tiresBar;
+  }
+  return (Object.keys(next) as (keyof CarTelemetry)[]).every(key =>
+    Object.is(next[key], prev[key])) ? prev : next;
 }
 
 export function extractBridgeTelemetrySamples(

@@ -1,3 +1,4 @@
+import type { NavigationRouteOptions } from './mapRouting';
 import {
   shortestAngleDelta,
   type MapRouteResult,
@@ -823,7 +824,7 @@ export interface PersistedActiveRouteSummary {
 }
 
 export interface PersistedRouteTarget {
-  destination: { name: string; address?: string; lat: number; lng: number };
+  destination: { name: string; address?: string; lat: number; lng: number } & NavigationRouteOptions;
   selectedRouteIndex: number;
   savedAt: number;
   route?: PersistedActiveRouteSummary;
@@ -832,7 +833,7 @@ export interface PersistedRouteTarget {
 export const ACTIVE_ROUTE_STORAGE_KEY = 'moondrive:active-route:v1';
 export const ACTIVE_ROUTE_UPDATED_EVENT = 'moondrive:active-route-updated';
 const ACTIVE_ROUTE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const MAX_PERSISTED_ROUTE_COORDS = 900;
+const MAX_PERSISTED_ROUTE_COORDS = 60_000;
 
 let cachedFullRoute: PersistedActiveRouteSummary | null = null;
 let cachedFullRouteKey = '';
@@ -844,19 +845,27 @@ function makeRouteCacheKey(
   return `${destination.lat.toFixed(6)},${destination.lng.toFixed(6)}:${selectedRouteIndex}`;
 }
 
-function downsampleRouteCoords(coords: [number, number][]): [number, number][] {
-  if (coords.length <= MAX_PERSISTED_ROUTE_COORDS) {
-    return coords.map(([la, lo]) => [Number(la.toFixed(5)), Number(lo.toFixed(5))]);
+// Preserve every intersection: evenly subsampling can cut across streets and lose turn geometry.
+function persistedCoords(coords: [number, number][]): [number, number][] {
+  return coords.map(([lat,lng])=>[Number(lat.toFixed(6)),Number(lng.toFixed(6))]);
+}
+function cleanLanes(raw: unknown) {
+  if (!Array.isArray(raw)) return undefined;
+  const lanes=raw.slice(0,20).filter(l=>l && Array.isArray(l.indications) && typeof l.valid==='boolean').map(l=>({
+    indications:l.indications.filter((i:unknown)=>typeof i==='string').slice(0,12),
+    valid:l.valid,...(typeof l.validIndication==='string'?{validIndication:l.validIndication}:{})
+  }));
+  return lanes.length?lanes:undefined;
+}
+function cleanThroughLanes(raw: unknown): RouteThroughLaneSection[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const items:RouteThroughLaneSection[]=[];
+  for(const s of raw.slice(0,1000)){
+    if(!s||!Number.isFinite(s.startM)||!Number.isFinite(s.endM)||s.startM<0||s.endM<s.startM)continue;
+    const lanes=cleanLanes(s.lanes);if(lanes)items.push({startM:s.startM,endM:s.endM,lanes,
+      ...(Array.isArray(s.location)&&s.location.length===2&&s.location.every(Number.isFinite)?{location:s.location as [number,number]}:{})});
   }
-  const sampled: [number, number][] = [];
-  const step = (coords.length - 1) / (MAX_PERSISTED_ROUTE_COORDS - 1);
-  for (let i = 0; i < MAX_PERSISTED_ROUTE_COORDS - 1; i += 1) {
-    const pt = coords[Math.round(i * step)];
-    sampled.push([Number(pt[0].toFixed(5)), Number(pt[1].toFixed(5))]);
-  }
-  const last = coords[coords.length - 1];
-  sampled.push([Number(last[0].toFixed(5)), Number(last[1].toFixed(5))]);
-  return sampled;
+  return items.length?items:undefined;
 }
 
 function sanitizePersistedManeuver(raw: unknown): RouteManeuver | null {
@@ -884,6 +893,7 @@ function sanitizePersistedManeuver(raw: unknown): RouteManeuver | null {
       ? { cumDistanceM: Math.max(0, Math.round(m.cumDistanceM)) }
       : {}),
     ...(location ? { location } : {}),
+    ...(cleanLanes(m.lanes) ? {lanes:cleanLanes(m.lanes)} : {}),
     label: m.label,
   };
 }
@@ -894,7 +904,7 @@ function sanitizePersistedSteps(raw: unknown): RouteManeuver[] | undefined {
   for (const item of raw) {
     const clean = sanitizePersistedManeuver(item);
     if (clean) out.push(clean);
-    if (out.length >= 160) break;
+    if (out.length >= 3000) break;
   }
   return out.length > 0 ? out : undefined;
 }
@@ -902,7 +912,7 @@ function sanitizePersistedSteps(raw: unknown): RouteManeuver[] | undefined {
 function sanitizePersistedRouteSummary(raw: unknown): PersistedActiveRouteSummary | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const candidate = raw as Partial<PersistedActiveRouteSummary>;
-  if (!Array.isArray(candidate.coords) || candidate.coords.length < 2) return undefined;
+  if (!Array.isArray(candidate.coords) || candidate.coords.length < 2 || candidate.coords.length > MAX_PERSISTED_ROUTE_COORDS) return undefined;
   const coords: [number, number][] = [];
   for (const pt of candidate.coords) {
     if (
@@ -911,10 +921,10 @@ function sanitizePersistedRouteSummary(raw: unknown): PersistedActiveRouteSummar
       typeof pt[0] === 'number' &&
       typeof pt[1] === 'number' &&
       Number.isFinite(pt[0]) &&
-      Number.isFinite(pt[1])
+      Number.isFinite(pt[1]) && Math.abs(pt[0])<=90 && Math.abs(pt[1])<=180
     ) {
       coords.push([pt[0], pt[1]]);
-    }
+    } else return undefined;
   }
   if (coords.length < 2) return undefined;
   const nextManeuver = sanitizePersistedManeuver(candidate.nextManeuver);
@@ -931,6 +941,7 @@ function sanitizePersistedRouteSummary(raw: unknown): PersistedActiveRouteSummar
         : 0,
     ...(nextManeuver ? { nextManeuver } : {}),
     ...(steps ? { steps } : {}),
+    ...(cleanThroughLanes(candidate.throughLanes) ? {throughLanes:cleanThroughLanes(candidate.throughLanes)} : {}),
   };
 }
 
@@ -941,7 +952,7 @@ function emitActiveRouteUpdated(): void {
 }
 
 export function saveActiveRouteDestination(
-  destination: { name: string; address?: string; lat: number; lng: number },
+  destination: PersistedRouteTarget['destination'],
   selectedRouteIndex = 0,
   route?: PersistedActiveRouteSummary,
 ): void {
@@ -962,19 +973,21 @@ export function saveActiveRouteDestination(
       destination,
       selectedRouteIndex,
       savedAt: Date.now(),
-      ...(validRoute
+      ...(validRoute && validRoute.coords.length <= MAX_PERSISTED_ROUTE_COORDS
         ? {
             route: {
-              coords: downsampleRouteCoords(validRoute.coords),
+              coords: persistedCoords(validRoute.coords),
               distanceMeters: validRoute.distanceMeters,
               durationMillis: validRoute.durationMillis,
               ...(cleanNext ? { nextManeuver: cleanNext } : {}),
               ...(cleanSteps ? { steps: cleanSteps } : {}),
+              ...(cleanThroughLanes(validRoute.throughLanes) ? {throughLanes:cleanThroughLanes(validRoute.throughLanes)} : {}),
             },
           }
         : {}),
     };
-    localStorage.setItem(ACTIVE_ROUTE_STORAGE_KEY, JSON.stringify(payload));
+    try { localStorage.setItem(ACTIVE_ROUTE_STORAGE_KEY, JSON.stringify(payload)); }
+    catch { localStorage.setItem(ACTIVE_ROUTE_STORAGE_KEY, JSON.stringify({destination,selectedRouteIndex,savedAt:payload.savedAt})); }
   } catch {
     // Ignore storage quota / privacy errors
   }
@@ -993,7 +1006,7 @@ export function loadActiveRouteDestination(nowMs: number = Date.now()): Persiste
       typeof dest.lat !== 'number' ||
       typeof dest.lng !== 'number' ||
       !Number.isFinite(dest.lat) ||
-      !Number.isFinite(dest.lng)
+      !Number.isFinite(dest.lng) || Math.abs(dest.lat)>90 || Math.abs(dest.lng)>180
     ) {
       return null;
     }
@@ -1020,6 +1033,8 @@ export function loadActiveRouteDestination(nowMs: number = Date.now()): Persiste
         ...(typeof dest.address === 'string' ? { address: dest.address } : {}),
         lat: dest.lat,
         lng: dest.lng,
+        ...(Array.isArray(dest.waypoints) && dest.waypoints.length<=10 && dest.waypoints.every(p=>p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180) ? {waypoints:dest.waypoints} : {}),
+        ...(Array.isArray(dest.avoid) && dest.avoid.every(f=>['toll','ferry','motorway','unpaved'].includes(f)) ? {avoid:dest.avoid} : {}),
       },
       selectedRouteIndex,
       savedAt,

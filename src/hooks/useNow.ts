@@ -1,24 +1,35 @@
 import { useEffect, useState } from 'react';
 
-/**
- * Часы, которые обновляются ровно по границе интервала (секунды или минуты).
- * Перерисовывается только компонент, в котором вызван хук.
- */
+/** Wall-clock aligned updates, without UI timers while the host is hidden. */
 export function useNow(intervalMs: number): Date {
   const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
-    let timerId = 0;
-    const schedule = () => {
-      const delay = intervalMs - (Date.now() % intervalMs) + 5;
-      timerId = window.setTimeout(() => {
-        setNow(new Date());
-        schedule();
-      }, delay);
+    let timerId: number | undefined;
+    let nativeForeground = true;
+    const stop = () => {
+      if (timerId !== undefined) window.clearTimeout(timerId);
+      timerId = undefined;
     };
-    setNow(new Date());
-    schedule();
-    return () => window.clearTimeout(timerId);
+    const sync = () => {
+      stop();
+      if (document.hidden || !nativeForeground) return;
+      setNow(new Date());
+      const delay = intervalMs - (Date.now() % intervalMs) + 5;
+      timerId = window.setTimeout(sync, delay);
+    };
+    const lifecycle = (event: Event) => {
+      nativeForeground = (event as CustomEvent<{ foreground?: boolean }>).detail?.foreground !== false;
+      sync();
+    };
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('moondrive:lifecycle', lifecycle);
+    sync();
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('moondrive:lifecycle', lifecycle);
+    };
   }, [intervalMs]);
 
   return now;

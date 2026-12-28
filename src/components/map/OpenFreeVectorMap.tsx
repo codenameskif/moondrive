@@ -1,3 +1,4 @@
+import type { NavigationRouteOptions } from '../../utils/mapRouting';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   LngLatBounds,
@@ -68,7 +69,7 @@ import {
 } from '../../utils/gpsTrack';
 import { t } from '../../utils/i18n';
 
-export interface VectorRouteTarget {
+export interface VectorRouteTarget extends NavigationRouteOptions {
   name: string;
   address?: string;
   lat: number;
@@ -198,6 +199,7 @@ function applyHouseNumbersVisibility(map: MapLibreMap, showHouseNumbers: boolean
 }
 
 export interface OpenFreeVectorMapProps {
+  onUnavailable?: () => void;
   theme: 'dark' | 'light';
   view3D: boolean;
   activeLat: number;
@@ -271,6 +273,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   gpsTrack = [],
   onBearingChange,
   resetNorthSignal = 0,
+  onUnavailable,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -308,6 +311,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   const lastAltCacheRef = useRef<{ routes: MapRouteResult[]; idx: number } | null>(null);
   const lastBendsCacheRef = useRef<{ bends: SharpBend[]; show: boolean } | null>(null);
   const lastRouteDataKeyRef = useRef<string>('');
+  const lastRouteIdentityRef = useRef<MapRouteResult|null>(null);
   const lastDoneKeyRef = useRef<string>('');
   const lastApproachKeyRef = useRef<string>('');
   const lastApproachThemeRef = useRef<'dark' | 'light' | null>(null);
@@ -782,11 +786,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         remainingCoords = activeRoute.coords.map(([la, lo]): [number, number] => [lo, la]);
       }
     } else {
-      remainingCoords = [
-        [effectiveLon, effectiveLat],
-        [destination.lng, destination.lat],
-      ];
-      isDashed = true || routeFallbackLine;
+      remainingCoords = routeFallbackLine ? [[effectiveLon,effectiveLat],[destination.lng,destination.lat]] : [];
+      isDashed = true;
     }
 
     // Pre-compute approach corridor so we only upload `ofm-route` ONCE per change
@@ -817,6 +818,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       }
     }
 
+    const changedRoute = lastRouteIdentityRef.current !== (activeRoute ?? null);
+    lastRouteIdentityRef.current = activeRoute ?? null;
     const doneKey = doneCoords.length
       ? `${activeRoute?.coords.length ?? 0}:${splitSegmentIndex}:${snappedPoint ? `${snappedPoint[0].toFixed(5)},${snappedPoint[1].toFixed(5)}` : ''}`
       : 'empty';
@@ -843,7 +846,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       });
       lastDoneKeyRef.current = doneKey;
       routeLayersOrderedRef.current = false;
-    } else if (doneKey !== lastDoneKeyRef.current) {
+    } else if (changedRoute || doneKey !== lastDoneKeyRef.current) {
       const src = map.getSource('ofm-route-done') as GeoJSONSource | undefined;
       src?.setData({
         type: 'Feature',
@@ -856,7 +859,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     const routeEndKey = hasShiftedLaneOverlay
       ? `${approachLngLat[approachLngLat.length - 1][0].toFixed(5)},${approachLngLat[approachLngLat.length - 1][1].toFixed(5)}`
       : '';
-    const routeDataKey = `${activeRoute ? `${activeRoute.coords.length}:${activeRoute.distanceMeters}` : `fb:${effectiveLat.toFixed(4)},${effectiveLon.toFixed(4)}:${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`}:${splitSegmentIndex}:${isDashed ? 1 : 0}:${routeEndKey}`;
+    const routeDataKey = `${activeRoute ? `${activeRoute.coords.length}:${activeRoute.distanceMeters}` : `fb:${effectiveLat.toFixed(4)},${effectiveLon.toFixed(4)}:${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`}:${splitSegmentIndex}:${isDashed ? 1 : 0}:${snappedPoint?.map(v=>v.toFixed(4)).join(",")??""}:${routeEndKey}`;
 
     if (!map.getSource('ofm-route')) {
       map.addSource('ofm-route', {
@@ -946,7 +949,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       lastDashedRef.current = isDashed;
       routeLayersOrderedRef.current = false;
     } else {
-      if (routeDataKey !== lastRouteDataKeyRef.current) {
+      if (changedRoute || routeDataKey !== lastRouteDataKeyRef.current) {
         const src = map.getSource('ofm-route') as GeoJSONSource | undefined;
         src?.setData({
           type: 'Feature',
@@ -1428,7 +1431,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     const el = containerRef.current;
     if (!el || mapRef.current) return;
 
-    let map: MapLibreMap;
+    let map: MapLibreMap | undefined;
     try {
       ensureMapLibreWorkerUrl();
       ensureOfflineMapProtocols();
@@ -1451,6 +1454,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         touchPitch: true,
         fadeDuration: cfg.fadeDurationMs,
         pixelRatio: Math.min(window.devicePixelRatio || 1, cfg.pixelRatioCap),
+        maxTileCacheZoomLevels: cfg.isEco ? 2 : undefined,
+        maxTileCacheSize: cfg.isEco ? 48 : undefined,
         attributionControl: false,
       });
       const initialPad = getCameraPaddingForOffset(
@@ -1462,7 +1467,9 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         map.setPadding(initialPad);
       }
     } catch {
+      try { map?.remove(); } catch { /* constructor may have failed mid-init */ }
       setWebglUnavailable(true);
+      onUnavailable?.();
       return;
     }
 
@@ -1586,6 +1593,10 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     const onCacheUpdated = () => setHazardTick((v) => v + 1);
 
     map.on('style.load', onStyleLoad);
+    map.on('webglcontextlost', () => {
+      setWebglUnavailable(true);
+      onUnavailable?.();
+    });
     map.on('dragstart', onDragStart);
     map.on('rotate', emitBearing);
     map.on('moveend', onMoveEnd);

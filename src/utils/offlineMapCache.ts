@@ -1,3 +1,4 @@
+import { deleteRoutingGraph } from '../navigation/graphStorage';
 import { addProtocol, type RequestParameters } from 'maplibre-gl';
 import { FileSource, PMTiles, Protocol } from 'pmtiles';
 import { getRouteCorridorTileKeys, buildRouteCumulativeDistances } from './mapNavigation';
@@ -17,7 +18,7 @@ const MAX_PACK_TILES = 650;
 const DOWNLOAD_CONCURRENCY = 4;
 const TILE_TIMEOUT_MS = 10_000;
 
-export type OfflinePackKind = 'area' | 'route' | 'pmtiles';
+export type OfflinePackKind = 'area' | 'route' | 'pmtiles' | 'graph';
 export type PmtilesSchemaKind = 'openmaptiles' | 'protomaps' | 'raster' | 'unknown';
 
 export interface TileCoord {
@@ -35,6 +36,7 @@ export interface OfflineRegionPack {
   maxZoom: number;
   tileCount: number;
   downloadedCount: number;
+  truncated?: boolean;
   bytes: number;
   createdAt: number;
   pmtilesUrl?: string;
@@ -183,14 +185,22 @@ export function enumerateRouteCorridorTiles(
   const seen = new Set<string>();
   const tiles: TileCoord[] = [];
 
-  // Downsample long routes slightly for fast tile enumeration while keeping full coverage
-  const sampleStep = Math.max(1, Math.floor(coords.length / 260));
-  const samples: [number, number][] = [];
-  for (let i = 0; i < coords.length; i += sampleStep) {
-    samples.push(coords[i]);
+  // Sample by distance, not by vertex count; even sparse long segments must be covered.
+  const samples: [number, number][] = [coords[0]];
+  const stepM = Math.max(500, bufferKm * 700);
+  const cum = buildRouteCumulativeDistances(coords);
+  let nextM = stepM;
+  for (let i=1; i<coords.length && samples.length<30_000; i++) {
+    const a=coords[i-1], b=coords[i], length=cum[i]-cum[i-1];
+    if(length<=0)continue;
+    while(nextM<cum[i] && samples.length<30_000){
+      const f=(nextM-cum[i-1])/length;
+      const delta=((b[1]-a[1]+540)%360)-180;
+      samples.push([a[0]+(b[0]-a[0])*f, ((a[1]+delta*f+540)%360)-180]);
+      nextM+=stepM;
+    }
   }
-  const last = coords[coords.length - 1];
-  if (samples[samples.length - 1] !== last) samples.push(last);
+  samples.push(coords[coords.length-1]);
 
   for (let z = zMin; z <= zMax; z++) {
     for (const [lat, lon] of samples) {
@@ -271,6 +281,7 @@ export function saveOfflinePacks(packs: OfflineRegionPack[]): void {
 }
 
 export async function deleteOfflinePack(packId: string): Promise<OfflineRegionPack[]> {
+  if (packId === 'routing-graph') await deleteRoutingGraph();
   const next = loadOfflinePacks().filter((p) => p.id !== packId);
   saveOfflinePacks(next);
   try {
@@ -296,7 +307,7 @@ export async function clearAllOfflineTileCache(): Promise<void> {
   } catch {
     // Ignore Cache API errors
   }
-  const remotePmtilesOnly = loadOfflinePacks().filter((p) => p.kind === 'pmtiles');
+  const remotePmtilesOnly = loadOfflinePacks().filter((p) => p.kind === 'pmtiles' || p.kind === 'graph');
   saveOfflinePacks(remotePmtilesOnly);
 }
 
@@ -614,132 +625,78 @@ export async function fetchAndCacheTileJsonTemplate(
   return null;
 }
 
+// FNV-1a over the exact URL list: repeat download of the same pack resumes instead of duplicating storage.
+function packKey(kind:string, urls:string[]):string {
+  let hash=2166136261;
+  for(const url of urls)for(let i=0;i<url.length;i++)hash=Math.imul(hash^url.charCodeAt(i),16777619);
+  return `${kind}-v2-${(hash>>>0).toString(16)}-${urls.length}`;
+}
 export async function downloadOfflineRegionPack(
   opts: DownloadRegionOptions,
   onProgress: (p: OfflineDownloadProgress) => void,
   signal?: AbortSignal,
 ): Promise<OfflineRegionPack> {
-  if (typeof caches === 'undefined') {
-    throw new Error('Cache API is unavailable in this browser context');
+  if(typeof caches==='undefined')throw new Error('Cache API unavailable');
+  onProgress({done:0,total:1,bytes:0,phase:'metadata'});
+  const tileInfo=await fetchAndCacheTileJsonTemplate(LIVE_TILE_CACHE_NAME,signal);
+  if(signal?.aborted)throw new DOMException('Aborted','AbortError');
+  if(!tileInfo)throw new Error('Failed to fetch OpenFreeMap TileJSON');
+  const maxZoom=Math.min(opts.maxZoom,tileInfo.maxzoom);
+  const {tiles,truncated}=opts.kind==='route'&&opts.routeCoords&&opts.routeCoords.length>=2
+    ?enumerateRouteCorridorTiles(opts.routeCoords,opts.bufferKm??5,opts.minZoom,maxZoom,MAX_PACK_TILES)
+    :enumerateBboxTiles(opts.bbox,opts.minZoom,maxZoom,MAX_PACK_TILES);
+  const urls=tiles.map(tile=>buildTileUrlFromTemplate(tileInfo.tileUrlTemplate,tile));
+  if(!urls.length)throw new Error('Empty tile selection');
+  const packId=packKey(opts.kind,urls);
+  const cache=await caches.open(PACK_CACHE_PREFIX+packId);
+  const previous=loadOfflinePacks().find(p=>p.id===packId);
+  let done=0,downloadedCount=0,totalBytes=0,cursor=0;
+  const available=new Set((await cache.keys()).map(r=>r.url));
+  const remaining=urls.filter(url=>!available.has(url)).length;
+  const storage=await getOfflineStorageEstimate();
+  if(storage?.quotaBytes && remaining && storage.quotaBytes-storage.usageBytes<estimatePackSizeBytes(remaining)){
+    throw new Error('Not enough storage for estimated offline tiles');
   }
-
-  const packId = `${opts.kind}-${Date.now()}`;
-  const cacheName = `${PACK_CACHE_PREFIX}${packId}`;
-  const cache = await caches.open(cacheName);
-
-  onProgress({ done: 0, total: 1, bytes: 0, phase: 'metadata' });
-
-  const tileInfo = await fetchAndCacheTileJsonTemplate(cacheName, signal);
-  if (!tileInfo) {
-    await caches.delete(cacheName);
-    throw new Error('Failed to fetch OpenFreeMap TileJSON');
+  const pack=():OfflineRegionPack=>({id:packId,name:opts.name.trim()||'Регион',kind:opts.kind,bbox:opts.bbox,minZoom:opts.minZoom,maxZoom,tileCount:tiles.length,downloadedCount,bytes:totalBytes,createdAt:previous?.createdAt??Date.now(),truncated});
+  const checkpoint=()=>saveOfflinePacks([pack(),...loadOfflinePacks().filter(p=>p.id!==packId)]);
+  // Keep metadata and glyphs with the pack, not only the volatile live cache.
+  const json=await caches.match(OPENFREEMAP_TILEJSON_URL);
+  if(json)await cache.put(OPENFREEMAP_TILEJSON_URL,json).catch(()=>{});
+  for(const range of OFFLINE_GLYPH_RANGES){
+    if(signal?.aborted)break;
+    const url=OPENFREEMAP_GLYPHS_URL.replace('{fontstack}','Noto Sans Regular').replace('{range}',range);
+    try{if(!await cache.match(url)){const res=await fetchWithTimeout(url,TILE_TIMEOUT_MS,signal);if(res.ok)await cache.put(url,res);}}catch{/* non-fatal */}
   }
-
-  // Cache Cyrillic + Latin Noto Sans Regular glyphs so road labels work offline
-  for (const range of OFFLINE_GLYPH_RANGES) {
-    if (signal?.aborted) {
-      await caches.delete(cacheName);
-      throw new DOMException('Aborted', 'AbortError');
-    }
-    const glyphUrl = OPENFREEMAP_GLYPHS_URL.replace('{fontstack}', 'Noto Sans Regular').replace(
-      '{range}',
-      range,
-    );
-    try {
-      const gRes = await fetchWithTimeout(glyphUrl, TILE_TIMEOUT_MS, signal);
-      if (gRes.ok) {
-        await cache.put(glyphUrl, gRes);
-      }
-    } catch {
-      // Non-fatal
-    }
-  }
-
-  const { tiles } =
-    opts.kind === 'route' && opts.routeCoords && opts.routeCoords.length >= 2
-      ? enumerateRouteCorridorTiles(
-          opts.routeCoords,
-          opts.bufferKm ?? 5,
-          opts.minZoom,
-          Math.min(opts.maxZoom, tileInfo.maxzoom),
-          MAX_PACK_TILES,
-        )
-      : enumerateBboxTiles(
-          opts.bbox,
-          opts.minZoom,
-          Math.min(opts.maxZoom, tileInfo.maxzoom),
-          MAX_PACK_TILES,
-        );
-
-  const urls: string[] = tiles.map((tCoord) =>
-    buildTileUrlFromTemplate(tileInfo.tileUrlTemplate, tCoord),
-  );
-
-  let done = 0;
-  let downloadedCount = 0;
-  let totalBytes = 0;
-  let cursor = 0;
-
-  onProgress({ done: 0, total: urls.length, bytes: 0, phase: 'tiles' });
-
-  const worker = async () => {
-    while (cursor < urls.length) {
-      if (signal?.aborted) return;
-      const idx = cursor++;
-      const url = urls[idx];
-      try {
-        const res = await fetchWithTimeout(url, TILE_TIMEOUT_MS, signal);
-        if (res.ok) {
-          const buf = await res.clone().arrayBuffer();
-          totalBytes += buf.byteLength;
-          await cache.put(url, res);
-          downloadedCount += 1;
+  onProgress({done:0,total:urls.length,bytes:0,phase:'tiles'});
+  const worker=async()=>{
+    while(cursor<urls.length&&!signal?.aborted){
+      const url=urls[cursor++];
+      try{
+        const saved=await cache.match(url);
+        if(saved?.ok){
+          const buf=await saved.arrayBuffer();
+          if(buf.byteLength){totalBytes+=buf.byteLength;downloadedCount++;continue;}
+          await cache.delete(url);
         }
-      } catch {
-        // Individual missing/timed-out tile should not abort the whole region
-      } finally {
-        done += 1;
-        if (done === urls.length || done % 4 === 0) {
-          onProgress({ done, total: urls.length, bytes: totalBytes, phase: 'tiles' });
-        }
-      }
+        const res=await fetchWithTimeout(url,TILE_TIMEOUT_MS,signal);
+        if(res.ok){const buf=await res.clone().arrayBuffer();if(buf.byteLength){await cache.put(url,res);totalBytes+=buf.byteLength;downloadedCount++;}}
+      }catch{/* failed tiles remain pending and can be resumed */}
+      finally{done++;if(done===urls.length||done%4===0)onProgress({done,total:urls.length,bytes:totalBytes,phase:'tiles'});if(done%24===0)checkpoint();}
     }
   };
-
-  await Promise.all(
-    Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, Math.max(1, urls.length)) }, () => worker()),
-  );
-
-  if (signal?.aborted) {
-    await caches.delete(cacheName);
-    throw new DOMException('Aborted', 'AbortError');
+  await Promise.all(Array.from({length:Math.min(DOWNLOAD_CONCURRENCY,urls.length)},()=>worker()));
+  // On cancellation, count cached tiles not yet visited so the manifest remains accurate.
+  if(signal?.aborted){
+    for(let i=cursor;i<urls.length;i++){try{const saved=await cache.match(urls[i]);if(saved?.ok){const size=(await saved.arrayBuffer()).byteLength;if(size){totalBytes+=size;downloadedCount++;}}}catch{/* cache read failed */}}
   }
-
-  // Also cache OSM road & hazard tiles along the route corridor for offline speed limits & signs
-  if (opts.includeHazards !== false && opts.routeCoords && opts.routeCoords.length >= 2) {
-    onProgress({ done, total: urls.length, bytes: totalBytes, phase: 'hazards' });
-    const cum = buildRouteCumulativeDistances(opts.routeCoords);
-    const totalLen = cum[cum.length - 1] ?? 0;
-    const osmKeys = getRouteCorridorTileKeys(opts.routeCoords, cum, 0, Math.min(totalLen, 12_000));
-    const missingOsm = osmKeys.filter((k) => !getCachedOsmTile(k)).slice(0, 8);
-    await Promise.all(missingOsm.map((k) => fetchAndCacheOsmTile(k)));
+  checkpoint();
+  if(signal?.aborted)throw new DOMException('Aborted','AbortError');
+  if(opts.includeHazards!==false&&opts.routeCoords&&opts.routeCoords.length>=2){
+    onProgress({done,total:urls.length,bytes:totalBytes,phase:'hazards'});
+    const cum=buildRouteCumulativeDistances(opts.routeCoords), length=cum[cum.length-1]??0;
+    const osmKeys=getRouteCorridorTileKeys(opts.routeCoords,cum,0,Math.min(length,12_000));
+    await Promise.all(osmKeys.filter(k=>!getCachedOsmTile(k)).slice(0,8).map(k=>fetchAndCacheOsmTile(k)));
   }
-
-  const pack: OfflineRegionPack = {
-    id: packId,
-    name: opts.name.trim() || 'Регион',
-    kind: opts.kind,
-    bbox: opts.bbox,
-    minZoom: opts.minZoom,
-    maxZoom: Math.min(opts.maxZoom, tileInfo.maxzoom),
-    tileCount: tiles.length,
-    downloadedCount,
-    bytes: totalBytes,
-    createdAt: Date.now(),
-  };
-
-  const existing = loadOfflinePacks();
-  saveOfflinePacks([pack, ...existing]);
-  onProgress({ done: urls.length, total: urls.length, bytes: totalBytes, phase: 'done' });
-  return pack;
+  onProgress({done:urls.length,total:urls.length,bytes:totalBytes,phase:'done'});
+  return pack();
 }

@@ -1773,3 +1773,10 @@ html.theme-switching *::after {
  .vision-drive-trip{order:2;}
  .vision-drive-gauge > div:first-child{max-height:42vh;}
 }
+
+/* Suspend invisible UI animation work; no changes to foreground layout or wallpaper art. */
+[data-foreground="false"] *,[data-foreground="false"] *::before,[data-foreground="false"] *::after { animation-play-state: paused !important; }
+
+/* Short head units: preserve all weather details, with the existing card/header. */
+.clock-weather-column-body { overflow-y: auto; overflow-x: hidden; touch-action: pan-y; overscroll-behavior: contain; }
+.clock-weather-column-body > * { flex-shrink: 0; }

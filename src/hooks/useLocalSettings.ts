@@ -27,92 +27,9 @@ function loadLocalSettings(): LauncherSettings {
     const raw =
       localStorage.getItem(LOCAL_STORAGE_KEY) ??
       localStorage.getItem(LEGACY_LOCAL_STORAGE_KEY);
-    let settings = raw
+    const settings = raw
       ? sanitizeLauncherSettings(JSON.parse(raw) as Partial<LauncherSettings>, DEFAULT_SETTINGS)
       : DEFAULT_SETTINGS;
-
-    if (!localStorage.getItem(USE_ENGINE_WARMUP_WIDGET_MIGRATED_KEY)) {
-      if (raw) {
-        const current = settings.launcherLayout.homeWidgets;
-        let nextWidgets = current.map((id) =>
-          id === 'clock_weather' || id === 'weather' || id === 'map' ? 'engine_warmup' : id,
-        );
-        nextWidgets = Array.from(new Set(nextWidgets));
-        if (
-          nextWidgets.length === 2 &&
-          nextWidgets[0] === 'media' &&
-          nextWidgets[1] === 'speed_trip'
-        ) {
-          nextWidgets = ['media', 'engine_warmup', 'speed_trip'];
-        }
-        if (
-          nextWidgets.length !== current.length ||
-          nextWidgets.some((id, idx) => id !== current[idx])
-        ) {
-          settings = {
-            ...settings,
-            launcherLayout: {
-              ...settings.launcherLayout,
-              homeWidgets: nextWidgets,
-            },
-          };
-        }
-      }
-      safeLocalStorageSet(
-        USE_ENGINE_WARMUP_WIDGET_MIGRATED_KEY,
-        '1',
-        'MIGRATION_FLAG_SAVE_ERROR',
-      );
-    }
-
-    if (!localStorage.getItem(REPLACE_CABIN_WITH_COOLANT_MIGRATED_KEY)) {
-      if (raw) {
-        const replaceCabin = (list: NonNullable<typeof settings.launcherLayout.vehicleWidgetMetrics>) => {
-          const mapped = Array.from(
-            new Set(list.map((m) => (m === 'cabinTemp' ? 'coolant' : m))),
-          );
-          while (mapped.length < 4) {
-            const fallback = (['oilTemp', 'outsideTemp', 'rpm', 'range', 'voltage'] as const).find(
-              (k) => !mapped.includes(k),
-            );
-            if (!fallback) break;
-            mapped.push(fallback);
-          }
-          return mapped;
-        };
-        const currentMetrics = settings.launcherLayout.vehicleWidgetMetrics;
-        const metricsChanged = Boolean(currentMetrics && currentMetrics.includes('cabinTemp'));
-        const nextMetrics = metricsChanged && currentMetrics
-          ? replaceCabin(currentMetrics)
-          : currentMetrics;
-        let desktopsChanged = false;
-        const nextDesktops = settings.cockpitSettings.desktops.map((d) => {
-          if (d.vehicleWidgetMetrics && d.vehicleWidgetMetrics.includes('cabinTemp')) {
-            desktopsChanged = true;
-            return { ...d, vehicleWidgetMetrics: replaceCabin(d.vehicleWidgetMetrics) };
-          }
-          return d;
-        });
-        if (metricsChanged || desktopsChanged) {
-          settings = {
-            ...settings,
-            launcherLayout: {
-              ...settings.launcherLayout,
-              vehicleWidgetMetrics: nextMetrics,
-            },
-            cockpitSettings: {
-              ...settings.cockpitSettings,
-              desktops: nextDesktops,
-            },
-          };
-        }
-      }
-      safeLocalStorageSet(
-        REPLACE_CABIN_WITH_COOLANT_MIGRATED_KEY,
-        '1',
-        'MIGRATION_FLAG_SAVE_ERROR',
-      );
-    }
 
     // The sanitizer applies defaults only to missing or invalid fields. Legacy
     // migration flags must never override an explicitly saved layout, dock,
@@ -124,6 +41,8 @@ function loadLocalSettings(): LauncherSettings {
       KZ_DEFAULT_MIGRATED_KEY,
       HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY,
       CORAL_PALETTE_MIGRATED_KEY,
+      USE_ENGINE_WARMUP_WIDGET_MIGRATED_KEY,
+      REPLACE_CABIN_WITH_COOLANT_MIGRATED_KEY,
     ]) {
       if (!localStorage.getItem(key)) safeLocalStorageSet(key, '1', 'MIGRATION_FLAG_SAVE_ERROR');
     }
@@ -145,9 +64,11 @@ export function useLocalSettings() {
   const [extraStoreRevision, setExtraStoreRevision] = useState<number>(0);
   const settingsRef = useRef<LauncherSettings>(settings);
   settingsRef.current = settings;
-  const lastAutoBackupFingerprintRef = useRef<string | null>(
-    getAutoBackupMeta().exists ? computeAutoBackupFingerprint(settings) : null,
-  );
+  const lastAutoBackupFingerprintRef = useRef<string | null | undefined>(undefined);
+  if (lastAutoBackupFingerprintRef.current === undefined) {
+    lastAutoBackupFingerprintRef.current = getAutoBackupMeta().exists
+      ? computeAutoBackupFingerprint(settings) : null;
+  }
 
   // Persist immediately to local head-unit storage
   useEffect(() => {
@@ -201,7 +122,10 @@ export function useLocalSettings() {
 
   const updateSettings = useCallback(
     (updater: (prev: LauncherSettings) => LauncherSettings) => {
-      setSettings((prev) => sanitizeLauncherSettings(updater(prev), DEFAULT_SETTINGS));
+      setSettings((prev) => {
+        const next = updater(prev);
+        return next === prev ? prev : sanitizeLauncherSettings(next, DEFAULT_SETTINGS);
+      });
     },
     [],
   );

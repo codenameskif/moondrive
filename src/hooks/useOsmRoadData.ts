@@ -10,7 +10,7 @@ import {
   type OsmCacheStats,
   type OsmRoadTile,
 } from '../utils/osmRoadData';
-import { playHazardAlertBeep } from '../utils/soundAlert';
+import { playRoadHazardOnce } from '../utils/soundAlert';
 
 const EMPTY_ROAD_MATCH: OsmRoadMatch = {
   streetName: null,
@@ -70,7 +70,7 @@ export function useOsmRoadData({
   const headingDeg = gps.headingDeg;
   const hasFix =
     enabled &&
-    gps.available &&
+    gps.available && (gps.accuracyM === null || gps.accuracyM <= 65) &&
     lat !== null &&
     lon !== null &&
     Number.isFinite(lat) &&
@@ -115,13 +115,16 @@ export function useOsmRoadData({
   const tileKeysSignature = tileKeys.join('|');
 
   useEffect(() => {
-    if (!hasFix || !online || tileKeys.length === 0) return;
+    if (!hasFix || !online || tileKeys.length === 0) {
+      setFetchingCount(0);
+      return;
+    }
 
     const missing = tileKeys.filter((k) => !getCachedOsmTile(k));
+    setFetchingCount(missing.length);
     if (missing.length === 0) return;
 
     let cancelled = false;
-    setFetchingCount((c) => c + missing.length);
 
     Promise.all(
       missing.map((key) =>
@@ -225,7 +228,7 @@ export function useOsmRoadData({
       const oldestKey = announcedHazardsRef.current.keys().next().value;
       if (oldestKey) announcedHazardsRef.current.delete(oldestKey);
     }
-    playHazardAlertBeep();
+    playRoadHazardOnce(hz.id);
   }, [enabled, hazardAlertsEnabled, soundEnabled, roadInfo.upcomingHazard, speedKmh]);
 
   return {

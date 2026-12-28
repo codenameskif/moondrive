@@ -61,9 +61,9 @@ export function advanceAdaptiveState(state:AdaptiveState, mode:PerformanceMode, 
 export function visualPolicy(effective:EffectivePerformance, web:WebFeatures) {
   return {
     reduceMotion:effective==='lite',
-    simpleBackground:effective==='lite',
+    simpleBackground:false, // keep the exact wallpaper; reduceMotion disables costly effects
     vectorMiniMap:effective!=='lite' && web.bigInt && web.webgl!==false,
-    vectorFullMap:effective!=='lite' && web.bigInt && web.webgl!==false,
+    vectorFullMap:web.bigInt && web.webgl!==false, // Lite uses Eco rendering, not a disabled map
     visualizerHz:effective==='lite'?0:effective==='balanced'?24:30,
     visualizerDpr:effective==='ultra'?1.5:1,
     preload:effective==='lite'?'none':effective==='balanced'?'essential':'extended',

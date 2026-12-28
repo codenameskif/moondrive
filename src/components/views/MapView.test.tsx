@@ -5,6 +5,17 @@ import { setLanguage } from '../../utils/i18n';
 import { MapView } from './MapView';
 import type { CarTelemetry, GpsReading, OsmRoadMatch } from '../../types/launcher';
 
+// Unit-test the map HUD without relying on a GPU. A separate test exercises
+// the real failure handoff to the local schematic.
+const renderer = vi.hoisted(() => ({ fail: false }));
+vi.mock('../map/OpenFreeVectorMap', async () => {
+  const { useEffect } = await import('react');
+  return { OpenFreeVectorMap: ({ onUnavailable }: { onUnavailable?: () => void }) => {
+    useEffect(() => { if (renderer.fail) onUnavailable?.(); }, [onUnavailable]);
+    return <div data-testid="vector-renderer" />;
+  } };
+});
+
 const baseGps: GpsReading = {
   available: true,
   latitude: 55.751244,
@@ -58,12 +69,13 @@ const baseOsm: OsmRoadMatch = {
 describe('MapView', () => {
   beforeEach(async () => {
     // Тесты ищут русские подписи: язык не должен зависеть от окружения
+    renderer.fail = false;
     await setLanguage('ru');
     window.localStorage.removeItem('moondrive:active-route:v1');
     window.localStorage.removeItem('moondrive:gps-track:v1');
   });
 
-  it('renders cleanly with WebGL fallback, HUD telemetry, shortcuts, and no pale zinc-50 tiles', () => {
+  it('renders HUD telemetry and shortcuts independently of the vector renderer', () => {
     const { container } = render(
       <MapView
         isDark
@@ -76,7 +88,7 @@ describe('MapView', () => {
       />,
     );
 
-    expect(screen.getByText('Карта недоступна в этом режиме')).toBeTruthy();
+    expect(screen.getByTestId('vector-renderer')).toBeTruthy();
     expect(screen.getByText('58')).toBeTruthy();
     expect(screen.getByText('60')).toBeTruthy();
     expect(screen.getByText('Тверская улица')).toBeTruthy();
@@ -95,6 +107,14 @@ describe('MapView', () => {
     expect(screen.getByLabelText(/Открыть в/)).toBeTruthy();
     expect(screen.getByLabelText(/Компас\. В Курс 90°/)).toBeTruthy();
     expect(container.querySelector('.bg-zinc-50')).toBeNull();
+  });
+
+  it('switches to a real saved-route schematic and external navigator after renderer failure', () => {
+    renderer.fail = true;
+    render(<MapView isDark gps={baseGps} telemetry={baseTelemetry} quickMapApp="yandex" />);
+    expect(screen.getByRole('region', { name: 'Схема маршрута' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Внешний навигатор' })).toBeTruthy();
+    expect(screen.queryByTestId('vector-renderer')).toBeNull();
   });
 
   it('toggles 2D/3D mode without standalone pick-on-map button', () => {

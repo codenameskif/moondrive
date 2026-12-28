@@ -9,6 +9,15 @@ describe('BottomDock context menu and slot replacement', () => {
     await setLanguage('ru');
   });
 
+  it('renders a manually selected connectivity shortcut without adding it by default', () => {
+    const onDockAction = vi.fn();
+    render(<BottomDock activeScreen="home" dockPosition="left" dockApps={['connectivity','media']}
+      maxDockApps={5} volume={50} onDockAction={onDockAction} onChangeDock={vi.fn()}
+      onBackHome={vi.fn()} onVolumeDelta={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Связь' }));
+    expect(onDockAction).toHaveBeenCalledWith('connectivity');
+  });
+
   it('omits "Сменить иконку" and replaces the top-most slot in place instead of shifting items down', () => {
     const onChangeDock = vi.fn();
 

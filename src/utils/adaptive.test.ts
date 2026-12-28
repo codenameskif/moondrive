@@ -39,10 +39,11 @@ describe('Adaptive resource policy',()=>{
     expect(advanceAdaptiveState(s,'ultra',high,modern,slow).effective).toBe('ultra');
     expect(advanceAdaptiveState(s,'ultra',{...high,lowMemory:true},modern,good).effective).toBe('lite');
   });
-  it('disables graphics only and refuses vector graphics without required browser features',()=>{
-    expect(visualPolicy('lite',modern)).toMatchObject({simpleBackground:true,vectorMiniMap:false,visualizerHz:0,preload:'none'});
+  it('keeps wallpaper and enables an Eco full map in Lite when WebGL is supported',()=>{
+    expect(visualPolicy('lite',modern)).toMatchObject({simpleBackground:false,vectorMiniMap:false,vectorFullMap:true,visualizerHz:0,preload:'none'});
     expect(visualPolicy('balanced',modern)).toMatchObject({vectorMiniMap:true,visualizerHz:24,preload:'essential'});
     expect(visualPolicy('ultra',{...modern,bigInt:false}).vectorFullMap).toBe(false);
+    expect(visualPolicy('lite',{...modern,webgl:false}).vectorFullMap).toBe(false);
   });
   it('validates native data and migrates profiles without changing Cockpit',()=>{
     expect(sanitizePerformanceMode('bad')).toBe('adaptive');

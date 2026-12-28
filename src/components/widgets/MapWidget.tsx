@@ -1,5 +1,6 @@
+import { useNavigation } from '../../navigation/NavigationCore';
 import { useAdaptive } from '../../contexts/AdaptiveContext';
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Compass, ExternalLink, Navigation, Route } from 'lucide-react';
 import type {
   GpsReading,
@@ -36,11 +37,16 @@ import { haversineDistanceMeters } from '../../utils/osmRoadData';
 import { MapPinSolid } from '../icons/SolidIcons';
 import { DEFAULT_CENTER_KK, DEFAULT_CENTER_RU, ManeuverGlyph } from '../map/mapViewHelpers';
 import { WidgetSizeButton } from './WidgetSizeButton';
+import type { MiniVectorMapProps } from '../map/MiniVectorMap';
 
+function UnavailableMiniMap({ onUnavailable }: MiniVectorMapProps) {
+  useEffect(() => { onUnavailable?.(); }, [onUnavailable]);
+  return null;
+}
 const MiniVectorMap = lazy(async () => {
-  if (typeof BigInt !== 'function') return { default: () => null };
+  if (typeof BigInt !== 'function') return { default: UnavailableMiniMap };
   try { return await import('../map/MiniVectorMap'); }
-  catch { return { default: () => null }; } // SVG route and compass remain available.
+  catch { return { default: UnavailableMiniMap }; }
 });
 
 export interface MapWidgetProps {
@@ -52,7 +58,8 @@ export interface MapWidgetProps {
   osmRoadInfo?: OsmRoadMatch;
   isDark?: boolean;
   onOpenMaps?: () => void;
-  onCycleSize: () => void;
+  onCycleSize?: () => void;
+  schematicOnly?: boolean;
 }
 
 const TILE_SIZE = 256;
@@ -187,15 +194,21 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
   isDark = true,
   onOpenMaps,
   onCycleSize,
+  schematicOnly = false,
 }) => {
   const lang = useLang();
   const adaptive=useAdaptive();
+  const [miniUnavailable, setMiniUnavailable] = useState(false);
+  const onMiniUnavailable = useCallback(() => setMiniUnavailable(true), []);
+  const useSchematic = schematicOnly || miniUnavailable || adaptive?.vectorMiniMap === false;
 
-  const [routeState, setRouteState] = useState<PersistedRouteTarget | null>(() =>
+  const navigation = useNavigation();
+  const [storedRouteState, setRouteState] = useState<PersistedRouteTarget | null>(() =>
     loadActiveRouteDestination(),
   );
 
   useEffect(() => {
+    if(navigation)return;
     const refreshRoute = () => {
       setRouteState(loadActiveRouteDestination());
     };
@@ -211,9 +224,13 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
       window.removeEventListener(ACTIVE_ROUTE_UPDATED_EVENT, refreshRoute);
       window.removeEventListener('storage', onStorage);
     };
-  }, []);
+  }, [Boolean(navigation)]);
 
-  const hasFix =
+  const routeState = useMemo(() => navigation
+    ? navigation.destination ? { destination: navigation.destination, route: navigation.activeRoute ?? undefined,
+      selectedRouteIndex: navigation.selectedRouteIndex, savedAt: 0 } : null
+    : storedRouteState, [navigation?.destination, navigation?.activeRoute, navigation?.selectedRouteIndex, storedRouteState, Boolean(navigation)]);
+  const hasFix = navigation ? navigation.hasFix :
     gps.available &&
     typeof gps.latitude === 'number' &&
     typeof gps.longitude === 'number' &&
@@ -233,12 +250,12 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
 
   const routeCoords = useMemo(() => routeState?.route?.coords ?? [], [routeState]);
   const activeLat = hasFix
-    ? (gps.latitude as number)
+    ? ((navigation?.fix.latitude ?? gps.latitude) as number)
     : routeCoords.length >= 2
       ? routeCoords[0][0]
       : fallbackCenter.lat;
   const activeLon = hasFix
-    ? (gps.longitude as number)
+    ? ((navigation?.fix.longitude ?? gps.longitude) as number)
     : routeCoords.length >= 2
       ? routeCoords[0][1]
       : fallbackCenter.lng;
@@ -267,6 +284,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
   }, [routeCoords]);
 
   const routeSnap = useMemo(() => {
+    if (navigation) return navigation.routeSnap;
     if (!hasFix || routeCoords.length < 2 || routeCumDist.length < 2) return null;
     const snap = snapPositionToRoute(
       routeCoords,
@@ -277,10 +295,10 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
       rawSpeedKmh !== null && rawSpeedKmh >= 5 ? heading : null,
     );
     return snap && snap.distanceM <= 85 ? snap : null;
-  }, [hasFix, routeCoords, routeCumDist, activeLat, activeLon, heading, rawSpeedKmh]);
+  }, [hasFix, routeCoords, routeCumDist, activeLat, activeLon, heading, rawSpeedKmh, navigation?.routeSnap]);
 
   const routeEtaMetrics = useMemo(() => {
-    if (!routeState) return null;
+    if (!routeState?.route) return null;
     const totalMeters =
       routeState.route && routeState.route.distanceMeters > 0
         ? routeState.route.distanceMeters
@@ -310,11 +328,13 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
     return {
       distanceText: totalMeters > 0 ? formatRouteDistance(totalMeters) : null,
       durationText: totalDurationMs > 0 ? formatRouteDuration(totalDurationMs) : null,
-      etaTimeText: totalDurationMs > 0 ? formatEtaTime(totalDurationMs) || null : null,
+      etaTimeText: hasFix && (!navigation || navigation.routeSnap) && totalDurationMs > 0 ? formatEtaTime(totalDurationMs) || null : null,
     };
-  }, [routeState, routeCumDist, routeSnap, activeLat, activeLon]);
+  }, [routeState, routeCumDist, routeSnap, activeLat, activeLon, hasFix]);
 
   const routeGuidance = useMemo(() => {
+    if (navigation) return navigation.routeSnap ? navigation.guidance : null;
+    if (!hasFix) return null;
     const r = routeState?.route;
     if (!r || r.coords.length < 2) return null;
     const routeObj: MapRouteResult = {
@@ -327,13 +347,13 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
     const polyTotal =
       routeCumDist.length > 0 ? routeCumDist[routeCumDist.length - 1] : r.distanceMeters;
     return computeActiveGuidance(routeObj, routeSnap, polyTotal, []);
-  }, [routeState, routeCumDist, routeSnap]);
+  }, [routeState, routeCumDist, routeSnap, hasFix, navigation?.guidance]);
 
   const trackPoints = useMemo(
-    () => loadGpsTrack(),
+    () => navigation?.gpsTrack ?? loadGpsTrack(),
     // Re-read lightweight cached track when position changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeLat, activeLon],
+    [activeLat, activeLon, navigation?.gpsTrack],
   );
 
   const fallbackTrack = useMemo(
@@ -345,7 +365,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
     () =>
       projectFallbackRoute(
         routeCoords,
-        routeState?.destination ?? null,
+        routeState?.route ? routeState.destination : null,
         activeLat,
         activeLon,
         zoom,
@@ -354,9 +374,9 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
   );
 
   const hasActiveRoute = Boolean(routeState?.destination || routeCoords.length >= 2);
-  const streetLabel = osmRoadInfo?.streetName?.trim() || null;
+  const streetLabel = hasFix ? osmRoadInfo?.streetName?.trim() || null : null;
   const speedLimitKmh =
-    osmRoadInfo?.speedLimitKmh ?? osmRoadInfo?.lastKnownSpeedLimitKmh ?? null;
+    hasFix ? (osmRoadInfo?.speedLimitKmh ?? osmRoadInfo?.lastKnownSpeedLimitKmh ?? null) : null;
   const coordsLabel = hasFix
     ? `${activeLat.toFixed(4)}, ${activeLon.toFixed(4)}`
     : t('Ожидание GPS...');
@@ -364,7 +384,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
   const routeMetricsLabel = [routeEtaMetrics?.durationText, routeEtaMetrics?.distanceText]
     .filter(Boolean)
     .join(' · ');
-  const activeManeuver = routeGuidance?.nextManeuver ?? routeState?.route?.nextManeuver ?? null;
+  const activeManeuver = hasFix && (!navigation || navigation.routeSnap) ? (routeGuidance?.nextManeuver ?? routeState?.route?.nextManeuver ?? null) : null;
   const maneuverDistText =
     routeGuidance?.distanceToNextTurnM !== null &&
     routeGuidance?.distanceToNextTurnM !== undefined
@@ -392,8 +412,8 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
         isDark ? 'bg-[#121212]' : 'bg-[#F6F6F6]'
       } ${viewportClass}`}
     >
-      {/* Procedural road-grid fallback visible before vector map loads or when WebGL is unavailable */}
-      <svg
+      {/* Decorative loading backdrop is not a road map. In schematic mode show only real track/route data. */}
+      {!useSchematic && <svg
         viewBox="0 0 320 200"
         preserveAspectRatio="xMidYMid slice"
         aria-hidden="true"
@@ -412,7 +432,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
           <path d="M-10 145 Q95 95 160 100 T335 45" />
           <path d="M115 -10 Q150 95 190 210" />
         </g>
-      </svg>
+      </svg>}
 
       {(fallbackTrack.segments.length > 0 || fallbackRoute.pointsAttr) && (
         <div
@@ -480,8 +500,10 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
       )}
 
       {/* Live API-key-free OpenFreeMap vector mini-map (mirrors active route & offline cache) */}
-      {adaptive?.vectorMiniMap!==false && <Suspense fallback={null}>
+      {!useSchematic && <Suspense fallback={null}>
         <MiniVectorMap
+          onUnavailable={onMiniUnavailable}
+          pixelRatioCap={adaptive?.effective === 'balanced' ? 1.25 : 2}
           lat={activeLat}
           lon={activeLon}
           zoom={zoom}
@@ -489,7 +511,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
           isDark={isDark}
           hasFix={hasFix}
           trackPoints={trackPoints}
-          destination={routeState?.destination ?? null}
+          destination={routeState?.route ? routeState.destination : null}
           routeCoords={routeCoords}
           snappedPoint={routeSnap?.point ?? null}
           splitSegmentIndex={routeSnap?.segmentIndex ?? 0}
@@ -507,7 +529,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
       )}
 
       {/* Centered current position / heading marker (hidden during full-route overview when no GPS fix) */}
-      {(hasFix || !hasActiveRoute) && (
+      {(hasFix || (!useSchematic && !hasActiveRoute)) && (
         <div
           aria-hidden="true"
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none"
@@ -557,7 +579,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
           <span
             className={`text-xs font-bold tracking-tight truncate px-2 py-0.5 rounded-lg bg-black/55 text-white backdrop-blur-md`}
           >
-            {t('Карта')}
+            {useSchematic ? t('Схема маршрута') : t('Карта')}
           </span>
           {size === 'compact' && routeMetricsLabel && (
             <span className="px-2 py-0.5 rounded-lg text-[10px] font-mono-tabular font-semibold bg-black/58 text-white backdrop-blur-md truncate">
@@ -586,7 +608,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
             className="relative z-30 pointer-events-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <WidgetSizeButton size={size} onCycle={onCycleSize} light={isDark} />
+            {onCycleSize && <WidgetSizeButton size={size} onCycle={onCycleSize} light={isDark} />}
           </div>
         </div>
       </div>

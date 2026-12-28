@@ -109,7 +109,6 @@ interface HomeViewProps {
   tempUnit?: TempUnit;
   backgroundStyle?: BackgroundStyle;
   hideBackground?: boolean;
-  simpleBackground?: boolean;
   reduceMotion: boolean;
   playLaunchAnimation?: boolean;
   onLaunchAnimationDone?: () => void;
@@ -233,7 +232,6 @@ export const HomeView = React.memo<HomeViewProps>(({
   tempUnit = 'c',
   backgroundStyle = 'orbit',
   hideBackground = false,
-  simpleBackground = false,
   reduceMotion,
   playLaunchAnimation = false,
   onLaunchAnimationDone,
@@ -772,6 +770,11 @@ export const HomeView = React.memo<HomeViewProps>(({
     setEditingTaxiBanner(false);
   };
 
+  const heroClockParts = useMemo(() => new Intl.DateTimeFormat(getAppLocale(language), {
+    hour: '2-digit', minute: '2-digit',
+    ...(timeFormat === '12' ? { hour12: true } : timeFormat === '24' ? { hour12: false } : {}),
+  }).formatToParts(now), [language, now, timeFormat]);
+  const heroDate = useMemo(() => now.toLocaleDateString(getAppLocale(language), { weekday: 'long', day: 'numeric', month: 'long' }), [language, now]);
   const mapHeroSubtitle = t('Открыть карты');
   const renderWidget = (id: WidgetId, size: WidgetSize) => {
     const onCycleSize = cycleHandlers[id];
@@ -1177,6 +1180,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   };
 
   const showWidgetEditControls = Boolean(isEditingWidgets && !hasFullWidget && onReplaceWidget);
+  const hasScrollableWeather = !showWidgetEditControls && plan.placed.some(item => item.id === 'clock_weather' && item.size === 'column');
 
   const editControlSurfaceClass =
     'bg-white/92 text-zinc-900 shadow-[0_8px_24px_rgba(0,0,0,0.2)] dark:bg-zinc-900/90 dark:text-white dark:shadow-[0_8px_24px_rgba(0,0,0,0.48)] backdrop-blur-md hover:scale-105 active:scale-95 transition-all duration-150';
@@ -1198,7 +1202,7 @@ export const HomeView = React.memo<HomeViewProps>(({
             : 'p-2.5 pb-4'
           : isUltrawide
             ? 'overflow-hidden p-2.5'
-            : `${hasFullWidget ? 'overflow-hidden' : 'md:overflow-hidden md:touch-none'} ${
+            : `${hasFullWidget ? 'overflow-hidden' : hasScrollableWeather ? 'md:overflow-hidden md:touch-pan-y' : 'md:overflow-hidden md:touch-none'} ${
                 isExpandedStyle ? 'p-2.5 lg:p-3' : 'p-2 lg:p-2.5'
               }`
       }`}
@@ -1312,13 +1316,7 @@ export const HomeView = React.memo<HomeViewProps>(({
               {weather?.locationLabel && <div className="vision-hero-place"><MapPin size={15} /> <span>{weather.locationLabel}</span></div>}
               <button type="button" className="vision-clock-button" onClick={onOpenCalendar} disabled={!onOpenCalendar} aria-label={t('Календарь')}>
                 <span className="vision-clock-digits">
-                  {new Intl.DateTimeFormat(getAppLocale(language), {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    ...(timeFormat === '12' ? { hour12: true } : timeFormat === '24' ? { hour12: false } : {}),
-                  })
-                    .formatToParts(now)
-                    .map((part, idx) =>
+                  {heroClockParts.map((part, idx) =>
                       part.type === 'minute' ? (
                         <span key={idx} className="vision-clock-minutes">
                           {part.value}
@@ -1328,7 +1326,7 @@ export const HomeView = React.memo<HomeViewProps>(({
                       ),
                     )}
                 </span>
-                <span className="vision-clock-date">{now.toLocaleDateString(getAppLocale(language), {weekday:'long',day:'numeric',month:'long'})}</span>
+                <span className="vision-clock-date">{heroDate}</span>
               </button>
               {!hideBriefingBanner && (
                 <DriverBriefingBanner
@@ -1344,8 +1342,7 @@ export const HomeView = React.memo<HomeViewProps>(({
                 />
               )}
             </div>
-            {!simpleBackground &&
-              backgroundStyle !== 'dragon' &&
+            {backgroundStyle !== 'dragon' &&
               backgroundStyle !== 'crane' &&
               backgroundStyle !== 'kitsune' && (
                 <div

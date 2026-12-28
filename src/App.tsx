@@ -1,3 +1,4 @@
+import { NavigationProvider } from './navigation/NavigationCore';
 import { AdaptiveContext } from './contexts/AdaptiveContext';
 import { useAdaptiveRuntime } from './hooks/useAdaptiveRuntime';
 import { MapRuntimeFallback } from './components/map/MapRuntimeFallback';
@@ -291,7 +292,7 @@ function MoonDriveAppShell() {
     [activeGps, profile.vehicleSettings.gpsSpeedOffsetKmh],
   );
 
-  const weatherState = useWeather(correctedGps, network.online && !profile.hardwareModules.airplaneMode);
+  const weatherState = useWeather(correctedGps, network.online && !profile.hardwareModules.airplaneMode, runtime.foreground && !displayOff && !powerOff && !rebooting);
 
   useVehicleBusSync({
     telemetry,
@@ -1197,6 +1198,7 @@ function MoonDriveAppShell() {
   );
 
   return (
+    <NavigationProvider gps={correctedGps} speedKmh={liveSpeedKmh} road={osmRoadInfo} roadEnabled={(profile.safetySettings.osmRoadAssistEnabled ?? true) && (profile.safetySettings.osmHazardAlertsEnabled ?? true)} roadSound={(profile.safetySettings.osmHazardSoundEnabled ?? true) && profile.audioSettings.volume > 0} online={network.online && !profile.hardwareModules.airplaneMode}>
     <AdaptiveContext.Provider value={runtime}>
     <LauncherOverlayContext.Provider value={overlayContextValue}>
       <div className="h-screen w-screen md-frame-backdrop flex items-center justify-center overflow-hidden">
@@ -1204,6 +1206,7 @@ function MoonDriveAppShell() {
           ref={setFrameEl}
           data-form-factor={formFactor}
           data-adaptive={runtime.effective}
+          data-foreground={runtime.foreground && !displayOff && !powerOff && !rebooting}
           className="relative w-full h-full flex flex-col md-shell overflow-hidden"
         >
           {!isPillStatusBar && showStatusBar && statusBarNode}
@@ -1219,7 +1222,7 @@ function MoonDriveAppShell() {
                 isReducedMotion ? '' : 'md-screen-bg-layer'
               } ${activeScreen === 'home' ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.018]'}`}
             >
-              {!runtime.simpleBackground && !(isClassic && homeLayout.homePreset === 'bottom-row' && !expandedWidget && homeLayout.homeWidgets.length <= 3 && homeLayout.homeWidgets.every(id => homeLayout.widgetSizes[id] !== 'column')) && <LauncherBackground
+              {!(isClassic && homeLayout.homePreset === 'bottom-row' && !expandedWidget && homeLayout.homeWidgets.length <= 3 && homeLayout.homeWidgets.every(id => homeLayout.widgetSizes[id] !== 'column')) && <LauncherBackground
                 style={desktopBackground}
                 variant="home"
               />}
@@ -1268,7 +1271,6 @@ function MoonDriveAppShell() {
                   tempUnit={profile.mapWeatherSettings.tempUnit}
                   backgroundStyle={desktopBackground}
                   hideBackground
-                  simpleBackground={runtime.simpleBackground}
                   reduceMotion={isReducedMotion}
                   playLaunchAnimation={!homeLaunchIntroDone && !isReducedMotion}
                   onLaunchAnimationDone={handleHomeLaunchIntroDone}
@@ -1822,5 +1824,6 @@ function MoonDriveAppShell() {
       </div>
     </LauncherOverlayContext.Provider>
     </AdaptiveContext.Provider>
+    </NavigationProvider>
   );
 }

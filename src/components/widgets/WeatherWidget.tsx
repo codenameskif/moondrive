@@ -6,7 +6,7 @@ import type { GpsReading, HomeWidgetStyle, TempUnit, WidgetSize } from '../../ty
 import { t, useLang } from '../../utils/i18n';
 import { tempUnitLabel } from '../../utils/obdDiagnostics';
 import { formatSignedTemp } from '../../utils/weatherInsights';
-import { WeatherView } from '../views/WeatherView';
+import { WeatherView } from '../lazyScreens';
 import { WeatherAtmosphere } from '../weather/WeatherAtmosphere';
 import { renderWeatherGlyph } from '../weather/WeatherIcon';
 import { WidgetSizeButton } from './WidgetSizeButton';

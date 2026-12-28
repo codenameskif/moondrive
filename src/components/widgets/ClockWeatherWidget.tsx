@@ -21,7 +21,7 @@ import {
  formatSignedTemp,
  formatTempDelta,
 } from '../../utils/weatherInsights';
-import { WeatherView } from '../views/WeatherView';
+import { WeatherView } from '../lazyScreens';
 import { ThermalShiftBar } from '../weather/ThermalShiftBar';
 import { WeatherAtmosphere } from '../weather/WeatherAtmosphere';
 import { renderWeatherGlyph } from '../weather/WeatherIcon';
@@ -317,7 +317,8 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  {size === 'column' && (
  <div
  key={weatherAnimKey}
- className={`relative z-10 flex-1 min-h-0 flex flex-col justify-between gap-2 pt-1 transition-opacity duration-200 ${loadingFadeClass}`}
+ data-gesture-ignore="true"
+ className={`clock-weather-column-body relative z-10 flex-1 min-h-0 flex flex-col justify-between gap-2 pt-1 transition-opacity duration-200 car-scroll ${loadingFadeClass}`}
  >
  {/* Hero Thermal Card (clickable to open Fullscreen Weather) */}
  <button

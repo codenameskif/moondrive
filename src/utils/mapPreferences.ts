@@ -140,6 +140,7 @@ export function loadMapPreferences(): MapPreferences {
 export function saveMapPreferences(prefs: MapPreferences): void {
   try {
     localStorage.setItem(MAP_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    if(typeof window!=="undefined")window.dispatchEvent(new Event("moondrive:map-preferences-updated"));
   } catch {
     // Ignore storage quota or privacy-mode errors
   }

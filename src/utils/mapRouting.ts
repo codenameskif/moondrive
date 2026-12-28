@@ -1,8 +1,14 @@
+import { routeWithLocalGraph } from '../navigation/graphStorage';
+import type { Avoid } from '../navigation/offlineGraph';
 import { fetchWithResilience } from './httpClient';
 import { getAppLocale, t } from './i18n';
 import { haversineDistanceMeters } from './osmRoadData';
 
-export interface MapPlaceResult {
+export interface NavigationRouteOptions {
+  waypoints?: { lat: number; lng: number }[];
+  avoid?: Avoid[];
+}
+export interface MapPlaceResult extends NavigationRouteOptions {
   name: string;
   address?: string;
   lat: number;
@@ -127,19 +133,67 @@ function sortPlacesByDistance(items: MapPlaceResult[], lat: number, lon: number)
   );
 }
 
+const PLACE_CACHE_KEY = 'moondrive:navigation-places:v1';
+function readPlaceCache(): MapPlaceResult[] {
+  try { const values=JSON.parse(localStorage.getItem(PLACE_CACHE_KEY) || '[]'); return Array.isArray(values) ? values.filter(p=>typeof p?.name==='string' && Number.isFinite(p.lat)&&Number.isFinite(p.lng)).slice(0,300) : []; } catch { return []; }
+}
+function cachePlaces(items: MapPlaceResult[]): void {
+  try {
+    const unique=new Map<string,MapPlaceResult>();
+    for (const p of [...items, ...readPlaceCache()]) {const key=`${p.lat.toFixed(5)},${p.lng.toFixed(5)},${p.name}`;if(!unique.has(key))unique.set(key,p);}
+    localStorage.setItem(PLACE_CACHE_KEY,JSON.stringify([...unique.values()].slice(0,300)));
+  } catch { /* storage may be restricted */ }
+}
+function localPlaceSearch(query:string,lat:number,lon:number):MapPlaceResult[] {
+  const norm=(s:string)=>s.toLocaleLowerCase().normalize('NFC').replace(/ё/g,'е').replace(/[^0-9a-zа-яёәғқңөұүһі]+/gi,' ').trim();
+  const tokens=norm(query).split(' ').filter(Boolean);
+  if (!tokens.length) return [];
+  const shortcuts=loadMapShortcuts().filter(p=>p.lat!==null&&p.lng!==null).map(p=>({name:p.label,address:p.address,lat:p.lat!,lng:p.lng!}));
+  const seen=new Set<string>();
+  const candidates=[...shortcuts,...loadRecentDestinations(),...readPlaceCache()].filter(p=>{
+    const key=`${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+    if(seen.has(key)||!tokens.every(token=>norm(p.name+' '+(p.address??'')).includes(token)))return false;
+    seen.add(key);return true;
+  });
+  return Number.isFinite(lat)&&Number.isFinite(lon)?sortPlacesByDistance(candidates,lat,lon).slice(0,8):candidates.slice(0,8);
+}
+export function parseCoordinateRoute(input:string):MapPlaceResult|null {
+  const [raw,avoidRaw,...extra]=input.split('!');
+  if(extra.length)return null;
+  const points=raw.split('>').map(p=>p.trim().match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/));
+  if(points.length>11||points.some(p=>!p))return null;
+  const coordinates=points.map(p=>({lat:Number(p![1]),lng:Number(p![2])}));
+  if(coordinates.some(p=>Math.abs(p.lat)>90||Math.abs(p.lng)>180))return null;
+  const avoid=(avoidRaw?.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean)??[]) as Avoid[];
+  if(avoid.some(f=>!['toll','ferry','motorway','unpaved'].includes(f)))return null;
+  const dest=coordinates[coordinates.length-1];
+  return {...dest,name:`${dest.lat}, ${dest.lng}`, address:raw.trim(), ...(coordinates.length>1?{waypoints:coordinates.slice(0,-1)}:{}), ...(avoid.length?{avoid}:{})};
+}
+
 export async function searchMapPlaces(
   query: string,
   lat: number,
   lon: number,
+  options: { signal?: AbortSignal; autocomplete?: boolean } = {},
 ): Promise<MapPlaceResult[]> {
-  const q = query.trim();
-  if (!q) return [];
+  const q = query.normalize('NFC').trim().replace(/\s+/g, ' ');
+  if (!q || options.signal?.aborted) return [];
+  const parsed = parseCoordinateRoute(q);
+  if (parsed) return [parsed];
+  if (q.includes('>') || q.includes('!')) return [];
+  const fallback = () => localPlaceSearch(q, lat, lon);
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return fallback();
+  const cache = (items: MapPlaceResult[]) => {
+    if (items.length && !options.signal?.aborted) cachePlaces(items);
+    return options.signal?.aborted ? [] : items;
+  };
 
   const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
   const lang = getAppLocale().split('-')[0] || 'ru';
   const fetchPhoton = async (useBbox: boolean): Promise<MapPlaceResult[]> => {
     const photonUrl = new URL('https://photon.komoot.io/api/');
     photonUrl.searchParams.set('q', q);
+    if (lang === 'en' || lang === 'ru') photonUrl.searchParams.set('lang', lang);
     if (hasCoords) {
       photonUrl.searchParams.set('lat', lat.toFixed(4));
       photonUrl.searchParams.set('lon', lon.toFixed(4));
@@ -152,7 +206,7 @@ export async function searchMapPlaces(
       }
     }
     photonUrl.searchParams.set('limit', '8');
-    const res = await fetchWithResilience(photonUrl.toString(), { timeoutMs: 7000, retries: 0 });
+    const res = await fetchWithResilience(photonUrl.toString(), { timeoutMs: 7000, retries: 0, signal: options.signal });
     if (!res.ok) return [];
     const data = (await res.json()) as {
       features?: Array<{
@@ -193,14 +247,17 @@ export async function searchMapPlaces(
   try {
     if (hasCoords) {
       const localItems = await fetchPhoton(true);
-      if (localItems.length > 0) return localItems;
+      if (localItems.length > 0) return cache(localItems);
     }
     const wideItems = await fetchPhoton(false);
-    if (wideItems.length > 0) return wideItems;
+    if (wideItems.length > 0) return cache(wideItems);
   } catch {
     // Fall through to Nominatim
   }
 
+  if (options.signal?.aborted) return [];
+  // The public Nominatim service is used only for explicit searches, not autocomplete.
+  if (options.autocomplete) return fallback();
   const fetchNominatim = async (bounded: boolean): Promise<MapPlaceResult[]> => {
     const nomUrl = new URL('https://nominatim.openstreetmap.org/search');
     nomUrl.searchParams.set('format', 'jsonv2');
@@ -217,7 +274,7 @@ export async function searchMapPlaces(
         nomUrl.searchParams.set('bounded', '1');
       }
     }
-    const res = await fetchWithResilience(nomUrl.toString(), { timeoutMs: 8000, retries: 0 });
+    const res = await fetchWithResilience(nomUrl.toString(), { timeoutMs: 8000, retries: 0, signal: options.signal });
     if (!res.ok) return [];
     const rows = (await res.json()) as Array<{
       display_name?: string;
@@ -244,11 +301,12 @@ export async function searchMapPlaces(
   try {
     if (hasCoords) {
       const localRows = await fetchNominatim(true);
-      if (localRows.length > 0) return localRows;
+      if (localRows.length > 0) return cache(localRows);
     }
-    return await fetchNominatim(false);
+    const rows = await fetchNominatim(false);
+    return rows.length ? cache(rows) : fallback();
   } catch {
-    return [];
+    return options.signal?.aborted ? [] : fallback();
   }
 }
 
@@ -436,17 +494,39 @@ export function resolveLaneGuidanceForManeuver(
   return maneuver.lanes;
 }
 
+async function fetchRoutePayload(points: {lat:number;lng:number}[], options: NavigationRouteOptions & {signal?:AbortSignal}):Promise<unknown> {
+  const endpoint = import.meta.env.VITE_MOONDRIVE_VALHALLA_URL as string | undefined;
+  const avoid=options.avoid??[];
+  if(!avoid.length){
+    try{
+      const url=`https://router.project-osrm.org/route/v1/driving/${points.map(p=>`${p.lng},${p.lat}`).join(';')}?overview=full&geometries=geojson&steps=true&alternatives=${points.length===2?'true':'false'}`;
+      const res=await fetchWithResilience(url,{timeoutMs:9000,retries:0,signal:options.signal});
+      if(res.ok){const data=await res.json();if(Array.isArray(data.routes)&&data.routes.length)return data;}
+    }catch{/* try only explicitly configured fallback */}
+  }
+  if(endpoint&&!options.signal?.aborted){
+    try {
+      const url=new URL(endpoint);
+      if(url.protocol!=='https:'||url.username||url.password)return null;
+      const costing_options={auto:{exclude_tolls:avoid.includes('toll'),exclude_ferries:avoid.includes('ferry'),exclude_highways:avoid.includes('motorway'),exclude_unpaved:avoid.includes('unpaved')}};
+      const res=await fetchWithResilience(url.toString(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({locations:points.map(p=>({lat:p.lat,lon:p.lng,type:'break'})),costing:'auto',costing_options,format:'osrm',shape_format:'geojson',units:'kilometers',alternates:points.length===2?2:0,voice_instructions:false}),timeoutMs:10000,retries:0,signal:options.signal});
+      if(res.ok)return await res.json();
+    }catch{/* local graph is the final fallback */}
+  }
+  return null;
+}
 export async function computeMapRoutes(
   originLat: number,
   originLng: number,
   destLat: number,
   destLng: number,
+  options: NavigationRouteOptions & { signal?: AbortSignal; offline?: boolean } = {},
 ): Promise<MapRouteResult[]> {
+  if (options.signal?.aborted) return [];
+  const points = [{lat: originLat, lng: originLng}, ...(options.waypoints ?? []), {lat: destLat, lng: destLng}];
+  if (points.length > 12 || points.some(p => !Number.isFinite(p.lat) || !Number.isFinite(p.lng) || Math.abs(p.lat)>90 || Math.abs(p.lng)>180)) return [];
   try {
-    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destLng},${destLat}?overview=full&geometries=geojson&steps=true&alternatives=true`;
-    const res = await fetchWithResilience(osrmUrl, { timeoutMs: 9000, retries: 0 });
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
+    const data = (options.offline ? null : await fetchRoutePayload(points, options)) as {
       routes?: Array<{
         distance?: number;
         duration?: number;
@@ -461,15 +541,14 @@ export async function computeMapRoutes(
         }>;
       }>;
     };
-
-    const rawRoutes = data.routes ?? [];
+    const rawRoutes = data?.routes ?? [];
     const results: MapRouteResult[] = [];
 
     for (const route of rawRoutes.slice(0, 3)) {
       const rawCoords = route?.geometry?.coordinates;
-      if (!rawCoords || rawCoords.length < 2) continue;
+      if (!rawCoords || rawCoords.length < 2 || rawCoords.some(p => !Array.isArray(p) || !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || Math.abs(p[0]) > 180 || Math.abs(p[1]) > 90) || !Number.isFinite(route.distance) || !Number.isFinite(route.duration)) continue;
 
-      const rawSteps = route?.legs?.[0]?.steps ?? [];
+      const rawSteps = (route.legs ?? []).reduce<NonNullable<NonNullable<typeof route.legs>[number]['steps']>>((all,leg,index,legs)=>all.concat((leg.steps??[]).filter(step=>step.maneuver?.type!=='arrive'||index===legs.length-1)),[]);
       let cumDist = 0;
       const steps: RouteManeuver[] = [];
       for (let idx = 0; idx < rawSteps.length; idx++) {
@@ -525,10 +604,13 @@ export async function computeMapRoutes(
     }
 
     results.sort((a, b) => a.durationMillis - b.durationMillis);
-    return results;
-  } catch {
-    return [];
-  }
+    if(results.length) return results;
+  } catch { /* the local graph can still work */ }
+  if(options.signal?.aborted)return [];
+  const local=await routeWithLocalGraph(points.map(p=>[p.lat,p.lng]),options.avoid??[],options.signal);
+  if(!local)return [];
+  const steps=local.steps.map(s=>({...s,label:formatManeuverLabel(s.type,s.modifier,s.streetName)}));
+  return [{coords:local.coords,distanceMeters:local.meters,durationMillis:local.seconds*1000,nextManeuver:steps[1]??null,steps}];
 }
 
 export const MAP_SHORTCUTS_STORAGE_KEY = 'moondrive:map-shortcuts:v1';

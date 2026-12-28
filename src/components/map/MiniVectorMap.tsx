@@ -17,6 +17,8 @@ export interface MiniVectorRouteDestination {
 }
 
 export interface MiniVectorMapProps {
+  onUnavailable?: () => void;
+  pixelRatioCap?: number;
   lat: number;
   lon: number;
   zoom: number;
@@ -42,6 +44,8 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
   routeCoords = [],
   snappedPoint = null,
   splitSegmentIndex = 0,
+  onUnavailable,
+  pixelRatioCap = 2,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -368,11 +372,10 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
     const el = containerRef.current;
     if (!el) return;
 
-    ensureMapLibreWorkerUrl();
-    ensureOfflineMapProtocols();
-
     let map: MapLibreMap;
     try {
+      ensureMapLibreWorkerUrl();
+      ensureOfflineMapProtocols();
       map = new MapLibreMap({
         container: el,
         style: buildOpenFreeMapStyle(isDarkRef.current ? 'dark' : 'light'),
@@ -383,10 +386,13 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         interactive: false,
         attributionControl: false,
         fadeDuration: 0,
-        pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+        pixelRatio: Math.min(window.devicePixelRatio || 1, pixelRatioCap),
+        maxTileCacheZoomLevels: 2,
+        maxTileCacheSize: 32,
       });
     } catch {
       setUnavailable(true);
+      onUnavailable?.();
       return;
     }
 
@@ -406,6 +412,7 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
 
     const onWebglContextLost = () => {
       setUnavailable(true);
+      onUnavailable?.();
     };
 
     map.on('style.load', onStyleLoad);

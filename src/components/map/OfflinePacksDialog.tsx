@@ -1,3 +1,4 @@
+import { importRoutingGraph } from '../../navigation/graphStorage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
@@ -25,6 +26,7 @@ import {
   formatBytesCompact,
   getOfflineStorageEstimate,
   loadOfflinePacks,
+  saveOfflinePacks,
   registerLocalPmtilesFile,
   registerRemotePmtilesUrl,
   type ActivePmtilesArchive,
@@ -225,11 +227,17 @@ export const OfflinePacksDialog: React.FC<OfflinePacksDialogProps> = ({
     setErrorMsg(null);
     setPmtilesLoading(true);
     try {
+      if(file.name.toLowerCase().endsWith('.json')){
+        const graph=await importRoutingGraph(file);
+        saveOfflinePacks([{id:'routing-graph',name:graph.name,kind:'graph',bbox:graph.bbox,minZoom:0,maxZoom:0,tileCount:graph.edges,downloadedCount:graph.edges,bytes:file.size,createdAt:Date.now()},...loadOfflinePacks().filter(p=>p.id!=='routing-graph')]);
+        refreshMeta();
+        return;
+      }
       const archive = await registerLocalPmtilesFile(file);
       onSelectPmtiles(archive);
       if (archive.bounds) onFlyToBounds(archive.bounds);
     } catch {
-      setErrorMsg(t('Не удалось открыть файл PMTiles'));
+      setErrorMsg(file.name.toLowerCase().endsWith('.json') ? t('Недопустимый дорожный граф') : t('Не удалось открыть файл PMTiles'));
     } finally {
       setPmtilesLoading(false);
     }
@@ -500,7 +508,7 @@ export const OfflinePacksDialog: React.FC<OfflinePacksDialogProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".pmtiles"
+          accept=".pmtiles,.json"
           onChange={(e) => void handleLocalFileChange(e)}
           className="hidden"
         />
@@ -516,7 +524,7 @@ export const OfflinePacksDialog: React.FC<OfflinePacksDialogProps> = ({
             ) : (
               <FolderOpen className="w-3.5 h-3.5 shrink-0" />
             )}
-            <span className="truncate">{t('Файл .pmtiles')}</span>
+            <span className="truncate">{t('Файл карты / графа')}</span>
           </button>
           <button
             type="button"
@@ -571,7 +579,9 @@ export const OfflinePacksDialog: React.FC<OfflinePacksDialogProps> = ({
                   <div className="text-[10px] font-mono-tabular text-zinc-600 dark:text-zinc-400">
                     {pack.kind === 'pmtiles'
                       ? `PMTiles · z${pack.minZoom}–${pack.maxZoom}`
-                      : `z${pack.minZoom}–${pack.maxZoom} · ${pack.downloadedCount} · ${formatBytesCompact(pack.bytes)}`}
+                      : pack.kind === 'graph'
+                        ? `Routing · ${formatBytesCompact(pack.bytes)}`
+                        : `z${pack.minZoom}–${pack.maxZoom} · ${pack.downloadedCount}/${pack.tileCount}${pack.truncated?'*':''} · ${formatBytesCompact(pack.bytes)}`}
                   </div>
                 </button>
                 <button

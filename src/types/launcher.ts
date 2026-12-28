@@ -754,6 +754,8 @@ export interface CarTelemetry {
 }
 
 export interface GpsReading {
+  /** Optional age of the fix from Android, not the age of a satellite-status event. */
+  fixAgeMs?: number;
   available: boolean;
   latitude: number | null;
   longitude: number | null;

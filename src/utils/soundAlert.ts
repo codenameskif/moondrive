@@ -360,3 +360,16 @@ export function playUiClickSound(style: TouchSoundStyle = 'ios', forcePreview = 
     src.start(now);
   });
 }
+
+
+// One cooldown per road hazard across the HUD, mini-map and system Road Assist.
+const lastRoadHazardAt = new Map<string,number>();
+export function playRoadHazardOnce(id:string,cooldownMs=90_000): boolean {
+  if (systemSoundGainScale<=0) return false;
+  const now=Date.now();
+  if(now-(lastRoadHazardAt.get(id)??-Infinity)<cooldownMs)return false;
+  lastRoadHazardAt.set(id,now);
+  if(lastRoadHazardAt.size>100)lastRoadHazardAt.delete(lastRoadHazardAt.keys().next().value!);
+  playHazardAlertBeep();
+  return true;
+}

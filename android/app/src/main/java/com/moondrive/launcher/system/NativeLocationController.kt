@@ -89,7 +89,7 @@ class NativeLocationController(
 
     fun isConnected(): Boolean {
         val loc = lastLocation ?: return false
-        return gpsTrackingRequested && hasLocationPermission() && loc.latitude != 0.0 && loc.longitude != 0.0
+        return gpsTrackingRequested && hasLocationPermission() && locationAgeMs(loc) <= MAX_POSITION_FIX_AGE_MS && isProviderEnabled(loc.provider)
     }
 
     @SuppressLint("MissingPermission")
@@ -105,7 +105,7 @@ class NativeLocationController(
                 lm.requestLocationUpdates(
                     LocationManager.GPS_PROVIDER,
                     1500L,
-                    2f,
+                    0f, // Keep a stationary fix up to date as well.
                     locationListener,
                     Looper.getMainLooper(),
                 )
@@ -114,7 +114,7 @@ class NativeLocationController(
                 lm.requestLocationUpdates(
                     LocationManager.NETWORK_PROVIDER,
                     5000L,
-                    10f,
+                    0f,
                     locationListener,
                     Looper.getMainLooper(),
                 )
@@ -175,6 +175,13 @@ class NativeLocationController(
             }
         }
         val ageMs = locationAgeMs(loc)
+        if (ageMs > MAX_POSITION_FIX_AGE_MS || !isProviderEnabled(loc.provider)) {
+            return JSONObject().apply {
+                put("available", false)
+                if (satCount != null) put("satellites", satCount)
+                put("error", "Поиск спутников GPS...")
+            }
+        }
         val isFreshLiveFix = !lastLocationIsSeed && ageMs in 0L..MAX_SPEED_FIX_AGE_MS
         val isNetworkFix = loc.provider == LocationManager.NETWORK_PROVIDER
         val accuracyOk = !loc.hasAccuracy() || loc.accuracy <= MAX_SPEED_ACCURACY_M
@@ -182,6 +189,7 @@ class NativeLocationController(
 
         return JSONObject().apply {
             put("available", true)
+            put("fixAgeMs", ageMs)
             put("latitude", loc.latitude)
             put("longitude", loc.longitude)
             if (allowMotionTelemetry && loc.hasBearing() && !loc.bearing.isNaN() && !loc.bearing.isInfinite()) {
@@ -200,6 +208,12 @@ class NativeLocationController(
             if (satCount != null) put("satellites", satCount)
             put("error", JSONObject.NULL)
         }
+    }
+
+    private fun isProviderEnabled(provider: String?): Boolean = try {
+        provider != null && locationManager?.isProviderEnabled(provider) == true
+    } catch (_: Exception) {
+        false
     }
 
     private fun locationAgeMs(loc: Location): Long {
@@ -253,6 +267,7 @@ class NativeLocationController(
 
     companion object {
         private const val MAX_SPEED_FIX_AGE_MS = 15_000L
+        private const val MAX_POSITION_FIX_AGE_MS = 30_000L
         private const val MAX_SPEED_ACCURACY_M = 50f
         private const val SPEED_DEADZONE_KMH = 2.0
     }

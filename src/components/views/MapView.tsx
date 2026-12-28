@@ -1,3 +1,7 @@
+import { prioritizeRoutePois } from '../../navigation/routePois';
+import { NavigationProvider, useNavigation } from '../../navigation/NavigationCore';
+import { MapRuntimeFallback } from '../map/MapRuntimeFallback';
+import { useAdaptive } from '../../contexts/AdaptiveContext';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -47,13 +51,6 @@ import {
 } from '../map/mapViewHelpers';
 import { OfflinePacksDialog } from '../map/OfflinePacksDialog';
 import {
-  appendGpsTrackPoint,
-  loadGpsTrack,
-  saveGpsTrack,
-  setCachedGpsTrack,
-  type GpsTrackPoint,
-} from '../../utils/gpsTrack';
-import {
   OFFLINE_PACKS_EVENT,
   isBrowserOffline,
   loadOfflinePacks,
@@ -63,7 +60,6 @@ import { renderWeatherFilledGlyph } from '../weather/WeatherIcon';
 import { resolveSmartLaneGuidance } from '../../utils/laneChoice';
 import {
   clearRecentDestinations,
-  computeMapRoutes,
   formatRouteDistance,
   formatRouteDuration,
   loadMapShortcuts,
@@ -74,7 +70,6 @@ import {
   saveRecentDestination,
   searchMapPlaces,
   type MapPlaceResult,
-  type MapRouteResult,
   type MapShortcutItem,
   type RecentDestinationItem,
 } from '../../utils/mapRouting';
@@ -86,29 +81,13 @@ import {
   type MapQuickPoiKind,
 } from '../../utils/osmPoiSearch';
 import {
-  INITIAL_OFF_ROUTE_STATE,
   buildLaneGuidanceOverlay,
-  buildRouteCumulativeDistances,
-  clearActiveRouteDestination,
-  computeActiveGuidance,
-  computeAverageSpeedZoneReading,
   computeDynamicCameraTarget,
   computeNextTurnArrow,
-  detectSharpBends,
-  evaluateOffRoute,
-  findClosestAheadCamera,
-  findClosestAheadRouteCamera,
+  interpolatePointOnRoute,
   findUpcomingSpeedLimitChange,
   formatEtaTime,
-  loadActiveRouteDestination,
-  saveActiveRouteDestination,
-  snapPositionToRoute,
-  updateAverageSpeedZoneState,
-  type AverageSpeedZoneReading,
-  type AverageSpeedZoneState,
-  type OffRouteState,
 } from '../../utils/mapNavigation';
-import { playHazardAlertBeep, playSpeedLimitBeep } from '../../utils/soundAlert';
 import {
   DEFAULT_MAP_PREFERENCES,
   loadMapPreferences,
@@ -158,20 +137,19 @@ export interface MapViewProps {
   };
 }
 
-interface CachedRouteSession {
-  destination: VectorRouteTarget;
-  routes: MapRouteResult[];
-  selectedRouteIndex: number;
-}
+export const MapView: React.FC<MapViewProps> = (props) => {
+  const navigation = useNavigation();
+  const [unavailable, setUnavailable] = useState(false);
+  const onUnavailable = useCallback(() => setUnavailable(true), []);
+  const view = unavailable ? <MapRuntimeFallback {...props} /> : <VectorMapView {...props} onUnavailable={onUnavailable} />;
+  return navigation ? view : <NavigationProvider gps={props.gps} speedKmh={props.telemetry.speedKmh ?? props.gps.speedKmh} road={props.osmRoadInfo} online={!isBrowserOffline()}>{view}</NavigationProvider>;
+};
 
-let cachedRouteSession: CachedRouteSession | null = null;
-
-export const MapView: React.FC<MapViewProps> = ({
+const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
   isDark,
   mapColorMode = 'auto',
   defaultView3D = true,
   defaultAutoFollow = true,
-  gps,
   telemetry,
   osmRoadInfo,
   weather = null,
@@ -180,6 +158,7 @@ export const MapView: React.FC<MapViewProps> = ({
   speedUnit,
   language,
   contentInset,
+  onUnavailable,
 }) => {
   const insetLeft = contentInset?.left ?? 0;
   const insetRight = contentInset?.right ?? 0;
@@ -219,59 +198,18 @@ export const MapView: React.FC<MapViewProps> = ({
   );
   const skipNextDebounceRef = useRef(false);
 
-  // Restore active route across screen switches (instant from memory) and reloads (localStorage, 24h TTL)
-  const initialRouteRef = useRef<{
-    destination: VectorRouteTarget | null;
-    routes: MapRouteResult[];
-    selectedRouteIndex: number;
-    fromMemoryWithRoutes: boolean;
-  } | null>(null);
-  if (initialRouteRef.current === null) {
-    if (cachedRouteSession) {
-      initialRouteRef.current = {
-        destination: cachedRouteSession.destination,
-        routes: cachedRouteSession.routes,
-        selectedRouteIndex: cachedRouteSession.selectedRouteIndex,
-        fromMemoryWithRoutes: cachedRouteSession.routes.length > 0,
-      };
-    } else {
-      const persisted = loadActiveRouteDestination();
-      initialRouteRef.current = persisted
-        ? {
-            destination: persisted.destination,
-            routes: [],
-            selectedRouteIndex: persisted.selectedRouteIndex,
-            fromMemoryWithRoutes: false,
-          }
-        : {
-            destination: null,
-            routes: [],
-            selectedRouteIndex: 0,
-            fromMemoryWithRoutes: false,
-          };
-    }
-  }
-  const [destination, setDestination] = useState<VectorRouteTarget | null>(
-    () => initialRouteRef.current!.destination,
-  );
-  const [routes, setRoutes] = useState<MapRouteResult[]>(
-    () => initialRouteRef.current!.routes,
-  );
-  const [selectedRouteIndex, setSelectedRouteIndex] = useState(
-    () => initialRouteRef.current!.selectedRouteIndex,
-  );
-  const skipNextRouteFetchRef = useRef(initialRouteRef.current!.fromMemoryWithRoutes);
-  const preferredRouteIndexRef = useRef(
-    initialRouteRef.current!.fromMemoryWithRoutes
-      ? 0
-      : initialRouteRef.current!.selectedRouteIndex,
-  );
-  const [routeError, setRouteError] = useState<string | null>(null);
-  const [rerouting, setRerouting] = useState(false);
+  const { fix: gps, hasFix: hasLiveGpsFix, destination, setDestination, routes, selectedRouteIndex, setSelectedRouteIndex,
+    activeRoute, routeCumDist, sharpBends, routeSnap, guidance, gpsTrack, status, rerouting, routeRevision,
+    manualLocation, setManualLocation, upcomingCamera, avgSpeedReading } = useNavigation()!;
+  const routeError = status === 'waiting' || (destination && activeRoute && !hasLiveGpsFix) ? t('Ожидание GPS-координат') : status === 'failed' ? (activeRoute ? t('Перестроение недоступно') : t('Маршрут недоступен')) : null;
   const [fitRouteSignal, setFitRouteSignal] = useState(0);
-  const [manualLocation, setManualLocation] = useState<{ lat: number; lng: number } | null>(null);
+  useEffect(() => { if (routeRevision) setFitRouteSignal(s => s+1); }, [routeRevision]);
   const [locating, setLocating] = useState(false);
   const [mapPrefs, setMapPrefs] = useState<MapPreferences>(() => loadMapPreferences());
+  const adaptive = useAdaptive();
+  const renderPrefs = useMemo<MapPreferences>(() => adaptive?.effective === 'lite'
+    ? { ...mapPrefs, perfMode: 'eco' }
+    : mapPrefs, [mapPrefs, adaptive?.effective]);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [offlineOpen, setOfflineOpen] = useState(false);
   const [isOffline, setIsOffline] = useState(() => isBrowserOffline());
@@ -297,27 +235,17 @@ export const MapView: React.FC<MapViewProps> = ({
   }, []);
 
   const searchAbortSeqRef = useRef(0);
+  const searchControllerRef = useRef<AbortController | null>(null);
+  useEffect(() => () => searchControllerRef.current?.abort(), []);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const signToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const zoomSeqRef = useRef(0);
   const flyBoundsSeqRef = useRef(0);
-  const routeSeqRef = useRef(0);
-  const offRouteRef = useRef<OffRouteState>(INITIAL_OFF_ROUTE_STATE);
-  const prevSnapIdxRef = useRef(0);
-  const reroutingRef = useRef(false);
-  const wrongWayBeepAtRef = useRef(0);
   const softChimeAtRef = useRef(0);
   const softChimeSeenRef = useRef<Set<string>>(new Set());
 
   const resolvedTheme: 'dark' | 'light' =
     mapColorMode === 'auto' ? (isDark ? 'dark' : 'light') : mapColorMode;
-
-  const hasLiveGpsFix =
-    gps.available &&
-    gps.latitude !== null &&
-    gps.longitude !== null &&
-    Number.isFinite(gps.latitude) &&
-    Number.isFinite(gps.longitude);
 
   const hasGpsFix = hasLiveGpsFix || manualLocation !== null;
 
@@ -341,41 +269,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
   const [mapBearingDeg, setMapBearingDeg] = useState(0);
   const [resetNorthSignal, setResetNorthSignal] = useState(0);
-  const [gpsTrack, setGpsTrack] = useState<GpsTrackPoint[]>(() => loadGpsTrack());
-  const gpsTrackLatestRef = useRef<GpsTrackPoint[]>(gpsTrack);
-  const gpsTrackUnsavedCountRef = useRef(0);
-  gpsTrackLatestRef.current = gpsTrack;
-
   const rawSpeedKmh = telemetry.speedKmh ?? gps.speedKmh ?? 0;
-
-  useEffect(() => {
-    if (!hasLiveGpsFix) return;
-    const lat = gps.latitude as number;
-    const lng = gps.longitude as number;
-    setGpsTrack((prev) => {
-      const next = appendGpsTrackPoint(prev, {
-        lat,
-        lng,
-        speedKmh: rawSpeedKmh,
-        timestamp: Date.now(),
-      });
-      if (next !== prev) {
-        setCachedGpsTrack(next);
-        gpsTrackUnsavedCountRef.current += 1;
-        if (gpsTrackUnsavedCountRef.current >= 10) {
-          gpsTrackUnsavedCountRef.current = 0;
-          saveGpsTrack(next);
-        }
-      }
-      return next;
-    });
-  }, [hasLiveGpsFix, gps.latitude, gps.longitude, rawSpeedKmh]);
-
-  useEffect(() => {
-    return () => {
-      saveGpsTrack(gpsTrackLatestRef.current);
-    };
-  }, []);
 
   const handleResetNorth = useCallback(() => {
     setResetNorthSignal((s) => s + 1);
@@ -425,15 +319,6 @@ export const MapView: React.FC<MapViewProps> = ({
     };
   }, []);
 
-  // Audible alert when driving against one-way traffic (15s cooldown)
-  useEffect(() => {
-    if (!osmRoadInfo?.wrongWay) return;
-    const now = Date.now();
-    if (now - wrongWayBeepAtRef.current < 15_000) return;
-    wrongWayBeepAtRef.current = now;
-    playHazardAlertBeep();
-  }, [osmRoadInfo?.wrongWay]);
-
   const roadWeatherAlert = useMemo(() => {
     if (!mapPrefs.showWeatherAlerts) return null;
     return evaluateRoadWeatherAlert(weather, telemetry.outsideTempC);
@@ -463,8 +348,13 @@ export const MapView: React.FC<MapViewProps> = ({
     };
   }, [destination]);
 
+  const searchOriginRef = useRef({lat: activeLat, lng: activeLon});
+  searchOriginRef.current = hasGpsFix ? {lat:activeLat,lng:activeLon} : {lat:NaN,lng:NaN};
   const runSearch = useCallback(
-    async (query: string) => {
+    async (query: string, autocomplete = false) => {
+      searchControllerRef.current?.abort();
+      const controller = new AbortController();
+      searchControllerRef.current = controller;
       const q = query.trim();
       if (!q) {
         setSearchResults([]);
@@ -477,8 +367,8 @@ export const MapView: React.FC<MapViewProps> = ({
       setSearchLoading(true);
       setSearchOpen(true);
       try {
-        const rows = await searchMapPlaces(q, activeLat, activeLon);
-        if (seq !== searchAbortSeqRef.current) return;
+        const rows = await searchMapPlaces(q, searchOriginRef.current.lat, searchOriginRef.current.lng, {signal:controller.signal,autocomplete});
+        if (seq !== searchAbortSeqRef.current || controller.signal.aborted) return;
         setSearchResults(rows);
         setSearchPerformed(true);
       } finally {
@@ -487,11 +377,13 @@ export const MapView: React.FC<MapViewProps> = ({
         }
       }
     },
-    [activeLat, activeLon],
+    [],
   );
 
   const runNearbyPoiSearch = useCallback(
     async (kind: MapQuickPoiKind, fallbackQuery: string) => {
+      searchControllerRef.current?.abort();
+      if(!hasGpsFix){void runSearch(fallbackQuery);return;}
       const seq = ++searchAbortSeqRef.current;
       setActivePinKind(kind);
       setSearchLoading(true);
@@ -500,7 +392,15 @@ export const MapView: React.FC<MapViewProps> = ({
         if (kind === 'fuel' || kind === 'repair') {
           const cell = await fetchNearbyOsmPois(activeLat, activeLon);
           if (seq !== searchAbortSeqRef.current) return;
-          const ranked = cell ? rankNearbyPois(cell.items, activeLat, activeLon, kind, 10) : [];
+          let candidates=cell?.items??[];
+          if(activeRoute&&routeSnap){
+            const ahead=interpolatePointOnRoute(activeRoute.coords,routeCumDist,routeSnap.progressM+5000);
+            const nextCell=await fetchNearbyOsmPois(ahead[0],ahead[1]);
+            if(seq!==searchAbortSeqRef.current)return;
+            if(nextCell)candidates=[...candidates,...nextCell.items];
+          }
+          const distinct=[...new Map(candidates.map(item=>[item.id,item])).values()];
+          const ranked = prioritizeRoutePois(rankNearbyPois(distinct, activeLat, activeLon, kind, 40),activeRoute,routeCumDist,routeSnap).slice(0,10);
           if (ranked.length > 0) {
             setSearchResults(
               ranked.map((poi) => ({
@@ -516,7 +416,7 @@ export const MapView: React.FC<MapViewProps> = ({
             return;
           }
         } else {
-          const items = await fetchQuickMapPois(activeLat, activeLon, kind);
+          const items = prioritizeRoutePois(await fetchQuickMapPois(activeLat, activeLon, kind),activeRoute,routeCumDist,routeSnap);
           if (seq !== searchAbortSeqRef.current) return;
           if (items.length > 0) {
             setSearchResults(
@@ -543,7 +443,7 @@ export const MapView: React.FC<MapViewProps> = ({
         }
       }
     },
-    [activeLat, activeLon],
+    [activeLat, activeLon, activeRoute, routeCumDist, routeSnap, hasGpsFix, runSearch],
   );
 
   // Debounced live autocomplete when typing
@@ -553,6 +453,8 @@ export const MapView: React.FC<MapViewProps> = ({
       skipNextDebounceRef.current = false;
       return;
     }
+    searchControllerRef.current?.abort();
+    searchAbortSeqRef.current += 1;
     if (q.length < 2) {
       if (!q) {
         setSearchResults([]);
@@ -562,8 +464,8 @@ export const MapView: React.FC<MapViewProps> = ({
       return;
     }
     const timer = setTimeout(() => {
-      void runSearch(q);
-    }, 360);
+      void runSearch(q, true);
+    }, 450);
     return () => clearTimeout(timer);
   }, [runSearch, searchQuery]);
 
@@ -611,6 +513,7 @@ export const MapView: React.FC<MapViewProps> = ({
       }
       setRecentDestinations(saveRecentDestination(place));
       setDestination({
+        ...place,
         name: place.name,
         address: place.address,
         lat: place.lat,
@@ -694,182 +597,12 @@ export const MapView: React.FC<MapViewProps> = ({
   );
 
   const handleClearRoute = useCallback(() => {
-    routeSeqRef.current += 1;
     pickGeocodeSeqRef.current += 1;
     setBookmarkDraftOpen(false);
     bookmarkDraftDirtyRef.current = false;
-    cachedRouteSession = null;
-    skipNextRouteFetchRef.current = false;
-    preferredRouteIndexRef.current = 0;
-    clearActiveRouteDestination();
     setDestination(null);
-    setRoutes([]);
-    setSelectedRouteIndex(0);
-    setRouteError(null);
-    setRerouting(false);
-    reroutingRef.current = false;
-    prevSnapIdxRef.current = 0;
-    offRouteRef.current = INITIAL_OFF_ROUTE_STATE;
     setFollowCar(true);
-  }, []);
-
-  const fetchRoutesForTarget = useCallback(
-    async (
-      originLat: number,
-      originLng: number,
-      target: VectorRouteTarget,
-      isReroute: boolean,
-      preferredIndex = 0,
-    ) => {
-      const seq = ++routeSeqRef.current;
-      if (isReroute) {
-        setRerouting(true);
-        reroutingRef.current = true;
-      } else {
-        setRouteError(null);
-        setRoutes([]);
-        setSelectedRouteIndex(0);
-        prevSnapIdxRef.current = 0;
-        offRouteRef.current = INITIAL_OFF_ROUTE_STATE;
-        setFitRouteSignal((s) => s + 1);
-      }
-
-      const found = await computeMapRoutes(originLat, originLng, target.lat, target.lng);
-      if (seq !== routeSeqRef.current) return;
-
-      reroutingRef.current = false;
-      setRerouting(false);
-
-      if (found.length === 0) {
-        if (!isReroute) {
-          setRouteError(t('Маршрут по прямой (нет связи с сервером)'));
-        }
-        return;
-      }
-
-      const nextIdx =
-        preferredIndex >= 0 && preferredIndex < found.length ? preferredIndex : 0;
-      setRouteError(null);
-      prevSnapIdxRef.current = 0;
-      setRoutes(found);
-      setSelectedRouteIndex(nextIdx);
-      if (!isReroute) {
-        setFitRouteSignal((s) => s + 1);
-      }
-    },
-    [],
-  );
-
-  // Persist active route destination, computed geometry & selected alternative
-  useEffect(() => {
-    if (!destination) return;
-    cachedRouteSession = {
-      destination,
-      routes,
-      selectedRouteIndex,
-    };
-    const selectedRoute = routes[selectedRouteIndex] ?? routes[0] ?? null;
-    saveActiveRouteDestination(
-      destination,
-      selectedRouteIndex,
-      selectedRoute && selectedRoute.coords.length >= 2
-        ? {
-            coords: selectedRoute.coords,
-            distanceMeters: selectedRoute.distanceMeters,
-            durationMillis: selectedRoute.durationMillis,
-            nextManeuver: selectedRoute.nextManeuver,
-            steps: selectedRoute.steps,
-            ...(selectedRoute.throughLanes ? { throughLanes: selectedRoute.throughLanes } : {}),
-          }
-        : undefined,
-    );
-  }, [destination, routes, selectedRouteIndex]);
-
-  // Fetch initial routes whenever destination coordinates change (skip when restored from memory)
-  const destinationKey = destination ? `${destination.lat.toFixed(6)},${destination.lng.toFixed(6)}` : '';
-  useEffect(() => {
-    if (!destination) return;
-    if (skipNextRouteFetchRef.current) {
-      skipNextRouteFetchRef.current = false;
-      return;
-    }
-    const preferredIdx = preferredRouteIndexRef.current;
-    preferredRouteIndexRef.current = 0;
-    void fetchRoutesForTarget(activeLat, activeLon, destination, false, preferredIdx);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [destinationKey]);
-
-  const activeRoute = routes[selectedRouteIndex] ?? routes[0] ?? null;
-
-  const routeCumDist = useMemo(() => {
-    if (!activeRoute || activeRoute.coords.length < 2) return [];
-    return buildRouteCumulativeDistances(activeRoute.coords);
-  }, [activeRoute]);
-
-  const totalPolylineDistM = routeCumDist.length > 0 ? routeCumDist[routeCumDist.length - 1] : 0;
-
-  const sharpBends = useMemo(() => {
-    if (!activeRoute) return [];
-    return detectSharpBends(activeRoute);
-  }, [activeRoute]);
-
-  const routeSnap = useMemo(() => {
-    if (!hasGpsFix || !activeRoute || routeCumDist.length < 2) return null;
-    const snap = snapPositionToRoute(
-      activeRoute.coords,
-      routeCumDist,
-      activeLat,
-      activeLon,
-      prevSnapIdxRef.current,
-      hasLiveGpsFix && rawSpeedKmh >= 5 ? heading : null,
-    );
-    return snap;
-  }, [hasGpsFix, hasLiveGpsFix, activeRoute, routeCumDist, activeLat, activeLon, heading, rawSpeedKmh]);
-
-  useEffect(() => {
-    if (routeSnap && routeSnap.distanceM <= 65) {
-      prevSnapIdxRef.current = routeSnap.segmentIndex;
-    }
-  }, [routeSnap]);
-
-  // Automatic off-route detection & rerouting during live GPS tracking
-  useEffect(() => {
-    if (
-      !mapPrefs.autoReroute ||
-      !hasLiveGpsFix ||
-      !destination ||
-      !activeRoute ||
-      !routeSnap ||
-      reroutingRef.current
-    ) {
-      return;
-    }
-    const { nextState, shouldReroute } = evaluateOffRoute(
-      offRouteRef.current,
-      routeSnap.distanceM,
-      rawSpeedKmh,
-      Date.now(),
-    );
-    offRouteRef.current = nextState;
-    if (shouldReroute) {
-      void fetchRoutesForTarget(activeLat, activeLon, destination, true);
-    }
-  }, [
-    mapPrefs.autoReroute,
-    hasLiveGpsFix,
-    destination,
-    activeRoute,
-    routeSnap,
-    rawSpeedKmh,
-    activeLat,
-    activeLon,
-    fetchRoutesForTarget,
-  ]);
-
-  const guidance = useMemo(() => {
-    if (!activeRoute) return null;
-    return computeActiveGuidance(activeRoute, routeSnap, totalPolylineDistM, sharpBends);
-  }, [activeRoute, routeSnap, totalPolylineDistM, sharpBends]);
+  }, [setDestination]);
 
   const displayTempUnit = tempUnitLabel(tempUnit);
   const currentTempSource =
@@ -883,15 +616,10 @@ export const MapView: React.FC<MapViewProps> = ({
       ? `${Math.round(convTemp(currentTempSource, tempUnit)) > 0 && tempUnit === 'c' ? '+' : ''}${Math.round(convTemp(currentTempSource, tempUnit))}${displayTempUnit}`
       : null;
 
-  // Automatically close the active route card shortly after arrival
+  // Arrival is confirmed and the route is cleared by the shared navigation core.
   useEffect(() => {
-    if (!destination || !guidance?.arrived) return;
-    showNotice(t('Вы прибыли в пункт назначения'));
-    const timer = window.setTimeout(() => {
-      handleClearRoute();
-    }, 4000);
-    return () => window.clearTimeout(timer);
-  }, [destination, guidance?.arrived, handleClearRoute, showNotice]);
+    if (destination && guidance?.arrived) showNotice(t('Вы прибыли в пункт назначения'));
+  }, [destination, guidance?.arrived, showNotice]);
 
   const nextTurnArrow = useMemo(
     () => computeNextTurnArrow(activeRoute, routeCumDist, guidance),
@@ -921,92 +649,6 @@ export const MapView: React.FC<MapViewProps> = ({
     );
   }, [activeRoute, routeSnap, routeCumDist, speedLimitKmh, osmCacheTick]);
 
-  const upcomingCamera = useMemo(() => {
-    if (!mapPrefs.showHazards || !hasLiveGpsFix) return null;
-    void osmCacheTick;
-    if (activeRoute && routeSnap && routeSnap.distanceM <= 45 && routeCumDist.length >= 2) {
-      return findClosestAheadRouteCamera(
-        activeRoute.coords,
-        routeCumDist,
-        routeSnap.progressM,
-        routeSnap.segmentIndex,
-        600,
-      );
-    }
-    if (rawSpeedKmh < 5) return null;
-    return findClosestAheadCamera(activeLat, activeLon, heading, 500);
-  }, [
-    mapPrefs.showHazards,
-    hasLiveGpsFix,
-    osmCacheTick,
-    activeRoute,
-    routeSnap,
-    routeCumDist,
-    rawSpeedKmh,
-    activeLat,
-    activeLon,
-    heading,
-  ]);
-
-  // Average speed check zone tracking between consecutive speed cameras
-  const avgZoneStateRef = useRef<AverageSpeedZoneState | null>(null);
-  const [avgSpeedZoneActive, setAvgSpeedZoneActive] = useState(false);
-  const [avgSpeedTick, setAvgSpeedTick] = useState(0);
-
-  const avgSpeedReading: AverageSpeedZoneReading | null = useMemo(() => {
-    void osmCacheTick;
-    void avgSpeedTick;
-    if (!mapPrefs.showHazards) {
-      avgZoneStateRef.current = null;
-      return null;
-    }
-    const nowMs = Date.now();
-    const nextState = updateAverageSpeedZoneState(avgZoneStateRef.current, {
-      nowMs,
-      lat: activeLat,
-      lon: activeLon,
-      headingDeg: heading,
-      speedKmh: rawSpeedKmh,
-      gpsLive: hasLiveGpsFix,
-      routeCoords: activeRoute?.coords ?? null,
-      routeCumDist: routeCumDist.length >= 2 ? routeCumDist : null,
-      routeSnap,
-      speedLimitKmh,
-    });
-    avgZoneStateRef.current = nextState;
-    if (!nextState) return null;
-    return computeAverageSpeedZoneReading(
-      nextState,
-      nowMs,
-      routeSnap && routeSnap.distanceM <= 50 ? routeSnap.progressM : null,
-      activeLat,
-      activeLon,
-    );
-  }, [
-    mapPrefs.showHazards,
-    hasLiveGpsFix,
-    osmCacheTick,
-    avgSpeedTick,
-    activeLat,
-    activeLon,
-    heading,
-    rawSpeedKmh,
-    activeRoute,
-    routeCumDist,
-    routeSnap,
-    speedLimitKmh,
-  ]);
-
-  useEffect(() => {
-    setAvgSpeedZoneActive(avgSpeedReading !== null);
-  }, [avgSpeedReading]);
-
-  useEffect(() => {
-    if (!avgSpeedZoneActive) return;
-    const id = window.setInterval(() => setAvgSpeedTick((v) => v + 1), 1000);
-    return () => window.clearInterval(id);
-  }, [avgSpeedZoneActive]);
-
   const displayAvgSpeed =
     avgSpeedReading !== null
       ? convertSpeedValue(avgSpeedReading.avgSpeedKmh, speedUnit, language)
@@ -1016,50 +658,17 @@ export const MapView: React.FC<MapViewProps> = ({
       ? convertSpeedValue(avgSpeedReading.limitKmh, speedUnit, language)
       : null;
 
-  // Sound alerts strictly for speed cameras and overspeed (fixed +5 yellow / +10 red)
-  const overspeedAlertAtRef = useRef(0);
-  const prevSpeedZoneRef = useRef<'none' | 'ok' | 'warn' | 'crit'>('none');
-
+  // Visual-only notification: the independent Road Assist owns the alert sound and cooldown.
   useEffect(() => {
-    if (!mapPrefs.soundAlerts || !hasLiveGpsFix || !upcomingCamera) return;
-    if (upcomingCamera.distanceM > 300) return;
-    const now = Date.now();
-    const triggerKey = `cam:${upcomingCamera.hazard.id}`;
-    if (softChimeSeenRef.current.has(triggerKey) || now - softChimeAtRef.current < 8_000) return;
-    softChimeSeenRef.current.add(triggerKey);
-    if (softChimeSeenRef.current.size > 80) {
-      const first = softChimeSeenRef.current.values().next().value;
-      if (first) softChimeSeenRef.current.delete(first);
-    }
-    softChimeAtRef.current = now;
-    playHazardAlertBeep();
-    setSignToast({
-      kind: 'camera',
-      label: t('Камера'),
-      distanceM: upcomingCamera.distanceM,
-    });
-    if (signToastTimerRef.current) clearTimeout(signToastTimerRef.current);
-    signToastTimerRef.current = setTimeout(() => {
-      setSignToast(null);
-      signToastTimerRef.current = null;
-    }, 4000);
-  }, [mapPrefs.soundAlerts, hasLiveGpsFix, upcomingCamera]);
-
-  useEffect(() => {
-    const prevZone = prevSpeedZoneRef.current;
-    prevSpeedZoneRef.current = speedLimitZone;
-    if (!mapPrefs.soundAlerts || !hasLiveGpsFix) return;
-    const enteredWarn = speedLimitZone === 'warn' && prevZone !== 'warn' && prevZone !== 'crit';
-    const enteredCrit = speedLimitZone === 'crit' && prevZone !== 'crit';
-    const now = Date.now();
-    const repeatCrit =
-      speedLimitZone === 'crit' && now - overspeedAlertAtRef.current >= 15_000;
-    if (!enteredWarn && !enteredCrit && !repeatCrit) return;
-    if (now - overspeedAlertAtRef.current < 4_000) return;
-    overspeedAlertAtRef.current = now;
-    playSpeedLimitBeep();
-  }, [mapPrefs.soundAlerts, hasLiveGpsFix, speedLimitZone]);
-
+    if (!mapPrefs.soundAlerts || !hasLiveGpsFix || !upcomingCamera || upcomingCamera.distanceM>300) return;
+    const key=upcomingCamera.hazard.id;
+    const now=Date.now();
+    if(softChimeSeenRef.current.has(key)||now-softChimeAtRef.current<8000)return;
+    softChimeAtRef.current=now;softChimeSeenRef.current.add(key);
+    setSignToast({kind:'camera',label:t('Камера'),distanceM:upcomingCamera.distanceM});
+    if(signToastTimerRef.current)clearTimeout(signToastTimerRef.current);
+    signToastTimerRef.current=setTimeout(()=>setSignToast(null),4000);
+  },[mapPrefs.soundAlerts,hasLiveGpsFix,upcomingCamera]);
   const displayUpcomingLimit =
     upcomingLimitSign !== null
       ? convertSpeedValue(upcomingLimitSign.limitKmh, speedUnit, language)
@@ -1084,13 +693,8 @@ export const MapView: React.FC<MapViewProps> = ({
     routeSnap && routeSnap.distanceM <= 45 && followCar ? routeSnap.bearingDeg : null;
 
   const handleSelectRouteIndex = useCallback((idx: number) => {
-    setSelectedRouteIndex((prev) => {
-      if (prev === idx) return prev;
-      prevSnapIdxRef.current = 0;
-      offRouteRef.current = INITIAL_OFF_ROUTE_STATE;
-      return idx;
-    });
-  }, []);
+    setSelectedRouteIndex(idx);
+  }, [setSelectedRouteIndex]);
 
   const handleToggleGuidanceView = useCallback(() => {
     if (followCar) {
@@ -1121,7 +725,7 @@ export const MapView: React.FC<MapViewProps> = ({
         setLocating(false);
         const lat = Number(pos.coords.latitude.toFixed(5));
         const lng = Number(pos.coords.longitude.toFixed(5));
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || pos.coords.accuracy > 65) {
           showNotice(t('Не удалось определить местоположение'));
           return;
         }
@@ -1452,9 +1056,10 @@ export const MapView: React.FC<MapViewProps> = ({
         snappedHeading={visualSnappedHeading}
         splitSegmentIndex={visualSnappedPoint && routeSnap ? routeSnap.segmentIndex : 0}
         fitRouteSignal={fitRouteSignal}
-        routeFallbackLine={Boolean(routeError && !activeRoute)}
+        routeFallbackLine={false}
         pickMode={pickMode}
-        preferences={mapPrefs}
+        preferences={renderPrefs}
+        onUnavailable={onUnavailable}
         activePmtiles={activePmtiles}
         flyToBoundsRequest={flyToBoundsRequest}
         onPickLocation={handlePickLocation}
@@ -1845,6 +1450,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   : null
               }
               onQueryChange={(value) => {
+                skipNextDebounceRef.current=false;
                 setSearchQuery(value);
                 if (!value.trim()) {
                   setSearchOpen(false);
@@ -1879,6 +1485,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 }
               }}
               onClearQuery={() => {
+                skipNextDebounceRef.current=false;
                 setSearchQuery('');
                 setSearchResults([]);
                 setSearchPerformed(false);
@@ -1906,7 +1513,7 @@ export const MapView: React.FC<MapViewProps> = ({
           {/* Standalone Larger Lane Guidance Card above the Route Guidance Card */}
           {destination && (() => {
             const laneResolution = resolveSmartLaneGuidance({
-              maneuver: guidance?.nextManeuver ?? activeRoute?.nextManeuver ?? null,
+              maneuver: guidance?.nextManeuver ?? null,
               distanceToTurnM: guidance?.distanceToNextTurnM ?? null,
               throughLanes: activeRoute?.throughLanes,
               progressM: routeSnap?.progressM ?? null,
@@ -2048,7 +1655,7 @@ export const MapView: React.FC<MapViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <div className="w-12 h-12 rounded-full bg-[var(--accent-color)] flex items-center justify-center shrink-0 shadow-[0_6px_16px_-2px_rgba(0,0,0,0.32)]">
                   <ManeuverGlyph
-                    maneuver={guidance?.nextManeuver ?? activeRoute?.nextManeuver ?? null}
+                    maneuver={guidance?.nextManeuver ?? null}
                     className="w-7 h-7 text-white"
                   />
                 </div>
@@ -2077,22 +1684,20 @@ export const MapView: React.FC<MapViewProps> = ({
                         <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                         <span className="truncate">{t('Перестроение маршрута...')}</span>
                       </span>
+                    ) : routeError ? (
+                      <span className="text-amber-600 dark:text-amber-400 font-sans truncate">{routeError}</span>
                     ) : activeRoute && guidance ? (
                       <div className="flex items-center gap-1 whitespace-nowrap shrink-0">
                         <span>{formatRouteDuration(guidance.remainingDurationMs)}</span>
                         <span className="opacity-50">·</span>
                         <span>{formatRouteDistance(guidance.remainingDistanceM)}</span>
-                        {!guidance.arrived && formatEtaTime(guidance.remainingDurationMs) && (
+                        {!guidance.arrived && routeSnap && formatEtaTime(guidance.remainingDurationMs) && (
                           <>
                             <span className="opacity-50">·</span>
                             <span>{formatEtaTime(guidance.remainingDurationMs)}</span>
                           </>
                         )}
                       </div>
-                    ) : routeError ? (
-                      <span className="text-amber-600 dark:text-amber-400 font-sans truncate">
-                        {routeError}
-                      </span>
                     ) : (
                       <span className="font-sans opacity-80 truncate">{t('Загрузка маршрута...')}</span>
                     )}
