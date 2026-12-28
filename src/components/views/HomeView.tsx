@@ -68,7 +68,7 @@ import { VehicleHealthWidget } from '../widgets/VehicleHealthWidget';
 import { VehicleMetricsWidget } from '../widgets/VehicleMetricsWidget';
 import { VehicleTpmsWidget } from '../widgets/VehicleTpmsWidget';
 import { WeatherWidget } from '../widgets/WeatherWidget';
-import { Check, Gauge, MapPin, Navigation, Replace } from 'lucide-react';
+import { Check, Gauge, MapPin, Navigation, Pencil, Phone, Replace } from 'lucide-react';
 import { WIDGET_CATALOG } from '../../data/defaults';
 import { collectDetectedProblems } from '../../utils/driverBriefing';
 import {
@@ -179,6 +179,7 @@ interface HomeViewProps {
   onUpdatePinnedContacts?: (next: PinnedContactItem[]) => void;
   onUpdateAppsWidgetApps?: (next: DockItemId[]) => void;
   onUpdateVehicleWidgetMetrics?: (next: VehicleMetricKey[]) => void;
+  onUpdateTaxiBannerText?: (next: string) => void;
 }
 
 const COL_START_CLASS: Record<1 | 2 | 3, string> = {
@@ -301,6 +302,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   onUpdatePinnedContacts,
   onUpdateAppsWidgetApps,
   onUpdateVehicleWidgetMetrics,
+  onUpdateTaxiBannerText,
 }) => {
   const [animateLaunchOnMount] = useState<boolean>(() => {
     if (!playLaunchAnimation || reduceMotion) return false;
@@ -374,6 +376,8 @@ export const HomeView = React.memo<HomeViewProps>(({
   );
 
   const [isEditingWidgets, setIsEditingWidgets] = useState(false);
+  const [editingTaxiBanner, setEditingTaxiBanner] = useState(false);
+  const [taxiBannerDraft, setTaxiBannerDraft] = useState('');
   const [pickerTargetId, setPickerTargetId] = useState<WidgetId | null>(null);
   const [pressingWidgetId, setPressingWidgetId] = useState<WidgetId | null>(null);
   const [hoveredWidgetId, setHoveredWidgetId] = useState<WidgetId | null>(null);
@@ -746,6 +750,27 @@ export const HomeView = React.memo<HomeViewProps>(({
     !cockpitPlacements && layout.homePreset === 'bottom-row' &&
     plan.placed.length > 0 &&
     plan.placed.every((item) => item.rowStart === 2);
+  const isTaxiPreset =
+    !plan.fullWidgetId &&
+    !cockpitPlacements &&
+    layout.homePreset === 'three-columns';
+  const taxiBannerText = (layout.taxiBannerText ?? '').trim();
+  const isTaxiBannerPhone =
+    taxiBannerText.length > 0 &&
+    /\d{3,}/.test(taxiBannerText) &&
+    /^[+\d\s\-()]+$/.test(taxiBannerText);
+
+  useEffect(() => {
+    if (!isTaxiPreset && editingTaxiBanner) {
+      setEditingTaxiBanner(false);
+    }
+  }, [isTaxiPreset, editingTaxiBanner]);
+
+  const commitTaxiBanner = () => {
+    const next = taxiBannerDraft.replace(/[\r\n]+/g, ' ').trim().slice(0, 80);
+    onUpdateTaxiBannerText?.(next);
+    setEditingTaxiBanner(false);
+  };
 
   const mapHeroSubtitle = t('Открыть карты');
   const renderWidget = (id: WidgetId, size: WidgetSize) => {
@@ -843,6 +868,8 @@ export const HomeView = React.memo<HomeViewProps>(({
             fatigueStatus={fatigueStatus}
             onMarkRested={onMarkRested}
             onCycleSize={onCycleSize}
+            taxiMode={isTaxiPreset}
+            tempUnit={tempUnit}
           />
         );
       case 'apps':
@@ -1059,6 +1086,9 @@ export const HomeView = React.memo<HomeViewProps>(({
       if (isBottomCompactBarOnly) {
         return `relative z-10 grid h-full grid-rows-[auto_minmax(160px,1fr)] ${gapClass}`;
       }
+      if (isTaxiPreset) {
+        return `relative z-10 grid h-full grid-rows-[auto_minmax(0,1fr)] ${gapClass}`;
+      }
       return `relative z-10 grid h-full ${gapClass}`;
     }
     const desktopColsClass = isBottomTwoOrOne
@@ -1073,7 +1103,9 @@ export const HomeView = React.memo<HomeViewProps>(({
         ? isExpandedStyle
           ? 'md:grid-rows-[minmax(0,1fr)_204px] lg:grid-rows-[minmax(0,1fr)_224px] xl:grid-rows-[minmax(0,1fr)_240px] [@media(max-height:560px)]:md:grid-rows-[minmax(0,1fr)_172px]'
           : 'md:grid-rows-[minmax(0,1fr)_168px] lg:grid-rows-[minmax(0,1fr)_184px] xl:grid-rows-[minmax(0,1fr)_204px] [@media(max-height:560px)]:md:grid-rows-[minmax(0,1fr)_148px]'
-        : 'md:grid-rows-2'
+        : isTaxiPreset
+          ? 'md:grid-rows-[auto_minmax(0,1fr)]'
+          : 'md:grid-rows-2'
     }`;
   })();
 
@@ -1083,6 +1115,12 @@ export const HomeView = React.memo<HomeViewProps>(({
     if (isBottomCompactBarOnly) {
       return {
         gridTemplateColumns: `repeat(${ultrawideCols}, minmax(0, 1fr))`,
+      };
+    }
+    if (isTaxiPreset) {
+      return {
+        gridTemplateColumns: `repeat(${ultrawideCols}, minmax(0, 1fr))`,
+        gridTemplateRows: 'auto minmax(0, 1fr)',
       };
     }
     if (plan.placed.length <= 4) {
@@ -1127,12 +1165,12 @@ export const HomeView = React.memo<HomeViewProps>(({
       if (hasFullWidget) {
         return 'min-h-0 min-w-0 h-full';
       }
-      if (isBottomCompactBarOnly) {
+      if (isBottomCompactBarOnly || isTaxiPreset) {
         return 'row-start-2 min-h-0 min-w-0 h-full';
       }
       return 'min-h-0 min-w-0 h-full';
     }
-    if (isBottomTwoOrOne) {
+    if (isBottomTwoOrOne || isTaxiPreset) {
       return 'md:row-start-2 min-h-0 min-w-0 h-full';
     }
     return `min-h-0 min-w-0 h-full ${COL_START_CLASS[item.colStart]} ${COL_SPAN_CLASS[item.colSpan]} ${ROW_START_CLASS[item.rowStart]} ${ROW_SPAN_CLASS[item.rowSpan]}`;
@@ -1147,6 +1185,7 @@ export const HomeView = React.memo<HomeViewProps>(({
     <div
       data-home-widget-style={widgetStyle}
       data-vision-hero={isBottomCompactBarOnly ? "true" : undefined}
+      data-taxi-preset={isTaxiPreset ? "true" : undefined}
       data-cockpit-full={hasFullWidget ? 'true' : 'false'}
       data-form-factor={formFactor}
       data-widget-edit-mode={showWidgetEditControls ? 'true' : undefined}
@@ -1230,6 +1269,7 @@ export const HomeView = React.memo<HomeViewProps>(({
       )}
 
       {!isBottomCompactBarOnly &&
+        !isTaxiPreset &&
         !showWidgetEditControls &&
         !hasFullWidget &&
         detectedProblems.length > 0 && (
@@ -1244,7 +1284,7 @@ export const HomeView = React.memo<HomeViewProps>(({
 
       {cockpitPlacements && plan.placed.length===0 && <div className="absolute inset-0 z-20 flex items-center justify-center p-8 text-center text-sm opacity-70">{t('Рабочий стол пуст. Добавьте виджеты в редакторе.')}</div>}
       {/* Adaptive Bento Grid (Standard 3×2 / Ultrawide Panoramic / Portrait Tesla-style) */}
-      <div ref={gridContainerRef} className={`${gridClassName} ${isBottomCompactBarOnly ? "vision-home-grid" : ""}`} style={gridInlineStyle}>
+      <div ref={gridContainerRef} className={`${gridClassName} ${isBottomCompactBarOnly ? "vision-home-grid" : ""} ${isTaxiPreset ? "taxi-home-grid" : ""}`} style={gridInlineStyle}>
         {draggingWidgetId && dragOverWidgetId && dragSlotRects[dragOverWidgetId] && (() => {
           const targetRect = dragSlotRects[dragOverWidgetId]!;
           return (
@@ -1304,8 +1344,21 @@ export const HomeView = React.memo<HomeViewProps>(({
                 />
               )}
             </div>
-            {!simpleBackground && backgroundStyle !== "orbit" && backgroundStyle !== "dragon" && <div aria-hidden="true" className="absolute inset-0 pointer-events-none opacity-50"><LauncherBackground style={backgroundStyle} variant="home"/></div>}
-            <div className="vision-hero-orbit" aria-hidden="true"><i /></div>
+            {!simpleBackground &&
+              backgroundStyle !== 'dragon' &&
+              backgroundStyle !== 'crane' &&
+              backgroundStyle !== 'kitsune' && (
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 z-0 pointer-events-none overflow-hidden text-zinc-900 dark:text-zinc-100"
+                >
+                  <LauncherBackground
+                    style={backgroundStyle}
+                    variant="home"
+                    idPrefix="hero"
+                  />
+                </div>
+              )}
             <div className="vision-hero-actions">
               {detectedProblems.length > 0 && <HomeAlertsButton problems={detectedProblems} onOpenWarnings={onOpenWarnings} compact />}
               <button type="button" className="vision-hero-action" onClick={onOpenMaps} disabled={!onOpenMaps}>
@@ -1332,6 +1385,99 @@ export const HomeView = React.memo<HomeViewProps>(({
           </section>
         )}
 
+        {isTaxiPreset && (
+          <section
+            data-taxi-banner="true"
+            data-widget-longpress-ignore="true"
+            className={`taxi-banner-card group ${isPortrait ? 'col-span-2' : ''} ${
+              showWidgetEditControls ? 'pointer-events-none opacity-40' : ''
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {editingTaxiBanner ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  commitTaxiBanner();
+                }}
+                className="flex w-full max-w-2xl items-center justify-center gap-2.5"
+              >
+                <input
+                  type="text"
+                  value={taxiBannerDraft}
+                  onChange={(e) => setTaxiBannerDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setEditingTaxiBanner(false);
+                    }
+                  }}
+                  onBlur={commitTaxiBanner}
+                  maxLength={80}
+                  autoFocus
+                  aria-label={t('Текст или номер на плашке')}
+                  placeholder={t('+7 999 000-00-00 или название')}
+                  className="min-w-0 flex-1 rounded-xl border border-zinc-900/15 bg-zinc-100/90 px-4 py-2 text-center text-lg sm:text-xl font-semibold text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent-color)] dark:border-white/15 dark:bg-white/10 dark:text-white dark:placeholder:text-white/40"
+                />
+                <button
+                  type="submit"
+                  onMouseDown={(e) => e.preventDefault()}
+                  aria-label={t('Сохранить')}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl cursor-pointer car-transition"
+                  style={{
+                    backgroundColor: 'var(--accent-color)',
+                    color: 'var(--accent-contrast)',
+                  }}
+                >
+                  <Check className="h-5 w-5" strokeWidth={2.4} />
+                </button>
+              </form>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaxiBannerDraft(taxiBannerText);
+                    setEditingTaxiBanner(true);
+                  }}
+                  aria-label={t('Редактировать плашку')}
+                  className="flex min-w-0 flex-1 items-center justify-center gap-3 py-0.5 text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-color)] rounded-xl"
+                >
+                  {isTaxiBannerPhone && (
+                    <Phone
+                      className="h-5 w-5 sm:h-6 sm:w-6 shrink-0"
+                      style={{ color: 'var(--accent-color)' }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span
+                    className={`truncate font-semibold tracking-tight ${
+                      taxiBannerText
+                        ? 'text-xl sm:text-2xl lg:text-[28px] leading-tight text-zinc-900 dark:text-white tabular-nums'
+                        : 'text-base sm:text-lg text-zinc-400 dark:text-white/40'
+                    }`}
+                  >
+                    {taxiBannerText || t('Нажмите, чтобы указать текст или номер телефона')}
+                  </span>
+                  <Pencil
+                    className="h-4 w-4 shrink-0 text-zinc-400 opacity-60 transition-opacity group-hover:opacity-100 dark:text-white/50"
+                    aria-hidden="true"
+                  />
+                </button>
+                {!showWidgetEditControls && detectedProblems.length > 0 && (
+                  <div className="shrink-0 pl-2">
+                    <HomeAlertsButton
+                      problems={detectedProblems}
+                      onOpenWarnings={onOpenWarnings}
+                      compact
+                    />
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
         {(() => {
           const baseIds = plan.placed.map((p) => p.id);
           const isAnyDragging = draggingWidgetId !== null;
@@ -1347,7 +1493,8 @@ export const HomeView = React.memo<HomeViewProps>(({
 
           return plan.placed.map((item, idx) => {
           const widgetTitle = t(WIDGET_CATALOG[item.id].title);
-          const floatAbove = !isPortrait && (isBottomCompactBarOnly || item.rowStart === 2);
+          const floatAbove =
+            !isPortrait && (isBottomCompactBarOnly || (!isTaxiPreset && item.rowStart === 2));
           const verticalAnchorClass = floatAbove ? 'bottom-full mb-2.5' : 'top-2.5';
 
           const isDraggingThis = draggingWidgetId === item.id;

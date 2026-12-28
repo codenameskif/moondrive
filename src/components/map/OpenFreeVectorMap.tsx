@@ -1949,16 +1949,34 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       return;
     }
 
-    const signHtml = `<div style="width:30px;height:30px;border-radius:9999px;background:#ffffff;border:3.2px solid #e53935;color:#111827;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,0.42);">${upcomingLimitSign.limitKmh}</div>`;
+    const limitText = String(Math.round(upcomingLimitSign.limitKmh));
     if (!limitMarkerRef.current) {
       const el = document.createElement('div');
       el.style.pointerEvents = 'none';
-      el.innerHTML = signHtml;
+      const badge = document.createElement('div');
+      badge.style.width = '30px';
+      badge.style.height = '30px';
+      badge.style.borderRadius = '9999px';
+      badge.style.background = '#ffffff';
+      badge.style.border = '3.2px solid #e53935';
+      badge.style.color = '#111827';
+      badge.style.fontFamily = "'JetBrains Mono',monospace";
+      badge.style.fontSize = '11px';
+      badge.style.fontWeight = '900';
+      badge.style.display = 'flex';
+      badge.style.alignItems = 'center';
+      badge.style.justifyContent = 'center';
+      badge.style.boxShadow = '0 4px 12px rgba(0,0,0,0.42)';
+      badge.textContent = limitText;
+      el.appendChild(badge);
       limitMarkerRef.current = new Marker({ element: el })
         .setLngLat([upcomingLimitSign.point[1], upcomingLimitSign.point[0]])
         .addTo(map);
     } else {
-      limitMarkerRef.current.getElement().innerHTML = signHtml;
+      const badge = limitMarkerRef.current.getElement().firstElementChild;
+      if (badge) {
+        badge.textContent = limitText;
+      }
       limitMarkerRef.current.setLngLat([upcomingLimitSign.point[1], upcomingLimitSign.point[0]]);
     }
   }, [upcomingLimitSign, destination]);

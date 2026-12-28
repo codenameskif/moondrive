@@ -228,31 +228,55 @@ describe('SettingsView separate top-level categories', () => {
     expect(updated.maintenanceSettings.log.length).toBeGreaterThan(DEFAULT_SETTINGS.maintenanceSettings.log.length);
   });
 
-  it('switches home widget style between Компактный формат and Расширенный формат and indexes it in search', () => {
+  it('shows Классика (default) and Такси presets, removes widget stylization section, and edits Taxi banner text', () => {
     const onUpdateSettings = vi.fn();
-    const props = {
-      ...makeSettingsViewProps('view', vi.fn()),
-      onUpdateSettings,
-    };
-    render(<SettingsView {...props} />);
+    function InteractiveLayoutHarness() {
+      const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+      const handleUpdate = (updater: (prev: typeof DEFAULT_SETTINGS) => typeof DEFAULT_SETTINGS) => {
+        onUpdateSettings(updater);
+        setSettings((prev) => updater(prev));
+      };
+      return (
+        <SettingsView
+          {...makeSettingsViewProps('view', vi.fn())}
+          settings={settings}
+          onUpdateSettings={handleUpdate}
+        />
+      );
+    }
 
-    const compactBtn = screen.getByRole('button', { name: /Компактный формат/i });
-    const expandedBtn = screen.getByRole('button', { name: /Расширенный формат/i });
+    render(<InteractiveLayoutHarness />);
 
-    expect(compactBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(expandedBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText('Стилизация виджетов на главном экране')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Компактный формат/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Расширенный формат/i })).toBeNull();
 
-    fireEvent.click(expandedBtn);
-    expect(onUpdateSettings).toHaveBeenCalledTimes(1);
-    const updater = onUpdateSettings.mock.calls[0][0] as (
+    const classicBtn = screen.getByRole('button', { name: /Классика/i });
+    const taxiBtn = screen.getByRole('button', { name: /Такси/i });
+    expect(classicBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(within(classicBtn).getByText('По умолчанию')).toBeInTheDocument();
+    expect(taxiBtn).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(taxiBtn);
+    expect(taxiBtn).toHaveAttribute('aria-pressed', 'true');
+    const presetUpdater = onUpdateSettings.mock.calls[0][0] as (
       prev: typeof DEFAULT_SETTINGS,
     ) => typeof DEFAULT_SETTINGS;
-    expect(updater(DEFAULT_SETTINGS).launcherLayout.homeWidgetStyle).toBe('expanded');
+    const taxiLayout = presetUpdater(DEFAULT_SETTINGS).launcherLayout;
+    expect(taxiLayout.homePreset).toBe('three-columns');
+    expect(taxiLayout.homeWidgets).toEqual(['media', 'clock_weather', 'speed_trip']);
+
+    const bannerInput = screen.getByLabelText('Текст или номер на плашке');
+    fireEvent.change(bannerInput, { target: { value: '+7 777 123-45-67' } });
+    const textUpdater = onUpdateSettings.mock.calls[1][0] as (
+      prev: typeof DEFAULT_SETTINGS,
+    ) => typeof DEFAULT_SETTINGS;
+    expect(textUpdater(DEFAULT_SETTINGS).launcherLayout.taxiBannerText).toBe('+7 777 123-45-67');
 
     const searchInput = screen.getByRole('searchbox', { name: 'Поиск по настройкам' });
-    fireEvent.change(searchInput, { target: { value: 'расширенный' } });
+    fireEvent.change(searchInput, { target: { value: 'такси' } });
     expect(
-      screen.getByRole('button', { name: /Стилизация виджетов на главном экране/i }),
+      screen.getByRole('button', { name: /Макет главного экрана/i }),
     ).toBeInTheDocument();
   });
 

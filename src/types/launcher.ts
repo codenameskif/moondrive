@@ -10,7 +10,9 @@ export type BackgroundStyle =
   | 'radar'
   | 'horizon'
   | 'orbit'
-  | 'dragon';
+  | 'dragon'
+  | 'crane'
+  | 'kitsune';
 export type DockStyle = 'm3-expressive';
 export type DockPosition = 'bottom' | 'left' | 'right';
 export type AccentColor =
@@ -562,6 +564,7 @@ export interface LauncherLayout {
   vehicleWidgetMetrics?: VehicleMetricKey[];
   homePreset: HomeLayoutPreset;
   homeWidgetStyle?: HomeWidgetStyle;
+  taxiBannerText?: string;
   homeWidgets: WidgetId[];
   widgetSizes: Record<WidgetId, WidgetSize>;
   showMapTile: boolean;

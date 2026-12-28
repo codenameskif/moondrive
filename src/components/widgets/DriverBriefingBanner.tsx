@@ -97,7 +97,7 @@ function renderSlideIcon(
  : '';
  const style = level === 'info' ? { color: 'var(--accent-color)' } : undefined;
  const cls = isPill
- ? 'w-[18px] h-[18px] shrink-0'
+ ? 'w-[19px] h-[19px] shrink-0'
  : `w-8 h-8 sm:w-9 sm:h-9 shrink-0 ${colorClass}`;
  const strokeWidth = isPill ? (icon === 'check' ? 2.75 : 2.2) : 1.85;
 
@@ -184,7 +184,7 @@ function renderSlideIcon(
 
  return (
  <span
- className={`w-[28px] h-[28px] rounded-full shadow-[0_3px_10px_-3px_rgba(0,0,0,0.3)] flex items-center justify-center shrink-0 transition-colors duration-300 ${badgeClass}`}
+ className={`md-topbar-pill-badge rounded-full shadow-[0_3px_10px_-3px_rgba(0,0,0,0.3)] flex items-center justify-center shrink-0 transition-colors duration-300 ${badgeClass}`}
  style={badgeStyle}
  >
  {iconEl}
@@ -486,7 +486,7 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  title={isPill && current.subtitle ? `${current.title} — ${current.subtitle}` : undefined}
  className={
  isPill
- ? 'group md-topbar-pill h-[40px] rounded-full pl-[6px] pr-4 inline-flex items-center gap-2.5 max-w-full min-w-0 overflow-hidden cursor-pointer select-none focus:outline-none car-transition active:opacity-85'
+ ? 'group md-topbar-pill h-[44px] rounded-full pl-[6px] pr-4 inline-flex items-center gap-3 max-w-full min-w-0 overflow-hidden cursor-pointer select-none focus:outline-none car-transition active:opacity-85'
  : 'group inline-flex items-center gap-3.5 sm:gap-4 max-w-4xl cursor-pointer select-none focus:outline-none bg-transparent py-1 pr-2'
  }
  >
@@ -503,13 +503,13 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  {current.id === 'greeting' && carBrandLogo !== 'none' ? (
  isPill ? (
  <span
- className={`w-[28px] h-[28px] rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-[0_3px_10px_-3px_rgba(0,0,0,0.3)] flex items-center justify-center shrink-0 ${
+ className={`md-topbar-pill-badge rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-[0_3px_10px_-3px_rgba(0,0,0,0.3)] flex items-center justify-center shrink-0 ${
  reduceMotion ? '' : 'briefing-slide-in'
  }`}
  >
  <CarBrandLogo
  brand={carBrandLogo}
- className="w-[18px] h-[18px]"
+ className="w-[20px] h-[20px]"
  />
  </span>
  ) : (
@@ -531,7 +531,7 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  className={`min-w-0 flex-1 ${reduceMotion ? '' : 'briefing-slide-in'}`}
  >
  {isPill ? (
- <div className="text-[13px] sm:text-sm font-medium leading-none text-zinc-800 dark:text-zinc-100 truncate">
+ <div className="text-[14px] sm:text-[15px] font-medium leading-none text-zinc-800 dark:text-zinc-100 truncate">
  {pillText}
  </div>
  ) : (

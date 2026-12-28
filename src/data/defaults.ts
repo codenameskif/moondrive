@@ -16,7 +16,7 @@ import { DEFAULT_MANDATORY_GEAR_ITEMS } from './firstAidCatalog';
 export const DEFAULT_VEHICLE_WIDGET_METRICS: VehicleMetricKey[] = [
   'range',
   'fuelLiters',
-  'cabinTemp',
+  'coolant',
   'voltage',
 ];
 
@@ -163,7 +163,8 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     vehicleWidgetMetrics: [...DEFAULT_VEHICLE_WIDGET_METRICS],
     homePreset: 'bottom-row',
     homeWidgetStyle: 'compact',
-    homeWidgets: ['media', 'clock_weather', 'speed_trip'],
+    taxiBannerText: '',
+    homeWidgets: ['media', 'engine_warmup', 'speed_trip'],
     widgetSizes: {
       media: 'compact',
       vehicle_tpms: 'compact',

@@ -2,7 +2,6 @@ import { AdaptiveContext } from './contexts/AdaptiveContext';
 import { useAdaptiveRuntime } from './hooks/useAdaptiveRuntime';
 import { MapRuntimeFallback } from './components/map/MapRuntimeFallback';
 import { useCockpitAutoSwitch } from './hooks/useCockpitAutoSwitch';
-import { t } from './utils/i18n';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DevicePairingTab } from './components/modals/DevicePairingModal';
 import { LauncherModalsHost } from './components/modals/LauncherModalsHost';
@@ -575,6 +574,18 @@ function MoonDriveAppShell() {
     if(isClassic){handleUpdateVehicleWidgetMetrics(next);return;}
     updateProfile(p=>({...p,cockpitSettings:{...p.cockpitSettings,desktops:p.cockpitSettings.desktops.map(d=>d.id===activeDesktop.id?{...d,vehicleWidgetMetrics:next}:d)}}));
   };
+  const handleUpdateTaxiBannerText = useCallback(
+    (next: string) => {
+      updateProfile((p) => ({
+        ...p,
+        launcherLayout: {
+          ...p.launcherLayout,
+          taxiBannerText: next,
+        },
+      }));
+    },
+    [updateProfile],
+  );
   const updateDesktopApps=(next:DockItemId[])=>{
     if(isClassic){handleUpdateAppsWidgetApps(next);return;}
     updateProfile(p=>{
@@ -762,7 +773,9 @@ function MoonDriveAppShell() {
     activeScreen === 'home' &&
     !expandedWidget &&
     isPillStatusBar &&
-    (!isClassic || profile.launcherLayout.homePreset === 'bottom-row');
+    (!isClassic ||
+      profile.launcherLayout.homePreset === 'bottom-row' ||
+      profile.launcherLayout.homePreset === 'three-columns');
 
   const warmupWidgetVariant = showTopBriefing ? 'pill' : 'default';
   const warmupWidgetNode = useMemo(
@@ -1094,6 +1107,7 @@ function MoonDriveAppShell() {
   );
 
   const statusBarEnabled = profile.statusBarSettings.enabled !== false;
+  const showStatusBar = activeScreen === 'home' && !expandedWidget;
   const openCalendarHandler = profile.statusBarSettings.openCalendarOnClockClick
     ? handleToggleCalendarModal
     : undefined;
@@ -1192,7 +1206,7 @@ function MoonDriveAppShell() {
           data-adaptive={runtime.effective}
           className="relative w-full h-full flex flex-col md-shell overflow-hidden"
         >
-          {!isPillStatusBar && statusBarNode}
+          {!isPillStatusBar && showStatusBar && statusBarNode}
 
           <div
             className={`relative flex-1 min-h-0 flex overflow-hidden ${
@@ -1213,7 +1227,7 @@ function MoonDriveAppShell() {
             {dockPosition === 'left' && renderedDockNode}
 
             <div className="relative z-10 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-              {isPillStatusBar && activeScreen !== "map" && !(activeScreen === "home" && expandedWidget) && statusBarNode}
+              {isPillStatusBar && showStatusBar && statusBarNode}
               <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
               <ScreenTransition
                 activeScreen={activeScreen}
@@ -1323,6 +1337,7 @@ function MoonDriveAppShell() {
                   onUpdatePinnedContacts={updateDesktopContacts}
                   onUpdateAppsWidgetApps={updateDesktopApps}
                   onUpdateVehicleWidgetMetrics={updateDesktopMetrics}
+                  onUpdateTaxiBannerText={handleUpdateTaxiBannerText}
                 />
                   </div>
                 </div>

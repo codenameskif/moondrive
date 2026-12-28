@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Camera, Gauge, Navigation } from 'lucide-react';
+import { AlertTriangle, BatteryCharging, Camera, Gauge, Navigation, Thermometer } from 'lucide-react';
 import { DEFAULT_OBD_THRESHOLDS } from '../../data/defaults';
 import { CURRENCY_OPTIONS } from '../../data/settingsCatalog';
 import type {
@@ -17,10 +17,11 @@ import type {
  OsmRoadMatch,
  SafetySettings,
  SpeedUnitMode,
+ TempUnit,
  WidgetSize,
 } from '../../types/launcher';
 import { formatDriveDurationShort, getEcoStyleLabel } from '../../utils/longTripAssistant';
-import { evaluateObdMetricLevel } from '../../utils/obdDiagnostics';
+import { convTemp, evaluateObdMetricLevel, tempUnitLabel } from '../../utils/obdDiagnostics';
 import { formatNumber, t, useLang } from '../../utils/i18n';
 import {
  convertDistanceValue,
@@ -50,6 +51,8 @@ function formatHazardLabel(hz: OsmHazardAlert): string {
 interface SpeedTripWidgetProps {
  size: WidgetSize;
  widgetStyle?: HomeWidgetStyle;
+ taxiMode?: boolean;
+ tempUnit?: TempUnit;
  telemetry: CarTelemetry;
  canStatus: CanBusStatus;
  obdState?: ObdDiagnosticsState;
@@ -69,6 +72,8 @@ interface SpeedTripWidgetProps {
 export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  size,
  widgetStyle = 'compact',
+ taxiMode = false,
+ tempUnit = 'c',
  telemetry,
  canStatus,
  obdState,
@@ -199,9 +204,18 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  const alertsEnabled = safetySettings?.obdAlertsEnabled ?? true;
  const thresholds = safetySettings?.obdThresholds ?? DEFAULT_OBD_THRESHOLDS;
  const voltVal = telemetry.voltage12v ?? obdState?.values.volt ?? null;
+ const coolantValC =
+ typeof telemetry.coolantTempC === 'number' && Number.isFinite(telemetry.coolantTempC)
+ ? telemetry.coolantTempC
+ : typeof obdState?.values.coolant === 'number' && Number.isFinite(obdState.values.coolant)
+ ? obdState.values.coolant
+ : null;
+ const coolantDisplay =
+ coolantValC !== null ? `${Math.round(convTemp(coolantValC, tempUnit))}` : '—';
  const rpmLevel = evaluateObdMetricLevel('rpm', rpmValue, thresholds, alertsEnabled);
  const fuelLevel = evaluateObdMetricLevel('fuel', fuelPct, thresholds, alertsEnabled);
  const voltLevel = evaluateObdMetricLevel('voltage', voltVal, thresholds, alertsEnabled);
+ const coolantLevel = evaluateObdMetricLevel('coolant', coolantValC, thresholds, alertsEnabled);
  const textTone = (lvl: 'ok' | 'warn' | 'bad') =>
  lvl === 'bad'
  ? 'text-red-500'
@@ -394,8 +408,111 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  </>
  )}
 
- {/* COLUMN (1/3): Big Speed + RPM, Odometer, 12V + 3-col bottom summary */}
- {size === 'column' && (
+ {/* COLUMN (1/3): Taxi layout (Speed + Fuel/Distance/Cost + ОЖ & АКБ 12В) or standard column */}
+ {size === 'column' && taxiMode && (
+ <>
+ <div className="flex items-start justify-between gap-2 shrink-0">
+ <div className="flex-1 min-w-0">
+ <div className="flex items-baseline gap-2">
+ <span
+ className={`font-mono-tabular text-[5.25rem] sm:text-8xl font-bold leading-[0.84] tracking-tighter ${
+ isOverRoadLimit
+ ? 'text-red-500 dark:text-red-400'
+ : 'text-zinc-900 dark:text-zinc-100'
+ }`}
+ >
+ {speedValue !== null ? speedValue : '—'}
+ </span>
+ <span className="text-sm font-semibold text-zinc-500 dark:text-zinc-400">
+ {speedLabel}
+ </span>
+ </div>
+ <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1.5 truncate">
+ {speedSourceLabel}
+ {roadStreetName ? ` · ${roadStreetName}` : ''}
+ </div>
+ {(roadHazard || roadInTunnel) && (
+ <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 min-w-0 max-w-full">
+ {roadHazard?.kind === 'camera' ? (
+ <Camera className="w-3.5 h-3.5 shrink-0"/>
+ ) : (
+ <AlertTriangle className="w-3.5 h-3.5 shrink-0"/>
+ )}
+ <span className="truncate">
+ {roadHazard ? formatHazardLabel(roadHazard) : t('В тоннеле')}
+ </span>
+ </div>
+ )}
+ </div>
+ <div className="flex items-center gap-2 shrink-0">
+ {roadLimitDisplay !== null && (
+ <span
+ title={roadLimitTitle}
+ className={`w-10 h-10 rounded-full border-[3px] font-mono-tabular text-base font-bold flex items-center justify-center leading-none shrink-0 ${roadLimitRingClass}`}
+ >
+ {roadLimitDisplay}
+ </span>
+ )}
+ <WidgetSizeButton size={size} onCycle={onCycleSize} />
+ </div>
+ </div>
+
+ <div className="flex-1 min-h-0 flex flex-col justify-end gap-2">
+ <div className="grid grid-cols-3 gap-2 px-3 py-2.5 rounded-xl bg-zinc-100/85 dark:bg-white/[0.05] shrink-0">
+ <div className="min-w-0">
+ <div className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400 truncate">
+ {t('Топливо')}
+ </div>
+ <div className={`font-mono-tabular text-base sm:text-lg font-bold leading-tight mt-0.5 truncate ${textTone(fuelLevel)}`}>
+ {fuelPctText}
+ </div>
+ </div>
+ <div className="min-w-0 text-center">
+ <div className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400 truncate">
+ {t('Проехал')}
+ </div>
+ <div className="font-mono-tabular text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
+ {tripKmText}
+ </div>
+ </div>
+ <div className="min-w-0 text-right">
+ <div className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400 truncate">
+ {t('Потрачено')}
+ </div>
+ <div className="font-mono-tabular text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100 leading-tight mt-0.5 truncate">
+ {fuelCostText}
+ </div>
+ </div>
+ </div>
+
+ <div className="grid grid-cols-2 gap-2 shrink-0">
+ <div className="rounded-xl px-3 py-2.5 bg-cyan-500/[0.08] dark:bg-cyan-500/[0.11] min-w-0">
+ <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
+ <Thermometer className="w-3.5 h-3.5 shrink-0" />
+ <span className="truncate">{t('ОЖ')}</span>
+ </div>
+ <div className={`flex items-baseline gap-1 mt-1 font-mono-tabular font-bold leading-none ${coolantLevel === 'bad' ? 'text-red-500' : coolantLevel === 'warn' ? 'text-amber-500' : 'text-zinc-900 dark:text-zinc-100'}`}>
+ <span className="text-xl sm:text-2xl truncate">{coolantDisplay}</span>
+ <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{tempUnitLabel(tempUnit)}</span>
+ </div>
+ </div>
+
+ <div className="rounded-xl px-3 py-2.5 bg-emerald-500/[0.08] dark:bg-emerald-500/[0.11] min-w-0">
+ <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+ <BatteryCharging className="w-3.5 h-3.5 shrink-0" />
+ <span className="truncate">{t('АКБ 12В')}</span>
+ </div>
+ <div className={`flex items-baseline gap-1 mt-1 font-mono-tabular font-bold leading-none ${voltLevel === 'bad' ? 'text-red-500' : voltLevel === 'warn' ? 'text-amber-500' : 'text-zinc-900 dark:text-zinc-100'}`}>
+ <span className="text-xl sm:text-2xl truncate">{voltVal !== null ? voltVal.toFixed(1) : '—'}</span>
+ <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{t('В')}</span>
+ </div>
+ </div>
+ </div>
+ </div>
+ </>
+ )}
+
+ {size === 'column' && !taxiMode && (
  <>
  <div className="flex items-start justify-between gap-2 shrink-0">
  <div className="flex-1 min-w-0">

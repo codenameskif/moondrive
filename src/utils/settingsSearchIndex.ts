@@ -30,14 +30,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     category: 'view',
     categoryLabelKey: 'Экран',
     titleKey: 'Макет главного экрана',
-    keywords: 'home layout widgets preset колонки виджеты макет сетка главный',
-  },
-  {
-    id: 'view-widget-style',
-    category: 'view',
-    categoryLabelKey: 'Экран',
-    titleKey: 'Стилизация виджетов на главном экране',
-    keywords: 'widgets format style compact expanded cards виджеты формат стиль компактный расширенный карточки',
+    keywords: 'home layout widgets preset колонки виджеты макет сетка главный классика такси taxi banner плашка номер',
   },
   {
     id: 'view-bg',

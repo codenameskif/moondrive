@@ -1,6 +1,8 @@
 import React from 'react';
 import dragonDarkBgUrl from '../assets/images/dragon_final_dark_1798461033448.jpg';
 import dragonLightBgUrl from '../assets/images/dragon_light_final_1798461036000.jpg';
+import craneBgUrl from '../assets/images/crane_bg.webp';
+import kitsuneBgUrl from '../assets/images/kitsune_bg.webp';
 import type { BackgroundStyle } from '../types/launcher';
 
 interface LauncherBackgroundProps {
@@ -580,6 +582,55 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = React.memo(
               }`}
             />
             <div className="hidden dark:block pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(17,22,25,0.36)_0%,rgba(17,22,25,0)_22%,rgba(17,22,25,0.22)_68%,rgba(17,22,25,0.66)_100%)]" />
+          </>
+        )}
+      </div>
+    );
+  }
+
+  if (style === 'crane' || style === 'kitsune') {
+    const imgSrc = style === 'crane' ? craneBgUrl : kitsuneBgUrl;
+    const objectPos = style === 'crane' ? 'object-[54%_46%]' : 'object-[50%_24%]';
+    const flipClass = style === 'kitsune' ? '-scale-x-100' : '';
+
+    return (
+      <div
+        aria-hidden="true"
+        className="relative w-full h-full overflow-hidden bg-[#f2f2f0] dark:bg-[#0b1116]"
+      >
+        <img
+          src={imgSrc}
+          alt=""
+          referrerPolicy="no-referrer"
+          className={`w-full h-full object-cover ${objectPos} ${flipClass} select-none pointer-events-none ${
+            preview
+              ? 'opacity-92 dark:opacity-90'
+              : isDriving
+                ? 'opacity-36 dark:opacity-46'
+                : 'opacity-54 dark:opacity-68'
+          }`}
+        />
+        {preview ? (
+          <>
+            <div className="block dark:hidden pointer-events-none absolute inset-0 bg-[#f2f2f0]/14 bg-[radial-gradient(ellipse_at_center,rgba(11,17,22,0)_54%,rgba(11,17,22,0.28)_100%)]" />
+            <div className="hidden dark:block pointer-events-none absolute inset-0 bg-[#0b1116]/16 bg-[radial-gradient(ellipse_at_center,rgba(11,17,22,0)_52%,rgba(11,17,22,0.36)_100%)]" />
+          </>
+        ) : (
+          <>
+            {/* Light theme soft veil keeps dark text readable over the deep-ink artwork */}
+            <div
+              className={`block dark:hidden pointer-events-none absolute inset-0 ${
+                isDriving ? 'bg-[#f2f2f0]/44' : 'bg-[#f2f2f0]/28'
+              }`}
+            />
+            <div className="block dark:hidden pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(242,242,240,0.36)_0%,rgba(242,242,240,0.08)_26%,rgba(242,242,240,0.18)_70%,rgba(242,242,240,0.52)_100%)]" />
+            {/* Dark theme ink scrim matches dragon */}
+            <div
+              className={`hidden dark:block pointer-events-none absolute inset-0 ${
+                isDriving ? 'bg-[#0b1116]/54' : 'bg-[#0b1116]/34'
+              }`}
+            />
+            <div className="hidden dark:block pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(11,17,22,0.36)_0%,rgba(11,17,22,0)_24%,rgba(11,17,22,0.22)_68%,rgba(11,17,22,0.68)_100%)]" />
           </>
         )}
       </div>

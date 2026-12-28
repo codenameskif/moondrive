@@ -12,19 +12,15 @@ import {
   Info,
   Lock,
   MonitorOff,
-  Moon,
   Plane,
   Power,
   Radio,
   RefreshCw,
   RotateCw,
   Search,
-  Settings,
   Signal,
   Smartphone,
-  Sun,
   Trash2,
-  Volume2,
   Wifi,
   WifiOff,
   X,
@@ -48,7 +44,6 @@ import type {
   NativeWifiStateSnapshot,
   SystemCapabilities,
 } from '../types/nativeBridge';
-import { ToggleSlider } from './ToggleSlider';
 import { getNativeBridge } from '../utils/nativeBridge';
 import { ToggleTrack } from './ToggleSwitch';
 import { MoonSolid, SettingsSolid, SunSolid, VolumeSolid } from './icons/SolidIcons';
@@ -280,13 +275,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({
     onClose();
   };
 
-  const cycleThemeMode = () => {
-    const next: ThemeMode =
-      themeMode === 'auto-time' ? 'light' : themeMode === 'light' ? 'dark' : 'auto-time';
-    onThemeModeChange(next);
-  };
 
-  const nightStateLabel = isDark ? t('Вкл.') : t('Выкл.');
   const themeLabel =
     themeMode === 'auto-time' ? t('Авто тема') : themeMode === 'light' ? t('День') : t('Ночь');
 

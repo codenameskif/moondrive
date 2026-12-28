@@ -66,6 +66,8 @@ const VALID_BACKGROUND_STYLES: BackgroundStyle[] = [
   'horizon',
   'orbit',
   'dragon',
+  'crane',
+  'kitsune',
 ];
 const VALID_DOCK_POSITIONS: DockPosition[] = ['bottom', 'left', 'right'];
 const VALID_AUTOMATION_TRIGGERS: AutomationTriggerType[] = [
@@ -676,7 +678,7 @@ export function sanitizeLauncherSettings(
         const defaultMetrics = defaults.launcherLayout.vehicleWidgetMetrics ?? [
           'range',
           'fuelLiters',
-          'cabinTemp',
+          'coolant',
           'voltage',
         ];
         const raw = Array.isArray(input.launcherLayout?.vehicleWidgetMetrics)
@@ -705,6 +707,10 @@ export function sanitizeLauncherSettings(
         VALID_HOME_WIDGET_STYLES.includes(input.launcherLayout.homeWidgetStyle)
           ? input.launcherLayout.homeWidgetStyle
           : (defaults.launcherLayout.homeWidgetStyle ?? 'compact'),
+      taxiBannerText:
+        typeof input.launcherLayout?.taxiBannerText === 'string'
+          ? input.launcherLayout.taxiBannerText.replace(/[\r\n]+/g, ' ').trim().slice(0, 80)
+          : (defaults.launcherLayout.taxiBannerText ?? ''),
       homeWidgets,
       widgetSizes: (() => {
         const nextSizes = VALID_WIDGETS.reduce(

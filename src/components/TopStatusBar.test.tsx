@@ -161,11 +161,11 @@ describe('TopStatusBar skins and showOnlyActive', () => {
     const sysPill = header?.querySelector('[data-pill-group="system"]');
     expect(sysPill).toBeInTheDocument();
     expect(sysPill?.className).toContain('md-topbar-pill');
-    expect(sysPill?.className).toContain('h-[40px]');
+    expect(sysPill?.className).toContain('h-[44px]');
     const wifiBtn = screen.getByRole('button', { name: 'Wi-Fi' });
     expect(wifiBtn.className).toContain('rounded-full');
-    expect(wifiBtn.className).toContain('w-[28px]');
-    expect(wifiBtn.querySelector('svg')?.getAttribute('class')).toContain('w-4');
+    expect(wifiBtn.className).toContain('md-topbar-pill-badge');
+    expect(wifiBtn.querySelector('svg')?.getAttribute('class')).toContain('w-[18px]');
     expect(screen.getByRole('button', { name: 'Bluetooth' }).className).toContain('rounded-full');
   });
 

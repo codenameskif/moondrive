@@ -15,7 +15,6 @@ import type {
   EffectsMode,
   FontScaleIdx,
   HomeLayoutPreset,
-  HomeWidgetStyle,
   LauncherSettings,
   ThemeMode,
 } from "../../../../types/launcher";
@@ -158,16 +157,16 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
               [
                 {
                   id: 'bottom-row' as HomeLayoutPreset,
-                  title: t('Макет 1 · Три виджета внизу'),
+                  title: t('Классика'),
                   badge: t('По умолчанию'),
                   desc: t('Компактный ряд внизу экрана, верхняя часть свободна'),
-                  footer: t('Музыка · Погода с часами · Скорость'),
+                  footer: t('Музыка · Прогрев двигателя · Скорость'),
                 },
                 {
                   id: 'three-columns' as HomeLayoutPreset,
-                  title: t('Макет 2 · Три блока на экране'),
-                  desc: t('Три полноразмерные колонки на всю высоту экрана'),
-                  footer: t('Музыка · Погода с часами · Скорость'),
+                  title: t('Такси'),
+                  desc: t('Верхняя плашка с текстом или номером и три колонки'),
+                  footer: t('Музыка · Часы и погода · Скорость и топливо'),
                 },
               ] as Array<{
                 id: HomeLayoutPreset;
@@ -211,18 +210,20 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
                     {preset.desc}
                   </p>
-                  <div className="h-12 rounded-lg bg-white dark:bg-[#181818] p-1.5 grid grid-cols-3 grid-rows-2 gap-1">
+                  <div className="h-12 rounded-lg bg-white dark:bg-[#181818] p-1.5 grid grid-cols-3 grid-rows-[auto_1fr] gap-1">
                     {preset.id === 'bottom-row' ? (
                       <>
+                        <div className="col-span-3 h-4" />
                         <div className="col-start-1 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
                         <div className="col-start-2 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
                         <div className="col-start-3 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
                       </>
                     ) : (
                       <>
-                        <div className="col-start-1 row-span-2 rounded bg-zinc-200 dark:bg-zinc-600" />
-                        <div className="col-start-2 row-span-2 rounded bg-zinc-200 dark:bg-zinc-600" />
-                        <div className="col-start-3 row-span-2 rounded bg-zinc-200 dark:bg-zinc-600" />
+                        <div className="col-span-3 h-2.5 rounded bg-zinc-200 dark:bg-zinc-600" />
+                        <div className="col-start-1 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
+                        <div className="col-start-2 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
+                        <div className="col-start-3 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
                       </>
                     )}
                   </div>
@@ -234,83 +235,33 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
             })}
           </div>
 
-          <div className="pt-1 space-y-2">
-            <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-              {t('Стилизация виджетов на главном экране')}
+          {settings.launcherLayout.homePreset === 'three-columns' && (
+            <div className="pt-1 space-y-1.5">
+              <label
+                htmlFor="taxi-banner-text-input"
+                className="block text-xs font-medium text-zinc-600 dark:text-zinc-400"
+              >
+                {t('Текст или номер на плашке')}
+              </label>
+              <input
+                id="taxi-banner-text-input"
+                type="text"
+                maxLength={80}
+                value={settings.launcherLayout.taxiBannerText ?? ''}
+                onChange={(e) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    launcherLayout: {
+                      ...p.launcherLayout,
+                      taxiBannerText: e.target.value,
+                    },
+                  }))
+                }
+                placeholder={t('+7 999 000-00-00 или название')}
+                className="w-full h-11 px-3.5 rounded-xl bg-zinc-50 dark:bg-[#1E1E1E] border border-zinc-200/80 dark:border-white/[0.08] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-[var(--accent-color)]"
+              />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {(
-                [
-                  {
-                    id: 'compact' as HomeWidgetStyle,
-                    title: t('Компактный формат'),
-                    desc: t('Плотная сетка и лаконичные карточки с главным значением'),
-                    hint: t('По умолчанию · минимум отступов'),
-                  },
-                  {
-                    id: 'expanded' as HomeWidgetStyle,
-                    title: t('Расширенный формат'),
-                    desc: t('Крупные скруглённые карточки, больше деталей и лёгкая глубина'),
-                    hint: t('Увеличенный блок · доп. метрики'),
-                  },
-                ] as Array<{
-                  id: HomeWidgetStyle;
-                  title: string;
-                  desc: string;
-                  hint: string;
-                }>
-              ).map((styleOption) => {
-                const currentStyle = settings.launcherLayout.homeWidgetStyle ?? 'compact';
-                const selected = currentStyle === styleOption.id;
-                return (
-                  <button
-                    key={styleOption.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() =>
-                      onUpdateSettings((p) => ({
-                        ...p,
-                        launcherLayout: { ...p.launcherLayout, homeWidgetStyle: styleOption.id },
-                      }))
-                    }
-                    className={`p-3.5 rounded-xl text-left cursor-pointer car-transition space-y-2.5 ${
-                      selected
-                        ? 'bg-zinc-100 dark:bg-[#262626]'
-                        : 'bg-zinc-50/90 dark:bg-[#1E1E1E] hover:bg-zinc-100/70 dark:hover:bg-[#252525]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                        {styleOption.title}
-                      </span>
-                      {selected && <CheckCircle2 className="w-4 h-4 text-[var(--accent-color)] shrink-0" />}
-                    </div>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
-                      {styleOption.desc}
-                    </p>
-                    <div className="h-12 rounded-lg bg-white dark:bg-[#181818] p-1.5 flex items-end gap-1.5">
-                      {styleOption.id === 'compact' ? (
-                        <>
-                          <div className="flex-1 h-5 rounded-md bg-zinc-200 dark:bg-zinc-600" />
-                          <div className="flex-1 h-5 rounded-md bg-zinc-200 dark:bg-zinc-600" />
-                          <div className="flex-1 h-5 rounded-md bg-zinc-200 dark:bg-zinc-600" />
-                        </>
-                      ) : (
-                        <>
-                          <div className="flex-1 h-8 rounded-xl bg-zinc-200 dark:bg-zinc-600 shadow-xs" />
-                          <div className="flex-1 h-8 rounded-xl bg-zinc-200 dark:bg-zinc-600 shadow-xs" />
-                          <div className="flex-1 h-8 rounded-xl bg-zinc-200 dark:bg-zinc-600 shadow-xs" />
-                        </>
-                      )}
-                    </div>
-                    <div className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate">
-                      {styleOption.hint}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          )}
 
         </div>
 
@@ -323,14 +274,24 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
           {(() => {
             const bgOptions = [
               {
-                id: 'orbit' as BackgroundStyle,
-                title: t('Орбита'),
-                desc: t('Сферические орбиты и спутники'),
-              },
-              {
                 id: 'dragon' as BackgroundStyle,
                 title: t('Дракон'),
                 desc: t('Тушь, волны и коралловый акцент'),
+              },
+              {
+                id: 'kitsune' as BackgroundStyle,
+                title: t('Кицунэ'),
+                desc: t('Девятихвостая лиса, Фудзи и тории'),
+              },
+              {
+                id: 'crane' as BackgroundStyle,
+                title: t('Журавль'),
+                desc: t('Сакура, Фудзи и красное солнце'),
+              },
+              {
+                id: 'orbit' as BackgroundStyle,
+                title: t('Орбита'),
+                desc: t('Сферические орбиты и спутники'),
               },
               {
                 id: 'aero' as BackgroundStyle,

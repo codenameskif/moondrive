@@ -172,16 +172,28 @@ export function applyHomeLayoutPreset(
   layout: LauncherLayout,
   preset: HomeLayoutPreset,
 ): LauncherLayout {
-  const presetSize: WidgetSize = preset === 'three-columns' ? 'column' : 'compact';
+  if (preset === 'three-columns') {
+    return {
+      ...layout,
+      homePreset: preset,
+      homeWidgets: ['media', 'clock_weather', 'speed_trip'],
+      widgetSizes: {
+        ...layout.widgetSizes,
+        media: 'column',
+        clock_weather: 'column',
+        speed_trip: 'column',
+      },
+    };
+  }
   return {
     ...layout,
     homePreset: preset,
-    homeWidgets: ['media', 'clock_weather', 'speed_trip'],
+    homeWidgets: ['media', 'engine_warmup', 'speed_trip'],
     widgetSizes: {
       ...layout.widgetSizes,
-      media: presetSize,
-      clock_weather: presetSize,
-      speed_trip: presetSize,
+      media: 'compact',
+      engine_warmup: 'compact',
+      speed_trip: 'compact',
     },
   };
 }

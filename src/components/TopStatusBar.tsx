@@ -190,14 +190,14 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
   const barStyle = statusBarSettings?.style ?? 'pill';
   const isPill = barStyle === 'pill';
   const showOnlyActive = statusBarSettings?.showOnlyActive ?? false;
-  const iconSizeClass = isPill ? 'w-4 h-4' : 'w-3.5 h-3.5';
-  const iconBtnSizeClass = isPill ? 'w-[28px] h-[28px]' : 'w-7 h-7';
-  const iconBtnHeightClass = isPill ? 'h-[28px] px-1.5' : 'h-7 px-1.5';
-  const sysTextClass = isPill ? 'text-xs' : 'text-[11px]';
-  const weatherTextClass = isPill ? 'text-xs' : 'text-xs';
-  const obdTextClass = isPill ? 'text-xs' : 'text-xs';
-  const clockTextClass = isPill ? 'text-sm sm:text-base' : 'text-sm sm:text-base';
-  const satIconClass = isPill ? 'w-3.5 h-3.5' : 'w-3 h-3';
+  const iconSizeClass = isPill ? 'w-[18px] h-[18px]' : 'w-3.5 h-3.5';
+  const iconBtnSizeClass = isPill ? 'md-topbar-pill-badge' : 'w-7 h-7';
+  const iconBtnHeightClass = isPill ? 'h-8 px-2' : 'h-7 px-1.5';
+  const sysTextClass = isPill ? 'text-[13px]' : 'text-[11px]';
+  const weatherTextClass = isPill ? 'text-[13px]' : 'text-xs';
+  const obdTextClass = isPill ? 'text-[13px]' : 'text-xs';
+  const clockTextClass = isPill ? 'text-[15px] sm:text-base' : 'text-sm sm:text-base';
+  const satIconClass = isPill ? 'w-4 h-4' : 'w-3 h-3';
   const clock = useNow(showSeconds ? 1000 : 60_000);
   const timeFormat = statusBarSettings?.timeFormat ?? 'auto';
   const dateDisplay = statusBarSettings?.dateDisplay ?? 3;
@@ -741,7 +741,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
   const systemNode = hasSystemContent ? (
     <div
       className={`flex items-center shrink-0 ${
-        isPill ? 'gap-1 sm:gap-1.5' : 'gap-0.5 sm:gap-1'
+        isPill ? 'gap-1.5 sm:gap-2' : 'gap-0.5 sm:gap-1'
       }`}
     >
       {demoTripActive && (
@@ -767,7 +767,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
           aria-label={canOpenCalendar ? t('Открыть календарь') : undefined}
           aria-expanded={canOpenCalendar ? calendarOpen : undefined}
           title={canOpenCalendar ? t('Календарь') : undefined}
-          className={`${isPill ? 'h-[28px]' : 'h-7'} flex items-center gap-2 whitespace-nowrap car-transition ${
+          className={`${isPill ? 'h-8' : 'h-7'} flex items-center gap-2 whitespace-nowrap car-transition ${
             systemVisibleIds.length > 0 || Boolean(demoTripActive)
               ? isPill
                 ? 'pl-3 pr-2 ml-0.5 border-l border-zinc-900/10 dark:border-white/15 rounded-r-full'
@@ -825,7 +825,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
             {hasObdMetrics && (
               <div
                 data-pill-group="obd"
-                className="md-topbar-pill h-[40px] px-3.5 rounded-full flex items-center shrink-0 max-w-full overflow-hidden"
+                className="md-topbar-pill h-[44px] px-4 rounded-full flex items-center shrink-0 max-w-full overflow-hidden"
               >
                 {obdNode}
               </div>
@@ -835,7 +835,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
           hasObdMetrics && (
             <div
               data-pill-group="obd"
-              className="md-topbar-pill h-[40px] px-3.5 rounded-full flex items-center min-w-0 max-w-full overflow-hidden"
+              className="md-topbar-pill h-[44px] px-4 rounded-full flex items-center min-w-0 max-w-full overflow-hidden"
             >
               {obdNode}
             </div>
@@ -845,7 +845,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
         {hasSystemContent && (
           <div
             data-pill-group="system"
-            className="md-topbar-pill h-[40px] pl-[6px] pr-2.5 rounded-full flex items-center shrink-0 max-w-full overflow-x-auto no-scrollbar"
+            className="md-topbar-pill h-[44px] pl-[6px] pr-2 rounded-full flex items-center shrink-0 max-w-full overflow-x-auto no-scrollbar"
           >
             {systemNode}
           </div>
