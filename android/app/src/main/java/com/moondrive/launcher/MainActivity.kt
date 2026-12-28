@@ -20,6 +20,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.ViewGroup
+import android.view.KeyEvent
 import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
 import android.webkit.JsPromptResult
@@ -62,6 +63,7 @@ import com.moondrive.launcher.system.DeviceFeatureChecker
 import com.moondrive.launcher.system.HeadUnitMcuMonitor
 import com.moondrive.launcher.system.NativeLightSensorController
 import com.moondrive.launcher.system.NativeLocationController
+import com.moondrive.launcher.system.AutomotiveLifecycle
 import com.moondrive.launcher.system.NativePhoneController
 import com.moondrive.launcher.system.PermissionManager
 import com.moondrive.launcher.system.SystemAudioController
@@ -84,11 +86,60 @@ class MainActivity : AppCompatActivity() {
     private var webViewDestroyed = false
     private var uiReady = false
     private var hostResumed = false
+    private val automotiveLifecycle = AutomotiveLifecycle()
+    private val observedMediaKeys = Collections.synchronizedSet(mutableSetOf<Int>())
+    @Volatile private var lastUiHeartbeatMs = 0L
+    @Volatile private var heartbeatMisses = 0
+    private var heartbeatWarned = false
+    private val heartbeatCheck = object : Runnable {
+        override fun run() {
+            if (!coreReady || !automotiveLifecycle.active || !uiReady || webViewDestroyed || recoveryView != null) return
+            val age = android.os.SystemClock.elapsedRealtime() - lastUiHeartbeatMs
+            if (age > 90_000L && !heartbeatWarned) {
+                heartbeatWarned = true
+                heartbeatMisses++
+                systemEventLog.recordInternalOnly(
+                    level = SystemEventLog.LEVEL_WARN, category = "system", code = "WEBVIEW_HEARTBEAT_MISSED",
+                    operation = "uiHeartbeat", status = BridgeResult.STATUS_ERROR,
+                    message = "WebView UI heartbeat absent for more than 90 seconds",
+                )
+            }
+            mainUiHandler.postDelayed(this, 30_000L)
+        }
+    }
+    private fun resetHeartbeat() {
+        mainUiHandler.removeCallbacks(heartbeatCheck)
+        lastUiHeartbeatMs = android.os.SystemClock.elapsedRealtime()
+        heartbeatWarned = false
+        if (automotiveLifecycle.active && uiReady && !webViewDestroyed) mainUiHandler.postDelayed(heartbeatCheck, 30_000L)
+    }
+
+    private fun getAutomotiveStateJson(): JSONObject = JSONObject().apply {
+        put("schemaVersion", 1)
+        put("active", automotiveLifecycle.active && !webViewDestroyed && recoveryView == null)
+        put("hostResumed", automotiveLifecycle.hostResumed)
+        put("screenInteractive", automotiveLifecycle.screenInteractive)
+        put("mcuSleeping", automotiveLifecycle.mcuSleeping)
+        put("transitions", automotiveLifecycle.transitions)
+        put("wakeCount", automotiveLifecycle.wakeCount)
+        put("lastReason", automotiveLifecycle.lastReason)
+        put("heartbeatMisses", heartbeatMisses)
+        put("observedMediaKeys", org.json.JSONArray(synchronized(observedMediaKeys) { observedMediaKeys.map { KeyEvent.keyCodeToString(it) } }))
+        put("rawCanAvailable", false)
+        if (lastUiHeartbeatMs > 0) put("heartbeatAgeMs", (android.os.SystemClock.elapsedRealtime() - lastUiHeartbeatMs).coerceAtLeast(0))
+        if (::mcuMonitor.isInitialized) put("mcu", mcuMonitor.getSnapshotJson())
+        if (::locationController.isInitialized) put("gps", locationController.getQualityJson())
+        if (::eventDispatcher.isInitialized) put("bridgeQueue", eventDispatcher.getQueueStats())
+        if (::obdManager.isInitialized) put("obdConnected", obdManager.getStatusJson().optBoolean("connected"))
+        if (::bleTpmsManager.isInitialized) put("tpmsConnected", bleTpmsManager.getStatusJson().optBoolean("connected"))
+        if (::bluetoothController.isInitialized) put("bluetoothProfiles", bluetoothController.getProfilesStatusJson())
+        if (::wakeLockController.isInitialized) put("wakeLockHeld", wakeLockController.isActive())
+    }
     private var recoveryView: AdaptiveRecoveryView? = null
     private var appsRefreshRunning = false
     private var appsRefreshPending = false
     private val startupTimeout = Runnable {
-        if (hostResumed && !uiReady && recoveryView == null && !isFinishing && !isDestroyed) {
+        if (automotiveLifecycle.active && !uiReady && recoveryView == null && !isFinishing && !isDestroyed) {
             registerAdaptiveFailure()
             showAdaptiveRecovery()
         }
@@ -535,34 +586,21 @@ class MainActivity : AppCompatActivity() {
         mcuMonitor = HeadUnitMcuMonitor(
             context = this,
             onSleepStateChanged = { sleeping ->
-                val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                if (sleeping) {
-                    if (prefs.getBoolean(PREF_AUTO_PAUSE_ON_SLEEP, true)) {
-                        mediaController.pauseIfPlaying()
+                if (coreReady && !isFinishing && !isDestroyed) {
+                    val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    if (sleeping) {
+                        mediaController.clearSleepResume()
+                        if (prefs.getBoolean(PREF_AUTO_PAUSE_ON_SLEEP, true)) mediaController.pauseIfPlaying()
                     }
-                } else {
-                    if (::obdManager.isInitialized) obdManager.onWakeFromSleep()
-                    if (::bleTpmsManager.isInitialized) bleTpmsManager.onWakeFromSleep()
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed && hostResumed) {
-                            if (::bluetoothController.isInitialized) bluetoothController.start()
-                            if (::locationController.isInitialized) {
-                                locationController.syncRegistration(force = true)
-                                locationController.pushCurrentState()
-                            }
-                            pushHardwareStateSync()
-                        }
-                    }
-                    if (prefs.getBoolean(PREF_AUTO_RESUME_ON_WAKE, false)) {
-                        mediaController.resumeIfPausedBySleep()
+                    reconcileAutomotiveState("mcu_sleep", sleeping = sleeping)
+                    if (!sleeping) {
+                        if (prefs.getBoolean(PREF_AUTO_RESUME_ON_WAKE, false)) mediaController.resumeIfPausedBySleep()
+                        else mediaController.clearSleepResume()
                     }
                 }
             },
-            onAccStateChanged = { accOn ->
-                if (accOn) {
-                    if (::obdManager.isInitialized) obdManager.onWakeFromSleep()
-                    if (::bleTpmsManager.isInitialized) bleTpmsManager.onWakeFromSleep()
-                }
+            onScreenStateChanged = { interactive ->
+                if (coreReady && !isFinishing && !isDestroyed) reconcileAutomotiveState("screen", screen = interactive)
             },
         ) { snapshot ->
             if (isTrustedOriginLoaded) {
@@ -631,6 +669,11 @@ class MainActivity : AppCompatActivity() {
             onOpenPermissionSettings = { key, reqId -> launchSpecialPermissionSettings(key, reqId) },
             onRequestDefaultLauncher = { reqId -> requestHomeLauncherRoleOrChooser(reqId) },
             onUiReady = { onAdaptiveUiReady() },
+            onUiHeartbeat = {
+                lastUiHeartbeatMs = android.os.SystemClock.elapsedRealtime()
+                heartbeatWarned = false
+            },
+            automotiveStateProvider = { getAutomotiveStateJson() },
             onAppsRefresh = { refreshInstalledApps() },
         )
 
@@ -639,13 +682,13 @@ class MainActivity : AppCompatActivity() {
 
         obdManager.start()
         bleTpmsManager.start()
+        obdManager.onHostPause()
+        bleTpmsManager.onHostPause()
         bluetoothController.start()
         headUnitBtBridge.start()
         mcuMonitor.start()
         anrWatchdog.start()
         mediaController.start()
-        locationController.start()
-        lightSensorController.start()
         phoneController.start()
 
         systemEventLog.record(
@@ -659,6 +702,19 @@ class MainActivity : AppCompatActivity() {
 
         updateTrustedOriginState(ENTRY_URL, webView)
         webView.loadUrl(ENTRY_URL)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && event.keyCode in setOf(
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE,
+            )) {
+            observedMediaKeys.add(event.keyCode)
+        }
+        // Observe only events delivered to the Activity; Android keeps ownership
+        // of media/volume routing. Do not swallow or simulate steering buttons.
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -684,56 +740,76 @@ class MainActivity : AppCompatActivity() {
         audioController.register()
         brightnessController.registerObserver()
         capabilitiesProvider.registerReceivers()
-        obdManager.start()
-        bleTpmsManager.start()
         bluetoothController.start()
         headUnitBtBridge.start()
         mcuMonitor.start()
         anrWatchdog.start()
-        anrWatchdog.setForegroundActive(true)
-        locationController.syncRegistration()
-        lightSensorController.start()
         phoneController.start()
         registerPackageReceiver()
+    }
+
+    private fun reconcileAutomotiveState(
+        reason: String,
+        screen: Boolean = automotiveLifecycle.screenInteractive,
+        sleeping: Boolean = automotiveLifecycle.mcuSleeping,
+        force: Boolean = false,
+    ) {
+        if (!coreReady) return
+        val changed = automotiveLifecycle.update(hostResumed, screen, sleeping, reason)
+        if (!changed && !force) return
+        val active = automotiveLifecycle.active && recoveryView == null && !webViewDestroyed
+        if (uiReady && !webViewDestroyed) {
+            eventDispatcher.dispatch("moondrive:lifecycle", JSONObject().put("foreground", active).put("reason", reason))
+        }
+        resetHeartbeat()
+        appUpdateController.setHostActive(active)
+        wakeLockController.setHostActive(active, window)
+        anrWatchdog.setForegroundActive(active)
+        if (active) {
+            webView.onResume()
+            obdManager.onHostResume()
+            bleTpmsManager.onHostResume()
+            mediaController.refreshOnResume()
+            locationController.setHostActive(true)
+            locationController.pushCurrentState()
+            bluetoothController.start()
+            lightSensorController.start()
+            lightSensorController.pushCurrentState()
+            phoneController.refreshOnResume()
+            pushHardwareStateSync()
+            if (uiReady) {
+                refreshInstalledApps()
+                maybeAutoRequestRuntimePermissions()
+            } else scheduleAdaptiveTimeout()
+        } else {
+            mainUiHandler.removeCallbacks(startupTimeout)
+            if (!webViewDestroyed) webView.onPause()
+            obdManager.onHostPause()
+            bleTpmsManager.onHostPause()
+            bluetoothController.stopDiscovery()
+            locationController.stop()
+            lightSensorController.stop()
+        }
+        systemEventLog.recordInternalOnly(
+            level = SystemEventLog.LEVEL_INFO, category = "system", code = "AUTOMOTIVE_LIFECYCLE",
+            operation = reason, status = BridgeResult.STATUS_SUCCESS,
+            message = if (active) "Automotive Core: active" else "Automotive Core: suspended",
+        )
     }
 
     override fun onResume() {
         super.onResume()
         hostResumed = true
         if (!coreReady) return
-        if (!webViewDestroyed) webView.onResume()
-        if (uiReady && recoveryView == null) {
-            eventDispatcher.dispatch("moondrive:lifecycle", JSONObject().put("foreground", true))
-        } else scheduleAdaptiveTimeout()
-        obdManager.onHostResume()
-        bleTpmsManager.onHostResume()
-        anrWatchdog.setForegroundActive(true)
-        wakeLockController.reacquireIfNeeded(window)
         recheckPermissionsAfterSettings()
-        if (::appUpdateController.isInitialized) {
-            appUpdateController.onHostResume()
-        }
-        mediaController.refreshOnResume()
-        locationController.syncRegistration(force = true)
-        locationController.pushCurrentState()
-        bluetoothController.start()
-        lightSensorController.start()
-        lightSensorController.pushCurrentState()
-        phoneController.refreshOnResume()
-        pushHardwareStateSync()
-        if (uiReady) refreshInstalledApps()
+        reconcileAutomotiveState("android_resume", mcuMonitor.isScreenInteractive(), mcuMonitor.getSleepState() == "sleeping")
+        if (automotiveLifecycle.active && ::appUpdateController.isInitialized) appUpdateController.onHostResume()
     }
 
     override fun onPause() {
         hostResumed = false
         mainUiHandler.removeCallbacks(startupTimeout)
-        if (!coreReady) { super.onPause(); return }
-        if (uiReady && !webViewDestroyed) eventDispatcher.dispatch("moondrive:lifecycle", JSONObject().put("foreground", false))
-        if (!webViewDestroyed) webView.onPause()
-        anrWatchdog.setForegroundActive(false)
-        wakeLockController.releaseOnPauseOrStop(window, isFinishing)
-        obdManager.onHostPause()
-        bleTpmsManager.onHostPause()
+        if (coreReady) reconcileAutomotiveState("android_pause")
         super.onPause()
     }
 
@@ -745,7 +821,7 @@ class MainActivity : AppCompatActivity() {
         brightnessController.unregisterObserver()
         capabilitiesProvider.unregisterReceivers()
         headUnitBtBridge.stop()
-        mcuMonitor.stop()
+        // Keep the low-rate MCU monitor registered while the Activity is stopped.
         lightSensorController.stop()
         // Keep the package receiver until destroy so background installs invalidate icons.
         super.onStop()
@@ -796,6 +872,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        mainUiHandler.removeCallbacks(heartbeatCheck)
         mainUiHandler.removeCallbacks(startupTimeout)
         recoveryView?.dispose()
         if (!coreReady) {
@@ -821,6 +898,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         wakeLockController.releaseAll(window)
+        wakeLockController.detachCrashSafetyHandler()
         obdManager.release()
         bleTpmsManager.release()
         bluetoothController.release()
@@ -1062,7 +1140,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun scheduleAdaptiveTimeout() {
         mainUiHandler.removeCallbacks(startupTimeout)
-        if (hostResumed && !uiReady && recoveryView == null && !webViewDestroyed) {
+        if (automotiveLifecycle.active && !uiReady && recoveryView == null && !webViewDestroyed) {
             mainUiHandler.postDelayed(startupTimeout, 25_000L)
         }
     }
@@ -1070,20 +1148,24 @@ class MainActivity : AppCompatActivity() {
     private fun onAdaptiveUiReady() {
         if (uiReady || recoveryView != null || webViewDestroyed || isFinishing || isDestroyed) return
         uiReady = true
+        resetHeartbeat()
         mainUiHandler.removeCallbacks(startupTimeout)
         eventDispatcher.flushPending()
-        eventDispatcher.dispatch("moondrive:lifecycle", JSONObject().put("foreground", hostResumed))
+        eventDispatcher.dispatch("moondrive:lifecycle", JSONObject().put("foreground", automotiveLifecycle.active))
         pushPermissionsSync()
         pushHardwareStateSync()
         locationController.pushCurrentState()
         lightSensorController.pushCurrentState()
-        refreshInstalledApps()
-        maybeAutoRequestRuntimePermissions()
+        if (automotiveLifecycle.active) {
+            refreshInstalledApps()
+            maybeAutoRequestRuntimePermissions()
+        }
     }
 
     private fun destroyAdaptiveWebView() {
         if (webViewDestroyed || !::webView.isInitialized) return
         webViewDestroyed = true
+        mainUiHandler.removeCallbacks(heartbeatCheck)
         uiReady = false
         mainUiHandler.removeCallbacks(startupTimeout)
         if (::eventDispatcher.isInitialized) eventDispatcher.detach()
@@ -1097,6 +1179,7 @@ class MainActivity : AppCompatActivity() {
         if (recoveryView != null || isFinishing || isDestroyed) return
         mainUiHandler.removeCallbacks(startupTimeout)
         destroyAdaptiveWebView()
+        if (coreReady) reconcileAutomotiveState("webview_recovery", force = true)
         if (::wakeLockController.isInitialized) wakeLockController.releaseOnError("adaptive_recovery")
         val nativeView = AdaptiveRecoveryView(this, appsExecutor) {
             getSharedPreferences("moondrive_adaptive_recovery", MODE_PRIVATE).edit().clear().apply()
@@ -1688,6 +1771,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageStarted(view, url, favicon)
                 updateTrustedOriginState(url, view)
                 uiReady = false
+                mainUiHandler.removeCallbacks(heartbeatCheck)
                 eventDispatcher.markPageLoading()
                 scheduleAdaptiveTimeout()
                 if (!isTrustedOriginLoaded) {

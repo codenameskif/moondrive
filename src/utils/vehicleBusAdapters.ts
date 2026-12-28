@@ -23,22 +23,30 @@ function finiteOrUndefined(val: unknown): number | undefined {
   return typeof val === 'number' && Number.isFinite(val) ? val : undefined;
 }
 
-function resolveTelemetrySource(
+/**
+ * Transport adapters publish through one read-only typed VehicleBus. Extend the
+ * registry for supported hardware rather than guessing undocumented MCU frames.
+ */
+export const VEHICLE_TRANSPORT_ADAPTERS = {
+  'demo-emu': BUS_SOURCES.demo,
+  'can-ws': BUS_SOURCES.canbox,
+  'android-bridge': BUS_SOURCES.mcu,
+  'obd-serial': BUS_SOURCES.obd,
+  'obd-ble': BUS_SOURCES.obd,
+  'obd-wifi': BUS_SOURCES.obd,
+} satisfies Record<Exclude<CanBusStatus['source'], 'disconnected'>, VehicleSource>;
+
+export function resolveTelemetrySource(
   canStatus: CanBusStatus,
   obdState?: ObdDiagnosticsState | null,
 ): VehicleSource | null {
   if (obdState?.demo || canStatus.source === 'demo-emu') return BUS_SOURCES.demo;
-  if (!canStatus.connected) return null;
-  if (canStatus.source === 'can-ws') return BUS_SOURCES.canbox;
-  if (canStatus.source === 'android-bridge') return BUS_SOURCES.mcu;
-  if (
-    canStatus.source === 'obd-serial' ||
-    canStatus.source === 'obd-ble' ||
-    canStatus.source === 'obd-wifi'
-  ) {
+  if (!canStatus.connected || canStatus.source === 'disconnected') return null;
+  // Native ELM327 SPP historically uses the android-bridge identifier.
+  if (canStatus.source === 'android-bridge' && /(?:ELM|SPP|OBD)/i.test(canStatus.adapterName ?? '')) {
     return BUS_SOURCES.obd;
   }
-  return BUS_SOURCES.obd;
+  return VEHICLE_TRANSPORT_ADAPTERS[canStatus.source] ?? null;
 }
 
 function hasAnyValidTire(tires: CarTelemetry['tiresBar']): boolean {
@@ -199,6 +207,9 @@ export function publishMcuStateToBus(
   nowMs: number = Date.now(),
 ): void {
   if (!mcu) return;
+  if (mcu.accPowered === null) bus.clearSourceKey(BUS_SOURCES.mcu.id, 'ignition', nowMs);
+  if (mcu.headlightsOn === null) bus.clearSourceKey(BUS_SOURCES.mcu.id, 'headlightsOn', nowMs);
+  if (mcu.reverseGear === null) bus.clearSourceKey(BUS_SOURCES.mcu.id, 'reverseGear', nowMs);
   bus.publishMany(
     BUS_SOURCES.mcu,
     {

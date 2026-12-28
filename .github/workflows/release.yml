@@ -72,6 +72,9 @@ jobs:
       - name: Check responsive layout (required before APK)
         run: npm run check:responsive
 
+      - name: Check Automotive Core lifecycle (required before APK)
+        run: npm run check:automotive
+
       - name: Upload responsive diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -94,6 +97,12 @@ jobs:
 
       - name: Install Android SDK components
         run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Run Android unit tests and lint
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest lintDebug
 
       - name: Build and verify signed release APK
         env:

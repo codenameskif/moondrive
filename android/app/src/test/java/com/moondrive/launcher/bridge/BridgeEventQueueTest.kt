@@ -10,6 +10,8 @@ class BridgeEventQueueTest {
         q.offer("moondrive:operation", "one")
         q.offer("moondrive:gps", "new")
         q.offer("moondrive:operation", "two")
+        assertEquals(1L, q.stats().coalesced)
+        assertEquals(3, q.stats().peak)
         assertEquals(listOf("one", "new", "two"), q.drain(16).map { it.payload })
     }
 
@@ -19,6 +21,7 @@ class BridgeEventQueueTest {
         q.offer("moondrive:gps", "b")
         q.offer("moondrive:operation", "c")
         q.offer("moondrive:operation", "d")
+        assertEquals(1L, q.stats().dropped)
         assertEquals(listOf("a", "c"), q.drain(2).map { it.payload })
         assertTrue(q.hasEvents())
         q.clear()

@@ -219,41 +219,63 @@ class NativeMediaController(
     }
 
     @Volatile
-    private var pausedBySleep = false
+    private var sleepToken: MediaSession.Token? = null
+    @Volatile private var sleepTrack: String? = null
+    @Volatile private var sleepOemPackage: String? = null
 
     fun isConnected(): Boolean = lastSnapshot.optBoolean("active", false)
 
+    private fun trackIdentity(controller: MediaController): String {
+        val meta = controller.metadata
+        return listOf(MediaMetadata.METADATA_KEY_MEDIA_ID, MediaMetadata.METADATA_KEY_TITLE,
+            MediaMetadata.METADATA_KEY_ARTIST).joinToString("|") { meta?.getString(it).orEmpty() }
+    }
+
     fun pauseIfPlaying(): Boolean {
+        if (sleepToken != null || sleepOemPackage != null) return false
         val ctrl = activeController
         if (ctrl != null && isPlaybackPlaying(ctrl.playbackState)) {
-            mediaControl("pause", null)
-            pausedBySleep = true
+            val result = controlSpecificController(ctrl, "pause", null)
+            if (result.optString("status") == BridgeResult.STATUS_SUCCESS) {
+                sleepToken = ctrl.sessionToken
+                sleepTrack = trackIdentity(ctrl)
+                return true
+            }
+            return false
+        }
+        val oem = headUnitBtBridge?.getActivePackageName()
+        if (oem != null && headUnitBtBridge?.pauseIfPlaying() == true) {
+            sleepOemPackage = oem
             return true
         }
-        if (headUnitBtBridge?.pauseIfPlaying() == true) {
-            pausedBySleep = true
-            return true
+        // A global pause may be useful but cannot safely be auto-resumed:
+        // the active player may be different by the time ACC wakes.
+        return audioManager?.isMusicActive == true && dispatchSystemMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+    }
+
+    fun resumeIfPausedBySleep(): Boolean {
+        val token = sleepToken
+        val track = sleepTrack
+        val oem = sleepOemPackage
+        sleepToken = null
+        sleepTrack = null
+        sleepOemPackage = null
+        val ctrl = activeController
+        if (token != null && ctrl != null && ctrl.sessionToken == token && ctrl.playbackState?.state == PlaybackState.STATE_PAUSED &&
+            trackIdentity(ctrl) == track) {
+            return controlSpecificController(ctrl, "play", null).optString("status") == BridgeResult.STATUS_SUCCESS
         }
-        if (audioManager?.isMusicActive == true) {
-            dispatchSystemMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
-            pausedBySleep = true
-            return true
+        if (token == null && oem != null && ctrl == null && headUnitBtBridge?.getActivePackageName() == oem) {
+            return headUnitBtBridge?.resumeIfPausedBySleep() == true
         }
         return false
     }
 
-    fun resumeIfPausedBySleep(): Boolean {
-        if (!pausedBySleep) return false
-        pausedBySleep = false
-        val ctrl = activeController
-        if (ctrl != null) {
-            mediaControl("play", null)
-            return true
-        }
-        if (headUnitBtBridge?.resumeIfPausedBySleep() == true) {
-            return true
-        }
-        return dispatchSystemMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+    fun clearSleepResume() {
+        sleepToken = null
+        sleepTrack = null
+        sleepOemPackage = null
+        headUnitBtBridge?.clearSleepResume()
     }
 
     fun getExternalMediaStateJson(): JSONObject = JSONObject(lastSnapshot.toString())
@@ -319,6 +341,7 @@ class NativeMediaController(
     }
 
     fun mediaControl(action: String?, positionSec: Double? = null): JSONObject {
+        clearSleepResume()
         val cleanAction = action?.trim()?.lowercase().orEmpty()
         if (cleanAction !in setOf("play", "pause", "toggle", "next", "prev", "previous", "seek", "skiptoqueueitem")) {
             return BridgeResult.rejected(

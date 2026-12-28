@@ -88,6 +88,7 @@ class HeadUnitBtMediaBridge(
 
     @Volatile
     private var pausedBySleep: Boolean = false
+    private var sleepTrackKey: String? = null
 
     @Volatile
     private var btA2dpConnected: Boolean = false
@@ -232,18 +233,26 @@ class HeadUnitBtMediaBridge(
     }
 
     fun pauseIfPlaying(): Boolean {
-        if (!isPlaying) return false
+        if (!isPlaying || !hasActiveTrack()) return false
+        val key = "${activeBackend}|${trackTitle}|${trackArtist}"
         val ok = sendMediaCommand("pause")
         if (ok) {
             pausedBySleep = true
+            sleepTrackKey = key
         }
         return ok
     }
 
     fun resumeIfPausedBySleep(): Boolean {
-        if (!pausedBySleep) return false
+        val allowed = pausedBySleep && !isPlaying && hasActiveTrack() &&
+            sleepTrackKey == "${activeBackend}|${trackTitle}|${trackArtist}"
+        clearSleepResume()
+        return allowed && sendMediaCommand("play")
+    }
+
+    fun clearSleepResume() {
         pausedBySleep = false
-        return sendMediaCommand("play")
+        sleepTrackKey = null
     }
 
     fun getActivePackageName(): String? = when (activeBackend) {

@@ -178,6 +178,9 @@ export interface NativeMcuSnapshot {
   voltage12v?: number | null;
   outsideTempC?: number | null;
   canTypeId?: number | null;
+  accSource?: string;
+  externalPower?: boolean | null;
+  screenInteractive?: boolean;
 }
 
 export type NativeMcuEventPayload = NativeMcuSnapshot;
@@ -543,6 +546,8 @@ export interface NativeAppUpdateState {
 export interface MoonDriveNativeBridge {
   getPerformanceInfo?: () => string | import('../utils/adaptive').DevicePerformanceInfo;
   notifyUiReady?: () => boolean;
+  notifyUiHeartbeat?: () => boolean;
+  getAutomotiveCore?: () => string | Record<string, unknown> | null;
   requestInstalledAppsRefresh?: () => boolean;
   // Telemetry & CAN / OBD-II
   getTelemetry?: () => (Partial<CarTelemetry> & { connected?: boolean }) | string | null;

@@ -57,6 +57,7 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Полноценный нативный менеджер OBD-II (ELM327) для Android:
@@ -85,6 +86,7 @@ class ObdConnectionManager(
 
     private var pollFuture: ScheduledFuture<*>? = null
     private val pollInFlight = AtomicBoolean(false)
+    private val connectionEpoch = AtomicLong(0)
     @Volatile private var transport: ElmTransport? = null
     @Volatile private var pauseClosing = false
     private var pollCycle = 0
@@ -214,6 +216,7 @@ class ObdConnectionManager(
     private data class PendingUsbConnect(
         val deviceName: String,
         val requestId: String?,
+        val epoch: Long,
     )
 
     private class TransportDisconnectedException(
@@ -260,6 +263,7 @@ class ObdConnectionManager(
             if (released || intent?.action != ACTION_USB_PERMISSION) return
             val pending = pendingUsbRequest ?: return
             pendingUsbRequest = null
+            if (!currentConnection(pending.epoch)) return
 
             val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
             @Suppress("DEPRECATION")
@@ -269,7 +273,7 @@ class ObdConnectionManager(
                 intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
             }
 
-            if (!granted || device == null) {
+            if (!granted || device == null || device.deviceName != pending.deviceName) {
                 val res = BridgeResult.rejected(
                     operation = "connectObd:usb-serial",
                     reason = "Пользователь отклонил доступ к USB OBD-II адаптеру",
@@ -284,7 +288,7 @@ class ObdConnectionManager(
                 return
             }
 
-            if (!submitIo { connectUsbInternal(device, pending.requestId) }) {
+            if (!submitIo { connectUsbInternal(device, pending.requestId, pending.epoch) }) {
                 val res = BridgeResult.unavailable(
                     operation = "connectObd:usb-serial",
                     reason = "OBD-II менеджер остановлен",
@@ -345,6 +349,7 @@ class ObdConnectionManager(
      * Не блокирует главный UI-поток ожиданием ioLock.
      */
     fun onHostPause() {
+        connectionEpoch.incrementAndGet()
         paused = true
         pendingUsbRequest = null
         stopObdBleScanInternal(emitEvent = false)
@@ -397,6 +402,7 @@ class ObdConnectionManager(
     }
 
     fun release() {
+        connectionEpoch.incrementAndGet()
         stopObdBleScanInternal(emitEvent = false)
         val ioToStop: ExecutorService?
         val pollToStop: ScheduledExecutorService?
@@ -900,6 +906,7 @@ class ObdConnectionManager(
             return res
         }
 
+        val epoch = connectionEpoch.incrementAndGet()
         when (transportType) {
             "usb-serial" -> {
                 val usbManager = appContext.getSystemService(Context.USB_SERVICE) as? UsbManager
@@ -925,7 +932,7 @@ class ObdConnectionManager(
                     return res
                 }
                 if (!usbManager.hasPermission(device)) {
-                    pendingUsbRequest = PendingUsbConnect(device.deviceName, requestId)
+                    pendingUsbRequest = PendingUsbConnect(device.deviceName, requestId, epoch)
                     val explicitIntent = Intent(ACTION_USB_PERMISSION).setPackage(appContext.packageName)
                     val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -949,7 +956,7 @@ class ObdConnectionManager(
                         )
                     }
                 }
-                if (!submitIo { connectUsbInternal(device, requestId) }) {
+                if (!submitIo { connectUsbInternal(device, requestId, epoch) }) {
                     return BridgeResult.unavailable(
                         operation = "connectObd:usb-serial",
                         reason = "OBD-II менеджер остановлен",
@@ -1017,9 +1024,9 @@ class ObdConnectionManager(
 
                 val submitted = submitIo {
                     if (transportType == "ble") {
-                        connectBleInternal(device, requestId)
+                        connectBleInternal(device, requestId, epoch)
                     } else {
-                        connectSppInternal(btAdapter, device, requestId)
+                        connectSppInternal(btAdapter, device, requestId, epoch)
                     }
                 }
                 if (!submitted) {
@@ -1062,7 +1069,7 @@ class ObdConnectionManager(
                 }
                 val (host, port) = parsedEndpoint
                 val submitted = submitIo {
-                    connectTcpInternal(host, port, requestId)
+                    connectTcpInternal(host, port, requestId, epoch)
                 }
                 if (!submitted) {
                     return BridgeResult.unavailable(
@@ -1100,6 +1107,7 @@ class ObdConnectionManager(
     }
 
     fun disconnect(): JSONObject {
+        connectionEpoch.incrementAndGet()
         manualDisconnect = true
         prefs.edit().putBoolean(PREF_MANUAL_DISCONNECT, true).apply()
         reconnecting = false
@@ -1310,12 +1318,23 @@ class ObdConnectionManager(
         )
     }
 
+    private fun currentConnection(epoch: Long): Boolean =
+        connectionEpoch.get() == epoch && !released && !paused && !pauseClosing && !manualDisconnect
+
+    private fun rejectStaleConnection(operation: String, requestId: String?) {
+        if (!requestId.isNullOrBlank()) eventDispatcher.dispatchOperationResult(
+            BridgeResult.rejected(operation, "Сеанс подключения завершён", "OBD_SESSION_EXPIRED", requestId = requestId)
+        )
+    }
+
     @SuppressLint("MissingPermission")
     private fun connectSppInternal(
         btAdapter: BluetoothAdapter,
         device: BluetoothDevice,
         requestId: String?,
+        epoch: Long,
     ) {
+        if (!currentConnection(epoch)) { rejectStaleConnection("connectObd:bt-spp", requestId); return }
         disconnectInternal(emitEvent = false)
         val devName = safeBtName(device)
         try {
@@ -1350,8 +1369,10 @@ class ObdConnectionManager(
                 baud = null,
                 requestId = requestId,
                 opName = "connectObd:bt-spp",
+                epoch = epoch,
             )
         } catch (ex: Exception) {
+            if (!currentConnection(epoch)) { rejectStaleConnection("connectObd:bt-spp", requestId); return }
             val res = BridgeResult.error(
                 operation = "connectObd:bt-spp",
                 reason = ex.message ?: "Не удалось открыть RFCOMM SPP канал до $devName",
@@ -1369,7 +1390,8 @@ class ObdConnectionManager(
     }
 
     @SuppressLint("MissingPermission")
-    private fun connectBleInternal(device: BluetoothDevice, requestId: String?) {
+    private fun connectBleInternal(device: BluetoothDevice, requestId: String?, epoch: Long) {
+        if (!currentConnection(epoch)) { rejectStaleConnection("connectObd:ble", requestId); return }
         disconnectInternal(emitEvent = false)
         stopObdBleScanInternal(emitEvent = false)
         val bm = appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
@@ -1389,8 +1411,10 @@ class ObdConnectionManager(
                 baud = null,
                 requestId = requestId,
                 opName = "connectObd:ble",
+                epoch = epoch,
             )
         } catch (ex: Exception) {
+            if (!currentConnection(epoch)) { rejectStaleConnection("connectObd:ble", requestId); return }
             val res = BridgeResult.error(
                 operation = "connectObd:ble",
                 reason = ex.message ?: "Не удалось подключиться по BLE к $devName",
@@ -1410,7 +1434,8 @@ class ObdConnectionManager(
     private fun parseTcpHostPort(raw: String?): Pair<String, Int>? =
         ObdProtocolParser.parseTcpHostPort(raw)
 
-    private fun connectTcpInternal(host: String, port: Int, requestId: String?) {
+    private fun connectTcpInternal(host: String, port: Int, requestId: String?, epoch: Long) {
+        if (!currentConnection(epoch)) { rejectStaleConnection("connectObd:tcp", requestId); return }
         disconnectInternal(emitEvent = false)
         val endpointLabel = "$host:$port"
         try {
@@ -1428,8 +1453,10 @@ class ObdConnectionManager(
                 baud = null,
                 requestId = requestId,
                 opName = "connectObd:tcp",
+                epoch = epoch,
             )
         } catch (ex: Exception) {
+            if (!currentConnection(epoch)) { rejectStaleConnection("connectObd:tcp", requestId); return }
             val res = BridgeResult.error(
                 operation = "connectObd:tcp",
                 reason = ex.message ?: "Не удалось подключиться по Wi-Fi TCP к $endpointLabel",
@@ -1446,7 +1473,8 @@ class ObdConnectionManager(
         }
     }
 
-    private fun connectUsbInternal(device: UsbDevice, requestId: String?) {
+    private fun connectUsbInternal(device: UsbDevice, requestId: String?, epoch: Long) {
+        if (!currentConnection(epoch)) { rejectStaleConnection("connectObd:usb-serial", requestId); return }
         disconnectInternal(emitEvent = false)
         val usbManager = appContext.getSystemService(Context.USB_SERVICE) as? UsbManager
         val devLabel = device.productName ?: "USB ELM327 (${device.deviceName})"
@@ -1472,8 +1500,10 @@ class ObdConnectionManager(
                 baud = DEFAULT_USB_BAUD,
                 requestId = requestId,
                 opName = "connectObd:usb-serial",
+                epoch = epoch,
             )
         } catch (ex: Exception) {
+            if (!currentConnection(epoch)) { rejectStaleConnection("connectObd:usb-serial", requestId); return }
             val res = BridgeResult.error(
                 operation = "connectObd:usb-serial",
                 reason = ex.message ?: "Ошибка подключения к USB OBD-II ($devLabel)",
@@ -1498,12 +1528,17 @@ class ObdConnectionManager(
         baud: Int?,
         requestId: String?,
         opName: String,
+        epoch: Long,
     ) {
-        if (released || paused || pauseClosing || manualDisconnect) {
+        if (!currentConnection(epoch)) {
             newTransport.close()
             throw TransportDisconnectedException("OBD-II менеджер остановлен")
         }
         synchronized(ioLock) {
+            if (!currentConnection(epoch)) {
+                newTransport.close()
+                throw TransportDisconnectedException("OBD session superseded")
+            }
             transport = newTransport
             connected = true
             activeSource = source
@@ -1570,7 +1605,7 @@ class ObdConnectionManager(
             }
             val parsedVin = (vinOutcome as? ElmCommandOutcome.Success)?.raw?.let { parseVin(it) }.orEmpty()
 
-            if (paused || pauseClosing || released || manualDisconnect || transport !== newTransport) throw TransportDisconnectedException("OBD session superseded")
+            if (!currentConnection(epoch) || transport !== newTransport) throw TransportDisconnectedException("OBD session superseded")
             reconnecting = false
             reconnectAttempt = 0
             wasConnectedBeforePause = false

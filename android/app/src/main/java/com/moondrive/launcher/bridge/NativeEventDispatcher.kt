@@ -88,6 +88,11 @@ class NativeEventDispatcher(
 
     fun clearPending() = queue.clear()
 
+    fun getQueueStats(): JSONObject = queue.stats().let { stats ->
+        JSONObject().put("pending", stats.size).put("peak", stats.peak)
+            .put("coalesced", stats.coalesced).put("dropped", stats.dropped)
+    }
+
     /** Called only by the trusted React UI-ready acknowledgement, not onPageFinished. */
     fun flushPending() {
         synchronized(scheduleLock) {

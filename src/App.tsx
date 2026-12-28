@@ -52,6 +52,8 @@ import { useGlobalTouchSounds, useParkingExpiryAlert } from './hooks/useLauncher
 import { useLocalSettings } from './hooks/useLocalSettings';
 import { useLongTripAssistant } from './hooks/useLongTripAssistant';
 import { useMediaSwipeActions } from './hooks/useMediaSwipeActions';
+import { useAutomotiveSession } from './hooks/useAutomotiveSession';
+import { initialAutomotiveScreen } from './utils/automotiveCore';
 import { useMoonDriveBridgeSync } from './hooks/useMoonDriveBridgeSync';
 import { useNearbyPoi } from './hooks/useNearbyPoi';
 import { useNow } from './hooks/useNow';
@@ -86,7 +88,8 @@ export default function App() {
 function MoonDriveAppShell() {
 
   const lang = useLang();
-  const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
+  const [activeScreen, setActiveScreen] = useState<ActiveScreen>(initialAutomotiveScreen);
+  useAutomotiveSession(activeScreen);
   const [expandedWidget, setExpandedWidget] = useState<WidgetId | null>(null);
   const [appsUtility, setAppsUtility] = useState<'none' | 'obd'>('none');
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('view');

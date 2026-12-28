@@ -37,6 +37,7 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Нативный менеджер BLE TPMS для Android:
@@ -108,6 +109,7 @@ class BleTpmsManager(
     private var pendingConnectRequestId: String? = null
 
     private val scanning = AtomicBoolean(false)
+    private val gattEpoch = AtomicLong(0)
 
     @Volatile
     private var scanLastError: String? = null
@@ -170,6 +172,7 @@ class BleTpmsManager(
             paused = false
             ensureSchedulerLocked()
             shouldReconnect = !connected && autoReconnect && !manualDisconnect && !lastAddress.isNullOrBlank()
+            if (shouldReconnect) reconnectAttempt = 0
         }
         if (shouldReconnect) {
             scheduleReconnect(immediate = true)
@@ -177,10 +180,20 @@ class BleTpmsManager(
     }
 
     fun onHostPause() {
-        paused = true
-        cancelReconnectLocked()
+        synchronized(stateLock) {
+            gattEpoch.incrementAndGet()
+            paused = true
+            cancelReconnectLocked()
+        }
         stopScanInternal(emitEvent = false)
         closeGattOnly()
+        connected = false
+        reconnecting = false
+        reconnectAttempt = 0
+        tireReadings.clear()
+        lastFrameAtMs = 0L
+        emitTpmsEvent()
+        onStateChanged()
     }
 
     fun onWakeFromSleep() {
@@ -193,9 +206,9 @@ class BleTpmsManager(
     }
 
     fun release() {
-        stopScanInternal(emitEvent = false)
         val schedToStop: ScheduledExecutorService?
         synchronized(stateLock) {
+            gattEpoch.incrementAndGet()
             released = true
             paused = true
             reconnectFuture?.cancel(true)
@@ -203,6 +216,7 @@ class BleTpmsManager(
             schedToStop = scheduler
             scheduler = null
         }
+        stopScanInternal(emitEvent = false)
         closeGattOnly()
         schedToStop?.shutdownNow()
     }
@@ -232,7 +246,7 @@ class BleTpmsManager(
 
     @SuppressLint("MissingPermission")
     fun startScan(): JSONObject {
-        if (released) {
+        if (released || paused) {
             return BridgeResult.unavailable(
                 operation = "startTpmsBleScan",
                 reason = "BLE TPMS менеджер остановлен",
@@ -290,16 +304,17 @@ class BleTpmsManager(
 
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                if (released || !scanning.get()) return
+                if (released || paused || activeScanCallback !== this || !scanning.get()) return
                 handleScanResult(result)
             }
 
             override fun onBatchScanResults(results: MutableList<ScanResult>) {
-                if (released || !scanning.get()) return
+                if (released || paused || activeScanCallback !== this || !scanning.get()) return
                 results.forEach { handleScanResult(it) }
             }
 
             override fun onScanFailed(errorCode: Int) {
+                if (released || paused || activeScanCallback !== this) return
                 scanning.set(false)
                 scanLastError = "Ошибка BLE-сканирования TPMS (код $errorCode)"
                 dispatchScanEvent(force = true)
@@ -366,157 +381,167 @@ class BleTpmsManager(
         requestId: String?,
         isReconnectAttempt: Boolean,
     ): JSONObject {
-        if (released) {
-            return BridgeResult.unavailable(
-                operation = "connectBleTpms",
-                reason = "BLE TPMS менеджер остановлен",
-                code = "TPMS_MANAGER_RELEASED",
-                requestId = requestId,
-            )
-        }
-        val cleanReqId = requestId?.trim()?.takeIf { it.isNotEmpty() }
-        val targetAddr = address?.trim()?.takeIf { it.isNotEmpty() } ?: lastAddress
-        if (targetAddr.isNullOrBlank()) {
-            return BridgeResult.rejected(
-                operation = "connectBleTpms",
-                reason = "Укажите MAC-адрес BLE TPMS-приёмника",
-                code = "TPMS_ADDRESS_REQUIRED",
-                requestId = cleanReqId,
-            )
-        }
-        if (!hasBtConnectPermission()) {
-            return BridgeResult.rejected(
-                operation = "connectBleTpms",
-                reason = "Нет разрешения Bluetooth (BLUETOOTH_CONNECT)",
-                code = "BLUETOOTH_PERMISSION_DENIED",
-                requestId = cleanReqId,
-            )
-        }
-        val bm = appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        val adapter = bm?.adapter
-        if (adapter == null || !adapter.isEnabled) {
-            return BridgeResult.unavailable(
-                operation = "connectBleTpms",
-                reason = "Bluetooth выключен",
-                code = "BLUETOOTH_DISABLED",
-                requestId = cleanReqId,
-            )
-        }
+        synchronized(stateLock) {
+            if (released || paused) {
+                return BridgeResult.unavailable(
+                    operation = "connectBleTpms",
+                    reason = "BLE TPMS менеджер остановлен",
+                    code = "TPMS_MANAGER_RELEASED",
+                    requestId = requestId,
+                )
+            }
+            val cleanReqId = requestId?.trim()?.takeIf { it.isNotEmpty() }
+            val targetAddr = address?.trim()?.takeIf { it.isNotEmpty() } ?: lastAddress
+            if (targetAddr.isNullOrBlank()) {
+                return BridgeResult.rejected(
+                    operation = "connectBleTpms",
+                    reason = "Укажите MAC-адрес BLE TPMS-приёмника",
+                    code = "TPMS_ADDRESS_REQUIRED",
+                    requestId = cleanReqId,
+                )
+            }
+            if (!hasBtConnectPermission()) {
+                return BridgeResult.rejected(
+                    operation = "connectBleTpms",
+                    reason = "Нет разрешения Bluetooth (BLUETOOTH_CONNECT)",
+                    code = "BLUETOOTH_PERMISSION_DENIED",
+                    requestId = cleanReqId,
+                )
+            }
+            val bm = appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            val adapter = bm?.adapter
+            if (adapter == null || !adapter.isEnabled) {
+                return BridgeResult.unavailable(
+                    operation = "connectBleTpms",
+                    reason = "Bluetooth выключен",
+                    code = "BLUETOOTH_DISABLED",
+                    requestId = cleanReqId,
+                )
+            }
 
-        val upperAddr = targetAddr.uppercase()
-        val device = discoveredDevices[upperAddr]?.device ?: try {
-            if (BluetoothAdapter.checkBluetoothAddress(upperAddr)) {
-                adapter.getRemoteDevice(upperAddr)
-            } else {
+            val upperAddr = targetAddr.uppercase()
+            val device = discoveredDevices[upperAddr]?.device ?: try {
+                if (BluetoothAdapter.checkBluetoothAddress(upperAddr)) {
+                    adapter.getRemoteDevice(upperAddr)
+                } else {
+                    null
+                }
+            } catch (_: Exception) {
                 null
             }
-        } catch (_: Exception) {
-            null
-        }
-        if (device == null) {
-            return BridgeResult.unavailable(
-                operation = "connectBleTpms",
-                reason = "BLE TPMS устройство $targetAddr не найдено",
-                code = "TPMS_DEVICE_NOT_FOUND",
-                requestId = cleanReqId,
-            )
-        }
-
-        if (!isReconnectAttempt) {
-            manualDisconnect = false
-            prefs.edit().putBoolean(PREF_MANUAL_DISCONNECT, false).apply()
-            reconnectAttempt = 0
-            reconnecting = false
-            cancelReconnectLocked()
-        }
-
-        stopScanInternal(emitEvent = false)
-        closeGattOnly()
-
-        val resolvedName = discoveredDevices[upperAddr]?.name
-            ?: try {
-                device.name?.trim()?.takeIf { it.isNotEmpty() }
-            } catch (_: SecurityException) {
-                null
+            if (device == null) {
+                return BridgeResult.unavailable(
+                    operation = "connectBleTpms",
+                    reason = "BLE TPMS устройство $targetAddr не найдено",
+                    code = "TPMS_DEVICE_NOT_FOUND",
+                    requestId = cleanReqId,
+                )
             }
-            ?: lastName
-            ?: upperAddr
 
-        activeAddress = upperAddr
-        activeName = resolvedName
-        lastAddress = upperAddr
-        lastName = resolvedName
-        lastError = null
-        pendingConnectRequestId = cleanReqId
+            if (!isReconnectAttempt) {
+                manualDisconnect = false
+                prefs.edit().putBoolean(PREF_MANUAL_DISCONNECT, false).apply()
+                reconnectAttempt = 0
+                reconnecting = false
+                cancelReconnectLocked()
+            }
 
-        prefs.edit()
-            .putString(PREF_LAST_ADDRESS, upperAddr)
-            .putString(PREF_LAST_NAME, resolvedName)
-            .apply()
+            val epoch = gattEpoch.incrementAndGet()
+            stopScanInternal(emitEvent = false)
+            closeGattOnly()
 
-        val gatt = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                device.connectGatt(appContext, false, createGattCallback(upperAddr, resolvedName), BluetoothDevice.TRANSPORT_LE)
+            val resolvedName = discoveredDevices[upperAddr]?.name
+                ?: try {
+                    device.name?.trim()?.takeIf { it.isNotEmpty() }
+                } catch (_: SecurityException) {
+                    null
+                }
+                ?: lastName
+                ?: upperAddr
+
+            activeAddress = upperAddr
+            activeName = resolvedName
+            lastAddress = upperAddr
+            lastName = resolvedName
+            lastError = null
+            pendingConnectRequestId = cleanReqId
+
+            prefs.edit()
+                .putString(PREF_LAST_ADDRESS, upperAddr)
+                .putString(PREF_LAST_NAME, resolvedName)
+                .apply()
+
+            val gatt = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    device.connectGatt(appContext, false, createGattCallback(upperAddr, resolvedName, epoch), BluetoothDevice.TRANSPORT_LE)
+                } else {
+                    device.connectGatt(appContext, false, createGattCallback(upperAddr, resolvedName, epoch))
+                }
+            } catch (ex: Exception) {
+                lastError = ex.message ?: "Не удалось открыть BLE GATT для TPMS"
+                emitTpmsEvent()
+                return BridgeResult.error(
+                    operation = "connectBleTpms",
+                    reason = lastError!!,
+                    code = "TPMS_GATT_CONNECT_ERROR",
+                    requestId = cleanReqId,
+                )
+            }
+
+            if (gatt == null) {
+                lastError = "Android Bluetooth вернул null при подключении к TPMS"
+                emitTpmsEvent()
+                return BridgeResult.error(
+                    operation = "connectBleTpms",
+                    reason = lastError!!,
+                    code = "TPMS_GATT_NULL",
+                    requestId = cleanReqId,
+                )
+            }
+
+            if (paused || released || gattEpoch.get() != epoch) {
+                runCatching { gatt.close() }
+                return BridgeResult.rejected("connectBleTpms", "Сеанс подключения завершён", "TPMS_SESSION_EXPIRED", requestId = cleanReqId)
+            }
+            activeGatt = gatt
+            return if (cleanReqId != null) {
+                BridgeResult.pending(
+                    operation = "connectBleTpms",
+                    requestId = cleanReqId,
+                    message = "Подключение к BLE TPMS $resolvedName...",
+                    extra = mapOf("address" to upperAddr, "name" to resolvedName),
+                )
             } else {
-                device.connectGatt(appContext, false, createGattCallback(upperAddr, resolvedName))
+                BridgeResult.success(
+                    operation = "connectBleTpms",
+                    message = "Подключение к BLE TPMS $resolvedName запущено",
+                    extra = mapOf("address" to upperAddr, "name" to resolvedName),
+                )
             }
-        } catch (ex: Exception) {
-            lastError = ex.message ?: "Не удалось открыть BLE GATT для TPMS"
-            emitTpmsEvent()
-            return BridgeResult.error(
-                operation = "connectBleTpms",
-                reason = lastError!!,
-                code = "TPMS_GATT_CONNECT_ERROR",
-                requestId = cleanReqId,
-            )
-        }
-
-        if (gatt == null) {
-            lastError = "Android Bluetooth вернул null при подключении к TPMS"
-            emitTpmsEvent()
-            return BridgeResult.error(
-                operation = "connectBleTpms",
-                reason = lastError!!,
-                code = "TPMS_GATT_NULL",
-                requestId = cleanReqId,
-            )
-        }
-
-        activeGatt = gatt
-        return if (cleanReqId != null) {
-            BridgeResult.pending(
-                operation = "connectBleTpms",
-                requestId = cleanReqId,
-                message = "Подключение к BLE TPMS $resolvedName...",
-                extra = mapOf("address" to upperAddr, "name" to resolvedName),
-            )
-        } else {
-            BridgeResult.success(
-                operation = "connectBleTpms",
-                message = "Подключение к BLE TPMS $resolvedName запущено",
-                extra = mapOf("address" to upperAddr, "name" to resolvedName),
-            )
         }
     }
 
     fun disconnect(): JSONObject {
-        manualDisconnect = true
-        prefs.edit().putBoolean(PREF_MANUAL_DISCONNECT, true).apply()
-        reconnecting = false
-        reconnectAttempt = 0
-        cancelReconnectLocked()
-        closeGattOnly()
-        connected = false
-        activeAddress = null
-        activeName = null
-        lastError = null
-        tireReadings.clear()
-        emitTpmsEvent()
-        onStateChanged()
-        return BridgeResult.success(
-            operation = "disconnectBleTpms",
-            message = "BLE TPMS отключён",
-        )
+        synchronized(stateLock) {
+            gattEpoch.incrementAndGet()
+            manualDisconnect = true
+            prefs.edit().putBoolean(PREF_MANUAL_DISCONNECT, true).apply()
+            reconnecting = false
+            reconnectAttempt = 0
+            cancelReconnectLocked()
+            closeGattOnly()
+            connected = false
+            activeAddress = null
+            activeName = null
+            lastError = null
+            tireReadings.clear()
+            emitTpmsEvent()
+            onStateChanged()
+            return BridgeResult.success(
+                operation = "disconnectBleTpms",
+                message = "BLE TPMS отключён",
+            )
+        }
     }
 
     fun setAutoReconnect(enabled: Boolean): JSONObject {
@@ -559,15 +584,15 @@ class BleTpmsManager(
     }
 
     @SuppressLint("MissingPermission")
-    private fun createGattCallback(targetAddress: String, targetName: String): BluetoothGattCallback =
+    private fun createGattCallback(targetAddress: String, targetName: String, epoch: Long): BluetoothGattCallback =
         object : BluetoothGattCallback() {
-            override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
-                if (activeGatt !== g) {
+            override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int): Unit = synchronized(stateLock) {
+                if (activeGatt !== g || paused || released || gattEpoch.get() != epoch) {
                     try {
                         g.close()
                     } catch (_: Exception) {
                     }
-                    return
+                    return@synchronized
                 }
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                     gattConnected = true
@@ -608,10 +633,11 @@ class BleTpmsManager(
                     }
                     onStateChanged()
                 }
+                Unit
             }
 
-            override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
-                if (activeGatt !== g) return
+            override fun onServicesDiscovered(g: BluetoothGatt, status: Int): Unit = synchronized(stateLock) {
+                if (activeGatt !== g || paused || released || gattEpoch.get() != epoch) return@synchronized
                 val reqId = pendingConnectRequestId
                 pendingConnectRequestId = null
                 if (status != BluetoothGatt.GATT_SUCCESS) {
@@ -627,7 +653,7 @@ class BleTpmsManager(
                         )
                     }
                     emitTpmsEvent()
-                    return
+                    return@synchronized
                 }
 
                 var subscribed = 0
@@ -679,8 +705,8 @@ class BleTpmsManager(
                 g: BluetoothGatt,
                 characteristic: BluetoothGattCharacteristic,
                 value: ByteArray,
-            ) {
-                if (activeGatt !== g) return
+            ): Unit = synchronized(stateLock) {
+                if (activeGatt !== g || paused || released || gattEpoch.get() != epoch) return@synchronized
                 processRawPayload(value, targetName)
             }
 
@@ -688,10 +714,10 @@ class BleTpmsManager(
             override fun onCharacteristicChanged(
                 g: BluetoothGatt,
                 characteristic: BluetoothGattCharacteristic,
-            ) {
-                if (activeGatt !== g) return
+            ): Unit = synchronized(stateLock) {
+                if (activeGatt !== g || paused || released || gattEpoch.get() != epoch) return@synchronized
                 @Suppress("DEPRECATION")
-                val bytes = characteristic.value ?: return
+                val bytes = characteristic.value ?: return@synchronized
                 processRawPayload(bytes, targetName)
             }
         }
@@ -872,9 +898,10 @@ class BleTpmsManager(
     @SuppressLint("MissingPermission")
     private fun closeGattOnly() {
         gattConnected = false
-        pendingConnectRequestId = null
         val g = activeGatt
         activeGatt = null
+        connected = false
+        pendingConnectRequestId = null
         if (g != null) {
             try {
                 g.disconnect()
@@ -916,7 +943,11 @@ class BleTpmsManager(
                     if (!released && !paused && !manualDisconnect && autoReconnect && !connected) {
                         mainHandler.post {
                             if (!released && !paused && !manualDisconnect && autoReconnect && !connected) {
-                                connectInternal(target, null, isReconnectAttempt = true)
+                                val result = connectInternal(target, null, isReconnectAttempt = true)
+                                if (result.optString("status") != BridgeResult.STATUS_SUCCESS) {
+                                    lastError = result.optString("reason").takeIf { it.isNotBlank() }
+                                    scheduleReconnect(immediate = false)
+                                }
                             }
                         }
                     }

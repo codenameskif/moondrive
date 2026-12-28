@@ -89,6 +89,10 @@ class AppUpdateController(
     @Volatile
     private var released: Boolean = false
 
+    @Volatile private var hostActive = false
+
+    fun setHostActive(active: Boolean) { hostActive = active }
+
     fun getStateJson(): JSONObject = JSONObject().apply {
         put("status", status)
         put("version", targetVersion ?: JSONObject.NULL)
@@ -105,6 +109,7 @@ class AppUpdateController(
         put("code", errorCode ?: JSONObject.NULL)
     }
 
+    @Synchronized
     fun downloadAndInstallAsync(
         apkUrl: String?,
         version: String?,
@@ -156,19 +161,7 @@ class AppUpdateController(
         val cleanVersion = sanitizeVersion(version)
         val fileName = "MoonDrive-$cleanVersion.apk"
 
-        // Если уже скачан и проверен этот же APK — сразу запускаем установку
-        val existingReady = getReadyApkFile()
-        if (existingReady != null &&
-            existingReady.name == fileName &&
-            (normalizedExpectedSha == null || normalizedExpectedSha == verifiedSha256)
-        ) {
-            val installRes = launchInstallerForFile(existingReady, cleanVersion, cleanReqId)
-            if (cleanReqId != null) {
-                eventDispatcher.dispatchOperationResult(installRes)
-            }
-            return installRes
-        }
-
+        // Even a previously verified cached APK is checked again on the worker.
         cancelRequested = false
         pendingInstallAfterPermission = false
         status = STATUS_DOWNLOADING
@@ -216,16 +209,45 @@ class AppUpdateController(
         }
     }
 
+    @Synchronized
     fun installDownloadedUpdate(): JSONObject {
-        val file = getReadyApkFile()
-        if (file == null) {
-            return BridgeResult.rejected(
-                operation = "installUpdate",
-                reason = "Скачанный APK не найден или ещё не проверен",
-                code = "APK_NOT_READY",
-            )
+        if (status == STATUS_DOWNLOADING || status == STATUS_VERIFYING) {
+            return BridgeResult.rejected("installUpdate", "APK verification already running", "UPDATE_BUSY")
         }
-        return launchInstallerForFile(file, targetVersion ?: "update", null)
+        val file = getReadyApkFile() ?: return BridgeResult.rejected(
+            operation = "installUpdate", reason = "Скачанный APK не найден или ещё не проверен", code = "APK_NOT_READY",
+        )
+        val version = targetVersion ?: "latest"
+        val hash = verifiedSha256 ?: expectedSha256
+        cancelRequested = false
+        status = STATUS_VERIFYING
+        dispatchState()
+        return try {
+            executor.execute {
+                try {
+                    if (released || cancelRequested) throw UpdateException("CANCELLED", "Загрузка отменена")
+                    val actual = computeFileSha256(file)
+                    if (hash == null || actual != hash) throw UpdateException("SHA256_MISMATCH", "Контрольная сумма APK изменилась")
+                    val rejection = verifyArchive(file, version)
+                    if (rejection != null) throw UpdateException(rejection, "APK не прошёл проверку совместимости и подписи")
+                    if (released || cancelRequested) throw UpdateException("CANCELLED", "Загрузка отменена")
+                    launchInstallerForFile(file, version, null)
+                } catch (ex: Exception) {
+                    status = STATUS_ERROR
+                    errorCode = (ex as? UpdateException)?.code ?: "APK_VERIFICATION_ERROR"
+                    errorMessage = ex.message ?: "Ошибка проверки APK"
+                    readyApkPath = null
+                    signatureMatch = null
+                    dispatchState()
+                }
+            }
+            BridgeResult.success("installUpdate", "Повторная проверка APK перед установкой")
+        } catch (_: RejectedExecutionException) {
+            status = STATUS_ERROR
+            errorCode = "UPDATER_SHUTDOWN"
+            dispatchState()
+            BridgeResult.unavailable("installUpdate", "Сервис обновлений остановлен", "UPDATER_SHUTDOWN")
+        }
     }
 
     fun cancelDownload(): JSONObject {
@@ -243,11 +265,12 @@ class AppUpdateController(
     }
 
     fun onHostResume() {
+        if (!hostActive || released) return
         val file = getReadyApkFile()
         if (status == STATUS_NEEDS_PERMISSION && permissionManager.canRequestPackageInstalls()) {
             if (file != null && pendingInstallAfterPermission) {
                 pendingInstallAfterPermission = false
-                launchInstallerForFile(file, targetVersion ?: "update", null)
+                installDownloadedUpdate()
             } else {
                 status = if (file != null) STATUS_READY else STATUS_IDLE
                 dispatchState()
@@ -281,10 +304,10 @@ class AppUpdateController(
                 dispatchState()
                 val cachedSha = computeFileSha256(cachedCandidate)
                 val shaOk = expectedSha == null || expectedSha.equals(cachedSha, ignoreCase = true)
-                val sigOk = verifyApkPackageAndSignature(cachedCandidate)
-                if (shaOk && sigOk.first) {
+                val rejected = verifyArchive(cachedCandidate, version)
+                if (shaOk && rejected == null && !cancelRequested && !released) {
                     verifiedSha256 = cachedSha
-                    signatureMatch = sigOk.second
+                    signatureMatch = true
                     readyApkPath = cachedCandidate.absolutePath
                     downloadedBytes = cachedCandidate.length()
                     totalBytes = cachedCandidate.length()
@@ -297,6 +320,9 @@ class AppUpdateController(
                 }
             }
 
+            if (cancelRequested || released) throw UpdateException("CANCELLED", "Загрузка отменена")
+            status = STATUS_DOWNLOADING
+            dispatchState()
             partFile = File(updatesDir, "$fileName.part")
             if (partFile.exists()) partFile.delete()
 
@@ -353,6 +379,10 @@ class AppUpdateController(
                     }
                 }
 
+                if (totalBytes > 0L && totalRead != totalBytes) {
+                    throw UpdateException("APK_LENGTH_MISMATCH", "Размер APK не совпадает с Content-Length")
+                }
+                if (cancelRequested || released) throw UpdateException("CANCELLED", "Загрузка отменена")
                 if (totalRead < 100_000L) {
                     throw UpdateException("INVALID_APK", "Скачанный файл повреждён или слишком мал")
                 }
@@ -374,19 +404,15 @@ class AppUpdateController(
                     partFile.copyTo(cachedCandidate, overwrite = true)
                     partFile.delete()
                 }
-                cachedCandidate.setReadable(true, false)
 
-                val (pkgOk, sigMatched) = verifyApkPackageAndSignature(cachedCandidate)
-                if (!pkgOk) {
+                val rejection = verifyArchive(cachedCandidate, version)
+                if (rejection != null) {
                     cachedCandidate.delete()
-                    throw UpdateException(
-                        "SIGNATURE_MISMATCH",
-                        "APK не принадлежит MoonDrive или подписан другим ключом",
-                    )
+                    throw UpdateException(rejection, "APK не прошёл проверку версии, Android или подписи")
                 }
-
+                if (cancelRequested || released) throw UpdateException("CANCELLED", "Загрузка отменена")
                 verifiedSha256 = actualSha
-                signatureMatch = sigMatched
+                signatureMatch = true
                 readyApkPath = cachedCandidate.absolutePath
                 systemEventLog.record(
                     level = SystemEventLog.LEVEL_INFO,
@@ -458,6 +484,7 @@ class AppUpdateController(
                 instanceFollowRedirects = false
                 connectTimeout = 15_000
                 readTimeout = 60_000
+                setRequestProperty("Accept-Encoding", "identity")
                 setRequestProperty("User-Agent", "MoonDrive-Android-Updater/1.0")
                 setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream, */*")
             }
@@ -485,6 +512,7 @@ class AppUpdateController(
         version: String,
         requestId: String?,
     ): JSONObject {
+        if (released || cancelRequested) return BridgeResult.rejected("installUpdate", "Загрузка отменена", "CANCELLED", requestId = requestId)
         if (!file.exists() || !file.isFile) {
             status = STATUS_ERROR
             errorCode = "APK_NOT_FOUND"
@@ -493,6 +521,12 @@ class AppUpdateController(
             return BridgeResult.error("installUpdate", errorMessage!!, "APK_NOT_FOUND", requestId = requestId)
         }
 
+        if (!hostActive) {
+            status = STATUS_READY
+            pendingInstallAfterPermission = false
+            dispatchState()
+            return BridgeResult.success("installUpdate", "APK проверен, установка доступна после пробуждения", requestId = requestId)
+        }
         if (!permissionManager.canRequestPackageInstalls()) {
             status = STATUS_NEEDS_PERMISSION
             pendingInstallAfterPermission = true
@@ -500,7 +534,7 @@ class AppUpdateController(
             errorMessage = null
             dispatchState()
             mainHandler.post {
-                if (!released) {
+                if (!released && hostActive) {
                     onOpenInstallPermissionSettings(null)
                 }
             }
@@ -568,40 +602,26 @@ class AppUpdateController(
 
     /**
      * Паттерн StradaOS verifyApk: проверяем совпадение packageName и сертификатов подписи с установленным пакетом.
-     * Возвращает Pair(allowedToInstall, signatureMatchedOrNull).
+     * Возвращает код отказа либо null, если метаданные APK прошли проверку.
      */
-    private fun verifyApkPackageAndSignature(file: File): Pair<Boolean, Boolean?> {
+    @Suppress("DEPRECATION")
+    private fun verifyArchive(file: File, version: String): String? {
         return try {
             val pm = appContext.packageManager
-            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                PackageManager.GET_SIGNING_CERTIFICATES
-            } else {
-                @Suppress("DEPRECATION")
-                PackageManager.GET_SIGNATURES
-            }
-            val archiveInfo = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: return false to false
-            if (archiveInfo.packageName != appContext.packageName) {
-                return false to false
-            }
-
-            val installedInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES
+                else PackageManager.GET_SIGNATURES
+            val archive = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: return "INVALID_APK"
+            val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
                 pm.getPackageInfo(appContext.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageInfo(appContext.packageName, flags)
-            }
-
-            val archiveCerts = extractSignerHashes(archiveInfo)
-            val installedCerts = extractSignerHashes(installedInfo)
-            if (archiveCerts.isEmpty() || installedCerts.isEmpty()) {
-                // На некоторых прошивках ГУ подпись архива может не читаться — Android сам проверит ключ при установке
-                return true to null
-            }
-
-            val matched = archiveCerts.any { installedCerts.contains(it) }
-            matched to matched
-        } catch (_: Throwable) {
-            false to false
+                else pm.getPackageInfo(appContext.packageName, flags)
+            fun versionCode(info: PackageInfo): Long =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+            val minSdk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) archive.applicationInfo?.minSdkVersion else null
+            ApkCompatibilityPolicy.rejection(appContext.packageName, archive.packageName,
+                versionCode(installed), versionCode(archive), version, archive.versionName, minSdk,
+                Build.VERSION.SDK_INT, extractSignerHashes(installed), extractSignerHashes(archive))
+        } catch (_: Exception) {
+            "APK_VERIFICATION_ERROR"
         }
     }
 
@@ -610,7 +630,7 @@ class AppUpdateController(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val signingInfo = info.signingInfo
             val signers = if (signingInfo != null) {
-                if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners else signingInfo.signingCertificateHistory
+                signingInfo.apkContentsSigners
             } else {
                 null
             }

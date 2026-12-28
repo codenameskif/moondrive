@@ -1,3 +1,4 @@
+import { collectAutomotiveProfile } from './automotiveCore';
 import { useEffect, useState } from 'react';
 import { idbGet, idbSet } from './idbStore';
 import type {
@@ -774,6 +775,9 @@ export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): st
     lines.push(`Location URL:    ${redactSensitiveText(window.location.href)}`);
   }
   lines.push('');
+  lines.push('Automotive Core:');
+  lines.push(JSON.stringify(collectAutomotiveProfile(), null, 2));
+  lines.push('');
 
   lines.push(`=== [1] APP RUNTIME ERRORS & LOGS (${appLogs.length}) ===`);
   if (appLogs.length === 0) {
@@ -1418,6 +1422,7 @@ export function collectLiveHeadUnitDiagnosticBundle(
   const bundleJson: Record<string, unknown> = {
     format: 'moondrive-headunit-diagnostic-bundle',
     schemaVersion: 1,
+    automotiveCore: collectAutomotiveProfile(bridge),
     generatedAt: Date.now(),
     generatedIso: new Date().toISOString(),
     appVersion: resolveCurrentAppVersion(),

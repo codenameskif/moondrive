@@ -82,6 +82,8 @@ class MoonDriveJsBridge(
     private val onOpenPermissionSettings: (String, String?) -> Boolean,
     private val onRequestDefaultLauncher: (String?) -> JSONObject,
     private val onUiReady: () -> Unit = {},
+    private val onUiHeartbeat: () -> Unit = {},
+    private val automotiveStateProvider: (() -> JSONObject)? = null,
     private val onAppsRefresh: () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
@@ -146,6 +148,15 @@ class MoonDriveJsBridge(
 
     @JavascriptInterface
     fun notifyUiReady(): Boolean = runIfTrustedOnMain { onUiReady() }
+
+    @JavascriptInterface
+    fun notifyUiHeartbeat(): Boolean = runIfTrustedOnMain { onUiHeartbeat() }
+
+    @JavascriptInterface
+    fun getAutomotiveCore(): String {
+        if (!isCallerTrusted()) return "{}"
+        return runCatching { automotiveStateProvider?.invoke()?.toString() ?: "{}" }.getOrDefault("{}")
+    }
 
     @JavascriptInterface
     fun requestInstalledAppsRefresh(): Boolean = runIfTrustedOnMain { onAppsRefresh() }

@@ -223,3 +223,10 @@ describe('VehicleBus', () => {
     expect(bus.getValue('headlightsOn', 2000)).toBe(true);
   });
 });
+
+it('classifies native Bluetooth SPP as OBD and not MCU CAN', async () => {
+  const { resolveTelemetrySource } = await import('./vehicleBusAdapters');
+  expect(resolveTelemetrySource({...INITIAL_CAN_STATUS, connected:true, source:'android-bridge', adapterName:'ELM327 (BT SPP)'} )?.kind).toBe('obd');
+  expect(resolveTelemetrySource({...INITIAL_CAN_STATUS, connected:true, source:'can-ws'})?.kind).toBe('canbox');
+  expect(resolveTelemetrySource({...INITIAL_CAN_STATUS, connected:true, source:'android-bridge', adapterName:'Android Telemetry'})?.kind).toBe('mcu');
+});

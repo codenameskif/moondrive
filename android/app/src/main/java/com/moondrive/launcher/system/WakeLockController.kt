@@ -30,27 +30,45 @@ class WakeLockController(
     @Volatile
     private var requestedEnabled = false
 
+    @Volatile private var hostActive = false
+
     @Volatile
     private var releasedForError = false
 
     private var activeWindowRef: WeakReference<Window>? = null
     private var crashHookInstalled = false
     private var previousExceptionHandler: Thread.UncaughtExceptionHandler? = null
+    private var installedExceptionHandler: Thread.UncaughtExceptionHandler? = null
 
     fun attachCrashSafetyHandler(window: Window?) {
         activeWindowRef = WeakReference(window)
         synchronized(lock) {
             if (crashHookInstalled) return
             previousExceptionHandler = Thread.getDefaultUncaughtExceptionHandler()
-            Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            val previous = previousExceptionHandler
+            val handler = Thread.UncaughtExceptionHandler { thread, throwable ->
                 try {
                     releaseOnError("uncaught_exception:${throwable.javaClass.simpleName}")
                 } catch (_: Throwable) {
                     // Never mask original exception
                 }
-                previousExceptionHandler?.uncaughtException(thread, throwable)
+                previous?.uncaughtException(thread, throwable)
             }
+            installedExceptionHandler = handler
+            Thread.setDefaultUncaughtExceptionHandler(handler)
             crashHookInstalled = true
+        }
+    }
+
+    fun detachCrashSafetyHandler() {
+        synchronized(lock) {
+            if (crashHookInstalled && Thread.getDefaultUncaughtExceptionHandler() === installedExceptionHandler) {
+                Thread.setDefaultUncaughtExceptionHandler(previousExceptionHandler)
+            }
+            installedExceptionHandler = null
+            previousExceptionHandler = null
+            crashHookInstalled = false
+            activeWindowRef?.clear()
         }
     }
 
@@ -60,7 +78,7 @@ class WakeLockController(
         }
         requestedEnabled = enabled
         releasedForError = false
-        val result = if (enabled) {
+        val result = if (enabled && hostActive) {
             acquire(window)
         } else {
             releaseInternal(window, dropReference = false)
@@ -73,9 +91,14 @@ class WakeLockController(
         if (window != null) {
             activeWindowRef = WeakReference(window)
         }
-        if (requestedEnabled && !releasedForError) {
+        if (hostActive && requestedEnabled && !releasedForError) {
             acquire(window)
         }
+    }
+
+    fun setHostActive(active: Boolean, window: Window?) {
+        hostActive = active
+        if (active) reacquireIfNeeded(window) else releaseOnPauseOrStop(window, false)
     }
 
     fun releaseOnPauseOrStop(window: Window?, isFinishing: Boolean) {

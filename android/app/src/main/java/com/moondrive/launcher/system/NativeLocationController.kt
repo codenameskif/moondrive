@@ -34,6 +34,8 @@ class NativeLocationController(
     @Volatile
     private var gpsTrackingRequested = true
 
+    @Volatile private var hostActive = false
+
     @Volatile
     private var updatesRegistered = false
 
@@ -50,7 +52,7 @@ class NativeLocationController(
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            if (!gpsTrackingRequested) return
+            if (!gpsTrackingRequested || !hostActive) return
             lastLocation = location
             lastLocationIsSeed = false
             emitCurrentReading()
@@ -69,12 +71,24 @@ class NativeLocationController(
         }
     }
 
-    fun start() {
-        syncRegistration()
+    fun start() = setHostActive(true)
+
+    @Synchronized
+    fun setHostActive(active: Boolean) {
+        hostActive = active
+        if (active) {
+            lastLocationIsSeed = true
+            syncRegistration(force = true)
+        } else {
+            lastLocationIsSeed = true
+            lastSatelliteCount = null
+            unregisterUpdates()
+        }
     }
 
     @Synchronized
     fun stop() {
+        hostActive = false
         unregisterUpdates()
     }
 
@@ -93,14 +107,14 @@ class NativeLocationController(
 
     fun isConnected(): Boolean {
         val loc = lastLocation ?: return false
-        return gpsTrackingRequested && hasLocationPermission() && locationAgeMs(loc) <= MAX_POSITION_FIX_AGE_MS && isProviderEnabled(loc.provider)
+        return hostActive && gpsTrackingRequested && hasLocationPermission() && locationAgeMs(loc) <= MAX_POSITION_FIX_AGE_MS && isProviderEnabled(loc.provider)
     }
 
     @SuppressLint("MissingPermission")
     @Synchronized
     fun syncRegistration(force: Boolean = false) {
         val lm = locationManager ?: return
-        if (!gpsTrackingRequested || !hasLocationPermission()) {
+        if (!hostActive || !gpsTrackingRequested || !hasLocationPermission()) {
             unregisterUpdates()
             return
         }
@@ -147,6 +161,21 @@ class NativeLocationController(
     }
 
     fun pushCurrentState() = emitCurrentReading()
+
+    /** Only quality information, no coordinates or location history. */
+    fun getQualityJson(): JSONObject = JSONObject().apply {
+        put("requested", gpsTrackingRequested)
+        put("registered", updatesRegistered)
+        put("permissionGranted", hasLocationPermission())
+        put("available", isConnected())
+        put("hostActive", hostActive)
+        lastSatelliteCount?.let { put("satellites", it) }
+        lastLocation?.let { loc ->
+            put("fixAgeMs", locationAgeMs(loc))
+            if (loc.hasAccuracy() && loc.accuracy.isFinite()) put("accuracyM", loc.accuracy.toDouble())
+            put("cached", lastLocationIsSeed)
+        }
+    }
 
     fun getLocationJson(): JSONObject {
         if (!gpsTrackingRequested) {

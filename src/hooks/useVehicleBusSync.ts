@@ -1,3 +1,4 @@
+import { useHostForeground } from './useHostForeground';
 import { useEffect } from 'react';
 import type {
   CanBusStatus,
@@ -40,6 +41,7 @@ export function useVehicleBusSync({
   mcuSnapshot,
 }: UseVehicleBusSyncOptions) {
   const bus = useVehicleBus();
+  const foreground = useHostForeground();
 
   useEffect(() => {
     publishTelemetryToBus(bus, telemetry, canStatus, obdState, tpmsStatus);
@@ -70,11 +72,13 @@ export function useVehicleBusSync({
   }, [bus]);
 
   useEffect(() => {
+    if (!foreground) return;
+    bus.pruneExpired();
     const timer = window.setInterval(() => {
       bus.pruneExpired();
     }, 2_000);
     return () => window.clearInterval(timer);
-  }, [bus]);
+  }, [bus, foreground]);
 
   return bus;
 }

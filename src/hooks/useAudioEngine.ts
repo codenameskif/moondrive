@@ -129,6 +129,7 @@ export function useAudioEngine(
   const lastExternalSeekSentAtRef = useRef<number>(0);
   const pendingExternalSeekSecRef = useRef<number | null>(null);
   const pausedBySleepRef = useRef<boolean>(false);
+  const sleepTrackRef = useRef<string | null>(null);
 
   const localTrack: MediaTrack | null = tracks[trackIndex] ?? null;
 
@@ -944,6 +945,7 @@ export function useAudioEngine(
   );
 
   const togglePlay = useCallback(() => {
+    pausedBySleepRef.current = false; sleepTrackRef.current = null;
     if (canControlExternalMedia) {
       const action: NativeMediaControlAction = usingExternalMedia
         ? externalMedia?.isPlaying
@@ -978,6 +980,7 @@ export function useAudioEngine(
   ]);
 
   const nextTrack = useCallback(() => {
+    pausedBySleepRef.current = false; sleepTrackRef.current = null;
     if (canControlExternalMedia) {
       invokeMediaControl('next', 0);
       return;
@@ -990,6 +993,7 @@ export function useAudioEngine(
   }, [canControlExternalMedia, invokeMediaControl, shuffle, tracks.length, updateLocalElapsed]);
 
   const prevTrack = useCallback(() => {
+    pausedBySleepRef.current = false; sleepTrackRef.current = null;
     if (canControlExternalMedia) {
       invokeMediaControl('prev', 0);
       return;
@@ -1000,7 +1004,11 @@ export function useAudioEngine(
   }, [canControlExternalMedia, invokeMediaControl, tracks.length, updateLocalElapsed]);
 
   const pauseForSleep = useCallback((): boolean => {
+    pausedBySleepRef.current = false;
+    sleepTrackRef.current = null;
     if (canControlExternalMedia) {
+      // Automotive Core owns native sessions, avoiding duplicate pause/play commands.
+      if (getNativeBridge()?.getAutomotiveCore) return false;
       if (usingExternalMedia && externalMedia?.isPlaying) {
         pausedBySleepRef.current = true;
         invokeMediaControl('pause', 0);
@@ -1013,6 +1021,7 @@ export function useAudioEngine(
       el.pause();
       setIsPlaying(false);
       pausedBySleepRef.current = true;
+      sleepTrackRef.current = tracksRef.current[trackIndexRef.current]?.url ?? null;
       return true;
     }
     return false;
@@ -1021,13 +1030,16 @@ export function useAudioEngine(
   const resumeAfterWake = useCallback((): boolean => {
     if (!pausedBySleepRef.current) return false;
     pausedBySleepRef.current = false;
+    const sleepTrack = sleepTrackRef.current;
+    sleepTrackRef.current = null;
     if (canControlExternalMedia) {
+      if (getNativeBridge()?.getAutomotiveCore || sleepTrack !== null) return false;
       invokeMediaControl('play', 0);
       return true;
     }
     const el = audioElRef.current;
     const target = tracksRef.current[trackIndexRef.current];
-    if (target?.url && el) {
+    if (target?.url && target.url === sleepTrack && el) {
       ensureAudioGraph();
       void el
         .play()

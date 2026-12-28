@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.PowerManager
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
@@ -21,6 +22,7 @@ import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
@@ -36,6 +38,7 @@ class HeadUnitMcuMonitor(
     context: Context,
     private val onSleepStateChanged: ((Boolean) -> Unit)? = null,
     private val onAccStateChanged: ((Boolean) -> Unit)? = null,
+    private val onScreenStateChanged: ((Boolean) -> Unit)? = null,
     private val onStateChanged: (JSONObject) -> Unit,
 ) {
     private val appContext = context.applicationContext
@@ -43,12 +46,13 @@ class HeadUnitMcuMonitor(
     private val lock = Any()
 
     private var workerExecutor: ScheduledExecutorService? = null
-    private var started = false
+    private var reconnectFuture: ScheduledFuture<*>? = null
+    @Volatile private var started = false
     private var carModeObserverRegistered = false
     private var illuminationObserverRegistered = false
     private var oemReceiverRegistered = false
     private var serviceBound = false
-    private var released = false
+    @Volatile private var released = false
 
     @Volatile
     private var toolkitBinder: IBinder? = null
@@ -67,6 +71,10 @@ class HeadUnitMcuMonitor(
 
     @Volatile
     private var accPowered: Boolean? = null
+
+    @Volatile private var externalPower: Boolean? = null
+    @Volatile private var accSource: String = ""
+    @Volatile private var screenInteractive = true
 
     @Volatile
     private var sleepState: String = SLEEP_AWAKE
@@ -131,6 +139,9 @@ class HeadUnitMcuMonitor(
     private val oemBroadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             val action = intent?.action ?: return
+            if (action.startsWith("com.syu.") && !isFytDetected()) return
+            if (action.startsWith("com.tw.") && !isTopwayDetected()) return
+            if (action.startsWith("com.microntek.") && !isMtcDetected()) return
             var changed = false
             when (action) {
                 ACTION_FYT_ILL, ACTION_TOPWAY_ILL, ACTION_MTC_ILL -> {
@@ -217,32 +228,16 @@ class HeadUnitMcuMonitor(
                         changed = true
                     }
                 }
-                Intent.ACTION_POWER_CONNECTED -> {
-                    mcuSource = "android_power_connected"
-                    if (applyAccAndSleep(acc = true, sleep = false)) {
+                Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED -> {
+                    val connected = action == Intent.ACTION_POWER_CONNECTED
+                    if (externalPower != connected) { externalPower = connected; changed = true }
+                }
+                Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON -> {
+                    val interactive = action == Intent.ACTION_SCREEN_ON
+                    if (screenInteractive != interactive) {
+                        screenInteractive = interactive
+                        onScreenStateChanged?.invoke(interactive)
                         changed = true
-                    }
-                }
-                Intent.ACTION_POWER_DISCONNECTED -> {
-                    mcuSource = "android_power_disconnected"
-                    if (applyAccAndSleep(acc = false, sleep = null)) {
-                        changed = true
-                    }
-                }
-                Intent.ACTION_SCREEN_OFF -> {
-                    if (sleepState != SLEEP_SLEEPING) {
-                        mcuSource = "android_screen_off"
-                        if (applyAccAndSleep(acc = accPowered, sleep = true)) {
-                            changed = true
-                        }
-                    }
-                }
-                Intent.ACTION_SCREEN_ON -> {
-                    if (sleepState != SLEEP_AWAKE) {
-                        mcuSource = "android_screen_on"
-                        if (applyAccAndSleep(acc = accPowered ?: true, sleep = false)) {
-                            changed = true
-                        }
                     }
                 }
             }
@@ -284,7 +279,11 @@ class HeadUnitMcuMonitor(
                 data.createFloatArray()
                 data.createStringArray()
                 if (updateCode == FYT_CODE_CANTYPE && ints != null && ints.isNotEmpty()) {
-                    canTypeId = ints[0] and 0xFFFF
+                    val next = ints[0] and 0xFFFF
+                    if (canTypeId != next) {
+                        canTypeId = next
+                        emitStateChanged()
+                    }
                 }
                 return true
             }
@@ -332,7 +331,7 @@ class HeadUnitMcuMonitor(
 
     fun start() {
         synchronized(lock) {
-            if (released) return
+            if (released || (started && oemReceiverRegistered && (!fytPackageInstalled || serviceBound))) return
             started = true
             fytPackageInstalled = isPackageInstalled(FYT_MS_PACKAGE)
             topwayPackageInstalled =
@@ -346,7 +345,7 @@ class HeadUnitMcuMonitor(
 
         val prevHeadlights = headlightsOn
         readCarModeSetting()
-        readAccPowerHint()
+        readPowerHints()
         registerCarModeObserverIfNeeded()
         registerOemReceiverIfNeeded()
         if (fytPackageInstalled) {
@@ -360,6 +359,8 @@ class HeadUnitMcuMonitor(
     fun stop() {
         synchronized(lock) {
             started = false
+            reconnectFuture?.cancel(false)
+            reconnectFuture = null
         }
         unregisterCarModeObserver()
         unregisterOemReceiver()
@@ -370,6 +371,8 @@ class HeadUnitMcuMonitor(
         synchronized(lock) {
             released = true
             started = false
+            reconnectFuture?.cancel(false)
+            reconnectFuture = null
         }
         unregisterCarModeObserver()
         unregisterOemReceiver()
@@ -401,6 +404,10 @@ class HeadUnitMcuMonitor(
 
     fun getSleepState(): String = sleepState
 
+    fun isScreenInteractive(): Boolean = runCatching {
+        (appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: screenInteractive
+    }.getOrDefault(screenInteractive)
+
     fun isReverseGear(): Boolean? = reverseGear
 
     fun getMcuSource(): String = mcuSource
@@ -420,6 +427,9 @@ class HeadUnitMcuMonitor(
         headlightsOn?.let { put("headlightsOn", it) } ?: put("headlightsOn", JSONObject.NULL)
         if (illuminationSource.isNotEmpty()) put("illuminationSource", illuminationSource)
         accPowered?.let { put("accPowered", it) }
+        if (accSource.isNotEmpty()) put("accSource", accSource)
+        externalPower?.let { put("externalPower", it) }
+        put("screenInteractive", screenInteractive)
         put("sleepState", sleepState)
         reverseGear?.let { put("reverseGear", it) }
         if (mcuSource.isNotEmpty()) put("mcuSource", mcuSource)
@@ -447,17 +457,19 @@ class HeadUnitMcuMonitor(
         return null
     }
 
+    @Synchronized
     private fun applyAccAndSleep(acc: Boolean?, sleep: Boolean?): Boolean {
         var changed = false
         val prevAcc = accPowered
         val prevSleep = sleepState
 
+        if (acc != null) accSource = mcuSource
         if (acc != null && prevAcc != acc) {
             accPowered = acc
             changed = true
             onAccStateChanged?.let { cb ->
                 mainHandler.post {
-                    if (!released) cb(acc)
+                    if (!released && accPowered == acc) cb(acc)
                 }
             }
         }
@@ -472,7 +484,7 @@ class HeadUnitMcuMonitor(
                 changed = true
                 onSleepStateChanged?.let { cb ->
                     mainHandler.post {
-                        if (!released) cb(sleep)
+                        if (!released && (sleepState == SLEEP_SLEEPING) == sleep) cb(sleep)
                     }
                 }
             }
@@ -503,15 +515,15 @@ class HeadUnitMcuMonitor(
         } catch (_: Exception) {
         }
 
-        headlightsOn = if (fytPackageInstalled || topwayPackageInstalled || mtcPackageInstalled) false else null
-        if (headlightsOn == null) illuminationSource = ""
+        // No setting or observed OEM value is not evidence that headlights are off.
+        if (illuminationSource.isEmpty()) headlightsOn = null
     }
 
-    private fun readAccPowerHint() {
+    private fun readPowerHints() {
         try {
             val statusIntent = appContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            val plugged = statusIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-            accPowered = plugged != 0
+            externalPower = statusIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)?.let { it != 0 }
+            screenInteractive = (appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
         } catch (_: Exception) {
         }
     }
@@ -661,9 +673,11 @@ class HeadUnitMcuMonitor(
         synchronized(lock) {
             val exec = workerExecutor
             if (released || !started || exec == null || exec.isShutdown) return
+            if (reconnectFuture?.isDone == false) return
             try {
-                exec.schedule(
+                reconnectFuture = exec.schedule(
                     {
+                        synchronized(lock) { reconnectFuture = null }
                         if (!released && started) {
                             unbindToolkitService()
                             mainHandler.post { bindToolkitService() }
