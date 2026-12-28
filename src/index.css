@@ -1858,3 +1858,19 @@ html.theme-switching *::after {
   .vision-vehicle-console > div:first-child > div:last-child { flex: 1 1 100%; min-width: 0; max-width: 100%; flex-wrap: wrap; }
   .vision-vehicle-console > div:first-child > div:last-child > button { max-width: 100%; }
 }
+
+@media (max-width: 650px) {
+  .vision-system-body .flex.flex-wrap {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .vision-system-body button.whitespace-nowrap {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .vision-system-body button.whitespace-nowrap > svg {
+    flex-shrink: 0;
+  }
+}
