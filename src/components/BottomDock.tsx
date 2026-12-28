@@ -511,7 +511,7 @@ export const BottomDock = React.memo<BottomDockProps>(({
           data-dock-style="m3-expressive" data-vision-dock="true"
           data-dock-position="bottom"
           data-gesture-ignore="true"
-          className="relative z-20 shrink-0 px-[8px] pt-0 pb-[8px] select-none"
+          className="relative z-20 w-full min-w-0 shrink-0 px-[8px] pt-0 pb-[8px] select-none"
         >
           {/* Full-width Borderless Floating Pill Bar aligned flush with 8px widget grid */}
           <div className="w-full h-[50px] box-border m3e-dock-island rounded-full p-[4px] flex items-center justify-between gap-[8px]">

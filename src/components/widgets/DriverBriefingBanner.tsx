@@ -482,6 +482,7 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  handleBannerClick();
  }
  }}
+ data-briefing-pill={isPill ? "true" : undefined}
  aria-label={`${current.categoryLabel}: ${current.title}`}
  title={isPill && current.subtitle ? `${current.title} — ${current.subtitle}` : undefined}
  className={
@@ -531,7 +532,7 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  className={`min-w-0 flex-1 ${reduceMotion ? '' : 'briefing-slide-in'}`}
  >
  {isPill ? (
- <div className="text-[14px] sm:text-[15px] font-medium leading-none text-zinc-800 dark:text-zinc-100 truncate">
+ <div data-briefing-text="true" className="text-[14px] sm:text-[15px] font-medium leading-none text-zinc-800 dark:text-zinc-100 truncate">
  {pillText}
  </div>
  ) : (

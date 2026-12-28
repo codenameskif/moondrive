@@ -820,7 +820,7 @@ export const TopStatusBar = React.memo<TopStatusBarProps>(({
         }`}
       >
         {hasLeftSlot ? (
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div data-pill-slot="left" className="flex items-center gap-2 min-w-0 flex-1">
             {leftSlot}
             {hasObdMetrics && (
               <div

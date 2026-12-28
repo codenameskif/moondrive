@@ -1780,3 +1780,61 @@ html.theme-switching *::after {
 /* Short head units: preserve all weather details, with the existing card/header. */
 .clock-weather-column-body { overflow-y: auto; overflow-x: hidden; touch-action: pan-y; overscroll-behavior: contain; }
 .clock-weather-column-body > * { flex-shrink: 0; }
+
+
+/* 1.7.1: responsive layout only. The original colors, backgrounds, fonts and desktop proportions are unchanged. */
+.vision-map .map-hud-main {
+  /* A useful card width, rather than a zero flex basis competing with the shortcut pill. */
+  flex: 1 1 320px;
+}
+.vision-map .map-hud-main > * { max-width: 100%; }
+.vision-map .map-route-summary { flex: 1 1 195px; max-width: 100%; }
+.vision-map .map-route-actions { margin-left: auto; max-width: 100%; }
+.vision-map .map-route-copy { overflow-wrap: break-word; }
+.vision-map .map-quick-destinations { flex: 0 1 auto; }
+.vision-map .map-quick-pill > .map-primary-shortcut,
+.vision-map .map-quick-pill > .map-more-shortcut { flex: 0 1 auto; }
+[data-dock-over-map="true"] > [data-dock-position="bottom"] { width: 100%; min-width: 0; }
+[data-form-factor="portrait"] [data-dock-position="bottom"] .m3e-dock-island > nav {
+  flex: 1 1 auto; justify-content: space-between;
+}
+@media (max-width: 650px) {
+  .vision-map .map-hud-main { max-width: 100%; }
+  .vision-map .map-route-summary { flex-basis: 100%; }
+  .vision-map .map-route-actions { justify-content: flex-end; }
+  .vision-map .map-quick-pill > .map-primary-shortcut,
+  .vision-map .map-quick-pill > .map-more-shortcut { min-height: 40px; }
+  /* The hero clock retains the artwork; the alert gets its own row, then two shortcuts. */
+  .vision-hero { flex-direction: column; align-items: stretch; justify-content: space-between; }
+  .vision-hero-clock { flex: 0 0 auto; width: 100%; }
+  .vision-hero-actions {
+    display: flex; flex-direction: row; flex-wrap: wrap; align-self: stretch;
+    width: 100%; min-width: 0; max-width: 100%; gap: 6px;
+  }
+  .vision-hero-actions > .vision-hero-action { flex: 1 1 calc(50% - 3px); min-width: 0; gap: 7px; }
+  .vision-hero-actions > .vision-hero-action > span { min-width: 0; }
+  .vision-hero-actions > :not(.vision-hero-action) { flex: 1 0 100%; width: 100%; max-width: 100%; min-width: 0; }
+  .vision-hero-actions > [data-testid="home-alerts-button"] { justify-content: flex-start; }
+  .vision-hero-actions > [data-testid="home-alerts-button"] > span:nth-child(2) { flex: 1 1 auto; min-width: 0; text-align: left; }
+  .vision-hero-maintenance { align-items: stretch; }
+  .vision-hero-maintenance:empty { display: none; }
+
+  /* When an actual status group no longer fits, move it intact to a second row. */
+  [data-status-bar-style="pill"] { flex-wrap: wrap; gap: 6px; align-items: stretch; }
+  [data-status-bar-style="pill"] > [data-pill-slot="left"] { flex: 1 1 180px; min-width: 0; flex-wrap: wrap; gap: 6px; }
+  [data-status-bar-style="pill"] [data-pill-slot="left"] > [data-briefing-pill="true"] {
+    flex: 1 1 165px; min-width: 0; height: auto; min-height: 40px; padding-top: 5px; padding-bottom: 5px; padding-right: 9px; gap: 7px;
+  }
+  [data-status-bar-style="pill"] [data-briefing-text="true"] {
+    white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; overflow-wrap: break-word; font-size: 12px;
+  }
+  [data-status-bar-style="pill"] [data-pill-slot="left"] > [data-pill-group="obd"] { flex: 1 1 150px; min-width: 0; }
+  [data-status-bar-style="pill"] > [data-pill-group="system"] { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+  [data-status-bar-style="pill"] > [data-pill-group="system"] > div { flex: 1 0 auto; justify-content: space-between; }
+  [data-status-bar-style="pill"] [data-pill-slot="left"] [data-pill-group="obd"] > button { width: 100%; }
+}
+@media (max-width: 340px) {
+  .vision-map .map-quick-pill > .map-primary-shortcut,
+  .vision-map .map-quick-pill > .map-more-shortcut { padding-left: 6px; padding-right: 6px; gap: 4px; }
+  .vision-hero-actions > .vision-hero-action { flex-basis: 100%; }
+}

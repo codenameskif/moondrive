@@ -1356,11 +1356,11 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
           right: 8 + insetRight,
           bottom: 8 + insetBottom,
         }}
-        className="pointer-events-none absolute z-10 flex items-end justify-between gap-2 flex-wrap sm:flex-nowrap"
+        className="map-bottom-hud pointer-events-none absolute z-10 flex items-end justify-between gap-2 flex-wrap"
       >
         <div
           ref={searchContainerRef}
-          className="flex flex-col items-start gap-1.5 min-w-0 flex-1 max-w-[430px]"
+          className="map-hud-main flex flex-col items-start gap-1.5 min-w-0 max-w-[430px]"
         >
           {signToast && (
             <div
@@ -1526,7 +1526,7 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
 
           {/* Active Route Guidance Card (docked bottom-left so forward road stays clear) */}
           {destination && (
-            <div className={`pointer-events-auto w-full rounded-xl px-2.5 py-2 flex flex-col gap-1.5 ${surfaceCls}`}>
+            <div data-testid="route-guidance-card" className={`map-route-card pointer-events-auto w-full min-w-0 rounded-xl px-2.5 py-2 flex flex-col gap-1.5 ${surfaceCls}`}>
               {/* Alternative Routes Selector (expands upward above guidance row) */}
               {routes.length > 1 && (
                 <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -1652,14 +1652,15 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
                 );
               })()}
 
-              <div className="flex items-center gap-2.5">
+              <div className="map-route-row flex flex-wrap items-center gap-2.5">
+                <div className="map-route-summary flex items-center gap-2.5 min-w-0">
                 <div className="w-12 h-12 rounded-full bg-[var(--accent-color)] flex items-center justify-center shrink-0 shadow-[0_6px_16px_-2px_rgba(0,0,0,0.32)]">
                   <ManeuverGlyph
                     maneuver={guidance?.nextManeuver ?? null}
                     className="w-7 h-7 text-white"
                   />
                 </div>
-                <div className="flex-1 min-w-0 leading-tight">
+                <div className="map-route-copy flex-1 min-w-0 leading-tight">
                   {guidance?.distanceToNextTurnM !== null && guidance?.distanceToNextTurnM !== undefined && !guidance.arrived && (
                     <div
                       data-testid="route-turn-distance"
@@ -1678,7 +1679,7 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
                         ? guidance.nextManeuver.label
                         : destination.name}
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[12px] font-normal text-zinc-600 dark:text-zinc-300 font-mono-tabular min-w-0">
+                  <div className="map-route-metrics mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] font-normal text-zinc-600 dark:text-zinc-300 font-mono-tabular min-w-0">
                     {rerouting ? (
                       <span className="font-sans text-[var(--accent-color)] flex items-center gap-1 min-w-0">
                         <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -1687,14 +1688,14 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
                     ) : routeError ? (
                       <span className="text-amber-600 dark:text-amber-400 font-sans truncate">{routeError}</span>
                     ) : activeRoute && guidance ? (
-                      <div className="flex items-center gap-1 whitespace-nowrap shrink-0">
-                        <span>{formatRouteDuration(guidance.remainingDurationMs)}</span>
+                      <div className="flex flex-wrap items-center gap-1 min-w-0">
+                        <span className="whitespace-nowrap">{formatRouteDuration(guidance.remainingDurationMs)}</span>
                         <span className="opacity-50">·</span>
-                        <span>{formatRouteDistance(guidance.remainingDistanceM)}</span>
+                        <span className="whitespace-nowrap">{formatRouteDistance(guidance.remainingDistanceM)}</span>
                         {!guidance.arrived && routeSnap && formatEtaTime(guidance.remainingDurationMs) && (
                           <>
                             <span className="opacity-50">·</span>
-                            <span>{formatEtaTime(guidance.remainingDurationMs)}</span>
+                            <span className="whitespace-nowrap">{formatEtaTime(guidance.remainingDurationMs)}</span>
                           </>
                         )}
                       </div>
@@ -1718,7 +1719,8 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
                       )}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                </div>
+                <div className="map-route-actions flex items-center gap-1.5 shrink-0">
                   {activeRoute && (
                     <button
                       type="button"
@@ -1772,12 +1774,13 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
         </div>
 
         {/* Compact Quick-Destination Pill + Expandable Places Popover */}
-        <div ref={placesMenuRef} className="pointer-events-auto relative shrink-0">
+        <div ref={placesMenuRef} className="map-quick-destinations pointer-events-auto relative max-w-full min-w-0 ml-auto">
           {placesMenuOpen && (
             <div
               role="dialog"
               aria-label={t('Места и точки')}
-              className={`absolute bottom-full right-0 mb-1.5 w-[290px] max-w-[calc(100vw-32px)] rounded-2xl p-2.5 flex flex-col gap-2.5 ${surfaceCls}`}
+              style={{ maxWidth: `calc(100vw - ${16 + insetLeft + insetRight}px)`, maxHeight: `calc(100% + 100vh - ${136 + insetBottom}px)` }}
+              className={`absolute bottom-full right-0 mb-1.5 w-[290px] overflow-y-auto car-scroll rounded-2xl p-2.5 flex flex-col gap-2.5 ${surfaceCls}`}
             >
               {/* Top 2-button Tab Switcher: Закладки | История */}
               <div
@@ -1993,7 +1996,7 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
             </div>
           )}
 
-          <div className={`flex items-center p-1 rounded-full ${surfaceCls}`}>
+          <div className={`map-quick-pill flex items-center p-1 rounded-full min-w-0 max-w-full ${surfaceCls}`}>
             {primaryBarShortcuts.map((item, idx) => {
               const hasSavedCoords =
                 item.lat !== null &&
@@ -2015,7 +2018,7 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
                   <button
                     type="button"
                     onClick={() => handleShortcutClick(item)}
-                    className={`min-h-[36px] px-2.5 py-0.5 rounded-full flex items-center gap-1.5 whitespace-nowrap car-transition cursor-pointer active:scale-95 shrink-0 ${
+                    className={`map-primary-shortcut min-h-[36px] min-w-0 px-2.5 py-0.5 rounded-full flex items-center gap-1.5 whitespace-nowrap car-transition cursor-pointer active:scale-95 ${
                       isAssigningThis
                         ? 'bg-[var(--accent-color)] text-white'
                         : 'text-zinc-900 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-white/10'
@@ -2040,13 +2043,13 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
                         className="w-4 h-4 shrink-0"
                       />
                     )}
-                    <span className="flex flex-col items-start leading-tight text-left">
-                      <span className="text-[12px] font-semibold">
+                    <span className="min-w-0 flex flex-col items-start leading-tight text-left">
+                      <span className="text-[12px] font-semibold truncate max-w-full">
                         {getShortcutDisplayLabel(item)}
                       </span>
                       {distanceM !== null && Number.isFinite(distanceM) && (
                         <span
-                          className={`text-[10px] leading-none font-medium font-mono-tabular ${
+                          className={`text-[10px] leading-none font-medium font-mono-tabular truncate max-w-full ${
                             isAssigningThis
                               ? 'text-white/85'
                               : 'text-zinc-500 dark:text-zinc-400'
@@ -2075,7 +2078,7 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
               aria-label={t('Ещё места')}
               title={t('Ещё места')}
               aria-expanded={placesMenuOpen}
-              className={`h-[36px] px-2.5 rounded-full flex items-center gap-1.5 text-[12px] font-semibold whitespace-nowrap car-transition cursor-pointer active:scale-95 shrink-0 ${
+              className={`map-more-shortcut h-[36px] min-w-0 px-2.5 rounded-full flex items-center gap-1.5 text-[12px] font-semibold whitespace-nowrap car-transition cursor-pointer active:scale-95 ${
                 placesMenuOpen
                   ? 'bg-[var(--accent-color)] text-white'
                   : 'text-zinc-900 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-white/10'
@@ -2086,7 +2089,7 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
                   placesMenuOpen ? 'text-white' : 'text-blue-500 dark:text-blue-400'
                 }`}
               />
-              <span>{t('Ещё')}</span>
+              <span className="truncate">{t('Ещё')}</span>
             </button>
 
             <span
