@@ -543,7 +543,16 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     if (::obdManager.isInitialized) obdManager.onWakeFromSleep()
                     if (::bleTpmsManager.isInitialized) bleTpmsManager.onWakeFromSleep()
-                    if (::bluetoothController.isInitialized) bluetoothController.start()
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed && hostResumed) {
+                            if (::bluetoothController.isInitialized) bluetoothController.start()
+                            if (::locationController.isInitialized) {
+                                locationController.syncRegistration(force = true)
+                                locationController.pushCurrentState()
+                            }
+                            pushHardwareStateSync()
+                        }
+                    }
                     if (prefs.getBoolean(PREF_AUTO_RESUME_ON_WAKE, false)) {
                         mediaController.resumeIfPausedBySleep()
                     }
@@ -705,7 +714,9 @@ class MainActivity : AppCompatActivity() {
             appUpdateController.onHostResume()
         }
         mediaController.refreshOnResume()
-        locationController.syncRegistration()
+        locationController.syncRegistration(force = true)
+        locationController.pushCurrentState()
+        bluetoothController.start()
         lightSensorController.start()
         lightSensorController.pushCurrentState()
         phoneController.refreshOnResume()
@@ -1064,6 +1075,8 @@ class MainActivity : AppCompatActivity() {
         eventDispatcher.dispatch("moondrive:lifecycle", JSONObject().put("foreground", hostResumed))
         pushPermissionsSync()
         pushHardwareStateSync()
+        locationController.pushCurrentState()
+        lightSensorController.pushCurrentState()
         refreshInstalledApps()
         maybeAutoRequestRuntimePermissions()
     }
@@ -1675,6 +1688,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageStarted(view, url, favicon)
                 updateTrustedOriginState(url, view)
                 uiReady = false
+                eventDispatcher.markPageLoading()
                 scheduleAdaptiveTimeout()
                 if (!isTrustedOriginLoaded) {
                     systemEventLog.recordInternalOnly(
@@ -1704,7 +1718,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 updateTrustedOriginState(url, view)
                 if (isTrustedOriginLoaded) {
-                    eventDispatcher.flushPending()
+                    // Event queue remains gated until notifyUiReady.
                     pushPermissionsSync()
                     pushHardwareStateSync()
                     lightSensorController.pushCurrentState()

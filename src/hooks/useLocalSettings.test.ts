@@ -99,3 +99,19 @@ describe('legacy profile migration', () => {
     expect(result.current.settings.cockpitSettings.activeDesktopId).toBe('classic');
   });
 });
+
+it('does not restore an already-persisted stale profile on pagehide before reload', () => {
+  const key = 'moondrive_launcher_profile_v1';
+  const original = {...DEFAULT_SETTINGS, systemSettings:{...DEFAULT_SETTINGS.systemSettings,autoBackup:false}};
+  localStorage.setItem(key, JSON.stringify(original));
+  const oldPage = renderHook(useLocalSettings);
+  const imported = {...original, vehicleName:'Imported car', safetySettings:{...original.safetySettings,autoDrivingMode:false}};
+  localStorage.setItem(key,JSON.stringify(imported));
+  window.dispatchEvent(new Event('pagehide'));
+  expect(JSON.parse(localStorage.getItem(key)!).vehicleName).toBe('Imported car');
+  oldPage.unmount();
+  const newPage = renderHook(useLocalSettings);
+  expect(newPage.result.current.settings.vehicleName).toBe('Imported car');
+  expect(newPage.result.current.settings.safetySettings.autoDrivingMode).toBe(false);
+  newPage.unmount();
+});

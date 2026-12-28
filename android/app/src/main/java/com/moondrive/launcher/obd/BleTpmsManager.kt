@@ -75,7 +75,7 @@ class BleTpmsManager(
     private var reconnectAttempt = 0
 
     @Volatile
-    private var manualDisconnect = false
+    private var manualDisconnect = prefs.getBoolean(PREF_MANUAL_DISCONNECT, false)
 
     @Volatile
     private var autoReconnect: Boolean = prefs.getBoolean(PREF_AUTO_RECONNECT, true)
@@ -424,6 +424,7 @@ class BleTpmsManager(
 
         if (!isReconnectAttempt) {
             manualDisconnect = false
+            prefs.edit().putBoolean(PREF_MANUAL_DISCONNECT, false).apply()
             reconnectAttempt = 0
             reconnecting = false
             cancelReconnectLocked()
@@ -500,6 +501,7 @@ class BleTpmsManager(
 
     fun disconnect(): JSONObject {
         manualDisconnect = true
+        prefs.edit().putBoolean(PREF_MANUAL_DISCONNECT, true).apply()
         reconnecting = false
         reconnectAttempt = 0
         cancelReconnectLocked()
@@ -546,6 +548,7 @@ class BleTpmsManager(
             )
         }
         manualDisconnect = false
+        prefs.edit().putBoolean(PREF_MANUAL_DISCONNECT, false).apply()
         reconnectAttempt = 0
         scheduleReconnect(immediate = true)
         return BridgeResult.success(
@@ -1070,6 +1073,7 @@ class BleTpmsManager(
         private const val PREF_LAST_ADDRESS = "last_address"
         private const val PREF_LAST_NAME = "last_name"
         private const val PREF_AUTO_RECONNECT = "auto_reconnect"
+        private const val PREF_MANUAL_DISCONNECT = "manual_disconnect"
         private const val SCAN_DURATION_MS = 15_000L
         private const val MAX_RECONNECT_ATTEMPTS = 8
         private val RECONNECT_BACKOFF_MS = longArrayOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L)

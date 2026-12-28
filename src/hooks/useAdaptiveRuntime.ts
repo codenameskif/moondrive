@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { advanceAdaptiveState, initialAdaptiveState, normalizeDevicePerformance, probeWebGL, readWebFeatures, visualPolicy, type AdaptiveSample, type DevicePerformanceInfo, type PerformanceMode } from '../utils/adaptive';
 import { getNativeBridge, parseBridgePayload } from '../utils/nativeBridge';
 
+import { useHostForeground } from './useHostForeground';
+
 const EMPTY_SAMPLE:AdaptiveSample={fps:null,longFrames:0,totalFrames:0};
 function readDevice():DevicePerformanceInfo {
   try {
@@ -16,12 +18,11 @@ export function useAdaptiveRuntime(mode:PerformanceMode, allowSampling:boolean) 
   const [web,setWeb]=useState(readWebFeatures);
   const [state,setState]=useState(()=>initialAdaptiveState(mode,device,web));
   const [sample,setSample]=useState(EMPTY_SAMPLE);
-  const [foreground,setForeground]=useState(()=>typeof document==='undefined'||!document.hidden);
+  const foreground=useHostForeground();
   const [startupMs,setStartupMs]=useState<number|null>(null);
   // Keep device and WebView probes bounded. No continuous frame loop or per-frame React updates.
   const modeRef=useRef(mode);modeRef.current=mode;
   const webRef=useRef(web);webRef.current=web;
-  const nativeForeground=useRef(true);
   useEffect(()=>{
     let raf=0,second=0;
     const ready=()=>{
@@ -34,19 +35,12 @@ export function useAdaptiveRuntime(mode:PerformanceMode, allowSampling:boolean) 
     return ()=>{if(raf)cancelAnimationFrame(raf);if(second)cancelAnimationFrame(second);};
   },[]);
   useEffect(()=>{
-    const sync=()=>setForeground(!document.hidden && nativeForeground.current);
-    const lifecycle=(e:Event)=>{
-      nativeForeground.current=(e as CustomEvent<{foreground?:boolean}>).detail?.foreground!==false;
-      sync();
-    };
     const pressure=()=>{
       setDevice(d=>({...d,lowMemory:true}));
       setState(s=>({...s,effective:'lite',slowStreak:0,fastStreak:0}));
     };
-    document.addEventListener('visibilitychange',sync);
-    window.addEventListener('moondrive:lifecycle',lifecycle);
     window.addEventListener('moondrive:memory-pressure',pressure);
-    return ()=>{document.removeEventListener('visibilitychange',sync);window.removeEventListener('moondrive:lifecycle',lifecycle);window.removeEventListener('moondrive:memory-pressure',pressure);};
+    return ()=>window.removeEventListener('moondrive:memory-pressure',pressure);
   },[]);
   useEffect(()=>{
     setState(initialAdaptiveState(mode,device,web));

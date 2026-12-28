@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { subscribeHostForeground } from './useHostForeground';
 import type { BluetoothDevice, GpsReading, NetworkLiveStatus } from '../types/launcher';
 import type {
   AnrTelemetrySnapshot,
@@ -514,7 +515,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
   // Native Android Location API + Browser Geolocation Fallback
   useEffect(() => {
     const bridge = getNativeBridge();
-    bridge?.setGpsEnabled?.(gpsEnabled && !airplaneMode);
+    try { bridge?.setGpsEnabled?.(gpsEnabled && !airplaneMode); } catch { /* optional native API */ }
 
     if (!gpsEnabled || airplaneMode) {
       nativeGpsActiveRef.current = false;
@@ -588,25 +589,40 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       return true;
     };
 
-    const initialNativeLoc = parseBridgePayload<Partial<GpsReading>>(bridge?.getLocation?.());
     const hasNativeLocationApi = Boolean(bridge?.getLocation);
-    if (initialNativeLoc) {
-      applyNativeGps(initialNativeLoc);
-    }
+    const readNativeLocation = () => {
+      try { return applyNativeGps(parseBridgePayload<Partial<GpsReading>>(bridge?.getLocation?.())); }
+      catch { return false; }
+    };
 
     const onNativeGps = (ev: Event) => {
       const detail = (ev as CustomEvent<Partial<GpsReading>>).detail;
       if (detail && typeof detail === 'object') {
         applyNativeGps(detail);
+        stopWatch();
       }
     };
     const unsubNativeGps = subscribeNativeEvent('gps', onNativeGps);
 
     let watchId: number | null = null;
-    if (!hasNativeLocationApi && typeof navigator !== 'undefined' && navigator.geolocation) {
-      watchId = navigator.geolocation.watchPosition(
+    let watchGeneration = 0;
+    const stopWatch = () => {
+      watchGeneration++;
+      if (watchId !== null) {
+        try { navigator.geolocation.clearWatch(watchId); } catch { /* optional browser API */ }
+        watchId = null;
+      }
+    };
+    const startWatch = () => {
+      if (watchId !== null || nativeGpsActiveRef.current) return;
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        if (!hasNativeLocationApi) setGpsErrorCode('unsupported');
+        return;
+      }
+      const generation = ++watchGeneration;
+      try { watchId = navigator.geolocation.watchPosition(
         (pos) => {
-          if (disposed || nativeGpsActiveRef.current) return;
+          if (disposed || generation !== watchGeneration || nativeGpsActiveRef.current) return;
           const next: GpsReading = {
             available: true,
             fixAgeMs: Math.max(0, Date.now() - pos.timestamp),
@@ -629,7 +645,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
           applyReading(next);
         },
         (err) => {
-          if (disposed || nativeGpsActiveRef.current) return;
+          if (disposed || generation !== watchGeneration || nativeGpsActiveRef.current) return;
           freshness = null;
           clearExpiry();
           setGpsErrorCode(err.code === 1 ? 'denied' : 'waiting');
@@ -650,38 +666,21 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
           );
         },
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
-      );
-    } else if (!hasNativeLocationApi && (typeof navigator === 'undefined' || !navigator.geolocation)) {
-      setGpsErrorCode('unsupported');
-      setGps((prev) => ({
-        ...prev,
-        available: false,
-        error: null,
-      }));
-    }
-
-    const refreshLocation = () => {
-      if (disposed || document.hidden) return;
+      ); } catch { setGpsErrorCode('waiting'); }
+    };
+    const unsubscribeForeground = subscribeHostForeground(active => {
+      if (disposed) return;
+      if (!active) { stopWatch(); clearExpiry(); return; }
       checkExpiry();
-      if (hasNativeLocationApi) {
-        try { applyNativeGps(parseBridgePayload<Partial<GpsReading>>(bridge?.getLocation?.())); }
-        catch { /* optional old head-unit bridge */ }
-      }
-    };
-    const onLifecycle = (e: Event) => {
-      if ((e as CustomEvent<{foreground?: boolean}>).detail?.foreground === true) refreshLocation();
-    };
-    document.addEventListener('visibilitychange', refreshLocation);
-    window.addEventListener('moondrive:lifecycle', onLifecycle);
+      if (readNativeLocation() || nativeGpsActiveRef.current) stopWatch();
+      else startWatch();
+    });
     return () => {
       disposed = true;
       clearExpiry();
-      document.removeEventListener('visibilitychange', refreshLocation);
-      window.removeEventListener('moondrive:lifecycle', onLifecycle);
+      unsubscribeForeground();
       unsubNativeGps();
-      if (watchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
-        navigator.geolocation.clearWatch(watchId);
-      }
+      stopWatch();
     };
   }, [gpsEnabled, airplaneMode]);
 

@@ -19,8 +19,11 @@ class NativeEventDispatcher(
     private val webViewRef = WeakReference(webView)
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var detached = false
-    private val bufferLock = Any()
-    private val pendingBuffer = ArrayDeque<Pair<String, String>>(MAX_BUFFERED_EVENTS)
+    private val queue = BridgeEventQueue()
+    private val scheduleLock = Any()
+    @Volatile private var pageReady = false
+    private var drainScheduled = false
+    private val drainTask = Runnable { drainOnMain() }
 
     @Volatile
     private var eventLog: SystemEventLog? = null
@@ -53,61 +56,62 @@ class NativeEventDispatcher(
     }
 
     fun dispatch(eventName: String, payload: JSONObject) {
-        if (detached) return
-        val serializedPayload = payload.toString()
-        val quotedEvent = JSONObject.quote(eventName)
-        mainHandler.post {
-            if (detached) return@post
-            val wv = webViewRef.get() ?: return@post
-            if (!isTrustedUrl(wv.url)) {
-                enqueueEarlyEvent(eventName, serializedPayload)
-                return@post
-            }
-            sendScript(wv, quotedEvent, serializedPayload, eventName)
+        synchronized(scheduleLock) {
+            if (detached) return
+            queue.offer(eventName, payload.toString())
+            scheduleDrainLocked()
         }
     }
 
-    fun dispatchOperationResult(result: JSONObject) {
-        dispatch(EVENT_OPERATION, result)
+    fun dispatchOperationResult(result: JSONObject) = dispatch(EVENT_OPERATION, result)
+
+    /** Reset page generation before navigation. No queued commands from the previous document. */
+    fun markPageLoading() {
+        synchronized(scheduleLock) {
+            pageReady = false
+            queue.clear()
+            mainHandler.removeCallbacks(drainTask)
+            drainScheduled = false
+        }
     }
 
     fun detach() {
-        detached = true
-        webViewRef.clear()
-        clearPending()
-    }
-
-    fun clearPending() {
-        synchronized(bufferLock) {
-            pendingBuffer.clear()
+        synchronized(scheduleLock) {
+            detached = true
+            pageReady = false
+            mainHandler.removeCallbacks(drainTask)
+            drainScheduled = false
+            webViewRef.clear()
+            queue.clear()
         }
     }
 
+    fun clearPending() = queue.clear()
+
+    /** Called only by the trusted React UI-ready acknowledgement, not onPageFinished. */
     fun flushPending() {
-        mainHandler.post {
-            if (detached) return@post
-            val wv = webViewRef.get() ?: return@post
-            if (!isTrustedUrl(wv.url)) return@post
-
-            val toSend: List<Pair<String, String>>
-            synchronized(bufferLock) {
-                if (pendingBuffer.isEmpty()) return@post
-                toSend = pendingBuffer.toList()
-                pendingBuffer.clear()
-            }
-            for ((eventName, serializedPayload) in toSend) {
-                sendScript(wv, JSONObject.quote(eventName), serializedPayload, eventName)
-            }
+        synchronized(scheduleLock) {
+            if (detached) return
+            pageReady = true
+            scheduleDrainLocked()
         }
     }
 
-    private fun enqueueEarlyEvent(eventName: String, serializedPayload: String) {
-        synchronized(bufferLock) {
-            if (pendingBuffer.size >= MAX_BUFFERED_EVENTS) {
-                pendingBuffer.removeFirst()
-            }
-            pendingBuffer.addLast(eventName to serializedPayload)
+    private fun scheduleDrainLocked() {
+        if (detached || !pageReady || drainScheduled || !queue.hasEvents()) return
+        drainScheduled = true
+        if (!mainHandler.post(drainTask)) drainScheduled = false
+    }
+
+    private fun drainOnMain() {
+        val wv = webViewRef.get()
+        synchronized(scheduleLock) { drainScheduled = false }
+        if (detached || !pageReady || wv == null || !isTrustedUrl(wv.url)) return
+        for (event in queue.drain(16)) {
+            if (detached || !pageReady || !isTrustedUrl(wv.url)) break
+            sendScript(wv, JSONObject.quote(event.name), event.payload, event.name)
         }
+        synchronized(scheduleLock) { scheduleDrainLocked() }
     }
 
     private fun sendScript(
@@ -137,6 +141,5 @@ class NativeEventDispatcher(
     companion object {
         const val EVENT_SYSTEM = "moondrive:system"
         const val EVENT_OPERATION = "moondrive:operation"
-        private const val MAX_BUFFERED_EVENTS = 64
     }
 }

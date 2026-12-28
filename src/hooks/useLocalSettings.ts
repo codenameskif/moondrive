@@ -4,15 +4,13 @@ import type { LauncherSettings } from '../types/launcher';
 import {
   BACKUP_STORE_DIRTY_EVENT,
   computeAutoBackupFingerprint,
-  getAutoBackupMeta,
   saveAutoBackupSnapshot,
 } from '../utils/backup';
 import { recordAppError, safeLocalStorageSet } from '../utils/errorLog';
 import { setLanguage, t } from '../utils/i18n';
 import { sanitizeLauncherSettings } from '../utils/validation';
+import { persistProfile, recoverProfile } from '../utils/profileRecovery';
 
-const LOCAL_STORAGE_KEY = 'moondrive_launcher_profile_v1';
-const LEGACY_LOCAL_STORAGE_KEY = 'monodrive_launcher_profile_v1';
 const NAVI_DOCK_MIGRATED_KEY = 'moondrive_dock_navi_v1';
 const HOME_PRESET_MIGRATED_KEY = 'moondrive_home_preset_v1';
 const CHECKLIST_DOCK_MIGRATED_KEY = 'moondrive_dock_checklist_v1';
@@ -24,12 +22,10 @@ const REPLACE_CABIN_WITH_COOLANT_MIGRATED_KEY = 'moondrive_replace_cabin_with_co
 
 function loadLocalSettings(): LauncherSettings {
   try {
-    const raw =
-      localStorage.getItem(LOCAL_STORAGE_KEY) ??
-      localStorage.getItem(LEGACY_LOCAL_STORAGE_KEY);
-    const settings = raw
-      ? sanitizeLauncherSettings(JSON.parse(raw) as Partial<LauncherSettings>, DEFAULT_SETTINGS)
-      : DEFAULT_SETTINGS;
+    const { settings, source } = recoverProfile(localStorage);
+    if (source === 'journal' || source === 'auto-backup') {
+      recordAppError({level:'warn',source:'storage',code:'SETTINGS_RECOVERED',message: 'Recovered launcher profile from '+source});
+    }
 
     // The sanitizer applies defaults only to missing or invalid fields. Legacy
     // migration flags must never override an explicitly saved layout, dock,
@@ -64,15 +60,12 @@ export function useLocalSettings() {
   const [extraStoreRevision, setExtraStoreRevision] = useState<number>(0);
   const settingsRef = useRef<LauncherSettings>(settings);
   settingsRef.current = settings;
-  const lastAutoBackupFingerprintRef = useRef<string | null | undefined>(undefined);
-  if (lastAutoBackupFingerprintRef.current === undefined) {
-    lastAutoBackupFingerprintRef.current = getAutoBackupMeta().exists
-      ? computeAutoBackupFingerprint(settings) : null;
-  }
+  const lastAutoBackupFingerprintRef = useRef<string | null>(null);
+  const lastPersistedSettingsRef = useRef<LauncherSettings | null>(null);
 
   // Persist immediately to local head-unit storage
   useEffect(() => {
-    safeLocalStorageSet(LOCAL_STORAGE_KEY, JSON.stringify(settings), 'SETTINGS_SAVE_ERROR');
+    if (persistProfile(settings)) lastPersistedSettingsRef.current = settings;
   }, [settings]);
 
   // Listen for changes in auxiliary user stores (road checklist, FM presets, contacts, etc.)
@@ -82,39 +75,49 @@ export function useLocalSettings() {
     return () => window.removeEventListener(BACKUP_STORE_DIRTY_EVENT, onDirty);
   }, []);
 
-  // Debounced on-device rolling auto-backup
+  // Compute the fingerprint only when the debounce expires (not on every telemetry render).
+  const flushBackup = useCallback((updateTimestamp: boolean) => {
+    const latest = settingsRef.current;
+    if (!latest.systemSettings.autoBackup) return;
+    const fingerprint = computeAutoBackupFingerprint(latest);
+    if (lastAutoBackupFingerprintRef.current === fingerprint) return;
+    const savedAt = saveAutoBackupSnapshot(latest);
+    if (savedAt === null) return;
+    lastAutoBackupFingerprintRef.current = fingerprint;
+    if (updateTimestamp) setSettings(prev => prev.systemSettings.lastBackupAt === savedAt ? prev : {
+      ...prev, systemSettings: {...prev.systemSettings, lastBackupAt: savedAt},
+    });
+  }, []);
+
   useEffect(() => {
     if (!settings.systemSettings.autoBackup) return;
-    const fingerprint = computeAutoBackupFingerprint(settings);
-    if (lastAutoBackupFingerprintRef.current === fingerprint) {
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      const latestSettings = settingsRef.current;
-      if (!latestSettings.systemSettings.autoBackup) return;
-      const latestFingerprint = computeAutoBackupFingerprint(latestSettings);
-      if (lastAutoBackupFingerprintRef.current === latestFingerprint) return;
-
-      const savedAt = saveAutoBackupSnapshot(latestSettings);
-      if (savedAt !== null) {
-        lastAutoBackupFingerprintRef.current = latestFingerprint;
-        setSettings((prev) =>
-          prev.systemSettings.lastBackupAt === savedAt
-            ? prev
-            : {
-                ...prev,
-                systemSettings: {
-                  ...prev.systemSettings,
-                  lastBackupAt: savedAt,
-                },
-              },
-        );
-      }
-    }, 900);
-
+    const timer = window.setTimeout(() => flushBackup(true), 900);
     return () => window.clearTimeout(timer);
-  }, [settings, extraStoreRevision]);
+  }, [settings, extraStoreRevision, flushBackup]);
+
+  useEffect(() => {
+    const flush = () => {
+      // A profile can be replaced by another page or an import just before
+      // reload. Never overwrite it with an already-persisted in-memory copy.
+      const latest = settingsRef.current;
+      if (lastPersistedSettingsRef.current !== latest && persistProfile(latest)) {
+        lastPersistedSettingsRef.current = latest;
+      }
+      flushBackup(false);
+    };
+    const visibility = () => { if (document.hidden) flush(); };
+    const lifecycle = (event: Event) => {
+      if ((event as CustomEvent<{foreground?: boolean}>).detail?.foreground === false) flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('moondrive:lifecycle', lifecycle);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('moondrive:lifecycle', lifecycle);
+    };
+  }, [flushBackup]);
 
   useEffect(() => {
     void setLanguage(settings.systemSettings.language);

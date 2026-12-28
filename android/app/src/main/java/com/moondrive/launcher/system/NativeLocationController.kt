@@ -50,6 +50,7 @@ class NativeLocationController(
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
+            if (!gpsTrackingRequested) return
             lastLocation = location
             lastLocationIsSeed = false
             emitCurrentReading()
@@ -72,12 +73,15 @@ class NativeLocationController(
         syncRegistration()
     }
 
+    @Synchronized
     fun stop() {
         unregisterUpdates()
     }
 
+    @Synchronized
     fun setGpsTrackingEnabled(enabled: Boolean): JSONObject {
         gpsTrackingRequested = enabled
+        if (!enabled) { lastLocation = null; lastLocationIsSeed = false }
         syncRegistration()
         emitCurrentReading()
         return BridgeResult.success(
@@ -93,62 +97,56 @@ class NativeLocationController(
     }
 
     @SuppressLint("MissingPermission")
-    fun syncRegistration() {
+    @Synchronized
+    fun syncRegistration(force: Boolean = false) {
         val lm = locationManager ?: return
         if (!gpsTrackingRequested || !hasLocationPermission()) {
             unregisterUpdates()
             return
         }
+        if (force) unregisterUpdates()
         if (updatesRegistered) return
-        try {
-            if (lm.allProviders.contains(LocationManager.GPS_PROVIDER)) {
-                lm.requestLocationUpdates(
-                    LocationManager.GPS_PROVIDER,
-                    1500L,
-                    0f, // Keep a stationary fix up to date as well.
-                    locationListener,
-                    Looper.getMainLooper(),
-                )
-            }
-            if (lm.allProviders.contains(LocationManager.NETWORK_PROVIDER)) {
-                lm.requestLocationUpdates(
-                    LocationManager.NETWORK_PROVIDER,
-                    5000L,
-                    0f,
-                    locationListener,
-                    Looper.getMainLooper(),
-                )
-            }
-            val seed = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-                ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-            if (seed != null) {
-                lastLocation = seed
-                lastLocationIsSeed = true
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && gnssCallback == null) {
-                val cb = object : GnssStatus.Callback() {
-                    override fun onSatelliteStatusChanged(status: GnssStatus) {
-                        var used = 0
-                        for (i in 0 until status.satelliteCount) {
-                            if (status.usedInFix(i)) used++
-                        }
-                        val nextCount = if (used > 0) used else status.satelliteCount
-                        if (lastSatelliteCount != nextCount) {
-                            lastSatelliteCount = nextCount
-                            emitCurrentReading()
-                        }
+        // Providers are independent: a coarse-only permission or OEM GPS failure
+        // must not prevent network registration or leave a half-registered listener.
+        for ((provider, interval) in listOf(
+            LocationManager.GPS_PROVIDER to 1500L,
+            LocationManager.NETWORK_PROVIDER to 5000L,
+        )) {
+            try {
+                if (lm.allProviders.contains(provider)) {
+                    lm.requestLocationUpdates(provider, interval, 0f, locationListener, Looper.getMainLooper())
+                    updatesRegistered = true
+                }
+            } catch (_: Exception) { /* retry on the next host resume */ }
+        }
+        val seed = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            .mapNotNull { provider -> runCatching { lm.getLastKnownLocation(provider) }.getOrNull() }
+            .filter { isProviderEnabled(it.provider) }
+            .minByOrNull { locationAgeMs(it) }
+        val existing = lastLocation
+        if (seed != null && (existing == null || locationAgeMs(seed) < locationAgeMs(existing))) {
+            lastLocation = seed
+            lastLocationIsSeed = true
+        }
+        if (updatesRegistered && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && gnssCallback == null) {
+            val cb = object : GnssStatus.Callback() {
+                override fun onSatelliteStatusChanged(status: GnssStatus) {
+                    var used = 0
+                    for (i in 0 until status.satelliteCount) if (status.usedInFix(i)) used++
+                    val nextCount = if (used > 0) used else status.satelliteCount
+                    if (lastSatelliteCount != nextCount) {
+                        lastSatelliteCount = nextCount
+                        emitCurrentReading()
                     }
                 }
-                gnssCallback = cb
-                lm.registerGnssStatusCallback(cb, Handler(Looper.getMainLooper()))
             }
-            updatesRegistered = true
-        } catch (_: SecurityException) {
-            updatesRegistered = false
-        } catch (_: Exception) {
-            updatesRegistered = false
+            try {
+                if (lm.registerGnssStatusCallback(cb, Handler(Looper.getMainLooper()))) gnssCallback = cb
+            } catch (_: Exception) { /* GNSS status is optional */ }
         }
     }
+
+    fun pushCurrentState() = emitCurrentReading()
 
     fun getLocationJson(): JSONObject {
         if (!gpsTrackingRequested) {
@@ -235,7 +233,6 @@ class NativeLocationController(
     }
 
     private fun unregisterUpdates() {
-        if (!updatesRegistered) return
         try {
             locationManager?.removeUpdates(locationListener)
         } catch (_: Exception) {

@@ -20,3 +20,18 @@ describe('clock lifecycle', () => {
     unmount();
   });
 });
+
+it('pauses across browser pagehide and restarts on pageshow without duplicate timers', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(10_000);
+  const { result, unmount } = renderHook(() => useNow(1000));
+  act(() => window.dispatchEvent(new Event('pagehide')));
+  const previous = result.current.getTime();
+  act(() => vi.advanceTimersByTime(5000));
+  expect(result.current.getTime()).toBe(previous);
+  act(() => window.dispatchEvent(new Event('pageshow')));
+  expect(result.current.getTime()).toBe(Date.now());
+  act(() => window.dispatchEvent(new Event('pageshow')));
+  expect(vi.getTimerCount()).toBe(1);
+  unmount();
+});

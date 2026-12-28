@@ -1859,18 +1859,12 @@ html.theme-switching *::after {
   .vision-vehicle-console > div:first-child > div:last-child > button { max-width: 100%; }
 }
 
+/* Very narrow system dialog: translations and fallback fonts may make a
+   single Bluetooth action wider than the panel. Wrap its label, not the panel. */
 @media (max-width: 650px) {
-  .vision-system-body .flex.flex-wrap {
-    min-width: 0;
-    max-width: 100%;
-  }
+  .vision-system-body .flex.flex-wrap { min-width: 0; max-width: 100%; }
   .vision-system-body button.whitespace-nowrap {
-    min-width: 0;
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
   }
-  .vision-system-body button.whitespace-nowrap > svg {
-    flex-shrink: 0;
-  }
+  .vision-system-body button.whitespace-nowrap > svg { flex-shrink: 0; }
 }

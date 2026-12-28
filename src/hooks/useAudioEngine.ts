@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { subscribeHostForeground, useHostForeground } from './useHostForeground';
 import { EQ_FREQ_LABELS } from '../data/defaults';
 import type { AudioSettings, MediaSource, MediaTrack } from '../types/launcher';
 import type {
@@ -94,6 +95,7 @@ export function useAudioEngine(
   speedInputs?: { obdSpeedKmh?: number | null; gpsSpeedKmh?: number | null },
   duckingFactor = 1,
 ) {
+  const foreground = useHostForeground();
   const [tracks, setTracks] = useState<MediaTrack[]>([]);
   const [trackIndex, setTrackIndex] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -540,11 +542,15 @@ export function useAudioEngine(
       }
     };
 
-    const bridge = getNativeBridge();
-    const initial = parseBridgePayload<ExternalMediaSessionState>(
-      bridge?.getExternalMediaState?.(),
-    );
-    if (initial) applySession(initial);
+    const refreshSession = (active: boolean) => {
+      if (!active) return;
+      try {
+        const initial = parseBridgePayload<ExternalMediaSessionState>(
+          getNativeBridge()?.getExternalMediaState?.(),
+        );
+        if (initial) applySession(initial);
+      } catch { /* An optional old bridge may not implement this method. */ }
+    };
 
     const onMediaEvent = (ev: Event) => {
       const detail = (ev as CustomEvent<ExternalMediaSessionState>).detail;
@@ -552,12 +558,14 @@ export function useAudioEngine(
         applySession(detail);
       }
     };
-    return subscribeNativeEvent('media', onMediaEvent);
+    const unsubscribeMedia = subscribeNativeEvent('media', onMediaEvent);
+    const unsubscribeForeground = subscribeHostForeground(refreshSession);
+    return () => { unsubscribeMedia(); unsubscribeForeground(); };
   }, [interceptExternalMedia, updateExternalElapsed]);
 
   // Smooth local progress ticker for active external Android MediaSession
   useEffect(() => {
-    if (!usingExternalMedia || !externalMedia?.isPlaying) return;
+    if (!foreground || !usingExternalMedia || !externalMedia?.isPlaying) return;
     const dur = externalMedia.durationSec ?? 0;
     const id = window.setInterval(() => {
       const prev = externalElapsedRef.current;
@@ -565,7 +573,7 @@ export function useAudioEngine(
       updateExternalElapsed(next);
     }, 1000);
     return () => window.clearInterval(id);
-  }, [usingExternalMedia, externalMedia?.isPlaying, externalMedia?.durationSec, updateExternalElapsed]);
+  }, [foreground, usingExternalMedia, externalMedia?.isPlaying, externalMedia?.durationSec, updateExternalElapsed]);
 
   const graphParamsRef = useRef({
     eqBands: audioSettings.eqBands,

@@ -17,6 +17,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.moondrive.launcher.bridge.BridgeResult
 import com.moondrive.launcher.bridge.NativeEventDispatcher
@@ -80,21 +81,58 @@ class BluetoothProfileController(
     )
 
     private val pendingOps = ConcurrentHashMap<String, PendingProfileOp>()
+    private val requestedProfiles = ConcurrentHashMap<Int, Long>()
+    @Volatile private var released = false
+    private val proxyRetry = Runnable { if (!released) requestMissingProfiles() }
+
+    @SuppressLint("MissingPermission")
+    private fun closeProxy(profile: Int, proxy: BluetoothProfile) {
+        runCatching { adapter?.closeProfileProxy(profile, proxy) }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun requestMissingProfiles() {
+        if (released || !hasConnectPermission()) return
+        val btAdapter = adapter ?: return
+        if (!runCatching { btAdapter.isEnabled }.getOrDefault(false)) return
+        val now = SystemClock.elapsedRealtime()
+        for (profile in listOf(BluetoothProfile.A2DP, BluetoothProfile.HEADSET)) {
+            if ((profile == BluetoothProfile.A2DP && a2dpProxy != null) ||
+                (profile == BluetoothProfile.HEADSET && headsetProxy != null)) continue
+            val requestAt = requestedProfiles[profile]
+            if (requestAt != null && now - requestAt < 15_000L) continue
+            requestedProfiles[profile] = now
+            val accepted = runCatching { btAdapter.getProfileProxy(appContext, profileListener, profile) }.getOrDefault(false)
+            if (!accepted) requestedProfiles.remove(profile)
+        }
+    }
 
     private val profileListener = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+            requestedProfiles.remove(profile)
+            if (released || !receiversRegistered) { closeProxy(profile, proxy); return }
             when (profile) {
-                BluetoothProfile.A2DP -> a2dpProxy = proxy as? BluetoothA2dp
-                BluetoothProfile.HEADSET -> headsetProxy = proxy as? BluetoothHeadset
+                BluetoothProfile.A2DP -> {
+                    a2dpProxy?.takeIf { it !== proxy }?.let { closeProxy(profile, it) }
+                    a2dpProxy = proxy as? BluetoothA2dp
+                }
+                BluetoothProfile.HEADSET -> {
+                    headsetProxy?.takeIf { it !== proxy }?.let { closeProxy(profile, it) }
+                    headsetProxy = proxy as? BluetoothHeadset
+                }
             }
             onStateChanged()
         }
 
         override fun onServiceDisconnected(profile: Int) {
+            requestedProfiles.remove(profile)
+            if (released) return
             when (profile) {
                 BluetoothProfile.A2DP -> a2dpProxy = null
                 BluetoothProfile.HEADSET -> headsetProxy = null
             }
+            mainHandler.removeCallbacks(proxyRetry)
+            mainHandler.postDelayed(proxyRetry, 2_000L)
             onStateChanged()
         }
     }
@@ -213,6 +251,11 @@ class BluetoothProfileController(
                         isDiscovering = false
                         discoveredDevices.clear()
                         aclConnectedAddresses.clear()
+                        requestedProfiles.clear()
+                        a2dpProxy?.let { closeProxy(BluetoothProfile.A2DP, it) }; a2dpProxy = null
+                        headsetProxy?.let { closeProxy(BluetoothProfile.HEADSET, it) }; headsetProxy = null
+                    } else if (adapterState == BluetoothAdapter.STATE_ON) {
+                        requestMissingProfiles()
                     }
                     dispatchScanState()
                     onStateChanged()
@@ -222,7 +265,7 @@ class BluetoothProfileController(
     }
 
     fun start() {
-        val btAdapter = adapter ?: return
+        if (adapter == null) return
         if (!receiversRegistered) {
             val filter = IntentFilter().apply {
                 addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
@@ -243,16 +286,14 @@ class BluetoothProfileController(
             )
             receiversRegistered = true
         }
-        try {
-            btAdapter.getProfileProxy(appContext, profileListener, BluetoothProfile.A2DP)
-            btAdapter.getProfileProxy(appContext, profileListener, BluetoothProfile.HEADSET)
-        } catch (_: SecurityException) {
-            // Permission may not be granted yet
-        }
+        requestMissingProfiles()
     }
 
     @SuppressLint("MissingPermission")
     fun release() {
+        released = true
+        mainHandler.removeCallbacks(proxyRetry)
+        requestedProfiles.clear()
         pendingOps.values.forEach { mainHandler.removeCallbacks(it.timeoutRunnable) }
         pendingOps.clear()
 

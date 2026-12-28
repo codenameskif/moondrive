@@ -29,3 +29,37 @@ describe('GPS lifecycle', () => {
     unmount();
   });
 });
+
+it('restarts browser GPS after sleep and ignores callbacks from an old watch', () => {
+  const callbacks: PositionCallback[] = [];
+  const clearWatch = vi.fn();
+  vi.stubGlobal('navigator', {
+    onLine: true,
+    geolocation: {
+      watchPosition: (callback: PositionCallback) => {
+        callbacks.push(callback);
+        return callbacks.length;
+      },
+      clearWatch,
+    },
+  });
+  const position = (latitude: number): GeolocationPosition => ({
+    timestamp: Date.now(), toJSON: () => ({}),
+    coords: { latitude, longitude: 45, accuracy: 6, altitude: null,
+      altitudeAccuracy: null, heading: 90, speed: 10, toJSON: () => ({}) },
+  });
+  const { result, unmount } = renderHook(() => useHeadUnitHardware(true, false));
+  expect(callbacks).toHaveLength(1);
+  act(() => callbacks[0](position(50)));
+  expect(result.current.gps.latitude).toBe(50);
+  act(() => window.dispatchEvent(new CustomEvent('moondrive:lifecycle', {detail:{foreground:false}})));
+  expect(clearWatch).toHaveBeenCalledWith(1);
+  act(() => callbacks[0](position(51)));
+  expect(result.current.gps.latitude).toBe(50);
+  act(() => window.dispatchEvent(new CustomEvent('moondrive:lifecycle', {detail:{foreground:true}})));
+  expect(callbacks).toHaveLength(2);
+  act(() => callbacks[1](position(52)));
+  expect(result.current.gps.latitude).toBe(52);
+  unmount();
+  expect(clearWatch).toHaveBeenCalledWith(2);
+});

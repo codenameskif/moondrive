@@ -85,7 +85,8 @@ class ObdConnectionManager(
 
     private var pollFuture: ScheduledFuture<*>? = null
     private val pollInFlight = AtomicBoolean(false)
-    private var transport: ElmTransport? = null
+    @Volatile private var transport: ElmTransport? = null
+    @Volatile private var pauseClosing = false
     private var pollCycle = 0
 
     @Volatile
@@ -169,7 +170,7 @@ class ObdConnectionManager(
     private var autoReconnect: Boolean = prefs.getBoolean(PREF_AUTO_RECONNECT, true)
 
     @Volatile
-    private var manualDisconnect: Boolean = false
+    private var manualDisconnect: Boolean = prefs.getBoolean(PREF_MANUAL_DISCONNECT, false)
 
     @Volatile
     private var reconnecting: Boolean = false
@@ -320,17 +321,18 @@ class ObdConnectionManager(
             if (released) return
             paused = false
             ensureExecutorsLocked()
-            shouldReconnect = !connected && autoReconnect && !manualDisconnect &&
+            shouldReconnect = !pauseClosing && !reconnecting && !connected && autoReconnect && !manualDisconnect &&
                 (wasConnectedBeforePause || !lastTargetTransport.isNullOrBlank())
         }
         if (shouldReconnect) {
+            if (reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) reconnectAttempt = 0
             wasConnectedBeforePause = false
             scheduleAutoReconnect(immediate = true)
         }
     }
 
     fun onWakeFromSleep() {
-        if (released || paused || connected || !autoReconnect || manualDisconnect) return
+        if (released || paused || pauseClosing || connected || !autoReconnect || manualDisconnect || reconnecting) return
         if (!lastTargetTransport.isNullOrBlank()) {
             reconnectAttempt = 0
             scheduleAutoReconnect(immediate = true)
@@ -357,33 +359,40 @@ class ObdConnectionManager(
             reconnectFuture = null
         }
         reconnecting = false
-        val wasConnected = connected || transport != null
         val transportToClose = transport
         connected = false
         activeSource = "disconnected"
         activeAddress = null
         protocolName = null
         baudRate = null
+        lastTelemetry = JSONObject()
 
-        if (!wasConnected && transportToClose == null) return
-
+        // Only close the captured transport, never a subsequently restored session.
+        // Delay reconnect while the old transport's blocking read is being cancelled.
+        if (transportToClose == null || pauseClosing) return
+        pauseClosing = true
         val closeWorker = Thread({
             try {
-                transportToClose?.close()
-            } catch (_: Exception) {
+                runCatching { transportToClose.close() }
+                synchronized(ioLock) {
+                    if (transport === transportToClose) transport = null
+                }
+                emitStatusEvent()
+                onStateChanged()
+            } finally {
+                pauseClosing = false
+                if (!paused && !released) onHostResume()
             }
-            disconnectInternal(emitEvent = true, allowReconnect = false)
-        }, "moondrive-obd-pause-close").apply {
-            isDaemon = true
-        }
+        }, "moondrive-obd-pause-close").apply { isDaemon = true }
         try {
             closeWorker.start()
         } catch (_: Exception) {
-            try {
-                transportToClose?.close()
-            } catch (_: Exception) {
+            pauseClosing = false
+            // Do not synchronously wait for the reader on the UI thread.
+            submitIo {
+                runCatching { transportToClose.close() }
+                synchronized(ioLock) { if (transport === transportToClose) transport = null }
             }
-            disconnectInternal(emitEvent = true, allowReconnect = false)
         }
     }
 
@@ -857,6 +866,7 @@ class ObdConnectionManager(
         requestId: String? = null,
     ): JSONObject {
         manualDisconnect = false
+        prefs.edit().putBoolean(PREF_MANUAL_DISCONNECT, false).apply()
         reconnectAttempt = 0
         reconnecting = false
         cancelReconnect()
@@ -869,7 +879,7 @@ class ObdConnectionManager(
         requestId: String? = null,
     ): JSONObject {
         val transportType = rawTransport?.trim()?.lowercase().orEmpty().ifEmpty { "bt-spp" }
-        if (released) {
+        if (released || paused || pauseClosing) {
             val res = BridgeResult.unavailable(
                 operation = "connectObd:$transportType",
                 reason = "OBD-II менеджер остановлен",
@@ -1091,6 +1101,7 @@ class ObdConnectionManager(
 
     fun disconnect(): JSONObject {
         manualDisconnect = true
+        prefs.edit().putBoolean(PREF_MANUAL_DISCONNECT, true).apply()
         reconnecting = false
         reconnectAttempt = 0
         wasConnectedBeforePause = false
@@ -1131,6 +1142,7 @@ class ObdConnectionManager(
             )
         }
         manualDisconnect = false
+        prefs.edit().putBoolean(PREF_MANUAL_DISCONNECT, false).apply()
         reconnectAttempt = 0
         scheduleAutoReconnect(immediate = true)
         return BridgeResult.success(
@@ -1155,7 +1167,7 @@ class ObdConnectionManager(
 
         val outcome = synchronized(ioLock) {
             val current = transport
-            if (released || !connected || current == null) {
+            if (released || paused || !connected || current == null || current !== activeTransport) {
                 ElmCommandOutcome.Disconnected("Адаптер ELM327 не подключён", "NOT_CONNECTED")
             } else {
                 try {
@@ -1179,10 +1191,10 @@ class ObdConnectionManager(
             }
         }
 
-        if (outcome is ElmCommandOutcome.Disconnected) {
+        if (outcome is ElmCommandOutcome.Disconnected && transport === activeTransport && !paused && !pauseClosing) {
             lastError = outcome.reason
-            disconnectInternal(emitEvent = true, allowReconnect = !manualDisconnect)
-        } else if (outcome is ElmCommandOutcome.Error) {
+            disconnectInternal(emitEvent = true, allowReconnect = !manualDisconnect, expectedTransport = activeTransport)
+        } else if (outcome is ElmCommandOutcome.Error && transport === activeTransport) {
             lastError = outcome.reason
         }
         return outcome
@@ -1352,6 +1364,7 @@ class ObdConnectionManager(
             eventDispatcher.dispatchOperationResult(res)
             emitStatusEvent()
             onStateChanged()
+            if (reconnecting && !connected) scheduleAutoReconnect()
         }
     }
 
@@ -1390,6 +1403,7 @@ class ObdConnectionManager(
             eventDispatcher.dispatchOperationResult(res)
             emitStatusEvent()
             onStateChanged()
+            if (reconnecting && !connected) scheduleAutoReconnect()
         }
     }
 
@@ -1428,6 +1442,7 @@ class ObdConnectionManager(
             eventDispatcher.dispatchOperationResult(res)
             emitStatusEvent()
             onStateChanged()
+            if (reconnecting && !connected) scheduleAutoReconnect()
         }
     }
 
@@ -1471,6 +1486,7 @@ class ObdConnectionManager(
             eventDispatcher.dispatchOperationResult(res)
             emitStatusEvent()
             onStateChanged()
+            if (reconnecting && !connected) scheduleAutoReconnect()
         }
     }
 
@@ -1483,7 +1499,7 @@ class ObdConnectionManager(
         requestId: String?,
         opName: String,
     ) {
-        if (released || paused) {
+        if (released || paused || pauseClosing || manualDisconnect) {
             newTransport.close()
             throw TransportDisconnectedException("OBD-II менеджер остановлен")
         }
@@ -1496,11 +1512,6 @@ class ObdConnectionManager(
             baudRate = baud
             lastError = null
         }
-        reconnecting = false
-        reconnectAttempt = 0
-        manualDisconnect = false
-        wasConnectedBeforePause = false
-        cancelReconnect()
         val persistedTransport = when (source) {
             "obd-ble" -> "ble"
             "obd-serial" -> "usb-serial"
@@ -1559,6 +1570,11 @@ class ObdConnectionManager(
             }
             val parsedVin = (vinOutcome as? ElmCommandOutcome.Success)?.raw?.let { parseVin(it) }.orEmpty()
 
+            if (paused || pauseClosing || released || manualDisconnect || transport !== newTransport) throw TransportDisconnectedException("OBD session superseded")
+            reconnecting = false
+            reconnectAttempt = 0
+            wasConnectedBeforePause = false
+            cancelReconnect()
             protocolName = cleanProto
             vinCode = parsedVin.ifEmpty { null }
 
@@ -1599,7 +1615,7 @@ class ObdConnectionManager(
             startPollLoop()
             onStateChanged()
         } catch (ex: Exception) {
-            disconnectInternal(emitEvent = false)
+            disconnectInternal(emitEvent = false, expectedTransport = newTransport)
             throw ex
         }
     }
@@ -1652,6 +1668,7 @@ class ObdConnectionManager(
 
     private fun pollOnce() {
         if (released || paused || !connected || transport == null) return
+        val pollingTransport = transport ?: return
         if (!pollInFlight.compareAndSet(false, true)) return
         var nextDelayMs = currentPollDelayMs
         try {
@@ -1687,7 +1704,7 @@ class ObdConnectionManager(
             var transportLost = false
 
             fun queryPid(cmd: String, key: String, prefix: String, decoder: (List<Int>) -> Double?) {
-                if (released || paused || !connected || transportLost) return
+                if (released || paused || !connected || transportLost || transport !== pollingTransport) return
                 txParts.add(cmd)
                 when (val outcome = sendCommandOutcome(cmd)) {
                     is ElmCommandOutcome.Success -> {
@@ -1824,6 +1841,7 @@ class ObdConnectionManager(
                 pids.put("cons", Math.round(cons * 10.0) / 10.0)
             }
 
+            if (paused || released || transport !== pollingTransport || !connected) return
             if (telemetry.length() > 0) {
                 val merged = JSONObject(lastTelemetry.toString())
                 val keys = telemetry.keys()
@@ -1852,6 +1870,7 @@ class ObdConnectionManager(
                 eventDispatcher.dispatch("moondrive:obd", payload)
             }
         } catch (ex: Exception) {
+            if (paused || released || transport !== pollingTransport) return
             lastError = ex.message ?: "Потеряна связь с ELM327"
             systemEventLog.record(
                 level = SystemEventLog.LEVEL_WARN,
@@ -1861,7 +1880,7 @@ class ObdConnectionManager(
                 status = BridgeResult.STATUS_ERROR,
                 message = lastError!!,
             )
-            disconnectInternal(emitEvent = true, allowReconnect = !manualDisconnect)
+            disconnectInternal(emitEvent = true, allowReconnect = !manualDisconnect, expectedTransport = pollingTransport)
         } finally {
             pollInFlight.set(false)
             synchronized(executorLock) {
@@ -1880,51 +1899,54 @@ class ObdConnectionManager(
     }
 
     private fun scheduleAutoReconnect(immediate: Boolean = false) {
-        val targetTransport = lastTargetTransport
-        if (released || paused || manualDisconnect || !autoReconnect || targetTransport.isNullOrBlank()) return
-        if (reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
-            reconnecting = false
-            emitStatusEvent()
-            return
-        }
-        val delayMs = if (immediate) {
-            600L
-        } else {
-            RECONNECT_BACKOFF_MS[minOf(reconnectAttempt, RECONNECT_BACKOFF_MS.lastIndex)]
-        }
-        reconnectAttempt += 1
-        reconnecting = true
         synchronized(executorLock) {
-            reconnectFuture?.cancel(true)
-            reconnectFuture = null
-            if (released || paused || connected) return
-            ensureExecutorsLocked()
-            val scheduler = pollScheduler ?: return
-            reconnectFuture = try {
-                scheduler.schedule({
-                    if (!released && !paused && !manualDisconnect && autoReconnect && !connected) {
-                        connectWithInternalFlag(targetTransport, lastTargetAddress ?: "auto", null)
-                    }
-                }, delayMs, TimeUnit.MILLISECONDS)
-            } catch (_: RejectedExecutionException) {
-                null
+            val targetTransport = lastTargetTransport
+            if (released || paused || pauseClosing || connected || manualDisconnect || !autoReconnect || targetTransport.isNullOrBlank()) return
+            if (reconnectFuture?.isDone == false && reconnectFuture?.isCancelled == false) return
+            if (reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
+                reconnecting = false
+            } else {
+                val delayMs = if (immediate) 600L else RECONNECT_BACKOFF_MS[minOf(reconnectAttempt, RECONNECT_BACKOFF_MS.lastIndex)]
+                ensureExecutorsLocked()
+                val scheduler = pollScheduler ?: return
+                reconnectAttempt += 1
+                reconnecting = true
+                reconnectFuture = try {
+                    scheduler.schedule({
+                        synchronized(executorLock) { reconnectFuture = null }
+                        if (!released && !paused && !pauseClosing && !manualDisconnect && autoReconnect && !connected) {
+                            val result = connectWithInternalFlag(targetTransport, lastTargetAddress ?: "auto", null)
+                            if (result.optString("status") != BridgeResult.STATUS_SUCCESS) {
+                                reconnecting = false
+                                scheduleAutoReconnect()
+                            }
+                        } else {
+                            reconnecting = false
+                        }
+                    }, delayMs, TimeUnit.MILLISECONDS)
+                } catch (_: RejectedExecutionException) {
+                    reconnecting = false
+                    null
+                }
             }
         }
         emitStatusEvent()
         onStateChanged()
     }
 
-    private fun disconnectInternal(emitEvent: Boolean, allowReconnect: Boolean = false) {
+    private fun disconnectInternal(emitEvent: Boolean, allowReconnect: Boolean = false, expectedTransport: ElmTransport? = null) {
         synchronized(executorLock) {
+            if (expectedTransport != null && transport !== expectedTransport) return
             pollFuture?.cancel(true)
             pollFuture = null
         }
-        val activeTransport = transport
+        val activeTransport = expectedTransport ?: transport
         try {
             activeTransport?.close()
         } catch (_: Exception) {
         }
         synchronized(ioLock) {
+            if (expectedTransport != null && transport !== expectedTransport) return
             try {
                 transport?.close()
             } catch (_: Exception) {
@@ -2825,6 +2847,7 @@ class ObdConnectionManager(
         private const val PREF_LAST_ADDRESS = "last_address"
         private const val PREF_LAST_NAME = "last_name"
         private const val PREF_AUTO_RECONNECT = "auto_reconnect"
+        private const val PREF_MANUAL_DISCONNECT = "manual_disconnect"
         private const val MAX_RECONNECT_ATTEMPTS = 8
         private val RECONNECT_BACKOFF_MS = longArrayOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L)
         private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")

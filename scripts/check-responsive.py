@@ -213,7 +213,19 @@ def check_system(page, tr):
     for btn in tabs.all():
         click(btn)
         expect(btn).to_have_attribute("aria-pressed","true")
-        no_horizontal_overflow(dialog.locator(".vision-system-body"),"system body")
+        body = dialog.locator(".vision-system-body")
+        no_horizontal_overflow(body,"system body")
+        # Stress font metrics as well as the default font: head units and CI
+        # can have wider fallback glyphs than the developer's workstation.
+        if page.viewport_size["width"] <= 320:
+            wizard = body.get_by_role("button", name=tr("Мастер устройств (BT · OBD · TPMS)"), exact=True)
+            if wizard.count():
+                wizard.evaluate("(el) => el.style.fontSize = '14px'")
+                try:
+                    no_horizontal_overflow(body, "system body with wider labels")
+                    inside(rect(wizard), rect(body), "Bluetooth device wizard", axes="x")
+                finally:
+                    wizard.evaluate("(el) => el.style.removeProperty('font-size')")
     close = dialog.get_by_role("button",name=tr("Закрыть"),exact=True)
     inside(rect(close),rect(dialog),"system close")
     click(close)
