@@ -1,3 +1,4 @@
+import '../map/premiumMap.css';
 import { prioritizeRoutePois } from '../../navigation/routePois';
 import { NavigationProvider, useNavigation } from '../../navigation/NavigationCore';
 import { MapRuntimeFallback } from '../map/MapRuntimeFallback';
@@ -83,6 +84,7 @@ import {
 import {
   buildLaneGuidanceOverlay,
   computeDynamicCameraTarget,
+  isVisualRouteSnapReliable,
   computeNextTurnArrow,
   interpolatePointOnRoute,
   findUpcomingSpeedLimitChange,
@@ -626,16 +628,18 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
     [activeRoute, routeCumDist, guidance],
   );
 
+  const reliableSnap = hasLiveGpsFix && isVisualRouteSnapReliable(routeSnap, gps.accuracyM, gps.headingDeg, rawSpeedKmh);
+  const canShowLanes = Boolean(reliableSnap && guidance && !guidance.arrived && !rerouting);
   const laneOverlay = useMemo(
     () =>
-      buildLaneGuidanceOverlay(
+      canShowLanes ? buildLaneGuidanceOverlay(
         activeRoute,
         routeCumDist,
         guidance,
         500,
         routeSnap?.progressM ?? null,
-      ),
-    [activeRoute, routeCumDist, guidance, routeSnap?.progressM],
+      ) : null,
+    [activeRoute, routeCumDist, guidance, routeSnap?.progressM, canShowLanes],
   );
 
   const upcomingLimitSign = useMemo(() => {
@@ -687,10 +691,9 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
     );
   }, [view3D, rawSpeedKmh, guidance, mapPrefs.autoZoom, mapPrefs.flattenAtTurns, destination]);
 
-  const visualSnappedPoint: [number, number] | null =
-    routeSnap && routeSnap.distanceM <= 45 ? routeSnap.point : null;
+  const visualSnappedPoint: [number, number] | null = reliableSnap && routeSnap ? routeSnap.point : null;
   const visualSnappedHeading: number | null =
-    routeSnap && routeSnap.distanceM <= 45 && followCar ? routeSnap.bearingDeg : null;
+    reliableSnap && routeSnap && followCar && rawSpeedKmh >= 3 ? routeSnap.bearingDeg : null;
 
   const handleSelectRouteIndex = useCallback((idx: number) => {
     setSelectedRouteIndex(idx);
@@ -1029,7 +1032,9 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
   return (
     <section
       aria-label={t('Встроенная карта')}
-      className="vision-map relative w-full h-full overflow-hidden bg-[#eef1f6] dark:bg-[#181b22]"
+      data-route-active={Boolean(destination)}
+      data-map-theme={resolvedTheme}
+      className="vision-map premium-map relative w-full h-full overflow-hidden"
     >
       <OpenFreeVectorMap
         theme={resolvedTheme}
@@ -1075,9 +1080,9 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
         data-gesture-ignore="true"
         style={{
           left: 8 + insetLeft,
-          width: `min(372px, calc(100% - ${60 + insetLeft + insetRight}px))`,
+          width: `min(342px, calc(100% - ${64 + insetLeft + insetRight}px))`,
         }}
-        className="pointer-events-none absolute top-2 z-10 flex flex-col gap-1.5"
+        className="premium-top-hud pointer-events-none absolute top-2 z-10 flex flex-col gap-1.5"
       >
         {/* Wrong-Way One-Way Road Warning Banner */}
         {osmRoadInfo?.wrongWay && (
@@ -1157,14 +1162,275 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
           </div>
         )}
 
+          {/* Active Route Guidance Card (top left, preserving forward road visibility) */}
+          {destination && (
+            <div data-testid="route-guidance-card" className={`map-route-card premium-route-card pointer-events-auto w-full min-w-0 flex flex-col premium-surface`}>
+              {/* Alternative Routes Selector (expands upward above guidance row) */}
+              {routes.length > 1 && (
+                <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {routes.map((r, idx) => {
+                    const isActive = idx === selectedRouteIndex;
+                    const deltaMin = Math.round((r.durationMillis - routes[0].durationMillis) / 60_000);
+                    return (
+                      <button
+                        key={`${r.distanceMeters}-${r.durationMillis}-${idx}`}
+                        type="button"
+                        onClick={() => handleSelectRouteIndex(idx)}
+                        aria-pressed={isActive}
+                        className={`h-7 px-2.5 rounded-lg text-[11px] font-bold font-mono-tabular flex items-center gap-1 shrink-0 car-transition cursor-pointer active:scale-95 ${
+                          isActive
+                            ? 'bg-[var(--accent-color)] text-white shadow-sm'
+                            : 'bg-zinc-200/70 dark:bg-white/8 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-300/70 dark:hover:bg-white/14'
+                        }`}
+                      >
+                        <span>{formatRouteDuration(r.durationMillis)}</span>
+                        {idx > 0 && deltaMin > 0 && (
+                          <span className={isActive ? 'opacity-85' : 'text-amber-600 dark:text-amber-400'}>
+                            +{deltaMin}
+                          </span>
+                        )}
+                        <span className="opacity-70">· {formatRouteDistance(r.distanceMeters)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Sharp Bend Warning Banner */}
+              {mapPrefs.showSharpBends && guidance?.upcomingBend && (
+                <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-500/18 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[11px] font-bold">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                  <span className="flex-1 min-w-0 truncate">
+                    {t('Опасный поворот')} · {guidance.upcomingBend.comfortSpeedKmh} {speedUnitText}
+                  </span>
+                  <span className="font-mono-tabular shrink-0">
+                    {formatRouteDistance(guidance.upcomingBend.distanceM)}
+                  </span>
+                </div>
+              )}
+
+              {/* Integrated Speed Camera Warning Strip */}
+              {upcomingCamera !== null && (
+                <div
+                  role="status"
+                  aria-label={upcomingCamera.hazard.isRedLight ? t('Камера красного света') : t('Камера')}
+                  className="hud-card-in flex items-center gap-2 px-2 py-1 rounded-lg bg-zinc-900/[0.06] dark:bg-black/35 text-zinc-900 dark:text-white text-[11px] font-bold"
+                >
+                  <span className="w-4.5 h-4.5 rounded-full bg-white border-[2px] border-[#e53935] flex items-center justify-center shrink-0">
+                    <Camera className="w-2.5 h-2.5 text-zinc-950" />
+                  </span>
+                  <span className="flex-1 min-w-0 truncate">
+                    {upcomingCamera.hazard.isRedLight
+                      ? t('Камера красного света через {}', formatRouteDistance(upcomingCamera.distanceM))
+                      : t('Камера через {}', formatRouteDistance(upcomingCamera.distanceM))}
+                  </span>
+                  {upcomingCamera.hazard.maxspeed !== null && (
+                    <span className="w-5 h-5 rounded-full bg-white text-zinc-950 border-[2px] border-[#e53935] flex items-center justify-center font-mono-tabular text-[9px] font-black leading-none shrink-0">
+                      {convertSpeedValue(upcomingCamera.hazard.maxspeed, speedUnit, language)}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {bookmarkDraftOpen && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleSaveBookmarkDraft();
+                  }}
+                  className="flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    autoFocus
+                    value={bookmarkDraftName}
+                    onChange={(e) => {
+                      bookmarkDraftDirtyRef.current = true;
+                      setBookmarkDraftName(e.target.value);
+                    }}
+                    placeholder={t('Название закладки')}
+                    aria-label={t('Название закладки')}
+                    className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-zinc-200/75 dark:bg-white/10 text-xs font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!bookmarkDraftName.trim()}
+                    className="h-8 px-2.5 rounded-lg bg-[var(--accent-color)] text-white text-xs font-bold disabled:opacity-45 cursor-pointer shrink-0 active:scale-95"
+                  >
+                    {t('Сохранить')}
+                  </button>
+                </form>
+              )}
+
+              {/* Route Progress Bar with Navigation Arrow */}
+              {activeRoute && guidance && (() => {
+                const progressPct = Math.min(100, Math.max(0, guidance.progressPct));
+                const clampedArrowPct = `clamp(8px, ${progressPct}%, calc(100% - 8px))`;
+                return (
+                  <div className="relative h-2.5 flex items-center" aria-hidden="true">
+                    <div className="h-[3px] w-full rounded-full bg-blue-500/14 dark:bg-white/12 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-blue-500 transition-[width] duration-300"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
+                    <div
+                      className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-blue-500/20 dark:bg-blue-400/25 flex items-center justify-center transition-[left] duration-300"
+                      style={{ left: clampedArrowPct }}
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="w-2.5 h-2.5 text-blue-500 dark:text-blue-400 translate-x-[0.5px]"
+                        fill="currentColor"
+                      >
+                        <path d="M4 4.5 20.5 12 4 19.5l3.2-7.5L4 4.5Z" />
+                      </svg>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="map-route-row flex flex-wrap items-center gap-2.5">
+                <div className="map-route-summary flex items-center gap-2.5 min-w-0">
+                <div className="premium-maneuver-glyph flex items-center justify-center shrink-0">
+                  <ManeuverGlyph
+                    maneuver={guidance?.nextManeuver ?? null}
+                    className="premium-maneuver-icon"
+                  />
+                </div>
+                <div className="map-route-copy flex-1 min-w-0 leading-tight">
+                  {guidance?.distanceToNextTurnM !== null && guidance?.distanceToNextTurnM !== undefined && !guidance.arrived && (
+                    <div
+                      data-testid="route-turn-distance"
+                      className="premium-turn-distance font-display font-mono-tabular leading-tight"
+                    >
+                      {formatRouteDistance(guidance.distanceToNextTurnM)}
+                    </div>
+                  )}
+                  <div
+                    data-testid="route-turn-label"
+                    className="premium-turn-label leading-snug break-words"
+                  >
+                    {guidance?.arrived
+                      ? t('Вы прибываете в пункт назначения')
+                      : guidance?.nextManeuver
+                        ? guidance.nextManeuver.streetName && guidance.nextManeuver.label.endsWith(guidance.nextManeuver.streetName)
+                          ? <><span className="premium-turn-street">{guidance.nextManeuver.streetName}</span><span className="premium-turn-action">{guidance.nextManeuver.label.slice(0, -guidance.nextManeuver.streetName.length).replace(/[·\s]+$/, '')}</span></>
+                          : guidance.nextManeuver.label
+                        : destination.name}
+                  </div>
+
+                </div>
+                </div>
+                  <div className="map-route-metrics premium-route-metrics flex flex-wrap items-center gap-1.5 min-w-0">
+                    {rerouting ? (
+                      <span className="font-sans text-[var(--accent-color)] flex items-center gap-1 min-w-0">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        <span className="truncate">{t('Перестроение маршрута...')}</span>
+                      </span>
+                    ) : routeError ? (
+                      <span className="text-amber-600 dark:text-amber-400 font-sans truncate">{routeError}</span>
+                    ) : activeRoute && guidance ? (
+                      <div className="premium-trip-data">
+                        {!guidance.arrived && routeSnap && formatEtaTime(guidance.remainingDurationMs) && (
+                          <span className="premium-arrival"><Clock aria-hidden="true" size={15} />{formatEtaTime(guidance.remainingDurationMs)}</span>
+                        )}
+                        <span>{formatRouteDuration(guidance.remainingDurationMs)}</span>
+                        <span>{formatRouteDistance(guidance.remainingDistanceM)}</span>
+                      </div>
+                    ) : (
+                      <span className="font-sans opacity-80 truncate">{t('Загрузка маршрута...')}</span>
+                    )}
+                    {guidance?.followingManeuver &&
+                      !guidance.arrived &&
+                      guidance.followingManeuver.type !== 'arrive' &&
+                      (guidance.distanceAfterNextTurnM ?? Number.POSITIVE_INFINITY) <= 400 && (
+                        <span
+                          title={guidance.followingManeuver.label}
+                          className="ml-auto hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-200/75 dark:bg-white/10 text-zinc-700 dark:text-zinc-200 font-sans text-[11px] font-bold shrink-0"
+                        >
+                          <span className="opacity-70">{t('затем')}</span>
+                          <ManeuverGlyph
+                            maneuver={guidance.followingManeuver}
+                            className="w-3.5 h-3.5 text-current shrink-0"
+                          />
+                        </span>
+                      )}
+                  </div>
+                <div className="map-route-actions flex items-center gap-1.5 shrink-0">
+                  {activeRoute && (
+                    <button
+                      type="button"
+                      onClick={handleToggleGuidanceView}
+                      aria-label={followCar ? t('Обзор') : t('Вести')}
+                      title={followCar ? t('Обзор') : t('Вести')}
+                      className={`w-9 h-9 rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
+                        followCar
+                          ? 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200/80 dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/16'
+                          : 'bg-blue-500 text-white hover:bg-blue-600 shadow-sm'
+                      }`}
+                    >
+                      {followCar ? (
+                        <Route className="w-5 h-5" />
+                      ) : (
+                        <Navigation className="w-5 h-5" fill="currentColor" />
+                      )}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleToggleBookmarkDraft}
+                    aria-label={t('В закладки')}
+                    title={t('В закладки')}
+                    aria-expanded={bookmarkDraftOpen}
+                    className={`w-9 h-9 rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
+                      isDestinationBookmarked || bookmarkDraftOpen
+                        ? 'bg-blue-500/20 text-blue-600 hover:bg-blue-500/28 dark:bg-blue-400/24 dark:text-blue-300 dark:hover:bg-blue-400/32'
+                        : 'bg-blue-500/12 text-blue-600 hover:bg-blue-500/20 dark:bg-blue-400/16 dark:text-blue-400 dark:hover:bg-blue-400/24'
+                    }`}
+                  >
+                    {isDestinationBookmarked ? (
+                      <MapPinCheck className="w-5 h-5" />
+                    ) : (
+                      <MapPinPlus className="w-5 h-5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearRoute}
+                    aria-label={t('Сбросить маршрут')}
+                    title={t('Сбросить маршрут')}
+                    className="w-9 h-9 rounded-full bg-[#E53935] text-white hover:bg-[#D32F2F] shadow-sm flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95"
+                  >
+                    <X className="w-5 h-5" strokeWidth={2.4} />
+                  </button>
+                </div>
+              </div>
+              {/* Lane guidance uses the verified existing route data. */}
+              {canShowLanes && (() => {
+                const laneResolution = resolveSmartLaneGuidance({
+                  maneuver: guidance?.nextManeuver ?? null,
+                  distanceToTurnM: guidance?.distanceToNextTurnM ?? null,
+                  throughLanes: activeRoute?.throughLanes,
+                  progressM: routeSnap?.progressM ?? null,
+                  maxShowDistanceM: 500,
+                });
+                return laneResolution ? (
+                  <LaneGuidanceStrip lanes={laneResolution.lanes} source={laneResolution.source} />
+                ) : null;
+              })()}
+            </div>
+          )}
+
         {/* Compact Top-Left Speed & Limit Badges + Street + Camera/Next Limit */}
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            <div className="pointer-events-auto flex items-center shrink-0 select-none">
+        <div className="premium-speed-group flex flex-wrap items-center gap-1.5 min-w-0">
+            <div className="premium-speed-combo pointer-events-auto flex items-center shrink-0 select-none">
               <div
                 title={`${displaySpeed} ${speedUnitText}`}
-                className="w-11 h-11 sm:w-[48px] sm:h-[48px] rounded-full bg-white text-zinc-950 shadow-[0_6px_18px_rgba(0,0,0,0.2)] dark:shadow-[0_6px_20px_rgba(0,0,0,0.44)] flex items-center justify-center font-display text-[18px] sm:text-[20px] font-black leading-none font-mono-tabular shrink-0 relative z-0"
+                className="premium-current-speed flex flex-col items-center justify-center font-display font-mono-tabular shrink-0"
               >
-                {displaySpeed}
+                <span>{displaySpeed}</span>
+                <small>{speedUnitText}</small>
               </div>
 
               {displaySpeedLimit !== null && (
@@ -1348,7 +1614,7 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
         />
       )}
 
-      {/* Bottom Floating HUD: Speedometer + Limit + Street + Quick Destinations */}
+      {/* Bottom Floating HUD: Search and quick destinations */}
       <div
         data-gesture-ignore="true"
         style={{
@@ -1356,11 +1622,11 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
           right: 8 + insetRight,
           bottom: 8 + insetBottom,
         }}
-        className="map-bottom-hud pointer-events-none absolute z-10 flex items-end justify-between gap-2 flex-wrap"
+        className="premium-bottom-hud map-bottom-hud pointer-events-none absolute z-10 flex items-end justify-between gap-2 flex-wrap"
       >
         <div
           ref={searchContainerRef}
-          className="map-hud-main flex flex-col items-start gap-1.5 min-w-0 max-w-[430px]"
+          className="map-hud-main premium-search-hud flex flex-col items-start gap-1.5 min-w-0 max-w-[430px]"
         >
           {signToast && (
             <div
@@ -1510,267 +1776,7 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
             />
           )}
 
-          {/* Standalone Larger Lane Guidance Card above the Route Guidance Card */}
-          {destination && (() => {
-            const laneResolution = resolveSmartLaneGuidance({
-              maneuver: guidance?.nextManeuver ?? null,
-              distanceToTurnM: guidance?.distanceToNextTurnM ?? null,
-              throughLanes: activeRoute?.throughLanes,
-              progressM: routeSnap?.progressM ?? null,
-              maxShowDistanceM: 500,
-            });
-            return laneResolution ? (
-              <LaneGuidanceStrip lanes={laneResolution.lanes} source={laneResolution.source} />
-            ) : null;
-          })()}
 
-          {/* Active Route Guidance Card (docked bottom-left so forward road stays clear) */}
-          {destination && (
-            <div data-testid="route-guidance-card" className={`map-route-card pointer-events-auto w-full min-w-0 rounded-xl px-2.5 py-2 flex flex-col gap-1.5 ${surfaceCls}`}>
-              {/* Alternative Routes Selector (expands upward above guidance row) */}
-              {routes.length > 1 && (
-                <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {routes.map((r, idx) => {
-                    const isActive = idx === selectedRouteIndex;
-                    const deltaMin = Math.round((r.durationMillis - routes[0].durationMillis) / 60_000);
-                    return (
-                      <button
-                        key={`${r.distanceMeters}-${r.durationMillis}-${idx}`}
-                        type="button"
-                        onClick={() => handleSelectRouteIndex(idx)}
-                        aria-pressed={isActive}
-                        className={`h-7 px-2.5 rounded-lg text-[11px] font-bold font-mono-tabular flex items-center gap-1 shrink-0 car-transition cursor-pointer active:scale-95 ${
-                          isActive
-                            ? 'bg-[var(--accent-color)] text-white shadow-sm'
-                            : 'bg-zinc-200/70 dark:bg-white/8 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-300/70 dark:hover:bg-white/14'
-                        }`}
-                      >
-                        <span>{formatRouteDuration(r.durationMillis)}</span>
-                        {idx > 0 && deltaMin > 0 && (
-                          <span className={isActive ? 'opacity-85' : 'text-amber-600 dark:text-amber-400'}>
-                            +{deltaMin}
-                          </span>
-                        )}
-                        <span className="opacity-70">· {formatRouteDistance(r.distanceMeters)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Sharp Bend Warning Banner */}
-              {mapPrefs.showSharpBends && guidance?.upcomingBend && (
-                <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-500/18 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[11px] font-bold">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                  <span className="flex-1 min-w-0 truncate">
-                    {t('Опасный поворот')} · {guidance.upcomingBend.comfortSpeedKmh} {speedUnitText}
-                  </span>
-                  <span className="font-mono-tabular shrink-0">
-                    {formatRouteDistance(guidance.upcomingBend.distanceM)}
-                  </span>
-                </div>
-              )}
-
-              {/* Integrated Speed Camera Warning Strip */}
-              {upcomingCamera !== null && (
-                <div
-                  role="status"
-                  aria-label={upcomingCamera.hazard.isRedLight ? t('Камера красного света') : t('Камера')}
-                  className="hud-card-in flex items-center gap-2 px-2 py-1 rounded-lg bg-zinc-900/[0.06] dark:bg-black/35 text-zinc-900 dark:text-white text-[11px] font-bold"
-                >
-                  <span className="w-4.5 h-4.5 rounded-full bg-white border-[2px] border-[#e53935] flex items-center justify-center shrink-0">
-                    <Camera className="w-2.5 h-2.5 text-zinc-950" />
-                  </span>
-                  <span className="flex-1 min-w-0 truncate">
-                    {upcomingCamera.hazard.isRedLight
-                      ? t('Камера красного света через {}', formatRouteDistance(upcomingCamera.distanceM))
-                      : t('Камера через {}', formatRouteDistance(upcomingCamera.distanceM))}
-                  </span>
-                  {upcomingCamera.hazard.maxspeed !== null && (
-                    <span className="w-5 h-5 rounded-full bg-white text-zinc-950 border-[2px] border-[#e53935] flex items-center justify-center font-mono-tabular text-[9px] font-black leading-none shrink-0">
-                      {convertSpeedValue(upcomingCamera.hazard.maxspeed, speedUnit, language)}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {bookmarkDraftOpen && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    handleSaveBookmarkDraft();
-                  }}
-                  className="flex items-center gap-1.5"
-                >
-                  <input
-                    type="text"
-                    autoFocus
-                    value={bookmarkDraftName}
-                    onChange={(e) => {
-                      bookmarkDraftDirtyRef.current = true;
-                      setBookmarkDraftName(e.target.value);
-                    }}
-                    placeholder={t('Название закладки')}
-                    aria-label={t('Название закладки')}
-                    className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-zinc-200/75 dark:bg-white/10 text-xs font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!bookmarkDraftName.trim()}
-                    className="h-8 px-2.5 rounded-lg bg-[var(--accent-color)] text-white text-xs font-bold disabled:opacity-45 cursor-pointer shrink-0 active:scale-95"
-                  >
-                    {t('Сохранить')}
-                  </button>
-                </form>
-              )}
-
-              {/* Route Progress Bar with Navigation Arrow */}
-              {activeRoute && guidance && (() => {
-                const progressPct = Math.min(100, Math.max(0, guidance.progressPct));
-                const clampedArrowPct = `clamp(8px, ${progressPct}%, calc(100% - 8px))`;
-                return (
-                  <div className="relative h-2.5 flex items-center" aria-hidden="true">
-                    <div className="h-[3px] w-full rounded-full bg-blue-500/14 dark:bg-white/12 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-blue-500 transition-[width] duration-300"
-                        style={{ width: `${progressPct}%` }}
-                      />
-                    </div>
-                    <div
-                      className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-blue-500/20 dark:bg-blue-400/25 flex items-center justify-center transition-[left] duration-300"
-                      style={{ left: clampedArrowPct }}
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="w-2.5 h-2.5 text-blue-500 dark:text-blue-400 translate-x-[0.5px]"
-                        fill="currentColor"
-                      >
-                        <path d="M4 4.5 20.5 12 4 19.5l3.2-7.5L4 4.5Z" />
-                      </svg>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              <div className="map-route-row flex flex-wrap items-center gap-2.5">
-                <div className="map-route-summary flex items-center gap-2.5 min-w-0">
-                <div className="w-12 h-12 rounded-full bg-[var(--accent-color)] flex items-center justify-center shrink-0 shadow-[0_6px_16px_-2px_rgba(0,0,0,0.32)]">
-                  <ManeuverGlyph
-                    maneuver={guidance?.nextManeuver ?? null}
-                    className="w-7 h-7 text-white"
-                  />
-                </div>
-                <div className="map-route-copy flex-1 min-w-0 leading-tight">
-                  {guidance?.distanceToNextTurnM !== null && guidance?.distanceToNextTurnM !== undefined && !guidance.arrived && (
-                    <div
-                      data-testid="route-turn-distance"
-                      className="text-[14px] font-black text-[var(--accent-color)] font-mono-tabular leading-tight"
-                    >
-                      {t('через {}', formatRouteDistance(guidance.distanceToNextTurnM))}
-                    </div>
-                  )}
-                  <div
-                    data-testid="route-turn-label"
-                    className="text-[14px] font-normal text-zinc-900 dark:text-zinc-100 leading-snug break-words"
-                  >
-                    {guidance?.arrived
-                      ? t('Вы прибываете в пункт назначения')
-                      : guidance?.nextManeuver
-                        ? guidance.nextManeuver.label
-                        : destination.name}
-                  </div>
-                  <div className="map-route-metrics mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] font-normal text-zinc-600 dark:text-zinc-300 font-mono-tabular min-w-0">
-                    {rerouting ? (
-                      <span className="font-sans text-[var(--accent-color)] flex items-center gap-1 min-w-0">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                        <span className="truncate">{t('Перестроение маршрута...')}</span>
-                      </span>
-                    ) : routeError ? (
-                      <span className="text-amber-600 dark:text-amber-400 font-sans truncate">{routeError}</span>
-                    ) : activeRoute && guidance ? (
-                      <div className="flex flex-wrap items-center gap-1 min-w-0">
-                        <span className="whitespace-nowrap">{formatRouteDuration(guidance.remainingDurationMs)}</span>
-                        <span className="opacity-50">·</span>
-                        <span className="whitespace-nowrap">{formatRouteDistance(guidance.remainingDistanceM)}</span>
-                        {!guidance.arrived && routeSnap && formatEtaTime(guidance.remainingDurationMs) && (
-                          <>
-                            <span className="opacity-50">·</span>
-                            <span className="whitespace-nowrap">{formatEtaTime(guidance.remainingDurationMs)}</span>
-                          </>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="font-sans opacity-80 truncate">{t('Загрузка маршрута...')}</span>
-                    )}
-                    {guidance?.followingManeuver &&
-                      !guidance.arrived &&
-                      guidance.followingManeuver.type !== 'arrive' &&
-                      (guidance.distanceAfterNextTurnM ?? Number.POSITIVE_INFINITY) <= 400 && (
-                        <span
-                          title={guidance.followingManeuver.label}
-                          className="ml-auto hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-200/75 dark:bg-white/10 text-zinc-700 dark:text-zinc-200 font-sans text-[11px] font-bold shrink-0"
-                        >
-                          <span className="opacity-70">{t('затем')}</span>
-                          <ManeuverGlyph
-                            maneuver={guidance.followingManeuver}
-                            className="w-3.5 h-3.5 text-current shrink-0"
-                          />
-                        </span>
-                      )}
-                  </div>
-                </div>
-                </div>
-                <div className="map-route-actions flex items-center gap-1.5 shrink-0">
-                  {activeRoute && (
-                    <button
-                      type="button"
-                      onClick={handleToggleGuidanceView}
-                      aria-label={followCar ? t('Обзор') : t('Вести')}
-                      title={followCar ? t('Обзор') : t('Вести')}
-                      className={`w-9 h-9 rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
-                        followCar
-                          ? 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200/80 dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/16'
-                          : 'bg-blue-500 text-white hover:bg-blue-600 shadow-sm'
-                      }`}
-                    >
-                      {followCar ? (
-                        <Route className="w-5 h-5" />
-                      ) : (
-                        <Navigation className="w-5 h-5" fill="currentColor" />
-                      )}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleToggleBookmarkDraft}
-                    aria-label={t('В закладки')}
-                    title={t('В закладки')}
-                    aria-expanded={bookmarkDraftOpen}
-                    className={`w-9 h-9 rounded-full flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95 ${
-                      isDestinationBookmarked || bookmarkDraftOpen
-                        ? 'bg-blue-500/20 text-blue-600 hover:bg-blue-500/28 dark:bg-blue-400/24 dark:text-blue-300 dark:hover:bg-blue-400/32'
-                        : 'bg-blue-500/12 text-blue-600 hover:bg-blue-500/20 dark:bg-blue-400/16 dark:text-blue-400 dark:hover:bg-blue-400/24'
-                    }`}
-                  >
-                    {isDestinationBookmarked ? (
-                      <MapPinCheck className="w-5 h-5" />
-                    ) : (
-                      <MapPinPlus className="w-5 h-5" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleClearRoute}
-                    aria-label={t('Сбросить маршрут')}
-                    title={t('Сбросить маршрут')}
-                    className="w-9 h-9 rounded-full bg-[#E53935] text-white hover:bg-[#D32F2F] shadow-sm flex items-center justify-center car-transition cursor-pointer shrink-0 active:scale-95"
-                  >
-                    <X className="w-5 h-5" strokeWidth={2.4} />
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Compact Quick-Destination Pill + Expandable Places Popover */}

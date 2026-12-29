@@ -29,6 +29,28 @@ export interface RouteSnap {
   bearingDeg: number;
 }
 
+/** Visual-only map matching; do not change the route engine or off-route detection. */
+export function isVisualRouteSnapReliable(
+  snap: RouteSnap | null, accuracyM: number | null, headingDeg: number | null, speedKmh: number,
+): boolean {
+  if (!snap || !Number.isFinite(snap.distanceM) || snap.distanceM < 0) return false;
+  if (accuracyM !== null && (!Number.isFinite(accuracyM) || accuracyM < 0 || accuracyM > 55)) return false;
+  const tolerance = Math.min(35, Math.max(10, (accuracyM ?? 12) * 1.5 + 5));
+  if (snap.distanceM > tolerance || !snap.point.every(Number.isFinite)) return false;
+  if (speedKmh >= 10 && headingDeg !== null && Number.isFinite(headingDeg) &&
+      Math.abs(shortestAngleDelta(headingDeg, snap.bearingDeg)) > 70) return false;
+  return Number.isFinite(snap.bearingDeg);
+}
+
+/** Bounded interpolation along the shortest longitude arc, never extrapolates. */
+export function interpolateMapMarker(
+  from: [number, number], to: [number, number], fraction: number,
+): [number, number] {
+  const t = Math.max(0, Math.min(1, fraction));
+  if (t === 1) return to;
+  return [from[0] + shortestAngleDelta(from[0], to[0]) * t, from[1] + (to[1] - from[1]) * t];
+}
+
 export interface SharpBend {
   startM: number;
   endM: number;
@@ -722,40 +744,33 @@ export function computeDynamicCameraTarget(
   fallbackZoom: number,
 ): DynamicCameraTarget {
   const safeSpeed = Number.isFinite(speedKmh) ? Math.max(0, speedKmh) : 0;
-
+  const stops = [[0, 17.85], [35, 17.65], [65, 17.2], [95, 16.7], [130, 16.25]];
   let zoom = fallbackZoom;
   if (autoZoom) {
-    if (safeSpeed < 35) zoom = view3D ? 17.8 : 16.6;
-    else if (safeSpeed < 65) zoom = view3D ? 17.4 : 16.2;
-    else if (safeSpeed < 95) zoom = view3D ? 16.9 : 15.7;
-    else zoom = view3D ? 16.4 : 15.2;
+    zoom = stops[stops.length - 1][1];
+    for (let i = 1; i < stops.length; i++) {
+      const [hiSpeed, hiZoom] = stops[i];
+      const [loSpeed, loZoom] = stops[i - 1];
+      if (safeSpeed <= hiSpeed) {
+        zoom = loZoom + (hiZoom - loZoom) * (safeSpeed - loSpeed) / (hiSpeed - loSpeed);
+        break;
+      }
+    }
+    if (!view3D) zoom -= 1.2;
   }
 
   const maneuverType = guidance?.nextManeuver?.type ?? '';
-  const isTurnManeuver =
-    maneuverType !== '' &&
-    maneuverType !== 'depart' &&
-    maneuverType !== 'continue' &&
-    maneuverType !== 'new name' &&
-    maneuverType !== 'arrive';
-  const distToTurn = guidance?.distanceToNextTurnM ?? null;
-  const flatteningForTurn = Boolean(
-    view3D &&
-      flattenAtTurns &&
-      isTurnManeuver &&
-      distToTurn !== null &&
-      distToTurn <= 140 &&
-      distToTurn >= 0,
-  );
-
-  const pitch = view3D
-    ? flatteningForTurn
-      ? 10
-      : Math.round(Math.max(42, Math.min(62, 42 + (Math.min(110, safeSpeed) / 110) * 20)))
-    : 0;
-  if (flatteningForTurn && autoZoom) {
-    zoom = Math.min(18.0, zoom + 0.4);
-  }
+  const isTurn = Boolean(guidance && !guidance.arrived && maneuverType &&
+    !['depart', 'continue', 'new name', 'arrive'].includes(maneuverType));
+  const distance = guidance?.distanceToNextTurnM ?? null;
+  const approach = Math.min(330, Math.max(150, 125 + safeSpeed * 2));
+  const ratio = isTurn && distance !== null && Number.isFinite(distance) && distance >= 0
+    ? Math.max(0, Math.min(1, (approach - distance) / (approach - 90))) : 0;
+  const blend = ratio * ratio * (3 - 2 * ratio);
+  const flatteningForTurn = view3D && flattenAtTurns && blend > 0;
+  const basePitch = 42 + Math.min(safeSpeed, 110) / 110 * 2;
+  const pitch = view3D ? (flatteningForTurn ? basePitch + (10 - basePitch) * blend : basePitch) : 0;
+  if (autoZoom) zoom = Math.min(18, zoom + blend * 0.45);
 
   return { zoom, pitch, flatteningForTurn };
 }

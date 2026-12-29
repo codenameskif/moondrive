@@ -5,9 +5,9 @@ import {
   wrapMdCacheUrl,
 } from '../../utils/offlineMapCache';
 
-export function getThemePalette(theme: 'dark' | 'light') {
+export function getThemePalette(theme: 'dark' | 'light', premium = false) {
   const isDark = theme === 'dark';
-  return {
+  const classic = {
     isDark,
     cBg: isDark ? '#12161d' : '#f2f1ec',
     cLand: isDark ? '#181d26' : '#e9e7e0',
@@ -30,6 +30,33 @@ export function getThemePalette(theme: 'dark' | 'light') {
     cTextMuted: isDark ? '#9aa5b5' : '#64748b',
     cHalo: isDark ? '#11161f' : '#ffffff',
   };
+  if (!premium) return classic;
+  // A quiet, material-like cartographic palette: buildings and roads remain
+  // distinguishable without letting the basemap compete with guidance.
+  return {
+    ...classic,
+    cBg: isDark ? '#181F26' : '#E3E8E9',
+    cLand: isDark ? '#1F2830' : '#D9DFDF',
+    cPark: isDark ? '#263D38' : '#BDD4C4',
+    cParkLight: isDark ? '#293B37' : '#C6D9CB',
+    cWater: isDark ? '#1D3949' : '#A2C8DA',
+    cBuilding: isDark ? '#3D505D' : '#B9C9CE',
+    cBuildingShadow: isDark ? 'rgba(7, 12, 19, 0.32)' : 'rgba(42, 61, 72, 0.12)',
+    cBound: isDark ? '#53626B' : '#A7B4BA',
+    cCasing: isDark ? '#212C35' : '#BCC8CC',
+    cMinorCasing: isDark ? '#202930' : '#C5CFD0',
+    cMinor: isDark ? '#303A43' : '#EDF1F1',
+    cSecondary: isDark ? '#3D4A55' : '#F6F8F7',
+    cMajor: isDark ? '#4F5E6B' : '#F9FAF8',
+    cMotorwayCasing: isDark ? '#35434F' : '#A9B9C1',
+    cMotorway: isDark ? '#697986' : '#FFFFFF',
+    cLaneDash: isDark ? 'rgba(195, 214, 226, 0.22)' : 'rgba(92, 118, 134, 0.35)',
+    cLaneDashSoft: isDark ? 'rgba(195, 214, 226, 0.12)' : 'rgba(92, 118, 134, 0.2)',
+    cText: isDark ? '#DDE7EB' : '#31434D',
+    cTextMuted: isDark ? '#A5B5BF' : '#586D75',
+    cHalo: isDark ? '#202A32' : '#EAF0F1',
+  };
+
 }
 
 export function getPoiColorExpr(isDark: boolean): unknown[] {
@@ -54,8 +81,8 @@ export function getPoiColorExpr(isDark: boolean): unknown[] {
   ];
 }
 
-export function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecification {
-  const p = getThemePalette(theme);
+export function buildOpenFreeMapStyle(theme: 'dark' | 'light', premium = false): StyleSpecification {
+  const p = getThemePalette(theme, premium);
   const labelTextExpr = [
     'coalesce',
     ['get', 'name:ru'],
@@ -475,7 +502,7 @@ export function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecificati
       minzoom: 14,
       paint: {
         'fill-extrusion-color': p.cBuilding,
-        'fill-extrusion-opacity': p.isDark ? 0.84 : 0.85,
+        'fill-extrusion-opacity': premium ? 0.94 : p.isDark ? 0.84 : 0.85,
         'fill-extrusion-vertical-gradient': true,
         'fill-extrusion-height': [
           'interpolate',
@@ -575,8 +602,11 @@ export function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecificati
       type: 'symbol',
       source: 'ofm',
       'source-layer': 'poi',
-      minzoom: 14.4,
-      filter: ['any', ['has', 'name:ru'], ['has', 'name:latin'], ['has', 'name']],
+      minzoom: premium ? 15.4 : 14.4,
+      filter: premium
+        ? ['all', ['any', ['has', 'name:ru'], ['has', 'name:latin'], ['has', 'name']],
+            ['in', ['get', 'class'], ['literal', ['fuel', 'parking', 'car_repair', 'hospital', 'pharmacy', 'rail', 'airport', 'attraction']]]]
+        : ['any', ['has', 'name:ru'], ['has', 'name:latin'], ['has', 'name']],
       layout: {
         'text-field': labelTextExpr as unknown as string,
         'text-font': ['Noto Sans Regular'],
@@ -587,7 +617,7 @@ export function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecificati
         'symbol-sort-key': ['coalesce', ['get', 'rank'], 100],
       },
       paint: {
-        'text-color': getPoiColorExpr(p.isDark) as unknown as string,
+        'text-color': premium ? p.cTextMuted : getPoiColorExpr(p.isDark) as unknown as string,
         'text-halo-color': p.cHalo,
         'text-halo-width': 2.0,
         'text-halo-blur': 0.35,
@@ -609,8 +639,8 @@ export function buildOpenFreeMapStyle(theme: 'dark' | 'light'): StyleSpecificati
   };
 }
 
-export function applyVectorThemeColors(map: MapLibreMap, theme: 'dark' | 'light'): void {
-  const p = getThemePalette(theme);
+export function applyVectorThemeColors(map: MapLibreMap, theme: 'dark' | 'light', premium = false): void {
+  const p = getThemePalette(theme, premium);
   const set = (
     id: string,
     prop: Parameters<MapLibreMap['setPaintProperty']>[1],
@@ -644,7 +674,7 @@ export function applyVectorThemeColors(map: MapLibreMap, theme: 'dark' | 'light'
   set('roads-motorway-lane-dash-right', 'line-color', p.cLaneDashSoft);
   set('buildings-shadow', 'fill-color', p.cBuildingShadow);
   set('buildings-3d', 'fill-extrusion-color', p.cBuilding);
-  set('buildings-3d', 'fill-extrusion-opacity', p.isDark ? 0.84 : 0.85);
+  set('buildings-3d', 'fill-extrusion-opacity', premium ? 0.94 : p.isDark ? 0.84 : 0.85);
   set('house-numbers', 'text-color', p.cTextMuted);
   set('house-numbers', 'text-halo-color', p.cHalo);
   set('ofm-pmtiles-housenumbers', 'text-color', p.cTextMuted);
@@ -656,7 +686,7 @@ export function applyVectorThemeColors(map: MapLibreMap, theme: 'dark' | 'light'
   set('place-city', 'text-color', p.cText);
   set('place-city', 'text-halo-color', p.cHalo);
   if (map.getLayer('poi-labels')) {
-    map.setPaintProperty('poi-labels', 'text-color', getPoiColorExpr(p.isDark) as unknown as string);
+    map.setPaintProperty('poi-labels', 'text-color', premium ? p.cTextMuted : getPoiColorExpr(p.isDark) as unknown as string);
     map.setPaintProperty('poi-labels', 'text-halo-color', p.cHalo);
   }
 }

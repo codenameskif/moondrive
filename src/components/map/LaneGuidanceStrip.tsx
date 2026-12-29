@@ -419,11 +419,11 @@ export const LaneGuidanceStrip: React.FC<LaneGuidanceStripProps> = ({ lanes, sou
   const inactiveSvgSizeClass = isCrowded ? 'w-[23px] h-[18px]' : 'w-[26px] h-[20px]';
 
   return (
-    <div className="pointer-events-auto self-start rounded-xl bg-[#0f2942] dark:bg-[#0d1f33] px-2.5 pt-1.5 pb-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.32)] flex flex-col gap-1">
+    <div data-testid="lane-guidance-strip" className="premium-lane-strip pointer-events-auto self-start rounded-xl bg-[#0f2942] dark:bg-[#0d1f33] px-2.5 pt-1.5 pb-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.32)] flex flex-col gap-1">
       <div
         role="list"
         aria-label={t('Рекомендуемые полосы движения')}
-        className="flex items-stretch justify-center gap-0"
+        className="premium-lane-list flex items-stretch justify-center gap-0"
       >
         {lanes.map((lane, idx) => {
           const isActive = lane.valid;
@@ -458,7 +458,7 @@ export const LaneGuidanceStrip: React.FC<LaneGuidanceStripProps> = ({ lanes, sou
               key={`${idx}-${lane.indications.join(',')}`}
               role="listitem"
               aria-current={isActive ? 'true' : undefined}
-              className={`relative flex-1 ${cellSizeClass} flex items-center justify-center ${
+              className={`premium-lane-cell relative flex-1 ${cellSizeClass} flex items-center justify-center ${
                 idx > 0 ? 'border-l border-dashed border-sky-200/30' : ''
               } ${
                 isActive
@@ -500,7 +500,7 @@ export const LaneGuidanceStrip: React.FC<LaneGuidanceStripProps> = ({ lanes, sou
                 </g>
               </svg>
               {isActive && (
-                <span className="absolute bottom-0.5 left-1.5 right-1.5 h-[3px] rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
+                <span data-lane-indicator className="absolute bottom-0.5 left-1.5 right-1.5 h-[3px] rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
               )}
             </div>
           );

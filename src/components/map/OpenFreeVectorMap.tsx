@@ -17,6 +17,7 @@ import {
 import { AltRouteCardsOverlay } from './AltRouteCardsOverlay';
 import {
   buildRouteCumulativeDistances,
+  interpolateMapMarker,
   collectVisibleOsmHazards,
   getRouteCorridorTileKeys,
   getSurroundingTileKeys,
@@ -30,6 +31,7 @@ import {
 } from '../../utils/mapNavigation';
 import {
   fetchAndCacheOsmTile,
+  haversineDistanceMeters,
   getCachedOsmTile,
 } from '../../utils/osmRoadData';
 import { loadSpeedCamerasIndex } from '../../utils/speedCamerasIndex';
@@ -105,8 +107,8 @@ function applyAtmosphereAndLight(
   try {
     map.setLight({
       anchor: 'viewport',
-      color: isDark ? '#c7d2fe' : '#ffffff',
-      intensity: isEco ? 0.2 : isDark ? 0.42 : 0.38,
+      color: isDark ? '#D8E9F5' : '#ffffff',
+      intensity: isEco ? 0.2 : isDark ? 0.54 : 0.46,
       position: [1.25, 200, 52],
     });
   } catch {
@@ -293,6 +295,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   const firstOffsetRenderRef = useRef(true);
   const viewTransitionUntilRef = useRef(0);
   const manualZoomUntilRef = useRef(0);
+  const followAimRef = useRef<{ lat: number; lon: number; bearing: number; pitch: number; zoom: number } | null>(null);
+  const carPositionRafRef = useRef<number | null>(null);
   const carHeadingCurRef = useRef(heading);
   const carHeadingTargetRef = useRef(heading);
   const carHeadingRafRef = useRef<number | null>(null);
@@ -349,11 +353,15 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   const renderCfg = resolveMapRenderConfig(preferences, isCoarsePointerRef.current);
   const getFollowPadding = () => {
     const el = containerRef.current;
-    return getCameraPaddingForOffset(
-      prefsRef.current.markerOffset,
-      el?.clientWidth ?? 800,
-      el?.clientHeight ?? 500,
-    );
+    const width = el?.clientWidth ?? 800;
+    const height = el?.clientHeight ?? 500;
+    const pad = getCameraPaddingForOffset(prefsRef.current.markerOffset, width, height);
+    // The portrait dock and shortcuts take a real part of the viewport.
+    // Give the car enough clearance without changing the user's offset preference.
+    if (height > width) pad.bottom += Math.min(112, Math.round(height * 0.19));
+    else if (height < 420) pad.bottom += 48;
+    pad.bottom = Math.min(pad.bottom, Math.max(0, height - pad.top - 100));
+    return pad;
   };
 
   const effectiveLat = snappedPoint ? snappedPoint[0] : activeLat;
@@ -773,7 +781,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
 
     if (activeRoute && activeRoute.coords.length >= 2) {
       const idx = Math.max(0, Math.min(activeRoute.coords.length - 2, splitSegmentIndex));
-      if (snappedPoint && idx > 0) {
+      if (snappedPoint) {
         doneCoords = [
           ...activeRoute.coords.slice(0, idx + 1).map(([la, lo]): [number, number] => [lo, la]),
           [snappedPoint[1], snappedPoint[0]],
@@ -859,7 +867,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     const routeEndKey = hasShiftedLaneOverlay
       ? `${approachLngLat[approachLngLat.length - 1][0].toFixed(5)},${approachLngLat[approachLngLat.length - 1][1].toFixed(5)}`
       : '';
-    const routeDataKey = `${activeRoute ? `${activeRoute.coords.length}:${activeRoute.distanceMeters}` : `fb:${effectiveLat.toFixed(4)},${effectiveLon.toFixed(4)}:${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`}:${splitSegmentIndex}:${isDashed ? 1 : 0}:${snappedPoint?.map(v=>v.toFixed(4)).join(",")??""}:${routeEndKey}`;
+    const routeDataKey = `${activeRoute ? `${activeRoute.coords.length}:${activeRoute.distanceMeters}` : `fb:${effectiveLat.toFixed(4)},${effectiveLon.toFixed(4)}:${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`}:${splitSegmentIndex}:${isDashed ? 1 : 0}:${snappedPoint?.map(v=>v.toFixed(5)).join(",")??""}:${routeEndKey}`;
 
     if (!map.getSource('ofm-route')) {
       map.addSource('ofm-route', {
@@ -882,7 +890,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         paint: {
           'line-color': '#0f172a',
           'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 10.5, 12, 13.5, 16, 17.5, 19, 22.5],
-          'line-blur': 7,
+          'line-blur': 3,
           'line-opacity': isDashed ? 0.14 : themeRef.current === 'dark' ? 0.44 : 0.22,
           'line-translate': [0, 3],
         },
@@ -897,10 +905,10 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
           visibility: isEcoNow ? 'none' : 'visible',
         },
         paint: {
-          'line-color': themeRef.current === 'dark' ? '#60a5fa' : '#2563eb',
+          'line-color': themeRef.current === 'dark' ? '#84C6FF' : '#337CB7',
           'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 9.5, 12, 12.2, 16, 15.8, 19, 20.5],
-          'line-blur': 5,
-          'line-opacity': isDashed ? 0.12 : themeRef.current === 'dark' ? 0.38 : 0.18,
+          'line-blur': 2,
+          'line-opacity': isDashed ? 0.12 : themeRef.current === 'dark' ? 0.22 : 0.12,
         },
       });
       map.addLayer({
@@ -909,8 +917,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         source: 'ofm-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': themeRef.current === 'dark' ? '#0a2159' : '#1e3a8a',
-          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 7.6, 12, 9.6, 16, 12.2, 19, 16.0],
+          'line-color': themeRef.current === 'dark' ? '#234A6C' : '#225A86',
+          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 8.2, 12, 10.8, 16, 15.0, 19, 19.4],
           'line-opacity': isDashed ? 0.46 : 0.94,
         },
       });
@@ -920,8 +928,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         source: 'ofm-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': themeRef.current === 'dark' ? '#3b82f6' : '#2563eb',
-          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 4.8, 12, 6.4, 16, 8.6, 19, 11.4],
+          'line-color': themeRef.current === 'dark' ? '#64B4F7' : '#2D7BB9',
+          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 5.6, 12, 7.8, 16, 11.4, 19, 15.2],
           ...(isDashed ? { 'line-dasharray': [2, 1.5] } : {}),
         },
       });
@@ -970,7 +978,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
           map.setPaintProperty(
             'ofm-route-glow',
             'line-opacity',
-            isDashed ? 0.12 : themeRef.current === 'dark' ? 0.38 : 0.18,
+            isDashed ? 0.12 : themeRef.current === 'dark' ? 0.22 : 0.12,
           );
         }
         if (map.getLayer('ofm-route-casing')) {
@@ -1103,19 +1111,19 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
             geometry: { type: 'LineString' as const, coordinates: [] as [number, number][] },
           };
     const isDarkNow = themeRef.current === 'dark';
-    const approachEndBlue = isDarkNow ? '#3b82f6' : '#2563eb';
+    const approachEndBlue = isDarkNow ? '#64B4F7' : '#2D7BB9';
     const approachCoreGradient = [
       'interpolate',
       ['linear'],
       ['line-progress'],
       0,
-      '#10b981',
+      isDarkNow ? '#8DD5FB' : '#3FA2D6',
       0.52,
-      '#059669',
+      isDarkNow ? '#7AC7FC' : '#348AC6',
       0.76,
-      '#0d9488',
+      isDarkNow ? '#6FBDF8' : '#317FBF',
       0.92,
-      '#0284c7',
+      approachEndBlue,
       1,
       approachEndBlue,
     ];
@@ -1124,11 +1132,11 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       ['linear'],
       ['line-progress'],
       0,
-      isDarkNow ? '#064e3b' : '#047857',
+      isDarkNow ? '#234A6C' : '#225A86',
       0.72,
-      isDarkNow ? '#065f46' : '#0f766e',
+      isDarkNow ? '#234A6C' : '#225A86',
       1,
-      isDarkNow ? '#0a2159' : '#1e3a8a',
+      isDarkNow ? '#234A6C' : '#225A86',
     ];
     const laneArrowFeatures = laneOverlay
       ? laneOverlay.arrows.map((a) => ({
@@ -1444,10 +1452,10 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       const cfg = resolveMapRenderConfig(prefsRef.current, isCoarsePointer);
       map = new MapLibreMap({
         container: el,
-        style: buildOpenFreeMapStyle(themeRef.current),
+        style: buildOpenFreeMapStyle(themeRef.current, true),
         center: [activeLon, activeLat],
         zoom: view3DRef.current ? 16.8 : 14.4,
-        pitch: view3DRef.current ? 56 : 0,
+        pitch: view3DRef.current ? 43 : 0,
         bearing: initialBearing,
         maxPitch: 65,
         dragRotate: true,
@@ -1458,11 +1466,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         maxTileCacheSize: cfg.isEco ? 48 : undefined,
         attributionControl: false,
       });
-      const initialPad = getCameraPaddingForOffset(
-        prefsRef.current.markerOffset,
-        el.clientWidth,
-        el.clientHeight,
-      );
+      const initialPad = getFollowPadding();
       if (initialPad.top || initialPad.bottom || initialPad.left || initialPad.right) {
         map.setPadding(initialPad);
       }
@@ -1507,7 +1511,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     const onStyleLoad = () => {
       styleReadyRef.current = true;
       const cfg = resolveMapRenderConfig(prefsRef.current, isCoarsePointerRef.current);
-      applyVectorThemeColors(map, themeRef.current);
+      applyVectorThemeColors(map, themeRef.current, true);
       applyAtmosphereAndLight(map, themeRef.current, cfg.isEco);
       applyBuildingExtrusionMode(map, view3DRef.current, cfg.effective3dBuildings);
       applyHouseNumbersVisibility(map, prefsRef.current.showHouseNumbers);
@@ -1607,13 +1611,17 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
 
     const ro =
       typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => map.resize())
+        ? new ResizeObserver(() => { map.resize(); map.setPadding(getFollowPadding()); })
         : null;
     ro?.observe(el);
 
     return () => {
       window.removeEventListener('moondrive:osm-cache-updated', onCacheUpdated);
       ro?.disconnect();
+      if (carPositionRafRef.current !== null) {
+        cancelAnimationFrame(carPositionRafRef.current);
+        carPositionRafRef.current = null;
+      }
       if (carHeadingRafRef.current !== null) {
         cancelAnimationFrame(carHeadingRafRef.current);
         carHeadingRafRef.current = null;
@@ -1640,7 +1648,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReadyRef.current) return;
-    applyVectorThemeColors(map, theme);
+    applyVectorThemeColors(map, theme, true);
     applyAtmosphereAndLight(map, theme, renderCfg.isEco);
     const c = map.getCenter();
     syncHazardLayer(map, c.lat, c.lng);
@@ -1657,14 +1665,14 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       map.setPaintProperty('ofm-route-shadow', 'line-opacity', theme === 'dark' ? 0.44 : 0.22);
     }
     if (map.getLayer('ofm-route-casing')) {
-      map.setPaintProperty('ofm-route-casing', 'line-color', theme === 'dark' ? '#0a2159' : '#1e3a8a');
+      map.setPaintProperty('ofm-route-casing', 'line-color', theme === 'dark' ? '#234A6C' : '#225A86');
     }
     if (map.getLayer('ofm-route-core')) {
-      map.setPaintProperty('ofm-route-core', 'line-color', theme === 'dark' ? '#3b82f6' : '#2563eb');
+      map.setPaintProperty('ofm-route-core', 'line-color', theme === 'dark' ? '#64B4F7' : '#2D7BB9');
     }
     if (map.getLayer('ofm-route-glow')) {
-      map.setPaintProperty('ofm-route-glow', 'line-color', theme === 'dark' ? '#60a5fa' : '#2563eb');
-      map.setPaintProperty('ofm-route-glow', 'line-opacity', theme === 'dark' ? 0.38 : 0.18);
+      map.setPaintProperty('ofm-route-glow', 'line-color', theme === 'dark' ? '#84C6FF' : '#337CB7');
+      map.setPaintProperty('ofm-route-glow', 'line-opacity', theme === 'dark' ? 0.22 : 0.12);
     }
     if (destinationRef.current) {
       syncRouteOverlay(map);
@@ -1761,12 +1769,13 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       applyBuildingExtrusionMode(map, view3D, renderCfg.effective3dBuildings);
     }
     const duration = renderCfg.effectiveAnimations ? 520 : 0;
+    followAimRef.current = null;
     viewTransitionUntilRef.current = Date.now() + (duration ? 580 : 0);
     const nextBearing = view3D && (snappedHeading !== null || (gpsLive && speedKmh > 3)) ? effectiveHeading : 0;
     map.stop();
     map.easeTo({
       ...(followCar ? { center: [effectiveLon, effectiveLat], padding: getFollowPadding() } : {}),
-      pitch: view3D ? 56 : 0,
+      pitch: view3D ? 43 : 0,
       bearing: nextBearing,
       zoom: view3D ? Math.max(map.getZoom(), 16.8) : Math.min(map.getZoom(), 14.5),
       duration,
@@ -1775,13 +1784,37 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view3D]);
 
-  // Smooth car marker position & heading interpolation (supports snap-to-route)
+  // Interpolate measured positions only, with no dead reckoning or extrapolation.
+  useEffect(() => {
+    const marker = carMarkerRef.current;
+    if (!marker) return;
+    const target: [number, number] = [effectiveLon, effectiveLat];
+    const current = marker.getLngLat();
+    const from: [number, number] = [current.lng, current.lat];
+    const distance = haversineDistanceMeters(from[1], from[0], target[1], target[0]);
+    if (!gpsLive || !renderCfg.effectiveAnimations || distance > 100 || distance < 0.5) {
+      marker.setLngLat(target);
+      return;
+    }
+    const duration = 500;
+    const started = performance.now();
+    const frame = (now: number) => {
+      const fraction = Math.max(0, Math.min(1, (now - started) / duration));
+      marker.setLngLat(interpolateMapMarker(from, target, fraction));
+      carPositionRafRef.current = fraction < 1 ? requestAnimationFrame(frame) : null;
+    };
+    carPositionRafRef.current = requestAnimationFrame(frame);
+    return () => {
+      if (carPositionRafRef.current !== null) cancelAnimationFrame(carPositionRafRef.current);
+      carPositionRafRef.current = null;
+    };
+  }, [effectiveLat, effectiveLon, gpsLive, renderCfg.effectiveAnimations]);
+
+  // Smooth heading and camera follow; ECO never starts new camera animation.
   useEffect(() => {
     const marker = carMarkerRef.current;
     const map = mapRef.current;
     if (!marker || !map) return;
-
-    marker.setLngLat([effectiveLon, effectiveLat]);
 
     const delta = shortestAngleDelta(carHeadingCurRef.current, effectiveHeading);
     carHeadingTargetRef.current = carHeadingCurRef.current + delta;
@@ -1820,30 +1853,31 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       carHeadingRafRef.current = requestAnimationFrame(animateHeading);
     }
 
+    if (!followCar) followAimRef.current = null;
     if (followCar && Date.now() >= viewTransitionUntilRef.current) {
       const is3D = view3DRef.current;
       const curCenter = map.getCenter();
       const shouldRotate = is3D && (snappedHeading !== null || (gpsLive && speedKmh > 3));
       const targetBearing = shouldRotate ? effectiveHeading : map.getBearing();
-      const posDeadzone = speedKmh < 2 ? 0.000045 : 0.000018;
-      const posMoved =
-        Math.abs(curCenter.lat - effectiveLat) > posDeadzone ||
-        Math.abs(curCenter.lng - effectiveLon) > posDeadzone;
-      const bearingMoved = Math.abs(shortestAngleDelta(map.getBearing(), targetBearing)) > 1.2;
+      const pending = map.isMoving() ? followAimRef.current : null;
+      const posMoved = haversineDistanceMeters(
+        pending?.lat ?? curCenter.lat, pending?.lon ?? curCenter.lng, effectiveLat, effectiveLon,
+      ) > (speedKmh < 2 ? 4 : 1.8);
+      const bearingMoved = shouldRotate && Math.abs(shortestAngleDelta(pending?.bearing ?? map.getBearing(), targetBearing)) > 1.2;
 
       const allowAutoZoom =
         Boolean(dynamicCameraTarget) &&
         prefsRef.current.autoZoom &&
         Date.now() >= manualZoomUntilRef.current;
-      const targetPitch = dynamicCameraTarget ? dynamicCameraTarget.pitch : is3D ? 52 : 0;
-      const pitchMoved = Math.abs(map.getPitch() - targetPitch) > 1.8;
+      const targetPitch = dynamicCameraTarget ? Math.min(dynamicCameraTarget.pitch, 44) : is3D ? 43 : 0;
+      const pitchMoved = Math.abs((pending?.pitch ?? map.getPitch()) - targetPitch) > 1.8;
       const zoomMoved =
         allowAutoZoom &&
         dynamicCameraTarget !== null &&
-        Math.abs(map.getZoom() - dynamicCameraTarget.zoom) > 0.28;
+        Math.abs((pending?.zoom ?? map.getZoom()) - dynamicCameraTarget.zoom) > 0.15;
 
       if (posMoved || bearingMoved || pitchMoved || zoomMoved) {
-        // Слежение за машиной всегда плавное: с jumpTo карта при GPS раз в секунду двигается рывками
+        // Respect the adaptive render profile and the user animation preference.
         const camOpts = {
           center: [effectiveLon, effectiveLat] as [number, number],
           padding: getFollowPadding(),
@@ -1851,8 +1885,13 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
           ...(zoomMoved && dynamicCameraTarget ? { zoom: dynamicCameraTarget.zoom } : {}),
           ...(shouldRotate ? { bearing: effectiveHeading } : {}),
         };
+        followAimRef.current = {
+          lat: effectiveLat, lon: effectiveLon, bearing: targetBearing, pitch: targetPitch,
+          zoom: camOpts.zoom ?? map.getZoom(),
+        };
         const isMoving = speedKmh > 3;
-        map.easeTo({
+        if (!renderCfg.effectiveAnimations) map.jumpTo(camOpts);
+        else map.easeTo({
           ...camOpts,
           duration: isMoving ? 900 : 500,
           easing: isMoving ? (t) => t : (t) => 1 - Math.pow(1 - t, 2),
@@ -1869,6 +1908,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     followCar,
     dynamicCameraTarget?.pitch,
     dynamicCameraTarget?.zoom,
+    renderCfg.effectiveAnimations,
   ]);
 
   // Cancel any in-flight heading interpolation immediately when Animations are turned off
@@ -1887,9 +1927,10 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   // Recenter trigger (returns cleanly into live driving follow)
   useEffect(() => {
     if (recenterSignal > 0 && mapRef.current) {
+      followAimRef.current = null;
       manualZoomUntilRef.current = 0;
       const shouldRotate = view3D && (snappedHeading !== null || (gpsLive && speedKmh > 3));
-      const targetPitch = dynamicCameraTarget ? dynamicCameraTarget.pitch : view3D ? 52 : 0;
+      const targetPitch = dynamicCameraTarget ? Math.min(dynamicCameraTarget.pitch, 44) : view3D ? 43 : 0;
       const targetZoom =
         dynamicCameraTarget && prefsRef.current.autoZoom
           ? dynamicCameraTarget.zoom
@@ -1915,6 +1956,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       prefsRef.current,
       isCoarsePointerRef.current,
     ).effectiveAnimations;
+    followAimRef.current = null;
     viewTransitionUntilRef.current = Date.now() + (useAnim ? 280 : 0);
     manualZoomUntilRef.current = Date.now() + 12_000;
     const map = mapRef.current;
@@ -1933,6 +1975,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       prefsRef.current,
       isCoarsePointerRef.current,
     ).effectiveAnimations;
+    followAimRef.current = null;
     viewTransitionUntilRef.current = Date.now() + (useAnim ? 420 : 0);
     if (useAnim) {
       mapRef.current.easeTo({ bearing: 0, duration: 360 });

@@ -243,7 +243,7 @@ describe('mapNavigation', () => {
     expect(slow.zoom).toBeGreaterThan(fast.zoom);
     expect(slow.pitch).toBeGreaterThanOrEqual(42);
     expect(slow.pitch).toBeLessThan(fast.pitch);
-    expect(fast.pitch).toBe(62);
+    expect(fast.pitch).toBe(44);
     expect(fast.flatteningForTurn).toBe(false);
 
     const nearTurn = computeDynamicCameraTarget(
@@ -271,6 +271,25 @@ describe('mapNavigation', () => {
     expect(nearTurn.flatteningForTurn).toBe(true);
     expect(nearTurn.pitch).toBe(10);
     expect(nearTurn.zoom).toBeGreaterThan(15.8);
+    const before = computeDynamicCameraTarget(true, 34.9, null, true, false, 15.6);
+    const after = computeDynamicCameraTarget(true, 35.1, null, true, false, 15.6);
+    expect(Math.abs(before.zoom - after.zoom)).toBeLessThan(0.01);
+    expect(computeDynamicCameraTarget(false, 60, null, false, true, 15.6)).toEqual({
+      zoom: 15.6, pitch: 0, flatteningForTurn: false,
+    });
+  });
+
+  it('rejects inaccurate and opposite-direction visual snaps without changing route progress', async () => {
+    const { isVisualRouteSnapReliable, interpolateMapMarker } = await import('./mapNavigation');
+    const snap = { distanceM: 8, segmentIndex: 1, progressM: 150, point: [55, 37] as [number, number], bearingDeg: 90 };
+    expect(isVisualRouteSnapReliable(snap, 5, 90, 40)).toBe(true);
+    expect(isVisualRouteSnapReliable(snap, 60, 90, 40)).toBe(false);
+    expect(isVisualRouteSnapReliable(snap, 5, 270, 40)).toBe(false);
+    expect(isVisualRouteSnapReliable(snap, 5, 270, 0)).toBe(true);
+    expect(isVisualRouteSnapReliable({ ...snap, distanceM: 30 }, 5, 90, 40)).toBe(false);
+    expect(interpolateMapMarker([37, 55], [38, 56], 0.5)).toEqual([37.5, 55.5]);
+    expect(interpolateMapMarker([179, 55], [-179, 55], 0.5)).toEqual([180, 55]);
+    expect(interpolateMapMarker([37, 55], [38, 56], 2)).toEqual([38, 56]);
   });
 
   it('computes turn junction arrow and persists/restores active route destination', async () => {

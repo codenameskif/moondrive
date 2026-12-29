@@ -66,7 +66,7 @@ export const MapControlsRail = React.memo<MapControlsRailProps>(({
   <div
     data-gesture-ignore="true"
     style={{ right: 8 + insetRight }}
-    className="absolute top-2 z-10 flex flex-col items-center gap-2"
+    className="premium-controls-rail absolute top-2 z-10 flex flex-col items-center gap-2"
   >
     {/* Standalone Circular Compass */}
     <MapCompassBadge
@@ -78,7 +78,7 @@ export const MapControlsRail = React.memo<MapControlsRailProps>(({
     />
 
     {/* Grouped Vertical Pill with Circular Action Buttons */}
-    <div className={`w-12 rounded-full p-1 flex flex-col items-center gap-1 ${surfaceCls}`}>
+    <div className={`premium-controls-stack rounded-full w-12 p-1 flex flex-col items-center gap-1 ${surfaceCls}`}>
       <button
         type="button"
         onClick={onToggleView3D}
@@ -142,7 +142,7 @@ export const MapControlsRail = React.memo<MapControlsRailProps>(({
     </div>
 
     {/* Grouped Vertical Zoom Pill */}
-    <div className={`w-12 rounded-full overflow-hidden flex flex-col items-center ${surfaceCls}`}>
+    <div className={`premium-zoom-stack rounded-full w-12 overflow-hidden flex flex-col items-center ${surfaceCls}`}>
       <button
         type="button"
         onClick={() => onZoom(1)}

@@ -291,6 +291,43 @@ describe('MapView', () => {
     expect(window.localStorage.getItem('moondrive:active-route:v1')).toBeNull();
   });
 
+  it('shows verified lane arrows in the maneuver card, and hides stale or imprecise guidance', () => {
+    const lat = baseGps.latitude!;
+    const lng = baseGps.longitude!;
+    const lanes = [
+      { indications: ['left'], valid: false },
+      { indications: ['straight', 'right'], valid: true, validIndication: 'right' },
+      { indications: ['right'], valid: true },
+    ];
+    const fixture = {
+      destination: { name: 'Пункт назначения', lat: lat + 0.003, lng: lng + 0.005 },
+      selectedRouteIndex: 0,
+      savedAt: Date.now(),
+      route: {
+        coords: [[lat, lng - 0.001], [lat, lng + 0.005], [lat + 0.003, lng + 0.005]],
+        distanceMeters: 700, durationMillis: 70_000,
+        steps: [
+          { type: 'depart', label: 'Старт', streetName: '', distanceMeters: 380, cumDistanceM: 0 },
+          { type: 'turn', modifier: 'right', label: 'Поверните направо · Тестовая улица',
+            streetName: 'Тестовая улица', distanceMeters: 320, cumDistanceM: 380, lanes },
+          { type: 'arrive', label: 'Пункт назначения', streetName: '', distanceMeters: 0, cumDistanceM: 700 },
+        ],
+      },
+    };
+    localStorage.setItem('moondrive:active-route:v1', JSON.stringify(fixture));
+    const props = { isDark: true, telemetry: baseTelemetry, language: 'ru' as const, quickMapApp: 'yandex' as const };
+    const { rerender } = render(<MapView {...props} gps={baseGps} />);
+    const card = screen.getByTestId('route-guidance-card');
+    const strip = screen.getByTestId('lane-guidance-strip');
+    expect(card.contains(strip)).toBe(true);
+    expect(strip.querySelectorAll('[role="listitem"]')).toHaveLength(3);
+    expect(strip.querySelectorAll('[aria-current="true"]')).toHaveLength(2);
+    rerender(<MapView {...props} gps={{ ...baseGps, accuracyM: 60 }} />);
+    expect(screen.queryByTestId('lane-guidance-strip')).toBeNull();
+    rerender(<MapView {...props} gps={{ ...baseGps, available: false, latitude: null, longitude: null }} />);
+    expect(screen.queryByTestId('lane-guidance-strip')).toBeNull();
+  });
+
   it('renders maneuver label without ellipsis truncation on the active route card', () => {
     window.localStorage.setItem(
       'moondrive:active-route:v1',

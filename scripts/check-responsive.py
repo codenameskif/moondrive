@@ -32,7 +32,7 @@ ROUTE = {
     "route":{"coords":[[55.75,37.618],[55.75,37.627],[55.7525,37.627],[55.7525,37.65]],
              "distanceMeters":2260,"durationMillis":420000,
              "steps":[{"type":"depart","label":"Старт","distanceMeters":570,"cumDistanceM":0,"streetName":"улица Тестовая"},
-                      {"type":"turn","modifier":"right","label":"Поверните направо · улица Курмангазы","distanceMeters":275,"cumDistanceM":570,"streetName":"улица Курмангазы"},
+                      {"type":"turn","modifier":"right","label":"Поверните направо · улица Курмангазы","distanceMeters":275,"cumDistanceM":570,"streetName":"улица Курмангазы","lanes":[{"indications":["left"],"valid":False},{"indications":["straight","right"],"valid":True,"validIndication":"right"},{"indications":["right"],"valid":True}]},
                       {"type":"arrive","label":"Пункт назначения","distanceMeters":1400,"cumDistanceM":845,"streetName":"улица Тестовая"}]}}
 PROFILE_KEY = "moondrive_launcher_profile_v1"
 COVERED_SCREENS = {"home","apps","phone","checklist","weather","media","map","settings"}
@@ -182,6 +182,15 @@ def check_map(page, root):
     inside(rect(label),rect(card),"maneuver")
     assert rect(label)["width"] >= 100, f"Maneuver squeezed: {rect(label)}"
     inside(rect(card),rect(root),"route card")
+    lanes = card.get_by_test_id("lane-guidance-strip")
+    inside(rect(lanes),rect(card),"lane guidance")
+    assert lanes.locator('[role="listitem"]').count() == 3, "Lane data lost"
+    assert lanes.locator('[aria-current="true"]').count() == 2, "Incorrect active lanes"
+    no_horizontal_overflow(lanes,"lane strip")
+    rail = root.locator(".premium-controls-rail")
+    inside(rect(rail),rect(root),"map controls")
+    separate(rect(card),rect(rail),"route card / controls")
+    separate(rect(quick),rect(rail),"quick destinations / controls")
     inside(rect(quick),rect(root),"quick destinations")
     separate(rect(card),rect(quick),"route card / quick destinations")
     separate(rect(card),rect(island),"route card / dock")
@@ -273,8 +282,8 @@ def profile_context(browser, base, language, theme, width, height):
     ctx.add_init_script("""localStorage.setItem('moondrive_first_run_setup_done_v1','1');
       window.MoonDriveBridge = {getInstalledApps:()=>JSON.stringify("""+json.dumps(APPS,ensure_ascii=False)+""")};
       Object.defineProperty(navigator,'geolocation',{value:{
-        watchPosition(cb){setTimeout(()=>cb({coords:{latitude:55.75,longitude:37.618,heading:90,speed:2,accuracy:4,altitude:null},timestamp:Date.now()}),100);return 1;},
-        clearWatch(){}, getCurrentPosition(cb){cb({coords:{latitude:55.75,longitude:37.618,heading:90,speed:2,accuracy:4},timestamp:Date.now()});}
+        watchPosition(cb){const sample=()=>cb({coords:{latitude:55.75,longitude:37.620,heading:90,speed:2,accuracy:4,altitude:null},timestamp:Date.now()});setTimeout(sample,100);return setInterval(sample,4000);},
+        clearWatch(id){clearInterval(id);}, getCurrentPosition(cb){cb({coords:{latitude:55.75,longitude:37.620,heading:90,speed:2,accuracy:4},timestamp:Date.now()});}
       },configurable:true});
       if(!localStorage.getItem('moondrive:active-route:v1')){
         const route = """+json.dumps(ROUTE,ensure_ascii=False)+""";route.savedAt=Date.now();
