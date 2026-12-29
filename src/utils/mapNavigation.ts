@@ -161,6 +161,7 @@ export function snapPositionToRoute(
   previousIndex: number = 0,
   headingDeg: number | null = null,
   maxProgressMeters: number | null = null,
+  minProgressMeters: number = 0,
 ): RouteSnap | null {
   if (coords.length < 2 || cumDist.length < coords.length) return null;
 
@@ -178,6 +179,7 @@ export function snapPositionToRoute(
     const end = Math.min(until, coords.length - 1);
     for (let i = Math.max(0, from); i < end; i++) {
       if (maxProgressMeters !== null && cumDist[i] > maxProgressMeters) break;
+      if (cumDist[i+1] < minProgressMeters) continue;
 
       const ax = (coords[i][1] - lng) * lonScale;
       const ay = (coords[i][0] - lat) * latScale;
@@ -187,7 +189,10 @@ export function snapPositionToRoute(
       const dy = by - ay;
       const lenSq = dx * dx + dy * dy;
 
-      const frac = lenSq > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lenSq)) : 0;
+      const span = cumDist[i+1]-cumDist[i];
+      const low = span>0 ? Math.max(0,(minProgressMeters-cumDist[i])/span) : 0;
+      const high = maxProgressMeters!==null && span>0 ? Math.min(1,(maxProgressMeters-cumDist[i])/span) : 1;
+      const frac = lenSq > 0 ? Math.max(low, Math.min(high, -(ax * dx + ay * dy) / lenSq)) : 0;
       const dist = Math.hypot(ax + dx * frac, ay + dy * frac);
       const bearing = lenSq > 0.01 ? normalizeBearingDeg((Math.atan2(dx, dy) * 180) / Math.PI) : bestBearing;
 
@@ -210,9 +215,10 @@ export function snapPositionToRoute(
   };
 
   scan(previousIndex - 20, previousIndex + 500);
-  if (bestDistance > 60 && maxProgressMeters === null) {
+  if (bestDistance > 60) {
     scan(0, coords.length - 1);
   }
+  if (!Number.isFinite(bestDistance)) return null;
 
   const a = coords[bestIndex];
   const b = coords[bestIndex + 1];
@@ -830,6 +836,7 @@ export function computeNextTurnArrow(
 }
 
 export interface PersistedActiveRouteSummary {
+  provider?: 'tomtom';
   coords: [number, number][];
   distanceMeters: number;
   durationMillis: number;
@@ -927,6 +934,7 @@ function sanitizePersistedSteps(raw: unknown): RouteManeuver[] | undefined {
 function sanitizePersistedRouteSummary(raw: unknown): PersistedActiveRouteSummary | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const candidate = raw as Partial<PersistedActiveRouteSummary>;
+  if (candidate.provider==='tomtom') return undefined;
   if (!Array.isArray(candidate.coords) || candidate.coords.length < 2 || candidate.coords.length > MAX_PERSISTED_ROUTE_COORDS) return undefined;
   const coords: [number, number][] = [];
   for (const pt of candidate.coords) {
@@ -988,7 +996,7 @@ export function saveActiveRouteDestination(
       destination,
       selectedRouteIndex,
       savedAt: Date.now(),
-      ...(validRoute && validRoute.coords.length <= MAX_PERSISTED_ROUTE_COORDS
+      ...(validRoute && validRoute.provider!=='tomtom' && validRoute.coords.length <= MAX_PERSISTED_ROUTE_COORDS
         ? {
             route: {
               coords: persistedCoords(validRoute.coords),

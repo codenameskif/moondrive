@@ -25,6 +25,8 @@ import {
   type AppErrorLogEntry,
   type UnifiedHeadUnitBundleResult,
 } from '../../../../utils/errorLog';
+import { loadTripJournal, tripJournalCsv } from '../../../../utils/tripJournal';
+import { exportDiagnosticReportFile } from '../../../../utils/errorLog';
 import { getAppLocale, t } from '../../../../utils/i18n';
 import { SegmentedSwitch } from '../../../SegmentedSwitch';
 import { ToggleTrack } from '../../../ToggleSwitch';
@@ -90,6 +92,7 @@ export const AboutApkTab: React.FC<AboutApkTabProps> = ({
   isNativeAndroid,
   headUnitPlatform,
   apkNotice,
+  setApkNotice,
   diagNotice,
   huDiagNotice,
   anrEndpointInput,
@@ -460,6 +463,14 @@ export const AboutApkTab: React.FC<AboutApkTabProps> = ({
               >
                 <FileText className="w-3.5 h-3.5" />
                 {t('JSON (.json)')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setApkNotice(exportDiagnosticReportFile(tripJournalCsv(loadTripJournal()), 'moondrive-trips.csv').message)}
+                className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                {t('CSV поездок')}
               </button>
               <button
                 type="button"

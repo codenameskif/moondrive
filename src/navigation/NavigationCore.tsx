@@ -1,3 +1,5 @@
+import { useHostForeground } from '../hooks/useHostForeground';
+import { matchRouteContinuously, type RouteProgressAnchor } from './routeContinuity';
 import { useRoadAssist } from './roadAssist';
 import { haversineDistanceMeters } from '../utils/osmRoadData';
 import { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback, type ReactNode, type SetStateAction } from 'react';
@@ -5,7 +7,7 @@ import type { GpsReading, OsmRoadMatch } from '../types/launcher';
 import type { VectorRouteTarget } from '../components/map/OpenFreeVectorMap';
 import { computeMapRoutes, type MapRouteResult } from '../utils/mapRouting';
 import { appendGpsTrackPoint, loadGpsTrack, saveGpsTrack, setCachedGpsTrack } from '../utils/gpsTrack';
-import { INITIAL_OFF_ROUTE_STATE, buildRouteCumulativeDistances, clearActiveRouteDestination, computeActiveGuidance, detectSharpBends, evaluateOffRoute, loadActiveRouteDestination, saveActiveRouteDestination, snapPositionToRoute } from '../utils/mapNavigation';
+import { INITIAL_OFF_ROUTE_STATE, buildRouteCumulativeDistances, clearActiveRouteDestination, computeActiveGuidance, detectSharpBends, evaluateOffRoute, loadActiveRouteDestination, saveActiveRouteDestination } from '../utils/mapNavigation';
 import { loadMapPreferences } from '../utils/mapPreferences';
 import { EMPTY_POSITION, filterPosition, usableFix, validCoordinate } from './position';
 
@@ -19,7 +21,8 @@ function restoreProgress(route:MapRouteResult|null):number {
   try{const p=JSON.parse(localStorage.getItem(PROGRESS_KEY)||'null');if(p&&route&&p.key===routeFingerprint(route)&&Date.now()-p.at<24*60*60*1000&&Number.isInteger(p.index)&&p.index>=0&&p.index<route.coords.length-1)return p.index;}catch{/* ignore */}
   return 0;
 }
-function useController(gps: GpsReading, speedKmh: number | null, online: boolean, road: OsmRoadMatch|undefined, roadEnabled:boolean, roadSound:boolean) {
+function useController(gps: GpsReading, speedKmh: number | null, online: boolean, road: OsmRoadMatch|undefined, roadEnabled:boolean, roadSound:boolean, prefetchEnabled:boolean) {
+  const foreground = useHostForeground();
   const [initial] = useState(() => loadActiveRouteDestination());
   const [destination, setTarget] = useState<VectorRouteTarget | null>(initial?.destination ?? null);
   const [routes, setRoutes] = useState<MapRouteResult[]>(() => initial?.route ? [{
@@ -50,6 +53,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   const offRoute = useRef(INITIAL_OFF_ROUTE_STATE);
   const [initialSnapIndex] = useState(() => restoreProgress(routes[0]??null));
   const snapIndex = useRef(initialSnapIndex);
+  const progressAnchor = useRef<RouteProgressAnchor|null>(null);
   const lastProgressSave = useRef(0);
   const lastChecked = useRef('');
   const requested = useRef(false);
@@ -68,6 +72,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
       setStatus('idle');
       setRerouting(false);
       snapIndex.current = 0;
+      progressAnchor.current = null;
       offRoute.current = INITIAL_OFF_ROUTE_STATE;
       lastChecked.current = '';
       try{localStorage.removeItem(PROGRESS_KEY);}catch{/* storage unavailable */}
@@ -95,6 +100,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
     setRerouting(false);
     if (found.length) {
       snapIndex.current = 0;
+      progressAnchor.current = null;
       setRoutes(found);
       selectIndex(0);
       setStatus('idle');
@@ -133,12 +139,25 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   const sharpBends = useMemo(() => activeRoute ? detectSharpBends(activeRoute) : [], [activeRoute]);
   const routeSnap = useMemo(() => {
     if (!activeRoute || !hasFix) return null;
-    return snapPositionToRoute(activeRoute.coords, routeCumDist, fix.latitude!, fix.longitude!, snapIndex.current,
-      (speedKmh ?? fix.speedKmh ?? 0) >= 5 ? fix.headingDeg : null);
-  }, [activeRoute, routeCumDist, hasFix, fix.latitude, fix.longitude, fix.headingDeg, speedKmh, fix.speedKmh]);
+    return matchRouteContinuously(activeRoute.coords, routeCumDist, fix.latitude!, fix.longitude!, snapIndex.current,
+      (speedKmh ?? fix.speedKmh ?? 0) >= 5 ? fix.headingDeg : null, speedKmh??fix.speedKmh,
+      fix.accuracyM, progressAnchor.current, Date.now());
+  }, [activeRoute, routeCumDist, hasFix, fix.latitude, fix.longitude, fix.headingDeg, speedKmh, fix.speedKmh, fix.accuracyM]);
   const reverseHeading=routeSnap && fix.headingDeg!==null && (speedKmh??fix.speedKmh??0)>=12 &&
     Math.abs(((fix.headingDeg-routeSnap.bearingDeg+540)%360)-180)>115;
   const reliableSnap = routeSnap && !reverseHeading && routeSnap.distanceM <= Math.max(45, (fix.accuracyM ?? 15) * 1.5) ? routeSnap : null;
+  const prefetchBucket = reliableSnap ? Math.floor(reliableSnap.progressM/5000) : 0;
+  useEffect(() => {
+    if (!prefetchEnabled || !online || !foreground || !activeRoute || activeRoute.provider==='tomtom' || !hasFix) return;
+    const abort = new AbortController();
+    // Defer startup/route rendering, cancel on sleep, network change or route change.
+    const timer = setTimeout(() => {
+      void import('../utils/offlineMapCache').then(m => {
+        if (!abort.signal.aborted) void m.prefetchRouteAhead(activeRoute.coords,routeCumDist,prefetchBucket*5000,abort.signal);
+      }).catch(()=>{});
+    },3000);
+    return () => { clearTimeout(timer); abort.abort(); };
+  },[prefetchEnabled,online,foreground,activeRoute,routeCumDist,hasFix,prefetchBucket]);
   const guidance = useMemo(() => {
     if (!activeRoute) return null;
     const computed = computeActiveGuidance(activeRoute,reliableSnap,routeCumDist[routeCumDist.length-1]??0,sharpBends);
@@ -150,7 +169,8 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   useEffect(() => {
     if (reliableSnap) {
       snapIndex.current = reliableSnap.segmentIndex;
-      if(Date.now()-lastProgressSave.current>=15000){
+      progressAnchor.current = {progressM:reliableSnap.progressM,index:reliableSnap.segmentIndex,at:Date.now()};
+      if(activeRoute?.provider!=='tomtom'&&Date.now()-lastProgressSave.current>=15000){
         lastProgressSave.current=Date.now();
         try{localStorage.setItem(PROGRESS_KEY,JSON.stringify({key:routeFingerprint(activeRoute),index:snapIndex.current,at:Date.now()}));}catch{/* storage unavailable */}
       }
@@ -165,6 +185,15 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
     offRoute.current = result.nextState;
     if (result.shouldReroute) void requestRoute(true);
   }, [routeSnap, reliableSnap, hasFix, destination, activeRoute, fix.latitude, fix.longitude, fix.accuracyM, fix.speedKmh, speedKmh, reverseHeading, requestRoute]);
+  useEffect(() => {
+    const flushProgress = () => {
+      if (!activeRoute || activeRoute.provider==='tomtom' || !progressAnchor.current) return;
+      try { localStorage.setItem(PROGRESS_KEY,JSON.stringify({key:routeFingerprint(activeRoute),index:progressAnchor.current.index,at:Date.now()})); } catch { /* storage restricted */ }
+    };
+    window.addEventListener('pagehide',flushProgress);
+    document.addEventListener('visibilitychange',flushProgress);
+    return () => { window.removeEventListener('pagehide',flushProgress); document.removeEventListener('visibilitychange',flushProgress); };
+  }, [activeRoute]);
   // Drop reached via points without recomputing the current route. Rerouting then uses only the remaining stops.
   useEffect(() => {
     if(!destination?.waypoints?.length||!activeRoute||!reliableSnap)return;
@@ -183,6 +212,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
       const next = typeof index === 'function' ? index(prev) : index;
       if (next < 0 || next >= routes.length || next === prev) return prev;
       snapIndex.current = 0;
+      progressAnchor.current = null;
       offRoute.current = INITIAL_OFF_ROUTE_STATE;
       lastChecked.current = '';
       return next;
@@ -209,7 +239,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
 }
 const NavigationContext = createContext<ReturnType<typeof useController> | null>(null);
 export const useNavigation = () => useContext(NavigationContext);
-export function NavigationProvider({ gps, speedKmh, online = true, road, roadEnabled=true, roadSound=true, children }: { gps: GpsReading; speedKmh: number | null; online?: boolean; road?: OsmRoadMatch; roadEnabled?:boolean; roadSound?:boolean; children: ReactNode }) {
-  const session = useController(gps, speedKmh, online, road, roadEnabled, roadSound);
+export function NavigationProvider({ gps, speedKmh, online = true, road, roadEnabled=true, roadSound=true, prefetchEnabled=false, children }: { gps: GpsReading; speedKmh: number | null; online?: boolean; road?: OsmRoadMatch; roadEnabled?:boolean; roadSound?:boolean; prefetchEnabled?:boolean; children: ReactNode }) {
+  const session = useController(gps, speedKmh, online, road, roadEnabled, roadSound, prefetchEnabled);
   return <NavigationContext.Provider value={session}>{children}</NavigationContext.Provider>;
 }

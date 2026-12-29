@@ -2363,6 +2363,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         {[
           activePmtiles ? 'PMTiles' : '© OpenFreeMap',
           'OSM',
+          ...(routes.some(route=>route.provider==='tomtom') ? ['© TomTom'] : []),
         ].join(' · ')}
       </span>
     </div>

@@ -4,6 +4,7 @@ import { QUICK_MAP_OPTIONS } from "../../../../data/settingsCatalog";
 import type { CitySearchResult, WeatherData } from "../../../../hooks/useWeather";
 import type { LauncherSettings, TempUnit } from "../../../../types/launcher";
 import { t, useLang } from "../../../../utils/i18n";
+import { TomTomRoutingSettings } from "./TomTomRoutingSettings";
 import { SegmentedSwitch } from "../../../SegmentedSwitch";
 
 export interface MapWeatherTabProps {
@@ -95,6 +96,8 @@ export const MapWeatherTab = React.memo<MapWeatherTabProps>(({
             ariaLabel={t('Внешний навигатор')}
           />
         </div>
+
+        <TomTomRoutingSettings />
 
         {/* Единицы температуры */}
         <div className="flex items-center justify-between gap-4 px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] ">

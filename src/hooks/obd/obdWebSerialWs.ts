@@ -1,3 +1,4 @@
+import { discoverPidPages, pidSupported } from '../../utils/obdPidSupport';
 import { INITIAL_CAN_STATUS } from '../../data/defaults';
 import type {
   CanBusStatus,
@@ -212,6 +213,7 @@ export async function connectWebSerialObd(deps: {
     await execObdCommand('ATZ', 'app');
     await execObdCommand('ATE0', 'app');
     await execObdCommand('ATSP0', 'app');
+    const pages=await discoverPidPages(cmd=>execObdCommand(cmd,'app',5000),()=>Boolean(transportRef.current));
     const protoRaw = await execObdCommand('ATDP', 'app');
     const vinRaw = await execObdCommand('0902', 'app');
     const vin = parseVinFromRaw(vinRaw);
@@ -282,7 +284,7 @@ export async function connectWebSerialObd(deps: {
         const patch: Partial<CarTelemetry> = {};
         const samples: Record<string, number | null> = {};
 
-        const fastPids = OBD_PIDS.filter((p) => p.fast && currentPlan.fastPidKeys.includes(p.k));
+        const fastPids = OBD_PIDS.filter((p) => p.fast && currentPlan.fastPidKeys.includes(p.k) && pidSupported(pages,p.p));
         for (const pidDef of fastPids) {
           if (pollEpochRef.current !== serialEpoch || !transportRef.current) return;
           const cmd = pidDef.at ? pidDef.at : pidDef.p ? `01${pidDef.p}` : null;
@@ -324,7 +326,7 @@ export async function connectWebSerialObd(deps: {
         }
 
         if (currentPlan.includeSlowPids) {
-          for (const pidDef of OBD_PIDS.filter((p) => !p.fast && !p.calc && p.p && p.f)) {
+          for (const pidDef of OBD_PIDS.filter((p) => !p.fast && !p.calc && p.p && p.f && pidSupported(pages,p.p))) {
             if (pollEpochRef.current !== serialEpoch || !transportRef.current) return;
             const raw = await execObdCommand(`01${pidDef.p}`, 'poll');
             if (!raw || raw === 'TIMEOUT' || raw === 'ERROR' || raw === 'NOT_CONNECTED') continue;

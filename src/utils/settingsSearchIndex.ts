@@ -128,6 +128,13 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     keywords: 'navigator maps google waze yandex 2gis offline 3d навигация карты оффлайн яндекс гугл',
   },
   {
+    id: 'wx-tomtom',
+    category: 'wx',
+    categoryLabelKey: 'Карта и погода',
+    titleKey: 'Маршрутизация TomTom',
+    keywords: 'tomtom routing api key пробки трафик ключ маршрутизация навигация',
+  },
+  {
     id: 'wx-city',
     category: 'wx',
     categoryLabelKey: 'Карта и погода',

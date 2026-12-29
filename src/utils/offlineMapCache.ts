@@ -1,7 +1,7 @@
 import { deleteRoutingGraph } from '../navigation/graphStorage';
 import { addProtocol, type RequestParameters } from 'maplibre-gl';
 import { FileSource, PMTiles, Protocol } from 'pmtiles';
-import { getRouteCorridorTileKeys, buildRouteCumulativeDistances } from './mapNavigation';
+import { getRouteCorridorTileKeys, buildRouteCumulativeDistances, interpolatePointOnRoute } from './mapNavigation';
 import { fetchAndCacheOsmTile, getCachedOsmTile } from './osmRoadData';
 
 export const OFFLINE_PACKS_STORAGE_KEY = 'moondrive:offline-packs:v1';
@@ -344,6 +344,24 @@ function rewriteTileJsonTiles(raw: Record<string, unknown>): Record<string, unkn
   return next;
 }
 
+let liveWrites = 0;
+let pruningLive = false;
+export async function pruneLiveMapCache(maxEntries = 1100): Promise<number> {
+  if (typeof caches === 'undefined' || pruningLive) return 0;
+  pruningLive = true;
+  try {
+    if (!(await caches.keys()).includes(LIVE_TILE_CACHE_NAME)) return 0;
+    const cache = await caches.open(LIVE_TILE_CACHE_NAME);
+    // Cache.keys preserves insertion order; metadata and fonts are kept.
+    const tiles = (await cache.keys()).filter(request => !isTileJsonUrl(request.url) && !request.url.includes('/fonts/'));
+    let removed = 0;
+    for (const request of tiles.slice(0, Math.max(0, tiles.length-maxEntries))) {
+      if (await cache.delete(request)) removed++;
+    }
+    return removed;
+  } catch { return 0; }
+  finally { pruningLive = false; }
+}
 function safeCachePutResponse(
   cacheName: string,
   url: string,
@@ -358,6 +376,7 @@ function safeCachePutResponse(
   void caches
     .open(cacheName)
     .then((cache) => cache.put(url, response))
+    .then(() => { if (cacheName === LIVE_TILE_CACHE_NAME && ++liveWrites % 48 === 0) void pruneLiveMapCache(); })
     .catch(() => {
       // Ignore AbortError / QuotaExceededError on opportunistic live caching
     });
@@ -699,4 +718,46 @@ export async function downloadOfflineRegionPack(
   }
   onProgress({done:urls.length,total:urls.length,bytes:totalBytes,phase:'done'});
   return pack();
+}
+
+/** Budgeted upcoming-route warmup, not a region download. Only the live cache
+ * is written, existing manually downloaded packs are left alone. */
+export function upcomingRouteTiles(coords:[number,number][], cum:number[], progressM:number, maxZoom:number):TileCoord[] {
+  if (coords.length<2 || cum.length!==coords.length || !Number.isFinite(progressM)) return [];
+  const z=Math.min(14, Math.max(0, Math.floor(maxZoom)));
+  const end=Math.min(cum[cum.length-1],Math.max(0,progressM)+15_000);
+  const tiles=new Map<string,TileCoord>();
+  for (let d=Math.max(0,progressM);d<=end && tiles.size<12;d+=800) {
+    const [lat,lon]=interpolatePointOnRoute(coords,cum,d);
+    const tile={z,...latLngToTileXY(lat,lon,z)};
+    tiles.set(`${tile.z}/${tile.x}/${tile.y}`,tile);
+  }
+  return [...tiles.values()];
+}
+export async function prefetchRouteAhead(coords:[number,number][], cum:number[], progressM:number, signal:AbortSignal):Promise<number> {
+  if (signal.aborted || typeof caches==='undefined' || isBrowserOffline()) return 0;
+  const connection=(navigator as Navigator & {connection?:{saveData?:boolean;type?:string}}).connection;
+  if (connection?.saveData || connection?.type==='cellular') return 0;
+  try {
+    const quota=await getOfflineStorageEstimate();
+    if (quota?.quotaBytes && quota.quotaBytes-quota.usageBytes<64*1024*1024) return 0;
+    const info=await fetchAndCacheTileJsonTemplate(LIVE_TILE_CACHE_NAME,signal);
+    if (!info || signal.aborted) return 0;
+    const tileUrls=upcomingRouteTiles(coords,cum,progressM,info.maxzoom).map(tile=>buildTileUrlFromTemplate(info.tileUrlTemplate,tile));
+    const cache=await caches.open(LIVE_TILE_CACHE_NAME);
+    let saved=0, bytes=0;
+    for (const url of tileUrls) {
+      if (signal.aborted || isBrowserOffline() || bytes>=3*1024*1024) break;
+      if (!url.startsWith('https://tiles.openfreemap.org/') || await caches.match(url)) continue;
+      const response=await fetchWithTimeout(url,5000,signal);
+      if (!response.ok || signal.aborted) break; // don't hammer a failed or rate-limited endpoint
+      const body=await response.arrayBuffer();
+      if (signal.aborted || !body.byteLength || bytes+body.byteLength>3*1024*1024) break;
+      await cache.put(url,new Response(body,{headers:response.headers}));
+      bytes+=body.byteLength; saved++;
+      await new Promise<void>(resolve=>setTimeout(resolve,500));
+    }
+    await pruneLiveMapCache();
+    return saved;
+  } catch { return 0; }
 }

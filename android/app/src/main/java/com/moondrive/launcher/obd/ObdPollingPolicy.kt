@@ -38,7 +38,7 @@ object ObdPollingPolicy {
         val slowPidKeys: List<String>,
     )
 
-    private val ALL_SLOW_PID_KEYS = listOf("load", "iat", "fuel", "out", "maf")
+    private val ALL_SLOW_PID_KEYS = listOf("load", "iat", "fuel", "out", "maf", "oil", "ltft", "map")
 
     const val SPEED_MOVING_THRESHOLD_KMH = 3.0
     const val RPM_ACTIVE_THRESHOLD = 1350.0
@@ -129,7 +129,7 @@ object ObdPollingPolicy {
                     emptyList()
                 }
             } else {
-                if (cycle % 6 == 0) ALL_SLOW_PID_KEYS else emptyList()
+                if (cycle % 6 == 0) List(5) { offset -> ALL_SLOW_PID_KEYS[(cycle / 6 * 5 + offset) % ALL_SLOW_PID_KEYS.size] } else emptyList()
             }
             ActivityTier.IDLE -> {
                 if (cycle % 4 == 0) {

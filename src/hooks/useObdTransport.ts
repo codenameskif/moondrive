@@ -197,7 +197,10 @@ export function useObdTransport({
   );
   execObdCommandRef.current = execObdCommand;
 
+  const dtcTransportKeyRef=useRef('');
+  const lastVerifiedDtcRef=useRef<import('../types/launcher').ObdDtcGroups|null>(null);
   const disconnectCan = useCallback(async () => {
+    lastVerifiedDtcRef.current=null;
     stopPollTimer();
     resetDemoState();
 
@@ -287,23 +290,20 @@ export function useObdTransport({
       const raw07 = await execObdCommand('07', 'app');
       const raw0A = await execObdCommand('0A', 'app');
 
-      const hasValidResponse = [raw0101, raw03, raw07, raw0A].some((r) => {
-        const clean = r.replace(/>/g, '').trim();
-        return Boolean(clean) && !/^(TIMEOUT|ERROR|UNABLE|NOT_CONNECTED)$/i.test(clean);
-      });
-      if (!hasValidResponse) {
-        setObdState((prev) => ({ ...prev, dtcBusy: false }));
+      const parsedMil = parseMilAndReadiness(raw0101);
+      const isCan = demoActiveRef.current || /CAN|15765/i.test(canStatusRef.current.protocol ?? '') ? true : null;
+      const verified = [raw03,raw07,raw0A].map((raw,i)=>obMsgs(raw).some(msg=>msg.startsWith(['43','47','4A'][i])));
+      const transportKey=JSON.stringify([canStatusRef.current.source,canStatusRef.current.adapterName,canStatusRef.current.protocol,demoActiveRef.current]);
+      if(dtcTransportKeyRef.current!==transportKey){lastVerifiedDtcRef.current=null;dtcTransportKeyRef.current=transportKey;}
+      const prev=lastVerifiedDtcRef.current;
+      if(!verified.some(Boolean)){
+        setObdState(state=>({...state,mil:parsedMil?.mil??state.mil,readiness:parsedMil?.readiness??state.readiness,dtcBusy:false}));
         return;
       }
-
-      const parsedMil = parseMilAndReadiness(raw0101);
-      const isCan =
-        demoActiveRef.current || /CAN|15765/i.test(canStatusRef.current.protocol ?? '')
-          ? true
-          : null;
-      const st = parseDtcService(raw03, '43', isCan);
-      const pe = parseDtcService(raw07, '47', isCan);
-      const pm = parseDtcService(raw0A, '4A', isCan);
+      const st=verified[0]?parseDtcService(raw03,'43',isCan):prev?.st??[];
+      const pe=verified[1]?parseDtcService(raw07,'47',isCan):prev?.pe??[];
+      const pm=verified[2]?parseDtcService(raw0A,'4A',isCan):prev?.pm??[];
+      lastVerifiedDtcRef.current={st,pe,pm,at:Date.now()};
       const allCodes = Array.from(new Set([...st, ...pe, ...pm]));
 
       setObdState((prev) => ({
@@ -341,30 +341,18 @@ export function useObdTransport({
     setObdState((prev) => ({ ...prev, dtcBusy: true }));
     try {
       const raw04 = await execObdCommand('04', 'app');
-      const clean04 = raw04.replace(/>/g, '').trim();
-      if (!clean04 || /TIMEOUT|ERROR|UNABLE|FAIL|NOT_CONNECTED/i.test(clean04)) {
+      if (!obMsgs(raw04).some(msg => msg.startsWith('44'))) {
         appendLog('err', t('Команда сброса DTC отклонена или адаптер не подключён'), 'app');
         setObdState((prev) => ({ ...prev, dtcBusy: false }));
         return;
       }
-      appendLog('mark', t('Ошибки ЭБУ (DTC) и Check Engine сброшены'), 'app');
-      setObdState((prev) => ({
-        ...prev,
-        dtc: { st: [], pe: [], pm: [], at: Date.now() },
-        mil: { on: false, n: 0 },
-        ff: { none: true },
-        dtcBusy: false,
-      }));
-      setCanStatus((prev) => ({
-        ...prev,
-        dtcCodes: [],
-        dtcCount: 0,
-        lastFrameAt: Date.now(),
-      }));
+      // A positive reset is not evidence that permanent DTCs or MIL are gone.
+      // Read the actual ECU state instead of showing invented empty groups.
+      await readDtc();
     } catch {
       setObdState((prev) => ({ ...prev, dtcBusy: false }));
     }
-  }, [appendLog, demoActiveRef, execObdCommand, setCanStatus, setObdState]);
+  }, [appendLog, demoActiveRef, execObdCommand, readDtc, setObdState]);
 
   const sendRawObdCommand = useCallback(
     async (cmd: string): Promise<string> => {
@@ -382,17 +370,7 @@ export function useObdTransport({
       }
       const res = await execObdCommand(clean, 'app');
       if (clean === '04') {
-        setObdState((prev) => ({
-          ...prev,
-          dtc: { st: [], pe: [], pm: [], at: Date.now() },
-          mil: { on: false, n: 0 },
-          ff: { none: true },
-        }));
-        setCanStatus((prev) => ({
-          ...prev,
-          dtcCodes: [],
-          dtcCount: 0,
-        }));
+        if(obMsgs(res).some(msg=>msg.startsWith('44'))) await readDtc();
       } else if (clean === '0902') {
         const vin = parseVinFromRaw(res);
         if (vin) setObdState((prev) => ({ ...prev, vin }));
@@ -402,7 +380,7 @@ export function useObdTransport({
       }
       return res;
     },
-    [appendLog, execObdCommand, setCanStatus, setObdState],
+    [appendLog, execObdCommand, readDtc, setObdState],
   );
 
   const nativeTransport = useObdNativeTransport({

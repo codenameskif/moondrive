@@ -1,3 +1,5 @@
+import type { LauncherSettings } from '../types/launcher';
+import { makeUpdateCheckpoint } from '../utils/updateCheckpoint';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../utils/i18n';
 import type { NativeAppUpdateState } from '../types/nativeBridge';
@@ -71,7 +73,9 @@ function shouldSkipAutoCheck(cached: GitHubUpdateCacheEntry | null, now = Date.n
   return false;
 }
 
-export function useGitHubUpdate(autoCheckOnMount = true): UseGitHubUpdateResult {
+export function useGitHubUpdate(autoCheckOnMount = true, profile?: LauncherSettings): UseGitHubUpdateResult {
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
   const currentVersion = resolveCurrentAppVersion();
   const initialCache = useRef(readCachedUpdateState()).current;
 
@@ -232,6 +236,10 @@ export function useGitHubUpdate(autoCheckOnMount = true): UseGitHubUpdateResult 
       setNativeUpdateActionMsg(null);
     }
 
+    if(!makeUpdateCheckpoint(release.version,profileRef.current)){
+      setNativeUpdateActionMsg(t('Не удалось создать резервную копию перед обновлением'));
+      return;
+    }
     const expectedSha = trust.sha256Hex ?? '';
     const opResult = await awaitNativeOperation(
       (reqId) =>
@@ -263,13 +271,17 @@ export function useGitHubUpdate(autoCheckOnMount = true): UseGitHubUpdateResult 
   const installReadyApk = useCallback(() => {
     const bridge = getNativeBridge();
     if (typeof bridge?.installDownloadedUpdate !== 'function') return;
+    if(!makeUpdateCheckpoint(latestRelease?.version??'pending',profileRef.current)){
+      setNativeUpdateActionMsg(t('Не удалось создать резервную копию перед обновлением'));
+      return;
+    }
     const res = parseHardwareActionResult(bridge.installDownloadedUpdate());
     if (mountedRef.current) {
       setNativeUpdateActionMsg(
         res.message ?? res.reason ?? (res.status === 'success' ? t('Установщик открыт') : null),
       );
     }
-  }, []);
+  }, [latestRelease]);
 
   const cancelNativeDownload = useCallback(() => {
     const bridge = getNativeBridge();

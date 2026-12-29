@@ -1,3 +1,4 @@
+import { useIntelligentJournal } from './hooks/useIntelligentJournal';
 import { NavigationProvider } from './navigation/NavigationCore';
 import { AdaptiveContext } from './contexts/AdaptiveContext';
 import { useAdaptiveRuntime } from './hooks/useAdaptiveRuntime';
@@ -295,6 +296,11 @@ function MoonDriveAppShell() {
     [activeGps, profile.vehicleSettings.gpsSpeedOffsetKmh],
   );
 
+  useIntelligentJournal({
+    gps, telemetry, can:canStatus, obd:obdState, demo:demoTripActive,
+    fuelPrice:profile.maintenanceSettings.fuelPrice, currency:profile.maintenanceSettings.currency,
+    vehicle:profile.vehicleName, accOff:headUnitPlatform?.accPowered===false && Boolean(headUnitPlatform.accSource),
+  });
   const weatherState = useWeather(correctedGps, network.online && !profile.hardwareModules.airplaneMode, runtime.foreground && !displayOff && !powerOff && !rebooting);
 
   useVehicleBusSync({
@@ -320,7 +326,7 @@ function MoonDriveAppShell() {
         ? 'GPS'
         : 'OBD';
 
-  const githubUpdate = useGitHubUpdate(profile.systemSettings.autoCheckUpdates !== false);
+  const githubUpdate = useGitHubUpdate(profile.systemSettings.autoCheckUpdates !== false, profile);
 
   const { roadInfo: osmRoadInfo } = useOsmRoadData({
     gps: correctedGps,
@@ -1201,7 +1207,7 @@ function MoonDriveAppShell() {
   );
 
   return (
-    <NavigationProvider gps={correctedGps} speedKmh={liveSpeedKmh} road={osmRoadInfo} roadEnabled={(profile.safetySettings.osmRoadAssistEnabled ?? true) && (profile.safetySettings.osmHazardAlertsEnabled ?? true)} roadSound={(profile.safetySettings.osmHazardSoundEnabled ?? true) && profile.audioSettings.volume > 0} online={network.online && !profile.hardwareModules.airplaneMode}>
+    <NavigationProvider gps={correctedGps} speedKmh={liveSpeedKmh} road={osmRoadInfo} roadEnabled={(profile.safetySettings.osmRoadAssistEnabled ?? true) && (profile.safetySettings.osmHazardAlertsEnabled ?? true)} roadSound={(profile.safetySettings.osmHazardSoundEnabled ?? true) && profile.audioSettings.volume > 0} online={network.online && !profile.hardwareModules.airplaneMode} prefetchEnabled={!demoTripActive && !displayOff && !powerOff && !rebooting && runtime.effective !== 'lite' && (wifiState?.connected === true || network.connectionType === 'wifi')}>
     <AdaptiveContext.Provider value={runtime}>
     <LauncherOverlayContext.Provider value={overlayContextValue}>
       <div className="h-screen w-screen md-frame-backdrop flex items-center justify-center overflow-hidden">

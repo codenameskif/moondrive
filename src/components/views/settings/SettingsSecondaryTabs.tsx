@@ -1,3 +1,4 @@
+import { buildDtcHistoryReport, parkedVoltageReport } from '../../../utils/diagnosticHistory';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CURRENCY_OPTIONS } from '../../../data/settingsCatalog';
 import type {
@@ -381,7 +382,9 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
   };
 
   const handleDownloadDiagnosticLog = () => {
-    const report = buildFullReport();
+    const history = buildDtcHistoryReport();
+    const voltage=parkedVoltageReport();
+    const report = buildFullReport() + (history ? '\n\n=== DTC HISTORY ===\n'+history : '') + (voltage ? '\n\n=== PARKED VOLTAGE OBSERVATIONS (not SOH) ===\n'+voltage : '');
     const res = exportDiagnosticReportFile(report, buildDiagnosticFilename('txt'));
     setDiagNotice(res.message);
   };

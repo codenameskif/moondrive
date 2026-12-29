@@ -549,6 +549,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   );
   const localGithubUpdate = useGitHubUpdate(
     !providedGithubUpdate && settings.systemSettings.autoCheckUpdates !== false,
+    settings,
   );
   const githubUpdate = providedGithubUpdate ?? localGithubUpdate;
 

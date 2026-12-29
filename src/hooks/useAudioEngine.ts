@@ -1,3 +1,4 @@
+import { loadMediaLibrary, mediaFileId, queueMediaImport, readMediaResume, saveMediaResume } from '../utils/mediaLibrary';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { subscribeHostForeground, useHostForeground } from './useHostForeground';
 import { EQ_FREQ_LABELS } from '../data/defaults';
@@ -111,6 +112,9 @@ export function useAudioEngine(
   );
   const [fetchedArtwork, setFetchedArtwork] = useState<{ key: string; url: string } | null>(null);
 
+  const pendingResumeRef = useRef<ReturnType<typeof readMediaResume>|undefined>(undefined);
+  if(pendingResumeRef.current===undefined)pendingResumeRef.current=readMediaResume();
+  const lastMediaSaveRef = useRef(0);
   const localElapsedRef = useRef<number>(0);
   const externalElapsedRef = useRef<number>(0);
   const elapsedListenersRef = useRef<Set<() => void>>(new Set());
@@ -131,6 +135,30 @@ export function useAudioEngine(
   const pausedBySleepRef = useRef<boolean>(false);
   const sleepTrackRef = useRef<string | null>(null);
 
+  useEffect(() => {
+    let cancelled=false;
+    const timer=setTimeout(()=>{
+      void loadMediaLibrary().then(restored=>{
+        if(cancelled){restored.forEach(t=>t.url&&URL.revokeObjectURL(t.url));return;}
+        if(!restored.length)return;
+        const current=tracksRef.current;
+        const accepted=restored.filter(t=>{
+          if(!current.some(x=>x.id===t.id))return true;
+          if(t.url)URL.revokeObjectURL(t.url);
+          return false;
+        });
+        if(!current.length){
+          const match=accepted.findIndex(x=>x.id===pendingResumeRef.current?.id);
+          if(match>=0)setTrackIndex(match);
+          setTracks(accepted);
+        }else{
+          setTracks(prev=>[...prev,...accepted.filter(t=>!prev.some(p=>p.id===t.id))]);
+        }
+      }).catch(()=>{});
+    },1200);
+    return()=>{cancelled=true;clearTimeout(timer);};
+  },[]);
+
   const localTrack: MediaTrack | null = tracks[trackIndex] ?? null;
 
   const usingExternalMedia =
@@ -146,6 +174,13 @@ export function useAudioEngine(
       hasNativeMediaBridge &&
       activeSource !== 'fm' &&
       (!localTrack || activeSource === 'bluetooth'));
+
+  useEffect(()=>{
+    if(activeSource==='bluetooth'||activeSource==='fm'||usingExternalMedia){
+      const element=audioElRef.current;
+      if(element&&!element.paused){element.pause();setIsPlaying(false);}
+    }
+  },[activeSource,usingExternalMedia]);
 
   const rawCurrentTrack: MediaTrack | null = useMemo(
     () =>
@@ -700,10 +735,21 @@ export function useAudioEngine(
 
     const onTimeUpdate = () => {
       updateLocalElapsed(Math.floor(el.currentTime));
+      const track=tracksRef.current[trackIndexRef.current];
+      if(track?.url===el.src&&Date.now()-lastMediaSaveRef.current>=5000){
+        lastMediaSaveRef.current=Date.now();
+        saveMediaResume(track.id,el.currentTime);
+      }
     };
     const onLoadedMetadata = () => {
       const dur = Number.isFinite(el.duration) ? Math.round(el.duration) : 0;
       const curIdx = trackIndexRef.current;
+      const currentTrack=tracksRef.current[curIdx];
+      if(currentTrack?.url===el.src&&pendingResumeRef.current?.id===currentTrack.id&&dur>0){
+        const position=Math.min(Math.max(0,dur-1),pendingResumeRef.current.seconds);
+        pendingResumeRef.current=null;
+        try{el.currentTime=position;updateLocalElapsed(position);}catch{/* older WebView */}
+      }
       if (dur > 0) {
         setTracks((prev) =>
           prev.map((t, idx) => (idx === curIdx ? { ...t, durationSec: dur } : t)),
@@ -728,11 +774,22 @@ export function useAudioEngine(
       updateLocalElapsed(0);
     };
 
+    const checkpoint=()=>{
+      const track=tracksRef.current[trackIndexRef.current];
+      if(track?.url===el.src)saveMediaResume(track.id,el.currentTime);
+    };
+    el.addEventListener('pause',checkpoint);
+    window.addEventListener('pagehide',checkpoint);
+    const unsub=subscribeHostForeground(active=>{if(!active)checkpoint();});
     el.addEventListener('timeupdate', onTimeUpdate);
     el.addEventListener('loadedmetadata', onLoadedMetadata);
     el.addEventListener('ended', onEnded);
 
     return () => {
+      checkpoint();
+      unsub();
+      window.removeEventListener('pagehide',checkpoint);
+      el.removeEventListener('pause',checkpoint);
       el.removeEventListener('timeupdate', onTimeUpdate);
       el.removeEventListener('loadedmetadata', onLoadedMetadata);
       el.removeEventListener('ended', onEnded);
@@ -800,14 +857,20 @@ export function useAudioEngine(
 
   const addAudioFiles = useCallback(
     (fileList: FileList | File[], source: MediaSource = 'local') => {
-      const files = Array.from(fileList).filter((f) => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|flac|m4a|aac)$/i.test(f.name));
+      const seen=new Set(tracksRef.current.map(t=>t.id));
+      const files = Array.from(fileList).filter((f) => {
+        if(!(f.type.startsWith('audio/') || /\.(mp3|wav|ogg|flac|m4a|aac)$/i.test(f.name)))return false;
+        const id=mediaFileId(f,source);
+        if(seen.has(id))return false;
+        seen.add(id);return true;
+      });
       if (files.length === 0) return;
 
-      const added: MediaTrack[] = files.map((file, i) => {
+      const added: MediaTrack[] = files.map((file) => {
         const cleanName = file.name.replace(/\.[^/.]+$/, '');
         const parts = cleanName.split(' - ');
         return {
-          id: `file-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          id: mediaFileId(file,source),
           title: parts.length > 1 ? parts.slice(1).join(' - ') : cleanName,
           artist: parts.length > 1 ? parts[0] : source === 'usb' ? t('USB накопитель') : t('Локальный файл'),
           album: file.type || 'Audio',
@@ -818,6 +881,7 @@ export function useAudioEngine(
         };
       });
 
+      for(let i=0;i<added.length;i++)void queueMediaImport(added[i],files[i]);
       setTracks((prev) => {
         const next = [...prev, ...added];
         if (prev.length === 0 && added.length > 0) {

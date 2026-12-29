@@ -90,6 +90,7 @@ class ObdConnectionManager(
     @Volatile private var transport: ElmTransport? = null
     @Volatile private var pauseClosing = false
     private var pollCycle = 0
+    @Volatile private var supportedPidPages: Map<Int, Long> = emptyMap()
 
     @Volatile
     private var prevSpeedKmh: Double? = null
@@ -1588,6 +1589,21 @@ class ObdConnectionManager(
                 throw TransportDisconnectedException(probe0100.reason)
             }
 
+            val pages = mutableMapOf<Int, Long>()
+            val page0 = (probe0100 as? ElmCommandOutcome.Success)?.raw?.let { ObdPidSupport.parsePage(it, 0) }
+            if (page0 != null) {
+                pages[0] = page0
+                for (page in listOf(0x20, 0x40)) {
+                    if (((pages[page-0x20] ?: 0L) and 1L) == 0L) break
+                    if (!currentConnection(epoch) || transport !== newTransport) throw TransportDisconnectedException("OBD session superseded")
+                    val cmd = "01" + page.toString(16).padStart(2, '0').uppercase()
+                    val result = sendCommandOutcome(cmd, INIT_CMD_TIMEOUT_MS)
+                    if (result is ElmCommandOutcome.Disconnected) throw TransportDisconnectedException(result.reason)
+                    val mask = (result as? ElmCommandOutcome.Success)?.raw?.let { ObdPidSupport.parsePage(it, page) } ?: break
+                    pages[page] = mask
+                }
+            }
+
             val atdpOutcome = sendCommandOutcome("ATDP", INIT_CMD_TIMEOUT_MS)
             if (atdpOutcome is ElmCommandOutcome.Disconnected) {
                 throw TransportDisconnectedException(atdpOutcome.reason)
@@ -1606,6 +1622,7 @@ class ObdConnectionManager(
             val parsedVin = (vinOutcome as? ElmCommandOutcome.Success)?.raw?.let { parseVin(it) }.orEmpty()
 
             if (!currentConnection(epoch) || transport !== newTransport) throw TransportDisconnectedException("OBD session superseded")
+            supportedPidPages = pages.toMap()
             reconnecting = false
             reconnectAttempt = 0
             wasConnectedBeforePause = false
@@ -1740,6 +1757,7 @@ class ObdConnectionManager(
 
             fun queryPid(cmd: String, key: String, prefix: String, decoder: (List<Int>) -> Double?) {
                 if (released || paused || !connected || transportLost || transport !== pollingTransport) return
+                if (!ObdPidSupport.permits(supportedPidPages, cmd)) return
                 txParts.add(cmd)
                 when (val outcome = sendCommandOutcome(cmd)) {
                     is ElmCommandOutcome.Success -> {
@@ -1823,6 +1841,9 @@ class ObdConnectionManager(
                     "iat" -> queryPid("010F", "iat", "410F") { b -> b.getOrNull(0)?.let { it - 40.0 } }
                     "fuel" -> queryPid("012F", "fuel", "412F") { b -> b.getOrNull(0)?.let { (it * 100.0) / 255.0 } }
                     "out" -> queryPid("0146", "out", "4146") { b -> b.getOrNull(0)?.let { it - 40.0 } }
+                    "oil" -> queryPid("015C", "oil", "415C") { b -> b.getOrNull(0)?.let { it - 40.0 } }
+                    "ltft" -> queryPid("0107", "ltft", "4107") { b -> b.getOrNull(0)?.let { ((it-128.0)*100.0)/128.0 } }
+                    "map" -> queryPid("010B", "map", "410B") { b -> b.getOrNull(0)?.toDouble() }
                     "maf" -> queryPid("0110", "maf", "4110") { b ->
                         if (b.size >= 2) ((b[0] * 256.0 + b[1]) / 100.0) else null
                     }
@@ -1987,6 +2008,7 @@ class ObdConnectionManager(
             } catch (_: Exception) {
             }
             transport = null
+            supportedPidPages = emptyMap()
             connected = false
             activeSource = "disconnected"
             activeAddress = null

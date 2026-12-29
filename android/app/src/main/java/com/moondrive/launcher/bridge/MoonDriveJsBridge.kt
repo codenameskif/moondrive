@@ -44,6 +44,7 @@ import com.moondrive.launcher.system.SystemAudioController
 import com.moondrive.launcher.system.SystemBrightnessController
 import com.moondrive.launcher.system.SystemCapabilitiesProvider
 import com.moondrive.launcher.storage.LocalTelemetryDb
+import com.moondrive.launcher.storage.TomTomCredentialStore
 import com.moondrive.launcher.system.WakeLockController
 import org.json.JSONArray
 import org.json.JSONObject
@@ -91,6 +92,31 @@ class MoonDriveJsBridge(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val appIconCache = AppIconLruCache(APP_ICON_CACHE_MAX_ENTRIES)
     private val localDb by lazy { LocalTelemetryDb(appContext) }
+    private val tomTomCredential by lazy { TomTomCredentialStore(appContext) }
+
+    @JavascriptInterface
+    fun getTomTomApiKey(): String {
+        if (!isCallerTrusted()) return ""
+        return tomTomCredential.read().orEmpty()
+    }
+
+    @JavascriptInterface
+    fun setTomTomApiKey(value: String?): Boolean {
+        if (!isCallerTrusted() || value == null) return false
+        return tomTomCredential.save(value.trim())
+    }
+
+    @JavascriptInterface
+    fun openTomTomKeyGuide(): Boolean {
+        if (!isCallerTrusted()) return false
+        return runIfTrustedOnMain {
+            try {
+                appContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://docs.tomtom.com/platform/documentation/my-tomtom/how-to-get-a-tomtom-api-key")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+            } catch (_: Exception) { /* The inline instructions are still available. */ }
+        }
+    }
 
     private fun isCallerTrusted(): Boolean {
         if (!trustedOriginFlag()) return false
@@ -212,7 +238,11 @@ class MoonDriveJsBridge(
             .replace("..", "_")
         val safeName = if (rawName.length >= 3) rawName.take(80) else "moondrive-logs.txt"
         val payload = (content ?: "").take(2_000_000)
-        val mimeType = if (safeName.endsWith(".json", ignoreCase = true)) "application/json" else "text/plain"
+        val mimeType = when {
+            safeName.endsWith(".json", ignoreCase = true) -> "application/json"
+            safeName.endsWith(".csv", ignoreCase = true) -> "text/csv"
+            else -> "text/plain"
+        }
 
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

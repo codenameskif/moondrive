@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MAP_SHORTCUTS_STORAGE_KEY,
   clearRecentDestinations,
+  clearMapPlaceQueryCache,
   extractManeuverLanes,
   loadMapShortcuts,
   loadRecentDestinations,
@@ -21,6 +22,7 @@ import {
 
 describe('searchMapPlaces proximity bounds', () => {
   afterEach(() => {
+    clearMapPlaceQueryCache();
     vi.restoreAllMocks();
   });
 
@@ -50,6 +52,8 @@ describe('searchMapPlaces proximity bounds', () => {
     expect(url.searchParams.get('bbox')).toBeTruthy();
     expect(results[0].name).toBe('Helios');
     expect(results[1].name).toBe('АЗС Москва');
+    expect(await searchMapPlaces('АЗС', 43.238, 76.889)).toEqual(results);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to bounded Nominatim viewbox when Photon returns empty', async () => {

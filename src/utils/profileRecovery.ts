@@ -21,7 +21,7 @@ function parseProfile(raw: string | null): LauncherSettings | null {
 
 /** Prefer the current record; recovery never restores auxiliary stores implicitly. */
 export function recoverProfile(storage: Pick<Storage, 'getItem'>): {
-  settings: LauncherSettings; source: 'primary' | 'journal' | 'legacy' | 'auto-backup' | 'default';
+  settings: LauncherSettings; source: 'primary' | 'journal' | 'legacy' | 'auto-backup' | 'pre-update' | 'default';
 } {
   const candidates = [[PROFILE_KEY, 'primary'], [PROFILE_RECOVERY_KEY, 'journal'], [LEGACY_PROFILE_KEY, 'legacy']] as const;
   for (const [key, source] of candidates) {
@@ -33,6 +33,13 @@ export function recoverProfile(storage: Pick<Storage, 'getItem'>): {
     const backup = parseBackupPayload(raw);
     if (backup.ok) return {settings: backup.settings, source: 'auto-backup'};
   }
+  try {
+    const checkpoint=JSON.parse(storage.getItem('moondrive:pre-update:v1')||'null');
+    if(checkpoint?.backup&&Number.isFinite(checkpoint.createdAt)){
+      const backup=parseBackupPayload(JSON.stringify(checkpoint.backup));
+      if(backup.ok)return {settings:backup.settings,source:'pre-update'};
+    }
+  } catch { /* invalid checkpoint */ }
   return {settings: DEFAULT_SETTINGS, source: 'default'};
 }
 

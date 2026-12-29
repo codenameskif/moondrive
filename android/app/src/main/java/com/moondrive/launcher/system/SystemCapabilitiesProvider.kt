@@ -201,6 +201,8 @@ class SystemCapabilitiesProvider(
             put("reverseGear", mcuMonitor?.isReverseGear() ?: JSONObject.NULL)
             val mcuSrc = mcuMonitor?.getMcuSource().orEmpty()
             if (mcuSrc.isNotEmpty()) put("mcuSource", mcuSrc)
+            val accSrc = mcuMonitor?.getAccSource().orEmpty()
+            if (accSrc.isNotEmpty()) put("accSource", accSrc)
             mcuMonitor?.getWakeTimestamp()?.let { put("wakeTimestamp", it) }
             put("platformVendor", platformVendor)
             if (platformChip.isNotEmpty()) put("platformChip", platformChip)

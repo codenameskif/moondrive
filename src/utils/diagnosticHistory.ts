@@ -1,0 +1,49 @@
+import type { ObdDtcGroups } from '../types/launcher';
+import { getDtcDetailedGuide } from './obdSmartDiagnostics';
+const KEY='moondrive:obd-history:v1';
+export interface DtcHistoryEntry { at:number; vehicle:string; stored:string[]; pending:string[]; permanent:string[]; }
+const codes=(v:unknown)=>Array.isArray(v)?[...new Set<string>(v.filter((x):x is string=>typeof x==='string'&&/^[PCBU][0-3][0-9A-F]{3}$/i.test(x)).map(x=>x.toUpperCase()))].sort().slice(0,64):[];
+export function loadDtcHistory():DtcHistoryEntry[]{
+  try {
+    const raw=JSON.parse(localStorage.getItem(KEY)||'[]');
+    return Array.isArray(raw)?raw.filter(x=>x&&typeof x.at==='number'&&Number.isFinite(x.at)&&x.at>Date.now()-90*86400_000&&x.at<=Date.now()+60_000&&typeof x.vehicle==='string').slice(0,80)
+      .map(x=>({at:x.at,vehicle:x.vehicle.slice(0,80),stored:codes(x.stored),pending:codes(x.pending),permanent:codes(x.permanent)})):[];
+  }catch{return [];}
+}
+export function recordDtcHistory(vehicle:string,dtc:ObdDtcGroups):void{
+  const all=loadDtcHistory();
+  const next={at:dtc.at,vehicle:vehicle.slice(0,80),stored:codes(dtc.st),pending:codes(dtc.pe),permanent:codes(dtc.pm)};
+  const prev=all.find(x=>x.vehicle===next.vehicle);
+  if(prev&&JSON.stringify([prev.stored,prev.pending,prev.permanent])===JSON.stringify([next.stored,next.pending,next.permanent])&&next.at-prev.at<24*3600_000)return;
+  try{localStorage.setItem(KEY,JSON.stringify([next,...all].slice(0,80)));}catch{/* quota */}
+}
+export function buildDtcHistoryReport():string{
+  return loadDtcHistory().map(row=>[
+    new Date(row.at).toISOString(),row.vehicle,
+    ...[...new Set([...row.stored,...row.pending,...row.permanent])].map(c=>{
+      const d=getDtcDetailedGuide(c);
+      return `${c}: ${d.title}; ${d.plainExplanation}; ${d.whatToCheck.join('; ')}`;
+    })
+  ].join('\n')).join('\n\n');
+}
+
+const VOLT_KEY='moondrive:battery-observations:v1';
+interface VoltageObservation {day:string;vehicle:string;voltage:number;at:number}
+function readVoltages():VoltageObservation[]{
+  try{
+    const raw=JSON.parse(localStorage.getItem(VOLT_KEY)||'[]');
+    return Array.isArray(raw)?raw.filter(x=>x&&typeof x.day==='string'&&typeof x.vehicle==='string'&&Number.isFinite(x.at)&&Date.now()-x.at<90*86400_000&&Number.isFinite(x.voltage)&&x.voltage>=8&&x.voltage<=18).slice(0,180):[];
+  }catch{return [];}
+}
+export function recordParkedVoltage(vehicle:string,voltage:number,rpm:number,speed:number,now=Date.now()):void{
+  if(!Number.isFinite(voltage)||voltage<8||voltage>18||rpm!==0||speed>1||speed<0)return;
+  const day=new Date(now).toISOString().slice(0,10),name=vehicle.slice(0,80);
+  const previous=readVoltages();
+  // Daily single comparable observed reading; not battery capacity, SOH or a diagnosis.
+  if(previous.some(v=>v.day===day&&v.vehicle===name))return;
+  try{localStorage.setItem(VOLT_KEY,JSON.stringify([{day,vehicle:name,voltage,at:now},...previous].slice(0,180)));}catch{/* storage */}
+}
+export function parkedVoltageReport():string{
+  const observations=readVoltages();
+  return observations.map(x=>`${x.day} | ${x.vehicle} | ${x.voltage.toFixed(2)} V`).join('\n');
+}

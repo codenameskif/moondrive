@@ -96,7 +96,8 @@ export function createKvStore(options: KvStoreOptions = {}): MoonDriveKvStore {
         const tx = db.transaction(storeName, mode);
         const store = tx.objectStore(storeName);
         const req = run(store);
-        req.onsuccess = () => resolve({ ok: true, value: req.result });
+        req.onsuccess = () => { if (mode === 'readonly') resolve({ ok: true, value: req.result }); };
+        tx.oncomplete = () => resolve({ ok: true, value: req.result });
         req.onerror = () => resolve({ ok: false });
         tx.onerror = () => resolve({ ok: false });
         tx.onabort = () => resolve({ ok: false });

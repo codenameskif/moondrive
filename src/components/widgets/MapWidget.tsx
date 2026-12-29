@@ -613,6 +613,10 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
         </div>
       </div>
 
+      {routeState?.route?.provider==='tomtom' && size!=='compact' && (
+        <span className="pointer-events-none absolute bottom-2 right-3 z-20 rounded-md bg-white/80 dark:bg-[#181b22]/90 px-1.5 py-0.5 text-[10px] font-medium text-zinc-700 dark:text-zinc-300">© TomTom</span>
+      )}
+
       {/* Bottom HUD overlay for compact size (full/column render dedicated footer bar too) */}
       {size === 'compact' && (
         <div className="absolute inset-x-0 bottom-0 z-20 p-3 flex items-end justify-between gap-2 pointer-events-none">
@@ -674,6 +678,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
             </div>
           </div>
 
+          <div className="flex flex-col items-end gap-0.5 shrink-0">
           <div className="flex items-center gap-1.5 shrink-0">
             {speedLimitKmh !== null && speedLimitKmh > 0 && (
               <span
@@ -688,6 +693,10 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
                 {displaySpeed}{' '}
                 <span className="text-[10px] font-medium opacity-80">{speedUnitText}</span>
               </span>
+            )}
+          </div>
+            {routeState?.route?.provider==='tomtom' && (
+              <span className="rounded-md bg-white/80 dark:bg-[#181b22]/90 px-1.5 py-0.5 text-[10px] font-medium text-zinc-700 dark:text-zinc-300 whitespace-nowrap">© TomTom</span>
             )}
           </div>
         </div>

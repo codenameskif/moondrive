@@ -257,6 +257,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       sleepState: hw.sleepState,
       reverseGear: hw.reverseGear,
       mcuSource: hw.mcuSource,
+      accSource: hw.accSource,
       wakeTimestamp: hw.wakeTimestamp,
       btProfilesReady: hw.btProfilesReady ?? null,
     };
@@ -373,7 +374,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
         detail.accPowered !== undefined ||
         detail.sleepState !== undefined ||
         detail.reverseGear !== undefined ||
-        detail.mcuSource !== undefined ||
+        detail.mcuSource !== undefined || detail.accSource !== undefined ||
         detail.wakeTimestamp !== undefined ||
         detail.btProfilesReady !== undefined
       ) {
@@ -389,6 +390,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
           ...(detail.sleepState !== undefined ? { sleepState: detail.sleepState } : {}),
           ...(detail.reverseGear !== undefined ? { reverseGear: detail.reverseGear } : {}),
           ...(detail.mcuSource !== undefined ? { mcuSource: detail.mcuSource } : {}),
+          ...(detail.accSource !== undefined ? { accSource: detail.accSource } : {}),
           ...(detail.wakeTimestamp !== undefined ? { wakeTimestamp: detail.wakeTimestamp } : {}),
           ...(detail.btProfilesReady !== undefined ? { btProfilesReady: detail.btProfilesReady } : {}),
         }));

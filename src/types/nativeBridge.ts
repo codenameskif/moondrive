@@ -473,6 +473,7 @@ export interface HeadUnitPlatformSnapshot {
   sleepState?: 'awake' | 'sleeping' | string;
   reverseGear?: boolean | null;
   mcuSource?: string;
+  accSource?: string;
   wakeTimestamp?: number;
   btProfilesReady?: NativeBtProfilesReadySnapshot | null;
 }
@@ -493,6 +494,7 @@ export interface NativeHardwareEventPayload extends Partial<HardwareModules> {
   sleepState?: 'awake' | 'sleeping' | string;
   reverseGear?: boolean | null;
   mcuSource?: string;
+  accSource?: string;
   wakeTimestamp?: number;
   platformVendor?: 'fyt' | 'topway' | 'mtc' | 'standard' | string;
   platformChip?: string;
@@ -544,6 +546,9 @@ export interface NativeAppUpdateState {
 }
 
 export interface MoonDriveNativeBridge {
+  getTomTomApiKey?: () => string;
+  setTomTomApiKey?: (key: string) => boolean;
+  openTomTomKeyGuide?: () => boolean;
   getPerformanceInfo?: () => string | import('../utils/adaptive').DevicePerformanceInfo;
   notifyUiReady?: () => boolean;
   notifyUiHeartbeat?: () => boolean;

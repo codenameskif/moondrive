@@ -412,6 +412,8 @@ class HeadUnitMcuMonitor(
 
     fun getMcuSource(): String = mcuSource
 
+    fun getAccSource(): String = accSource
+
     fun getWakeTimestamp(): Long = wakeTimestamp
 
     fun getVoltage12v(): Double? = voltage12v

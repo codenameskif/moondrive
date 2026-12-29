@@ -49,13 +49,27 @@ class NativeLocationController(
     private var lastSatelliteCount: Int? = null
 
     private var gnssCallback: GnssStatus.Callback? = null
+    private var cadence = GpsCadenceState()
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             if (!gpsTrackingRequested || !hostActive) return
+            val previous = lastLocation
+            // Network fixes should not replace a recent, more accurate GNSS fix.
+            if (location.provider == LocationManager.NETWORK_PROVIDER &&
+                previous != null && previous.provider == LocationManager.GPS_PROVIDER &&
+                locationAgeMs(previous) < 8000L && previous.hasAccuracy() &&
+                (!location.hasAccuracy() || location.accuracy > previous.accuracy)) return
             lastLocation = location
             lastLocationIsSeed = false
             emitCurrentReading()
+            if (location.provider == LocationManager.GPS_PROVIDER) {
+                val next = GpsCadencePolicy.update(cadence, SystemClock.elapsedRealtime(),
+                    location.speed.takeIf { location.hasSpeed() }, location.accuracy.takeIf { location.hasAccuracy() })
+                val changed = next.economy != cadence.economy
+                cadence = next
+                if (changed) syncRegistration(force = true)
+            }
         }
 
         @Deprecated("Deprecated in Java")
@@ -76,6 +90,7 @@ class NativeLocationController(
     @Synchronized
     fun setHostActive(active: Boolean) {
         hostActive = active
+        cadence = GpsCadenceState()
         if (active) {
             lastLocationIsSeed = true
             syncRegistration(force = true)
@@ -95,7 +110,7 @@ class NativeLocationController(
     @Synchronized
     fun setGpsTrackingEnabled(enabled: Boolean): JSONObject {
         gpsTrackingRequested = enabled
-        if (!enabled) { lastLocation = null; lastLocationIsSeed = false }
+        if (!enabled) { lastLocation = null; lastLocationIsSeed = false; cadence = GpsCadenceState() }
         syncRegistration()
         emitCurrentReading()
         return BridgeResult.success(
@@ -123,8 +138,8 @@ class NativeLocationController(
         // Providers are independent: a coarse-only permission or OEM GPS failure
         // must not prevent network registration or leave a half-registered listener.
         for ((provider, interval) in listOf(
-            LocationManager.GPS_PROVIDER to 1500L,
-            LocationManager.NETWORK_PROVIDER to 5000L,
+            LocationManager.GPS_PROVIDER to (if (cadence.economy) 3500L else 1500L),
+            LocationManager.NETWORK_PROVIDER to (if (cadence.economy) 8000L else 5000L),
         )) {
             try {
                 if (lm.allProviders.contains(provider)) {
@@ -165,6 +180,7 @@ class NativeLocationController(
     /** Only quality information, no coordinates or location history. */
     fun getQualityJson(): JSONObject = JSONObject().apply {
         put("requested", gpsTrackingRequested)
+        put("stationaryEconomy", cadence.economy)
         put("registered", updatesRegistered)
         put("permissionGranted", hasLocationPermission())
         put("available", isConnected())
