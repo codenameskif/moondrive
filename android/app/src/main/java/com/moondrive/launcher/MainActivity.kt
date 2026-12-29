@@ -375,6 +375,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val musicVisualizerPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+    private fun requestMusicVisualizerPermission() {
+        if(isFinishing||isDestroyed)return
+        val permission=android.Manifest.permission.RECORD_AUDIO
+        if(ContextCompat.checkSelfPermission(this,permission)==PackageManager.PERMISSION_GRANTED)return
+        runCatching{musicVisualizerPermission.launch(permission)}
+    }
+
     private val musicPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val source = pendingMusicSource ?: return@registerForActivityResult
         pendingMusicSource = null
@@ -387,7 +395,8 @@ class MainActivity : AppCompatActivity() {
         if (pendingMusicSource != null || source !in setOf("local", "usb") || isDestroyed || isFinishing) return
         val intent = if (source == "usb") Intent(Intent.ACTION_OPEN_DOCUMENT_TREE) else Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "audio/*"
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("audio/*","application/x-mpegurl","application/vnd.apple.mpegurl"))
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
@@ -729,6 +738,7 @@ class MainActivity : AppCompatActivity() {
             musicLibrary = musicLibrary,
             musicPlayer = musicPlayer,
             onPickMusic = { source -> pickMusic(source) },
+            onRequestMusicVisualizer = { requestMusicVisualizerPermission() },
             locationController = locationController,
             phoneController = phoneController,
             eventDispatcher = eventDispatcher,
@@ -780,7 +790,15 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl(ENTRY_URL)
     }
 
+    private val consumedMusicKeys=mutableSetOf<Int>()
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val key=event.keyCode
+        val music=key in setOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,KeyEvent.KEYCODE_MEDIA_PLAY,KeyEvent.KEYCODE_MEDIA_PAUSE,KeyEvent.KEYCODE_MEDIA_NEXT,KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+        if(music&&event.action==KeyEvent.ACTION_UP&&consumedMusicKeys.remove(key))return true
+        if(music&&event.action==KeyEvent.ACTION_DOWN&&key in consumedMusicKeys)return true
+        if(music&&event.action==KeyEvent.ACTION_DOWN&&event.repeatCount==0&&::musicPlayer.isInitialized&&::mediaController.isInitialized&&!mediaController.getExternalMediaStateJson().optBoolean("isPlaying",false)&&musicPlayer.handleMediaKey(key)){
+            consumedMusicKeys.add(key);observedMediaKeys.add(key);return true
+        }
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && event.keyCode in setOf(
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
                 KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS,

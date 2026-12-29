@@ -1,3 +1,4 @@
+import { storageDigest,validCheckpoint } from './storageIntegrity';
 import type { LauncherSettings } from '../types/launcher';
 import { buildBackupPayload, parseBackupPayload } from './backup';
 import { PROFILE_KEY, recoverProfile } from './profileRecovery';
@@ -9,10 +10,10 @@ export function makeUpdateCheckpoint(targetVersion:string,current?:LauncherSetti
     // profile is corrupted. A truly new install can safely save defaults.
     if(!current&&source==='default'&&localStorage.getItem(PROFILE_KEY))return false;
     const backup=buildBackupPayload(current??settings);
-    const snapshot=JSON.stringify({targetVersion,createdAt:Date.now(),backup});
+    const snapshot=JSON.stringify({schema:2,targetVersion,createdAt:Date.now(),checksum:storageDigest(JSON.stringify(backup)),backup});
     localStorage.setItem(UPDATE_CHECKPOINT_KEY,snapshot);
     const readback=localStorage.getItem(UPDATE_CHECKPOINT_KEY);
     if(readback!==snapshot)return false;
-    return parseBackupPayload(JSON.stringify(JSON.parse(readback).backup)).ok;
+    const checked=validCheckpoint(readback);return !!checked&&parseBackupPayload(JSON.stringify(checked)).ok;
   }catch{return false;}
 }

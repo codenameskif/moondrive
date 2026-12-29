@@ -1,3 +1,4 @@
+import { isNativeMusic } from '../../utils/nativeMusic';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkPlus,
@@ -156,8 +157,11 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
   }, []);
 
   const handleOpenVisualizerFullscreen = useCallback(() => {
+    if(isNativeMusic(track)&&!usingExternalMedia&&(activeSource==='local'||activeSource==='usb')){
+      try{getNativeBridge()?.requestNativeMusicVisualizer?.();}catch{/* optional permission */}
+    }
     setIsVisualizerFullscreen(true);
-  }, []);
+  }, [track,usingExternalMedia,activeSource]);
 
   const handleCloseVisualizerFullscreen = useCallback(() => {
     setIsVisualizerFullscreen(false);

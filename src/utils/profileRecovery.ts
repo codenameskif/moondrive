@@ -1,3 +1,4 @@
+import { storageDigest, validCheckpoint } from './storageIntegrity';
 import { DEFAULT_SETTINGS } from '../data/defaults';
 import type { LauncherSettings } from '../types/launcher';
 import { AUTO_BACKUP_STORAGE_KEY, parseBackupPayload } from './backup';
@@ -7,11 +8,7 @@ import { sanitizeLauncherSettings } from './validation';
 export const PROFILE_KEY = 'moondrive_launcher_profile_v1';
 export const PROFILE_RECOVERY_KEY = 'moondrive_launcher_profile_recovery_v1';
 export const PROFILE_INTEGRITY_KEY='moondrive:profile-integrity:v2';
-function digestProfile(raw:string):string{
-  let hash=2166136261;
-  for(let i=0;i<raw.length;i++)hash=Math.imul(hash^raw.charCodeAt(i),16777619);
-  return (hash>>>0).toString(16).padStart(8,'0')+':'+raw.length;
-}
+const digestProfile=storageDigest;
 function trustedCopy(storage:Pick<Storage,'getItem'>):'primary'|'journal'|null{
   try{
     const meta=JSON.parse(storage.getItem(PROFILE_INTEGRITY_KEY)||'null');
@@ -54,9 +51,9 @@ export function recoverProfile(storage: Pick<Storage, 'getItem'>): {
     if (backup.ok) return {settings: backup.settings, source: 'auto-backup'};
   }
   try {
-    const checkpoint=JSON.parse(storage.getItem('moondrive:pre-update:v1')||'null');
-    if(checkpoint?.backup&&Number.isFinite(checkpoint.createdAt)){
-      const backup=parseBackupPayload(JSON.stringify(checkpoint.backup));
+    const checkpoint=validCheckpoint(storage.getItem('moondrive:pre-update:v1'));
+    if(checkpoint){
+      const backup=parseBackupPayload(JSON.stringify(checkpoint));
       if(backup.ok)return {settings:backup.settings,source:'pre-update'};
     }
   } catch { /* invalid checkpoint */ }

@@ -689,6 +689,8 @@ export interface MediaTrack {
   url?: string;
   coverTint: string;
   coverArtUrl?: string;
+  genre?: string;
+  lyrics?: string;
 }
 
 export interface BluetoothDevice {

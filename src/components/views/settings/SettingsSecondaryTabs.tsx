@@ -1,3 +1,4 @@
+import { precisionDiagnosticReport } from '../../../utils/precisionDiagnostics';
 import { buildDtcHistoryReport, parkedVoltageReport, freezeHistoryReport } from '../../../utils/diagnosticHistory';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CURRENCY_OPTIONS } from '../../../data/settingsCatalog';
@@ -385,7 +386,8 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
     const history = buildDtcHistoryReport();
     const voltage=parkedVoltageReport();
     const freeze=freezeHistoryReport();
-    const report = buildFullReport() + (freeze ? '\n\n=== FREEZE FRAME HISTORY ===\n'+freeze : '') + (history ? '\n\n=== DTC HISTORY ===\n'+history : '') + (voltage ? '\n\n=== PARKED VOLTAGE OBSERVATIONS (not SOH) ===\n'+voltage : '');
+    const precision=precisionDiagnosticReport();
+    const report = buildFullReport() + (precision?'\n\n=== OBSERVED PER-TRIP OBD SAMPLES ===\n'+precision:'') + (freeze ? '\n\n=== FREEZE FRAME HISTORY ===\n'+freeze : '') + (history ? '\n\n=== DTC HISTORY ===\n'+history : '') + (voltage ? '\n\n=== PARKED VOLTAGE OBSERVATIONS (not SOH) ===\n'+voltage : '');
     const res = exportDiagnosticReportFile(report, buildDiagnosticFilename('txt'));
     setDiagNotice(res.message);
   };

@@ -13,6 +13,7 @@ interface UseShortcutLauncherParams {
 export function useShortcutLauncher({ androidApps, headUnitShortcuts }: UseShortcutLauncherParams) {
   const [shortcutToast, setShortcutToast] = useState<{ title: string; sub: string } | null>(null);
   const [recentApps, setRecentApps] = useState<string[]>([]);
+  const lastLaunch=useRef({pkg:'',at:-Infinity});
   const shortcutToastTimerRef = useRef<number | null>(null);
   const clearShortcutToast = useCallback(() => {
     if (shortcutToastTimerRef.current !== null) {
@@ -34,6 +35,8 @@ export function useShortcutLauncher({ androidApps, headUnitShortcuts }: UseShort
   }, []);
 
   const handleLaunchAndroidApp = useCallback((pkg: string, label?: string) => {
+    const now=Date.now();if(lastLaunch.current.pkg===pkg&&now-lastLaunch.current.at>=0&&now-lastLaunch.current.at<650)return;
+    lastLaunch.current={pkg,at:now};
     const result = launchAndroidApp(pkg);
     if (result.status === 'success') {
       clearShortcutToast();

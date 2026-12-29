@@ -1,3 +1,5 @@
+import { playRoadHazardOnce } from '../utils/soundAlert';
+import { measuredVisualAnchor, mayRefreshTraffic, trafficRefreshUsable, type VisualAnchor } from './precisionDrive';
 import { validDeviationObservation } from './experienceRouting';
 import { useHostForeground } from '../hooks/useHostForeground';
 import { matchRouteContinuously, type RouteProgressAnchor } from './routeContinuity';
@@ -15,11 +17,11 @@ import { EMPTY_POSITION, filterPosition, usableFix, validCoordinate } from './po
 const PROGRESS_KEY='moondrive:navigation-progress:v1';
 function routeFingerprint(route: MapRouteResult|null):string {
   if(!route)return '';
-  const a=route.coords[0],b=route.coords[route.coords.length-1];
-  return [route.coords.length,Math.round(route.distanceMeters),a?.map(v=>v.toFixed(5)).join(','),b?.map(v=>v.toFixed(5)).join(',')].join(':');
+  const sample=Array.from({length:9},(_,i)=>route.coords[Math.round((route.coords.length-1)*i/8)]?.map(v=>v.toFixed(5)).join(','));
+  return [route.coords.length,Math.round(route.distanceMeters),...sample].join(':');
 }
 function restoreProgress(route:MapRouteResult|null):number {
-  try{const p=JSON.parse(localStorage.getItem(PROGRESS_KEY)||'null');if(p&&route&&p.key===routeFingerprint(route)&&Date.now()-p.at<24*60*60*1000&&Number.isInteger(p.index)&&p.index>=0&&p.index<route.coords.length-1)return p.index;}catch{/* ignore */}
+  try{const p=JSON.parse(localStorage.getItem(PROGRESS_KEY)||'null');if(p&&route&&p.key===routeFingerprint(route)&&Number.isFinite(p.at)&&p.at<=Date.now()&&Date.now()-p.at<24*60*60*1000&&Number.isInteger(p.index)&&p.index>=0&&p.index<route.coords.length-1)return p.index;}catch{/* ignore */}
   return 0;
 }
 function useController(gps: GpsReading, speedKmh: number | null, online: boolean, road: OsmRoadMatch|undefined, roadEnabled:boolean, roadSound:boolean, prefetchEnabled:boolean) {
@@ -44,6 +46,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
     setFix(result.fix);
   }, [gps.available, gps.latitude, gps.longitude, gps.headingDeg, gps.speedKmh, gps.accuracyM, gps.fixAgeMs]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasFix = usableFix(fix) && usableFix(gps);
+  const liveFixRef=useRef(hasFix);liveFixRef.current=hasFix;
   const liveOrigin = hasFix ? { lat: fix.latitude!, lng: fix.longitude! } : null;
   const origin = liveOrigin ?? manualLocation;
   const originRef = useRef(origin);
@@ -58,6 +61,10 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   const lastProgressSave = useRef(0);
   const lastChecked = useRef('');
   const lastDeviationAt=useRef(0);
+  const visualAnchor=useRef<VisualAnchor|null>(null);
+  const lastTraffic=useRef({at:Date.now(),progress:0});
+  const measuredTimestamp=useRef(0);
+  const measuredFix=useRef<GpsReading|null>(null);
   const requested = useRef(false);
   const lastTrack = useRef(gpsTrack);
   const unsaved = useRef(0);
@@ -75,6 +82,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
       setRerouting(false);
       snapIndex.current = 0;
       progressAnchor.current = null;
+      visualAnchor.current=null;lastTraffic.current={at:Date.now(),progress:0};
       offRoute.current = INITIAL_OFF_ROUTE_STATE;
       lastChecked.current = '';
       try{localStorage.removeItem(PROGRESS_KEY);}catch{/* storage unavailable */}
@@ -86,7 +94,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   const activeRoute = routes[selectedRouteIndex] ?? routes[0] ?? null;
   const targetKey = destination ? JSON.stringify([destination.lat,destination.lng,destination.waypoints,destination.avoid]) : '';
   const hasOrigin = origin !== null;
-  const requestRoute = useCallback(async (isReroute: boolean) => {
+  const requestRoute = useCallback(async (isReroute: boolean, trafficRefresh = false) => {
     const from = originRef.current, target = targetRef.current;
     if (!foreground || !from || !target || abortRef.current) return;
     const controller = new AbortController();
@@ -95,12 +103,17 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
     if (isReroute) setRerouting(true);
     else setStatus('loading');
     let found: MapRouteResult[] = [];
-    try { found = await computeMapRoutes(from.lat, from.lng, target.lat, target.lng, { signal: controller.signal, offline: !online, waypoints: target.waypoints, avoid: target.avoid, automatic:isReroute }); }
+    try { found = await computeMapRoutes(from.lat, from.lng, target.lat, target.lng, { signal: controller.signal, offline: !online, waypoints: target.waypoints, avoid: target.avoid, automatic:isReroute,trafficOnly:trafficRefresh }); }
     catch { /* a failed provider must never replace a valid route */ }
     if (controller.signal.aborted || abortRef.current !== controller) return;
     abortRef.current = null;
     setRerouting(false);
+    if(trafficRefresh){
+      const current=originRef.current;
+      if(!liveFixRef.current||!current||!found.length||!trafficRefreshUsable(found[0],[current.lat,current.lng],haversineDistanceMeters)){setStatus('idle');return;}
+    }
     if (found.length) {
+      lastTraffic.current={at:Date.now(),progress:0};visualAnchor.current=null;
       snapIndex.current = 0;
       progressAnchor.current = null;
       setRoutes(found);
@@ -174,10 +187,31 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
     const arrived=computed.arrived && (fix.accuracyM??20)<=35 && haversineDistanceMeters(fix.latitude!,fix.longitude!,end[0],end[1])<=45;
     return {...computed,arrived};
   }, [activeRoute, reliableSnap, routeCumDist, sharpBends, fix.latitude,fix.longitude,fix.accuracyM]);
+  useEffect(()=>{
+    if(!foreground||!activeRoute||!reliableSnap||!hasFix||measuredFix.current===fix)return;
+    measuredFix.current=fix;
+    const at=Date.now()-Math.max(0,fix.fixAgeMs??0);
+    if(at<=measuredTimestamp.current+200)return;
+    measuredTimestamp.current=at;
+    visualAnchor.current=measuredVisualAnchor(activeRoute,routeCumDist,reliableSnap,guidance,speedKmh??fix.speedKmh,fix.accuracyM,at);
+  },[foreground,activeRoute,reliableSnap,routeCumDist,guidance,hasFix,fix.fixAgeMs,fix.speedKmh,fix.accuracyM,speedKmh,fix]);
+  useEffect(()=>{
+    if(!foreground||!hasFix||!reliableSnap||!activeRoute||!roadEnabled||!roadSound||!validDeviationObservation(fix.accuracyM,fix.fixAgeMs,speedKmh??fix.speedKmh))return;
+    const prefs=loadMapPreferences(),speed=speedKmh??fix.speedKmh??0;
+    if(!prefs.showSharpBends||!prefs.soundAlerts||!guidance?.upcomingBend||speed<guidance.upcomingBend.comfortSpeedKmh+10)return;
+    const bend=sharpBends.find(b=>b.startM-reliableSnap.progressM>=0&&b.startM-reliableSnap.progressM<=Math.min(350,Math.max(100,speed/3.6*7)));
+    if(bend)playRoadHazardOnce('curve:'+routeFingerprint(activeRoute)+':'+Math.round(bend.startM),60000);
+  },[foreground,hasFix,reliableSnap,activeRoute,roadEnabled,roadSound,fix.accuracyM,fix.fixAgeMs,fix.speedKmh,speedKmh,guidance,sharpBends]);
+  useEffect(()=>{
+    if(!foreground||!online||!hasFix||!reliableSnap||activeRoute?.provider!=='tomtom'||abortRef.current||!loadMapPreferences().autoReroute||!validDeviationObservation(fix.accuracyM,fix.fixAgeMs,speedKmh??fix.speedKmh))return;
+    if(mayRefreshTraffic(Date.now(),lastTraffic.current.at,reliableSnap.progressM,lastTraffic.current.progress,guidance,speedKmh??fix.speedKmh)){
+      lastTraffic.current={at:Date.now(),progress:reliableSnap.progressM};void requestRoute(true,true);
+    }
+  },[foreground,online,hasFix,reliableSnap,activeRoute,guidance,speedKmh,fix.speedKmh,fix.accuracyM,fix.fixAgeMs,requestRoute]);
   useEffect(() => {
     if (reliableSnap) {
       snapIndex.current = reliableSnap.segmentIndex;
-      progressAnchor.current = {progressM:reliableSnap.progressM,index:reliableSnap.segmentIndex,at:Date.now()};
+      progressAnchor.current = {progressM:reliableSnap.progressM,index:reliableSnap.segmentIndex,at:Date.now()-Math.max(0,fix.fixAgeMs??0)};
       if(activeRoute?.provider!=='tomtom'&&Date.now()-lastProgressSave.current>=15000){
         lastProgressSave.current=Date.now();
         try{localStorage.setItem(PROGRESS_KEY,JSON.stringify({key:routeFingerprint(activeRoute),index:snapIndex.current,at:Date.now()}));}catch{/* storage unavailable */}
@@ -201,13 +235,14 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   }, [routeSnap, reliableSnap, hasFix, destination, activeRoute, fix.latitude, fix.longitude, fix.accuracyM, fix.speedKmh, speedKmh, reverseHeading, requestRoute,foreground,fix.fixAgeMs]);
   useEffect(() => {
     const flushProgress = () => {
+      if(destination)saveActiveRouteDestination(destination,selectedRouteIndex,activeRoute??undefined);
       if (!activeRoute || activeRoute.provider==='tomtom' || !progressAnchor.current) return;
       try { localStorage.setItem(PROGRESS_KEY,JSON.stringify({key:routeFingerprint(activeRoute),index:progressAnchor.current.index,at:Date.now()})); } catch { /* storage restricted */ }
     };
     window.addEventListener('pagehide',flushProgress);
     document.addEventListener('visibilitychange',flushProgress);
     return () => { window.removeEventListener('pagehide',flushProgress); document.removeEventListener('visibilitychange',flushProgress); };
-  }, [activeRoute]);
+  }, [activeRoute,destination,selectedRouteIndex]);
   // Drop reached via points without recomputing the current route. Rerouting then uses only the remaining stops.
   useEffect(() => {
     if(!destination?.waypoints?.length||!activeRoute||!reliableSnap)return;
@@ -227,6 +262,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
       if (next < 0 || next >= routes.length || next === prev) return prev;
       snapIndex.current = 0;
       progressAnchor.current = null;
+      visualAnchor.current=null;lastTraffic.current={at:Date.now(),progress:0};
       offRoute.current = INITIAL_OFF_ROUTE_STATE;
       lastChecked.current = '';
       return next;
@@ -249,7 +285,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   }, []);
   const assist=useRoadAssist(fix,hasFix,speedKmh,road,activeRoute,routeCumDist,reliableSnap,roadEnabled,roadSound);
   return { ...assist, fix, hasFix, destination, setDestination, routes, selectedRouteIndex, setSelectedRouteIndex, activeRoute,
-    routeCumDist, sharpBends, routeSnap: reliableSnap, guidance, gpsTrack, status, rerouting, routeRevision, manualLocation, setManualLocation };
+    routeCumDist, sharpBends, visualAnchor, routeSnap: reliableSnap, guidance, gpsTrack, status, rerouting, routeRevision, manualLocation, setManualLocation };
 }
 const NavigationContext = createContext<ReturnType<typeof useController> | null>(null);
 export const useNavigation = () => useContext(NavigationContext);

@@ -611,6 +611,19 @@ class AppUpdateController(
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES
                 else PackageManager.GET_SIGNATURES
             val archive = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: return "INVALID_APK"
+            if(archive.applicationInfo==null)return "INVALID_APK"
+            val abis=java.util.zip.ZipFile(file).use{zip->
+                val result=HashSet<String>();val entries=zip.entries()
+                while(entries.hasMoreElements()){
+                    val name=entries.nextElement().name
+                    if(name.startsWith("lib/")&&name.endsWith(".so")){
+                        val parts=name.split('/')
+                        if(parts.size==3&&parts[1].isNotBlank())result.add(parts[1])
+                    }
+                }
+                result
+            }
+            if(!ApkCompatibilityPolicy.abiCompatible(abis,Build.SUPPORTED_ABIS.toSet()))return "APK_ABI_INCOMPATIBLE"
             val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
                 pm.getPackageInfo(appContext.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
                 else pm.getPackageInfo(appContext.packageName, flags)

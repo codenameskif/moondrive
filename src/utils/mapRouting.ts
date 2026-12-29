@@ -552,7 +552,7 @@ export async function computeMapRoutes(
   originLng: number,
   destLat: number,
   destLng: number,
-  options: NavigationRouteOptions & { signal?: AbortSignal; offline?: boolean; automatic?:boolean } = {},
+  options: NavigationRouteOptions & { signal?: AbortSignal; offline?: boolean; automatic?:boolean; trafficOnly?:boolean } = {},
 ): Promise<MapRouteResult[]> {
   if (options.signal?.aborted) return [];
   const points = [{lat: originLat, lng: originLng}, ...(options.waypoints ?? []), {lat: destLat, lng: destLng}];
@@ -579,6 +579,7 @@ export async function computeMapRoutes(
       }
     }
   }
+  if(options.trafficOnly)return []; // Traffic refresh must never replace a valid TomTom route with a fallback.
   try {
     const data = (options.offline ? null : await fetchRoutePayload(points, options)) as {
       routes?: Array<{

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { ActiveScreen } from '../types/launcher';
-import { AUTOMOTIVE_SESSION_KEY, checkpointScreen } from '../utils/automotiveCore';
+import { checkpointScreen } from '../utils/automotiveCore';
 import { getNativeBridge } from '../utils/nativeBridge';
 import { subscribeHostForeground } from './useHostForeground';
 
@@ -8,6 +8,9 @@ import { subscribeHostForeground } from './useHostForeground';
 export function useAutomotiveSession(screen: ActiveScreen): void {
   const screenRef = useRef(screen);
   screenRef.current = screen;
+  useEffect(()=>{
+    if(getNativeBridge()?.getAutomotiveCore)try{checkpointScreen(localStorage,screen);}catch{/* restricted storage */}
+  },[screen]);
   useEffect(() => {
     const bridge = getNativeBridge();
     if (!bridge?.getAutomotiveCore) return;
@@ -21,7 +24,7 @@ export function useAutomotiveSession(screen: ActiveScreen): void {
     const unsubscribe = subscribeHostForeground(active => {
       stop();
       if (active) {
-        try { localStorage.removeItem(AUTOMOTIVE_SESSION_KEY); } catch { /* storage unavailable */ }
+        checkpoint();
         if (bridge.notifyUiHeartbeat) {
           pulse();
           timer = window.setInterval(pulse,30_000);

@@ -72,6 +72,7 @@ class MoonDriveJsBridge(
     private val musicLibrary: NativeMusicLibrary,
     private val musicPlayer: NativeMusicPlayer,
     private val onPickMusic: (String) -> Unit,
+    private val onRequestMusicVisualizer: () -> Unit,
     private val locationController: NativeLocationController,
     private val phoneController: NativePhoneController,
     private val eventDispatcher: NativeEventDispatcher,
@@ -105,6 +106,12 @@ class MoonDriveJsBridge(
         if (selected != "local" && selected != "usb") return false
         return runIfTrustedOnMain { onPickMusic(selected) }
     }
+
+    @JavascriptInterface
+    fun requestNativeMusicVisualizer():Boolean=runIfTrustedOnMain { onRequestMusicVisualizer() }
+
+    @JavascriptInterface
+    fun getNativeMusicSpectrum():String=if(isCallerTrusted())musicPlayer.spectrum() else ""
 
     @JavascriptInterface
     fun getNativeMusicPage(offset: Int, size: Int): String =

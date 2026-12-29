@@ -3,6 +3,8 @@ package com.moondrive.launcher.system
 /** Archive metadata must independently satisfy upgrade and signing policy. Android's
  * PackageInstaller performs the final platform signature verification. */
 internal object ApkCompatibilityPolicy {
+    fun abiCompatible(available: Set<String>, supported: Set<String>): Boolean = available.isEmpty() || available.any { it in supported }
+
     fun rejection(
         expectedPackage: String, actualPackage: String?, installedCode: Long, archiveCode: Long,
         expectedVersion: String?, actualVersion: String?, minSdk: Int?, sdk: Int,

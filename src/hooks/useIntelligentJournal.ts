@@ -1,3 +1,5 @@
+import { freshObdMetric, observeStartVoltage, recordPrecisionDiagnostic, type StartVoltage } from '../utils/precisionDiagnostics';
+import { verifiedStop, saveAutomaticParking, type ParkingObservation } from '../utils/precisionParking';
 import { useEffect, useRef } from 'react';
 import type { CarTelemetry, CanBusStatus, GpsReading, ObdDiagnosticsState } from '../types/launcher';
 import { usableFix } from '../navigation/position';
@@ -11,16 +13,46 @@ interface Input {
 }
 export function useIntelligentJournal(input:Input):void {
   const latest=useRef(input);latest.current=input;
+  const finalizeAccRef=useRef<()=>void>(()=>{});
+  const parking=useRef<{movingAt:number;stop:ParkingObservation|null;off:boolean}>({movingAt:0,stop:null,off:input.accOff});
+  useEffect(()=>{
+    const p=parking.current,now=Date.now();
+    if(input.demo||input.obd.demo||input.can.source==='demo-emu'){parking.current={movingAt:0,stop:null,off:input.accOff};return;}
+    if(input.accOff&&!p.off)saveAutomaticParking(p.stop,p.movingAt,now);
+    p.off=input.accOff;
+    if(input.accOff)return;
+    const speed=input.gps.speedKmh;
+    if(usableFix(input.gps)&&(input.gps.accuracyM??Infinity)<=25&&speed!==null&&speed>=5){p.movingAt=now;p.stop=null;}
+    else {const stop=verifiedStop(input.gps,speed,now);if(stop)p.stop=stop;}
+  },[input.gps,input.accOff,input.demo,input.obd.demo,input.can.source]);
   useEffect(()=>{
     let journal=loadTripJournal();
     let timer:ReturnType<typeof setInterval>|null=null;
-    let lastSaveAt=0,lastBatterySampleAt=0;
+    let lastSaveAt=0,lastBatterySampleAt=0,lastDiagAt=0;
+    let previousStart:{rpm:number;voltage:number;at:number}|null=null, startVoltage:StartVoltage|null=null, previousVehicle='';
     const save=()=>{if(persistTripJournal(journal))lastSaveAt=Date.now();};
+    finalizeAccRef.current=()=>{if(journal.active){journal=finishTrip(journal);save();}};
     const sample=()=>{
       const p=latest.current,now=Date.now();
-      if(p.demo||p.obd.demo||p.can.source==='demo-emu')return;
-      if(p.accOff){if(journal.active){journal=finishTrip(journal);save();}return;}
+      if(p.demo||p.obd.demo||p.can.source==='demo-emu'){previousStart=null;startVoltage=null;return;}
+      if(p.accOff){previousStart=null;startVoltage=null;if(journal.active){journal=finishTrip(journal);save();}return;}
       const live=p.can.connected&&p.can.source!=='disconnected'&&p.can.lastFrameAt!==null&&now-p.can.lastFrameAt>=0&&now-p.can.lastFrameAt<=12000;
+      if(previousVehicle!==p.vehicle){previousVehicle=p.vehicle;previousStart=null;startVoltage=null;}
+      const liveObd=live&&(p.can.source.startsWith('obd')||p.can.source==='android-bridge');
+      if(liveObd){
+        const rpm=freshObdMetric(p.obd,'rpm',now),volt=freshObdMetric(p.obd,'volt',now);
+        if(rpm&&volt&&Math.abs(rpm.t-volt.t)<=5000){
+          const current={rpm:rpm.v,voltage:volt.v,at:Math.max(rpm.t,volt.t)};
+          const captured=observeStartVoltage(previousStart,current);if(captured){startVoltage=captured;recordPrecisionDiagnostic("start-"+captured.at,p.vehicle,p.obd,captured,now);}
+          if(!previousStart||current.at>previousStart.at)previousStart=current;
+        }
+        if(now-lastDiagAt>=15000){
+          lastDiagAt=now;
+          const id=journal.active?.id??'park-'+new Date(now).toISOString().slice(0,10);
+          recordPrecisionDiagnostic(id,p.vehicle,p.obd,startVoltage,now);
+          if(journal.active)startVoltage=null;
+        }
+      }else previousStart=null;
       const goodGps=usableFix(p.gps)&&(p.gps.accuracyM??Infinity)<=35;
       const speed=live&&typeof p.telemetry.speedKmh==='number'?p.telemetry.speedKmh:goodGps?p.gps.speedKmh:null;
       if(typeof speed!=='number'||!Number.isFinite(speed)||speed<0||speed>350)return;
@@ -36,7 +68,7 @@ export function useIntelligentJournal(input:Input):void {
     const unsub=subscribeHostForeground(active=>{
       if(timer!==null){clearInterval(timer);timer=null;}
       if(active){journal=loadTripJournal();sample();timer=setInterval(sample,5000);}
-      else save();
+      else {save();previousStart=null;}
     });
     const onClear=()=>{journal={completed:[],active:null};};
     window.addEventListener('moondrive:trip-journal-cleared',onClear);
@@ -44,6 +76,9 @@ export function useIntelligentJournal(input:Input):void {
     window.addEventListener('pagehide',onPageHide);
     return()=>{if(timer!==null)clearInterval(timer);unsub();window.removeEventListener('pagehide',onPageHide);window.removeEventListener('moondrive:trip-journal-cleared',onClear);save();};
   },[]);
+  useEffect(()=>{
+    if(input.accOff&&!input.demo&&!input.obd.demo)finalizeAccRef.current();
+  },[input.accOff,input.demo,input.obd.demo]);
   useEffect(()=>{
     if(input.demo||input.obd.demo||!input.can.connected||input.can.source==='demo-emu'||!input.obd.dtc||Date.now()-input.obd.dtc.at>60_000)return;
     recordDtcHistory(input.vehicle,input.obd.dtc);

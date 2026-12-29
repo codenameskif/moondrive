@@ -1,3 +1,4 @@
+import { subscribeHostForeground } from './useHostForeground';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ThemeSettings } from '../types/launcher';
 import { t, useLang } from '../utils/i18n';
@@ -153,11 +154,13 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
     };
     const unsubscribeLux = subscribeNativeEvent('lux', onNativeLux);
 
-    const luxPollId = bridge?.getLux
-      ? window.setInterval(() => {
-          readBridgeLux();
-        }, 5000)
-      : null;
+    let luxPollId:number|null=null;
+    const stopPoll=()=>{if(luxPollId!==null){window.clearInterval(luxPollId);luxPollId=null;}};
+    const unsubForeground=subscribeHostForeground(active=>{
+      stopPoll();
+      if(active&&bridge?.getLux){if(!readBridgeLux())setSensorAvailable(false);luxPollId=window.setInterval(readBridgeLux,5000);}
+      if(active&&bridge?.getActualSystemState)try{const data=bridge.getActualSystemState();const parsed=typeof data==='string'?JSON.parse(data):data;setHeadlightsOn(typeof parsed?.headlightsOn==='boolean'?parsed.headlightsOn:null);}catch{/* cannot infer */}
+    });
 
     if (typeof window === 'undefined' || !window.AmbientLightSensor) {
       if (!hasBridgeLux) {
@@ -167,11 +170,12 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
         unsubscribeMcu();
         unsubscribeHw();
         unsubscribeLux();
-        if (luxPollId !== null) window.clearInterval(luxPollId);
+        stopPoll();unsubForeground();
       };
     }
 
     let sensor: AmbientSensorInstance | null = null;
+    let unsubscribeSensor=()=>{};
     const handleReading = () => {
       if (sensor && typeof sensor.illuminance === 'number' && sensor.illuminance >= 0) {
         setHardwareLux(Math.round(sensor.illuminance));
@@ -182,8 +186,9 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
     try {
       sensor = new window.AmbientLightSensor({ frequency: 1 });
       sensor.addEventListener('reading', handleReading);
-      sensor.start();
-      setSensorAvailable(true);
+      unsubscribeSensor=subscribeHostForeground(active=>{
+        try{if(active){sensor?.start();setSensorAvailable(true);}else sensor?.stop();}catch{if(!hasBridgeLux)setSensorAvailable(false);}
+      });
     } catch {
       if (!hasBridgeLux) setSensorAvailable(false);
     }
@@ -192,7 +197,8 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
       unsubscribeMcu();
       unsubscribeHw();
       unsubscribeLux();
-      if (luxPollId !== null) window.clearInterval(luxPollId);
+      stopPoll();unsubForeground();
+      unsubscribeSensor();
       if (sensor) {
         try {
           sensor.removeEventListener('reading', handleReading);

@@ -1,3 +1,5 @@
+import { estimateVisualPoint } from '../../navigation/precisionDrive';
+import { useHostForeground } from '../../hooks/useHostForeground';
 import '../map/premiumMap.css';
 import { prioritizeRoutePois } from '../../navigation/routePois';
 import { NavigationProvider, useNavigation } from '../../navigation/NavigationCore';
@@ -141,6 +143,13 @@ export const MapView: React.FC<MapViewProps> = (props) => {
   const navigation = useNavigation();
   const [unavailable, setUnavailable] = useState(false);
   const onUnavailable = useCallback(() => setUnavailable(true), []);
+  const foreground=useHostForeground();
+  const retried=useRef(false);
+  useEffect(()=>{
+    if(!unavailable||!foreground||retried.current)return;
+    const timer=setTimeout(()=>{retried.current=true;setUnavailable(false);},12000);
+    return()=>clearTimeout(timer);
+  },[unavailable,foreground]);
   const view = unavailable ? <MapRuntimeFallback {...props} /> : <VectorMapView {...props} onUnavailable={onUnavailable} />;
   return navigation ? view : <NavigationProvider gps={props.gps} speedKmh={props.telemetry.speedKmh ?? props.gps.speedKmh} road={props.osmRoadInfo} online={!isBrowserOffline()}>{view}</NavigationProvider>;
 };
@@ -199,7 +208,7 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
   const skipNextDebounceRef = useRef(false);
 
   const { fix: gps, hasFix: hasLiveGpsFix, destination, setDestination, routes, selectedRouteIndex, setSelectedRouteIndex,
-    activeRoute, routeCumDist, sharpBends, routeSnap, guidance, gpsTrack, status, rerouting, routeRevision,
+    activeRoute, routeCumDist, sharpBends, visualAnchor, routeSnap, guidance, gpsTrack, status, rerouting, routeRevision,
     manualLocation, setManualLocation, upcomingCamera, avgSpeedReading } = useNavigation()!;
   const routeError = status === 'waiting' || (destination && activeRoute && !hasLiveGpsFix) ? t('Ожидание GPS-координат') : status === 'failed' ? (activeRoute ? t('Перестроение недоступно') : t('Маршрут недоступен')) : null;
   const [fitRouteSignal, setFitRouteSignal] = useState(0);
@@ -248,6 +257,14 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
     mapColorMode === 'auto' ? (isDark ? 'dark' : 'light') : mapColorMode;
 
   const hasGpsFix = hasLiveGpsFix || manualLocation !== null;
+  const mapForeground=useHostForeground();
+  const [visualNow,setVisualNow]=useState(Date.now);
+  useEffect(()=>{
+    if(!mapForeground||!activeRoute||!followCar)return;
+    const timer=setInterval(()=>setVisualNow(Date.now()),500);
+    return()=>clearInterval(timer);
+  },[mapForeground,activeRoute,followCar]);
+  const estimate=followCar&&!manualLocation&&mapForeground?estimateVisualPoint(visualAnchor.current,activeRoute,routeCumDist,Math.max(visualNow,Date.now()),hasLiveGpsFix):null;
 
   const fallbackCenter = useMemo(() => {
     const saved = shortcuts.find(
@@ -1047,8 +1064,8 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
       <OpenFreeVectorMap
         theme={resolvedTheme}
         view3D={view3D}
-        activeLat={activeLat}
-        activeLon={activeLon}
+        activeLat={!hasLiveGpsFix&&estimate?estimate[0]:activeLat}
+        activeLon={!hasLiveGpsFix&&estimate?estimate[1]:activeLon}
         heading={heading}
         speedKmh={rawSpeedKmh}
         gpsLive={hasGpsFix}
@@ -1065,6 +1082,7 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
         laneOverlay={laneOverlay}
         upcomingLimitSign={upcomingLimitSign}
         dynamicCameraTarget={dynamicCameraTarget}
+        visualMarkerPoint={estimate}
         snappedPoint={visualSnappedPoint}
         snappedHeading={visualSnappedHeading}
         splitSegmentIndex={visualSnappedPoint && routeSnap ? routeSnap.segmentIndex : 0}
@@ -1421,7 +1439,7 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
                   maneuver: guidance?.nextManeuver ?? null,
                   distanceToTurnM: guidance?.distanceToNextTurnM ?? null,
                   throughLanes: activeRoute?.throughLanes,
-                  progressM: routeSnap?.progressM ?? null,
+                  progressM: routeSnap&&activeRoute&&routeCumDist[routeCumDist.length-1]>0?routeSnap.progressM*activeRoute.distanceMeters/routeCumDist[routeCumDist.length-1]:null,
                   maxShowDistanceM: 500,
                 });
                 return laneResolution ? (

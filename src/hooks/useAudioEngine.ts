@@ -1,7 +1,7 @@
 import { commandNativeMusic, isNativeMusic, MUSIC_PREFS, parseNativeMusicState, readMusicPrefs, readNativeMusicLibrary, readNativeMusicProgress, readNativeMusicResume } from '../utils/nativeMusic';
 import { loadMediaLibrary, mediaFileId, queueMediaImport, readMediaResume, saveMediaResume } from '../utils/mediaLibrary';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { subscribeHostForeground, useHostForeground } from './useHostForeground';
+import { isHostForeground, subscribeHostForeground, useHostForeground } from './useHostForeground';
 import { EQ_FREQ_LABELS } from '../data/defaults';
 import type { AudioSettings, MediaSource, MediaTrack } from '../types/launcher';
 import type {
@@ -178,16 +178,20 @@ export function useAudioEngine(
     let controller:AbortController|null=null, timer:ReturnType<typeof setTimeout>|undefined;
     let closed=false;
     const reload=()=>{
-      if(closed)return;
+      if(closed||!isHostForeground())return;
       controller?.abort();if(timer!==undefined)clearTimeout(timer);
       timer=setTimeout(()=>{
         const current=new AbortController();controller=current;
         void readNativeMusicLibrary(current.signal).then(list=>{
-          if(closed||current.signal.aborted||!list)return;
+          if(closed||current.signal.aborted||!list||!isHostForeground())return;
           setTracks(prev=>{
             const selected=prev[trackIndexRef.current]?.id;
             const oldNative=new Map(prev.filter(isNativeMusic).map(t=>[t.id,t]));
-            const next=[...prev.filter(t=>!isNativeMusic(t)),...list.map(t=>oldNative.get(t.id)??t)];
+            const next=[...prev.filter(t=>!isNativeMusic(t)),...list.map(t=>{
+              const old=oldNative.get(t.id);
+              if(old&&old.title===t.title&&old.artist===t.artist&&old.album===t.album&&old.genre===t.genre&&old.durationSec===t.durationSec&&old.source===t.source)return old;
+              return old?{...t,...(old.coverArtUrl?{coverArtUrl:old.coverArtUrl}:{}),...(old.lyrics?{lyrics:old.lyrics}:{}),...(old.artist&&!t.artist?{title:old.title,artist:old.artist,album:old.album,durationSec:old.durationSec,genre:old.genre}:{})}:t;
+            })];
             const wanted=nativeStateRef.current?.id||pendingResumeRef.current?.id||selected;
             const index=next.findIndex(t=>t.id===wanted);
             if(index>=0)setTrackIndex(index);
@@ -199,7 +203,7 @@ export function useAudioEngine(
       },200);
     };
     window.addEventListener('moondrive:music-library',reload);
-    const unsub=subscribeHostForeground(active=>{if(active)reload();});
+    const unsub=subscribeHostForeground(active=>{if(active)reload();else{controller?.abort();if(timer!==undefined)clearTimeout(timer);}});
     reload();
     return()=>{closed=true;controller?.abort();if(timer!==undefined)clearTimeout(timer);unsub();window.removeEventListener('moondrive:music-library',reload);};
   },[]);
@@ -368,8 +372,9 @@ export function useAudioEngine(
       audioElRef.current?.pause();
       setTrackIndex(index);
       if(state.track){
+        setActiveSource(state.track.source==='usb'?'usb':'local');
         const metadata=state.track,old=list[index];
-        if(old.title!==metadata.title||old.artist!==metadata.artist||old.album!==metadata.album||old.durationSec!==metadata.durationSec||old.coverArtUrl!==metadata.coverArtUrl){
+        if(old.title!==metadata.title||old.artist!==metadata.artist||old.album!==metadata.album||old.durationSec!==metadata.durationSec||old.coverArtUrl!==metadata.coverArtUrl||old.genre!==metadata.genre||old.lyrics!==metadata.lyrics){
           setTracks(prev=>prev.map(t=>t.id===metadata.id?metadata:t));
         }
       }
@@ -1184,6 +1189,7 @@ export function useAudioEngine(
     }
     if (tracks.length === 0) return;
     const selected=trackIndexRef.current;
+    if(isNativeMusic(tracks[selected])&&nativeStateRef.current?.armed&&nativeStateRef.current.id===tracks[selected].id&&commandNativeMusic('next',tracks[selected].id,0,isPlayingRef.current))return;
     const next=shuffle&&tracks.length>1?(selected+1+Math.floor(Math.random()*(tracks.length-1)))%tracks.length:(selected+1)%tracks.length;
     if(isNativeMusic(tracks[next]))selectNative(tracks[next],isPlayingRef.current);
     setTrackIndex(next);
@@ -1197,7 +1203,9 @@ export function useAudioEngine(
       return;
     }
     if (tracks.length === 0) return;
-    const next=(trackIndexRef.current-1+tracks.length)%tracks.length;
+    const selected=trackIndexRef.current;
+    if(isNativeMusic(tracks[selected])&&nativeStateRef.current?.armed&&nativeStateRef.current.id===tracks[selected].id&&commandNativeMusic('prev',tracks[selected].id,0,isPlayingRef.current))return;
+    const next=(selected-1+tracks.length)%tracks.length;
     if(isNativeMusic(tracks[next]))selectNative(tracks[next],isPlayingRef.current);
     setTrackIndex(next);
     updateLocalElapsed(0);
@@ -1307,19 +1315,34 @@ export function useAudioEngine(
     setFmPresets((prev) => prev.filter((p) => p.freq !== freq));
   }, []);
 
+  const nativeSpectrumRef=useRef({at:0,raw:''});
+  const readNativeSpectrum=useCallback((target:Uint8Array<ArrayBuffer>,wave:boolean)=>{
+    if(!isNativeMusic(tracksRef.current[trackIndexRef.current])||sourceRef.current==='bluetooth'||sourceRef.current==='fm'||usingExternalMediaRef.current)return false;
+    try{
+      const now=Date.now();
+      if(now-nativeSpectrumRef.current.at>=100){nativeSpectrumRef.current={at:now,raw:getNativeBridge()?.getNativeMusicSpectrum?.()??''};}
+      const raw=nativeSpectrumRef.current.raw.split(':')[wave?1:0];
+      if(!raw||raw.length>4096)return false;
+      const values=atob(raw);
+      for(let i=0;i<target.length;i++){const index=wave?Math.min(values.length-1,Math.floor(i*values.length/target.length)):i;target[i]=index<values.length?values.charCodeAt(index):0;}
+      return true;
+    }catch{return false;}
+  },[]);
   const readSpectrum = useCallback((target: Uint8Array<ArrayBuffer>) => {
+    if(isNativeMusic(tracksRef.current[trackIndexRef.current])&&!usingExternalMediaRef.current)return readNativeSpectrum(target,false);
     const analyser = analyserRef.current;
     if (!analyser) return false;
     analyser.getByteFrequencyData(target);
     return true;
-  }, []);
+  }, [readNativeSpectrum]);
 
   const readWaveform = useCallback((target: Uint8Array<ArrayBuffer>) => {
+    if(isNativeMusic(tracksRef.current[trackIndexRef.current])&&!usingExternalMediaRef.current)return readNativeSpectrum(target,true);
     const analyser = analyserRef.current;
     if (!analyser) return false;
     analyser.getByteTimeDomainData(target);
     return true;
-  }, []);
+  }, [readNativeSpectrum]);
 
   const skipToExternalQueueItem = useCallback(
     (queueId: number) => {

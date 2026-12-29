@@ -9,6 +9,11 @@ class ApkCompatibilityPolicyTest {
         ApkCompatibilityPolicy.rejection("moon", pkg, 23, code, "v1.8.0", version,
             minSdk, 23, setOf("a"), certs)
 
+    @Test fun validatesNativeLibraryAbi() {
+        assertTrue(ApkCompatibilityPolicy.abiCompatible(emptySet(),setOf("armeabi-v7a")))
+        assertTrue(ApkCompatibilityPolicy.abiCompatible(setOf("arm64-v8a","armeabi-v7a"),setOf("armeabi-v7a")))
+        assertFalse(ApkCompatibilityPolicy.abiCompatible(setOf("arm64-v8a"),setOf("armeabi-v7a")))
+    }
     @Test fun allowsSignedUpgrade() { assertNull(check()) }
     @Test fun deniesDowngradeAndReinstall() {
         assertEquals("APK_VERSION_NOT_NEWER", check(code = 22))

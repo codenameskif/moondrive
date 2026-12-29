@@ -163,6 +163,7 @@ export function snapPositionToRoute(
   headingDeg: number | null = null,
   maxProgressMeters: number | null = null,
   minProgressMeters: number = 0,
+  preferredProgressMeters: number | null = null,
 ): RouteSnap | null {
   if (coords.length < 2 || cumDist.length < coords.length) return null;
 
@@ -204,7 +205,9 @@ export function snapPositionToRoute(
         else if (delta > 90) headingPenalty = 35;
       }
 
-      const score = dist + headingPenalty;
+      const progress=cumDist[i]+frac*span;
+      const continuityPenalty=preferredProgressMeters===null?0:Math.min(24,Math.abs(progress-preferredProgressMeters)*.09);
+      const score = dist + headingPenalty + continuityPenalty;
       if (score < bestScore) {
         bestScore = score;
         bestDistance = dist;
@@ -457,10 +460,14 @@ export function computeActiveGuidance(
       const stepOffset = step.cumDistanceM ?? runningOffset;
       runningOffset += step.distanceMeters || 0;
       if (i === 0 && step.type === 'depart') continue;
-      if (stepOffset > scaledProgressM + 8) {
+      const nextStep = i + 1 < route.steps.length ? route.steps[i + 1] : null;
+      const nextOffset=nextStep?.cumDistanceM??runningOffset;
+      // Keep the first lane instruction until independently measured progress crosses
+      // a tightly spaced junction. Never infer a lane connection for the next turn.
+      const closeSequence=nextStep&&nextOffset>stepOffset&&nextOffset-stepOffset<=120;
+      if (stepOffset > scaledProgressM + (closeSequence?-3:8)) {
         nextManeuver = step;
         distanceToNextTurnM = Math.max(0, Math.round(stepOffset - scaledProgressM));
-        const nextStep = i + 1 < route.steps.length ? route.steps[i + 1] : null;
         if (nextStep) {
           followingManeuver = nextStep;
           const nextStepOffset = nextStep.cumDistanceM ?? runningOffset;
@@ -862,10 +869,10 @@ let cachedFullRoute: PersistedActiveRouteSummary | null = null;
 let cachedFullRouteKey = '';
 
 function makeRouteCacheKey(
-  destination: { lat: number; lng: number },
+  destination: { lat: number; lng: number } & NavigationRouteOptions,
   selectedRouteIndex: number,
 ): string {
-  return `${destination.lat.toFixed(6)},${destination.lng.toFixed(6)}:${selectedRouteIndex}`;
+  return `${destination.lat.toFixed(6)},${destination.lng.toFixed(6)}:${selectedRouteIndex}:${JSON.stringify([destination.waypoints??[],destination.avoid??[]])}`; 
 }
 
 // Preserve every intersection: evenly subsampling can cut across streets and lose turn geometry.
@@ -1036,7 +1043,7 @@ export function loadActiveRouteDestination(nowMs: number = Date.now()): Persiste
       return null;
     }
     const savedAt = typeof parsed.savedAt === 'number' ? parsed.savedAt : 0;
-    if (!savedAt || nowMs - savedAt > ACTIVE_ROUTE_MAX_AGE_MS) {
+    if (!Number.isFinite(savedAt) || !savedAt || savedAt>nowMs || nowMs - savedAt > ACTIVE_ROUTE_MAX_AGE_MS) {
       localStorage.removeItem(ACTIVE_ROUTE_STORAGE_KEY);
       cachedFullRoute = null;
       cachedFullRouteKey = '';
@@ -1647,11 +1654,14 @@ export function buildLaneGuidanceOverlay(
 
   const m = guidance.nextManeuver;
   const distToTurn = guidance.distanceToNextTurnM;
+  const totalLen = cumDist[cumDist.length-1];
+  const ratio=route.distanceMeters>0?route.distanceMeters/Math.max(1,totalLen):1;
+  const providerProgress=progressM===null?null:progressM*ratio;
   const resolved = resolveSmartLaneGuidance({
     maneuver: m,
     distanceToTurnM: distToTurn,
     throughLanes: route.throughLanes,
-    progressM,
+    progressM:providerProgress,
     maxShowDistanceM,
   });
 
@@ -1671,7 +1681,7 @@ export function buildLaneGuidanceOverlay(
 
   const distToAnchor =
     resolved.source === 'through' && typeof resolved.endM === 'number' && progressM !== null
-      ? Math.max(0, resolved.endM - progressM)
+      ? Math.max(0, resolved.endM - (providerProgress??0))
       : distToTurn;
   if (
     distToAnchor === null ||
@@ -1695,8 +1705,7 @@ export function buildLaneGuidanceOverlay(
   const laneWidthM = 3.5;
   const targetOffsetM = (avgValidIdx - centerIdx) * laneWidthM;
 
-  const totalLen = cumDist[cumDist.length - 1];
-  const turnDistM = Math.max(0, Math.min(totalLen, targetOffsetEndM));
+  const turnDistM = Math.max(0, Math.min(totalLen, targetOffsetEndM/ratio));
   const approachLenM = Math.min(turnDistM, Math.max(120, Math.min(520, distToAnchor + 40)));
   const startDistM = Math.max(0, turnDistM - approachLenM);
   const rampInM = Math.min(55, approachLenM * 0.35);

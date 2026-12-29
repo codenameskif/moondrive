@@ -8,6 +8,7 @@ export const PARKING_DURATION_PRESETS_MIN = [15, 30, 60, 120, 180] as const;
 
 export interface ParkingSpot {
   parkedAt: number;
+  automatic?: boolean;
   note: string;
   paidMinutes: number | null;
   lat: number | null;
@@ -59,6 +60,7 @@ export function sanitizeParkingSpot(raw: unknown): ParkingSpot | null {
 
   return {
     parkedAt,
+    ...(obj.automatic===true?{automatic:true}:{}),
     note,
     paidMinutes,
     lat: lat !== null && lng !== null ? lat : null,

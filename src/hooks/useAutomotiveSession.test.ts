@@ -6,7 +6,7 @@ import { AUTOMOTIVE_SESSION_KEY, readSessionScreen } from '../utils/automotiveCo
 import { useAutomotiveSession } from './useAutomotiveSession';
 
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();localStorage.clear();});
-it('checkpoints on sleep, suspends pulse and clears on wake without extra timers',()=>{
+it('checkpoints on screen change and sleep, keeps latest screen after wake without extra timers',()=>{
   vi.useFakeTimers();
   const heartbeat=vi.fn(()=>true);
   vi.stubGlobal('MoonDriveBridge',{getAutomotiveCore:()=>({schemaVersion:1}),notifyUiHeartbeat:heartbeat});
@@ -20,7 +20,7 @@ it('checkpoints on sleep, suspends pulse and clears on wake without extra timers
   expect(heartbeat).toHaveBeenCalledTimes(1);
   life(true);
   life(true);
-  expect(localStorage.getItem(AUTOMOTIVE_SESSION_KEY)).toBeNull();
+  expect(readSessionScreen(localStorage)).toBe('map');
   expect(heartbeat).toHaveBeenCalledTimes(2);
   act(()=>vi.advanceTimersByTime(30_000));
   expect(heartbeat).toHaveBeenCalledTimes(3);

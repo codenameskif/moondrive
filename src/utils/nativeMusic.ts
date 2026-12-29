@@ -11,7 +11,7 @@ export function parseNativeMusicTrack(value:unknown): MediaTrack|null {
   const o=parse(value);
   if(!o||typeof o.id!=='string'||!isNativeMusic({id:o.id})||(o.source!=='local'&&o.source!=='usb')||typeof o.title!=='string')return null;
   const art=typeof o.coverArtUrl==='string'&&o.coverArtUrl.length<=225_000&&/^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(o.coverArtUrl)?o.coverArtUrl:undefined;
-  return {id:o.id,title:text(o.title),artist:text(o.artist),album:text(o.album),source:o.source,durationSec:time(o.durationSec),coverTint:'#18181B',...(art?{coverArtUrl:art}:{})};
+  return {id:o.id,title:text(o.title),artist:text(o.artist),album:text(o.album),source:o.source,durationSec:time(o.durationSec),coverTint:'#18181B',...(typeof o.genre==='string'?{genre:text(o.genre)}:{}),...(typeof o.lyrics==='string'?{lyrics:o.lyrics.slice(0,16000)}:{}),...(art?{coverArtUrl:art}:{})};
 }
 export function parseNativeMusicState(value:unknown) {
   const o=parse(value);

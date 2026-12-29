@@ -222,6 +222,7 @@ export interface OpenFreeVectorMapProps {
   laneOverlay?: LaneGuidanceMapOverlay | null;
   upcomingLimitSign?: UpcomingSpeedLimitChange | null;
   dynamicCameraTarget?: DynamicCameraTarget | null;
+  visualMarkerPoint?: [number, number] | null;
   snappedPoint?: [number, number] | null; // [lat, lng]
   snappedHeading?: number | null;
   splitSegmentIndex?: number;
@@ -261,6 +262,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   laneOverlay = null,
   upcomingLimitSign = null,
   dynamicCameraTarget = null,
+  visualMarkerPoint = null,
   snappedPoint = null,
   snappedHeading = null,
   splitSegmentIndex = 0,
@@ -1795,7 +1797,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   useEffect(() => {
     const marker = carMarkerRef.current;
     if (!marker) return;
-    const target: [number, number] = [effectiveLon, effectiveLat];
+    const target: [number, number] = visualMarkerPoint?[visualMarkerPoint[1],visualMarkerPoint[0]]:[effectiveLon,effectiveLat];
     const current = marker.getLngLat();
     const from: [number, number] = [current.lng, current.lat];
     const distance = haversineDistanceMeters(from[1], from[0], target[1], target[0]);
@@ -1815,7 +1817,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       if (carPositionRafRef.current !== null) cancelAnimationFrame(carPositionRafRef.current);
       carPositionRafRef.current = null;
     };
-  }, [effectiveLat, effectiveLon, gpsLive, renderCfg.effectiveAnimations]);
+  }, [effectiveLat, effectiveLon, gpsLive, renderCfg.effectiveAnimations,visualMarkerPoint?.[0],visualMarkerPoint?.[1]]);
 
   // Smooth heading and camera follow; ECO never starts new camera animation.
   useEffect(() => {
