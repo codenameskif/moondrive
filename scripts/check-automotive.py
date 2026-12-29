@@ -68,7 +68,8 @@ def main():
                 page.evaluate("window.dispatchEvent(new CustomEvent('moondrive:lifecycle',{detail:{foreground:true}}))")
                 expect(shell).to_have_attribute("data-foreground","true")
                 assert page.evaluate("window.__pulseCount") == before+1
-                assert page.evaluate("(key)=>localStorage.getItem(key)",CHECKPOINT) is None
+                awake_checkpoint = page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",CHECKPOINT)
+                assert awake_checkpoint["schema"] == 1 and awake_checkpoint["screen"] == "apps" and awake_checkpoint["at"] >= checkpoint["at"]
             print("PASS repeated background/wake transitions + checkpoint",flush=True)
             page.evaluate("window.dispatchEvent(new CustomEvent('moondrive:memory-pressure',{detail:{level:100}}))")
             expect(shell).to_have_attribute("data-adaptive","lite")
