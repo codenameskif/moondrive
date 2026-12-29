@@ -26,7 +26,7 @@ const maneuvers: Record<string,[string,string?]>={
   SWITCH_PARALLEL_ROAD:['continue'],SWITCH_MAIN_ROAD:['continue'],ENTRANCE_RAMP:['on ramp'],
   WAYPOINT_LEFT:['continue'],WAYPOINT_RIGHT:['continue'],WAYPOINT_REACHED:['continue'],
 };
-export function buildTomTomRouteUrl(key:string,points:Point[],avoid:Avoid[]=[],test=false):string|null {
+export function buildTomTomRouteUrl(key:string,points:Point[],avoid:Avoid[]=[],test=false,automatic=false):string|null {
   const validKey=normalizeTomTomKey(key);
   if(!validKey||points.length<2||points.length>12||points.some(p=>!number(p.lat)||!number(p.lng)||Math.abs(p.lat)>90||Math.abs(p.lng)>180))return null;
   const base='https://api.tomtom.com/routing/1/calculateRoute/'+points.map(p=>`${p.lat.toFixed(6)},${p.lng.toFixed(6)}`).join(':')+'/json';
@@ -36,7 +36,7 @@ export function buildTomTomRouteUrl(key:string,points:Point[],avoid:Avoid[]=[],t
   params.set('routeType','fastest');params.set('travelMode','car');
   params.set('traffic','true');params.set('routeRepresentation','polyline');
   params.set('instructionsType','text');params.set('language',getLang()==='en'?'en-GB':'ru-RU');
-  params.set('maxAlternatives',!test&&points.length===2?'2':'0');
+  params.set('maxAlternatives',!test&&!automatic&&points.length===2?'2':'0');
   params.append('sectionType','lanes');
   for(const a of new Set(avoid))if(avoidMap[a])params.append('avoid',avoidMap[a]);
   return url.toString();
@@ -97,7 +97,7 @@ export function parseTomTomRoutes(raw:unknown,expectedLegs?:number):MapRouteResu
       // Intermediate arrival is a via point, not the final destination.
       const safeType=type==='arrive'&&offset<total-2?'continue':type;
       const streetName=string(s.street)|| (Array.isArray(s.roadNumbers)?s.roadNumbers.filter(x=>typeof x==='string').slice(0,3).join('/').slice(0,160):'');
-      steps.push({type:safeType,modifier,streetName,location:loc,cumDistanceM:offset,distanceMeters:0,label});
+      steps.push({type:safeType,modifier,streetName,location:loc,cumDistanceM:offset,...(number(s.travelTimeInSeconds)&&s.travelTimeInSeconds>=0&&s.travelTimeInSeconds<=summary.travelTimeInSeconds?{cumDurationMs:s.travelTimeInSeconds*1000}:{}),distanceMeters:0,label});
     }
     if(!valid||!steps.length)continue;
     // An arrival at the end must actually be supplied by the routing service.
@@ -128,9 +128,9 @@ export function parseTomTomRoutes(raw:unknown,expectedLegs?:number):MapRouteResu
 const empty=(status:TomTomStatus):TomTomResponse=>({status,routes:[]});
 /** No retries or persistent HTTP cache: each calculation consumes the user's quota.
  * A caller cancellation aborts the response body too. Raw errors/URLs never escape. */
-export async function requestTomTomRoutes(key:string,points:Point[],avoid:Avoid[]=[],external?:AbortSignal,test=false):Promise<TomTomResponse>{
+export async function requestTomTomRoutes(key:string,points:Point[],avoid:Avoid[]=[],external?:AbortSignal,test=false,automatic=false):Promise<TomTomResponse>{
   if(external?.aborted)return empty('aborted');
-  const url=buildTomTomRouteUrl(key,points,avoid,test);
+  const url=buildTomTomRouteUrl(key,points,avoid,test,automatic);
   if(!url)return empty('invalid-key');
   const controller=new AbortController();
   const abort=()=>controller.abort();

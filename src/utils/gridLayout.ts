@@ -168,6 +168,12 @@ export function computeHomeGridPlan(
   return { placed, overflow, usedSlots, fullWidgetId: null };
 }
 
+export const TAXI_DEFAULT_WIDGETS: readonly [WidgetId, WidgetId, WidgetId] = [
+  'media',
+  'clock_weather',
+  'speed_trip',
+];
+
 export function applyHomeLayoutPreset(
   layout: LauncherLayout,
   preset: HomeLayoutPreset,
@@ -176,7 +182,7 @@ export function applyHomeLayoutPreset(
     return {
       ...layout,
       homePreset: preset,
-      homeWidgets: ['media', 'clock_weather', 'speed_trip'],
+      homeWidgets: [...TAXI_DEFAULT_WIDGETS],
       widgetSizes: {
         ...layout.widgetSizes,
         media: 'column',

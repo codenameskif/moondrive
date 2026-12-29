@@ -164,8 +164,10 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
   }, []);
 
   const handlePickFiles = useCallback(() => {
+    const source = activeSource === 'usb' ? 'usb' : 'local';
+    try { if (getNativeBridge()?.pickNativeMusic?.(source)) return; } catch { /* browser/old bridge fallback */ }
     fileInputRef.current?.click();
-  }, []);
+  }, [activeSource]);
 
   const handleArtworkError = useCallback(() => {
     setArtworkError(true);

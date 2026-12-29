@@ -1,3 +1,4 @@
+import { hasLiveCacheStoragePressure } from './resourceBudget';
 import { deleteRoutingGraph } from '../navigation/graphStorage';
 import { addProtocol, type RequestParameters } from 'maplibre-gl';
 import { FileSource, PMTiles, Protocol } from 'pmtiles';
@@ -368,7 +369,7 @@ function safeCachePutResponse(
   body: ArrayBuffer | string,
   sourceHeaders: Headers,
 ): void {
-  if (typeof caches === 'undefined') return;
+  if (typeof caches === 'undefined' || (hasLiveCacheStoragePressure()&&cacheName===LIVE_TILE_CACHE_NAME)) return;
   const headers = new Headers();
   const contentType = sourceHeaders.get('content-type');
   if (contentType) headers.set('content-type', contentType);

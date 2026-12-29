@@ -1,3 +1,4 @@
+import { validDeviationObservation } from './experienceRouting';
 import { useHostForeground } from '../hooks/useHostForeground';
 import { matchRouteContinuously, type RouteProgressAnchor } from './routeContinuity';
 import { useRoadAssist } from './roadAssist';
@@ -56,6 +57,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   const progressAnchor = useRef<RouteProgressAnchor|null>(null);
   const lastProgressSave = useRef(0);
   const lastChecked = useRef('');
+  const lastDeviationAt=useRef(0);
   const requested = useRef(false);
   const lastTrack = useRef(gpsTrack);
   const unsaved = useRef(0);
@@ -86,14 +88,14 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   const hasOrigin = origin !== null;
   const requestRoute = useCallback(async (isReroute: boolean) => {
     const from = originRef.current, target = targetRef.current;
-    if (!from || !target || abortRef.current) return;
+    if (!foreground || !from || !target || abortRef.current) return;
     const controller = new AbortController();
     abortRef.current = controller;
     requested.current = true;
     if (isReroute) setRerouting(true);
     else setStatus('loading');
     let found: MapRouteResult[] = [];
-    try { found = await computeMapRoutes(from.lat, from.lng, target.lat, target.lng, { signal: controller.signal, offline: !online, waypoints: target.waypoints, avoid: target.avoid }); }
+    try { found = await computeMapRoutes(from.lat, from.lng, target.lat, target.lng, { signal: controller.signal, offline: !online, waypoints: target.waypoints, avoid: target.avoid, automatic:isReroute }); }
     catch { /* a failed provider must never replace a valid route */ }
     if (controller.signal.aborted || abortRef.current !== controller) return;
     abortRef.current = null;
@@ -106,17 +108,23 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
       setStatus('idle');
       if (!isReroute) setRevision(n => n+1);
     } else setStatus('failed');
-  }, [online]);
+  }, [online,foreground]);
   useEffect(() => {
-    if (!targetKey || activeRoute) return;
+    if(foreground)return;
+    abortRef.current?.abort();abortRef.current=null;requested.current=false;
+    offRoute.current=INITIAL_OFF_ROUTE_STATE;lastChecked.current='';lastDeviationAt.current=0;
+    setRerouting(false);setStatus(activeRoute?'idle':destination?'waiting':'idle');
+  },[foreground,activeRoute,destination]);
+  useEffect(() => {
+    if (!foreground || !targetKey || activeRoute) return;
     if (!hasOrigin) { setStatus('waiting'); return; }
     if (!requested.current) void requestRoute(false);
-  }, [targetKey, activeRoute, hasOrigin, retry, requestRoute]);
+  }, [targetKey, activeRoute, hasOrigin, retry, requestRoute,foreground]);
   useEffect(() => {
-    if (status !== 'failed' || !destination || activeRoute) return;
+    if (!foreground || status !== 'failed' || !destination || activeRoute) return;
     const timer = setTimeout(() => { requested.current = false; setRetry(n => n+1); }, 30_000);
     return () => clearTimeout(timer);
-  }, [status, destination, activeRoute, retry]);
+  }, [status, destination, activeRoute, retry,foreground]);
   useEffect(() => {
     if (online && status === 'failed') {
       if(activeRoute) void requestRoute(true);
@@ -175,16 +183,22 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
         try{localStorage.setItem(PROGRESS_KEY,JSON.stringify({key:routeFingerprint(activeRoute),index:snapIndex.current,at:Date.now()}));}catch{/* storage unavailable */}
       }
     }
-    if (!routeSnap || !hasFix || !destination || !activeRoute || !loadMapPreferences().autoReroute || abortRef.current) return;
+    if (!foreground||!routeSnap||!hasFix||!validDeviationObservation(fix.accuracyM,fix.fixAgeMs,speedKmh??fix.speedKmh)){
+      offRoute.current={...offRoute.current,strikes:0};lastChecked.current='';lastDeviationAt.current=0;return;
+    }
+    if (!destination || !activeRoute || !loadMapPreferences().autoReroute || abortRef.current) return;
+    const now=Date.now();
+    if(lastDeviationAt.current&&now-lastDeviationAt.current>15_000)offRoute.current={...offRoute.current,strikes:0};
     const key = `${fix.latitude},${fix.longitude}`;
     if (lastChecked.current === key) return;
-    lastChecked.current = key;
+    if(lastDeviationAt.current&&now-lastDeviationAt.current<750)return;
+    lastChecked.current = key;lastDeviationAt.current=now;
     const thresholdM = Math.max(65, (fix.accuracyM ?? 15) * 2);
     const result = evaluateOffRoute(offRoute.current, reverseHeading ? Math.max(routeSnap.distanceM,thresholdM+10) : routeSnap.distanceM, speedKmh ?? fix.speedKmh, Date.now(),
-      { thresholdM, severeM: Math.max(180, thresholdM*3), requiredStrikes: 3, cooldownMs: 30_000 });
+      { thresholdM, severeM: Math.max(220, thresholdM*4), requiredStrikes: 3, cooldownMs: activeRoute.provider==='tomtom'?60_000:30_000 });
     offRoute.current = result.nextState;
     if (result.shouldReroute) void requestRoute(true);
-  }, [routeSnap, reliableSnap, hasFix, destination, activeRoute, fix.latitude, fix.longitude, fix.accuracyM, fix.speedKmh, speedKmh, reverseHeading, requestRoute]);
+  }, [routeSnap, reliableSnap, hasFix, destination, activeRoute, fix.latitude, fix.longitude, fix.accuracyM, fix.speedKmh, speedKmh, reverseHeading, requestRoute,foreground,fix.fixAgeMs]);
   useEffect(() => {
     const flushProgress = () => {
       if (!activeRoute || activeRoute.provider==='tomtom' || !progressAnchor.current) return;

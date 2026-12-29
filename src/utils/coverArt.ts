@@ -180,6 +180,8 @@ export function getCachedCoverArt(
   return undefined;
 }
 
+export function trimCoverArtMemory(){ memoryCache.clear(); }
+
 export function clearCoverArtCache() {
   memoryCache.clear();
   inFlightRequests.clear();

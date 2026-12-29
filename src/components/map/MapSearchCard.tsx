@@ -13,11 +13,13 @@ import {
 } from 'lucide-react';
 import { FuelSolid, MapPinSolid } from '../icons/SolidIcons';
 import { t } from '../../utils/i18n';
-import type {
-  MapPlaceResult,
-  MapShortcutItem,
-  RecentDestinationItem,
+import {
+  formatRouteDistance,
+  type MapPlaceResult,
+  type MapShortcutItem,
+  type RecentDestinationItem,
 } from '../../utils/mapRouting';
+import { haversineDistanceMeters } from '../../utils/osmRoadData';
 import { getShortcutDisplayLabel } from './mapViewHelpers';
 
 const POI_VISUALS: Record<
@@ -69,6 +71,8 @@ export interface MapSearchCardProps {
   searchResults: MapPlaceResult[];
   recentDestinations: RecentDestinationItem[];
   poiShortcuts: MapShortcutItem[];
+  originLat?: number | null;
+  originLng?: number | null;
   weatherTemp?: string | null;
   weatherTitle?: string;
   weatherIcon?: React.ReactNode;
@@ -93,6 +97,8 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
   searchResults,
   recentDestinations,
   poiShortcuts,
+  originLat = null,
+  originLng = null,
   weatherTemp,
   weatherTitle,
   weatherIcon,
@@ -116,6 +122,25 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
   const showQuickSection = searchFocused && !trimmedQuery;
   const isExpanded = showQuickSection || showResults;
   const isUp = expandDirection === 'up';
+  const hasOrigin =
+    typeof originLat === 'number' &&
+    typeof originLng === 'number' &&
+    Number.isFinite(originLat) &&
+    Number.isFinite(originLng);
+  const formatPlaceDistance = (place: MapPlaceResult | RecentDestinationItem): string | null => {
+    const explicitDist =
+      'distanceM' in place && typeof place.distanceM === 'number' && Number.isFinite(place.distanceM)
+        ? place.distanceM
+        : null;
+    const dist =
+      explicitDist !== null
+        ? explicitDist
+        : hasOrigin
+          ? haversineDistanceMeters(originLat, originLng, place.lat, place.lng)
+          : null;
+    if (dist === null || !Number.isFinite(dist) || dist < 0) return null;
+    return formatRouteDistance(Math.max(10, dist));
+  };
 
   return (
     <div
@@ -262,38 +287,46 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
                   {t('Очистить')}
                 </button>
               </div>
-              {recentDestinations.map((place, idx) => (
-                <div
-                  key={`recent-${place.lat}-${place.lng}-${idx}`}
-                  className="flex items-center gap-1 rounded-2xl hover:bg-zinc-100 dark:hover:bg-white/7 transition-colors"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelectPlace(place)}
-                    className="flex-1 min-w-0 min-h-[46px] px-2.5 py-2 flex items-start gap-2.5 text-left cursor-pointer"
+              {recentDestinations.map((place, idx) => {
+                const distanceLabel = formatPlaceDistance(place);
+                return (
+                  <div
+                    key={`recent-${place.lat}-${place.lng}-${idx}`}
+                    className="flex items-center gap-1 rounded-2xl hover:bg-zinc-100 dark:hover:bg-white/7 transition-colors"
                   >
-                    <Clock className="w-4 h-4 mt-0.5 text-zinc-500 dark:text-[#B0B5BE] shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-zinc-900 dark:text-[#F4F2ED] truncate">
-                        {place.name}
-                      </div>
-                      {place.address && (
-                        <div className="text-xs text-zinc-500 dark:text-[#B0B5BE] truncate">
-                          {place.address}
+                    <button
+                      type="button"
+                      onClick={() => onSelectPlace(place)}
+                      className="flex-1 min-w-0 min-h-[46px] px-2.5 py-2 flex items-start gap-2.5 text-left cursor-pointer"
+                    >
+                      <Clock className="w-4 h-4 mt-0.5 text-zinc-500 dark:text-[#B0B5BE] shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold text-zinc-900 dark:text-[#F4F2ED] truncate">
+                          {place.name}
                         </div>
+                        {place.address && (
+                          <div className="text-xs text-zinc-500 dark:text-[#B0B5BE] truncate">
+                            {place.address}
+                          </div>
+                        )}
+                      </div>
+                      {distanceLabel && (
+                        <span className="font-mono-tabular text-xs font-semibold text-zinc-500 dark:text-[#B0B5BE] shrink-0 whitespace-nowrap pt-0.5">
+                          {distanceLabel}
+                        </span>
                       )}
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveRecent(place.lat, place.lng)}
-                    aria-label={t('Удалить из истории')}
-                    className="w-9 h-9 mr-1 rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 dark:text-[#B0B5BE] dark:hover:text-[#F4F2ED] dark:hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveRecent(place.lat, place.lng)}
+                      aria-label={t('Удалить из истории')}
+                      className="w-9 h-9 mr-1 rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 dark:text-[#B0B5BE] dark:hover:text-[#F4F2ED] dark:hover:bg-white/10 cursor-pointer shrink-0 transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -309,26 +342,34 @@ export const MapSearchCard: React.FC<MapSearchCardProps> = ({
                 {t('Ничего не найдено')}
               </div>
             ) : (
-              searchResults.map((place, idx) => (
-                <button
-                  key={`${place.lat}-${place.lng}-${idx}`}
-                  type="button"
-                  onClick={() => onSelectPlace(place)}
-                  className="w-full min-h-[48px] px-2.5 py-2 rounded-2xl flex items-start gap-2.5 text-left hover:bg-zinc-100 dark:hover:bg-white/8 transition-colors cursor-pointer"
-                >
-                  <MapPinSolid className="w-4 h-4 mt-0.5 text-[var(--accent-color)] shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-zinc-900 dark:text-[#F4F2ED] truncate">
-                      {place.name}
-                    </div>
-                    {place.address && (
-                      <div className="text-xs text-zinc-500 dark:text-[#B0B5BE] truncate">
-                        {place.address}
+              searchResults.map((place, idx) => {
+                const distanceLabel = formatPlaceDistance(place);
+                return (
+                  <button
+                    key={`${place.lat}-${place.lng}-${idx}`}
+                    type="button"
+                    onClick={() => onSelectPlace(place)}
+                    className="w-full min-h-[48px] px-2.5 py-2 rounded-2xl flex items-start gap-2.5 text-left hover:bg-zinc-100 dark:hover:bg-white/8 transition-colors cursor-pointer"
+                  >
+                    <MapPinSolid className="w-4 h-4 mt-0.5 text-[var(--accent-color)] shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold text-zinc-900 dark:text-[#F4F2ED] truncate">
+                        {place.name}
                       </div>
+                      {place.address && (
+                        <div className="text-xs text-zinc-500 dark:text-[#B0B5BE] truncate">
+                          {place.address}
+                        </div>
+                      )}
+                    </div>
+                    {distanceLabel && (
+                      <span className="font-mono-tabular text-xs font-semibold text-zinc-500 dark:text-[#B0B5BE] shrink-0 whitespace-nowrap pt-0.5">
+                        {distanceLabel}
+                      </span>
                     )}
-                  </div>
-                </button>
-              ))
+                  </button>
+                );
+              })
             )}
           </div>
         </div>

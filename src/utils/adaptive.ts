@@ -7,6 +7,8 @@ export interface DevicePerformanceInfo {
   availableRamMb?: number;
   lowRam?: boolean;
   lowMemory?: boolean;
+  thermalStatus?:number;
+  freeStorageMb?:number;
   cpuCores?: number;
   webViewVersion?: string;
   manufacturer?: string;
@@ -29,9 +31,9 @@ export function sanitizePerformanceMode(value: unknown): PerformanceMode {
   return PERFORMANCE_MODES.includes(value as PerformanceMode) ? value as PerformanceMode : 'adaptive';
 }
 export function hardwareCeiling(device: DevicePerformanceInfo, web: WebFeatures): EffectivePerformance {
-  if (device.lowRam || device.lowMemory || (device.totalRamMb && device.totalRamMb <= 1800) ||
+  if ((device.thermalStatus??0)>=3 || device.lowRam || device.lowMemory || (device.totalRamMb && device.totalRamMb <= 1800) ||
       !web.bigInt || !web.cssGrid || web.webgl === false) return 'lite';
-  if ((device.totalRamMb && device.totalRamMb < 3800) || (device.cpuCores && device.cpuCores <= 4) ||
+  if ((device.thermalStatus??0)>=2 || (device.totalRamMb && device.totalRamMb < 3800) || (device.cpuCores && device.cpuCores <= 4) ||
       (device.sdkInt && device.sdkInt <= 27)) return 'balanced';
   // Missing native measurements do not imply a powerful device.
   return device.totalRamMb && device.totalRamMb >= 3800 && device.cpuCores && device.cpuCores > 4 ? 'ultra' : 'balanced';
@@ -40,11 +42,11 @@ const order: EffectivePerformance[] = ['lite','balanced','ultra'];
 const cap = (mode:EffectivePerformance, limit:EffectivePerformance) => order[Math.min(order.indexOf(mode),order.indexOf(limit))];
 export function initialAdaptiveState(mode:PerformanceMode, device:DevicePerformanceInfo, web:WebFeatures):AdaptiveState {
   // Manual profiles remain selectable; old unsupported WebView features are always guarded separately.
-  const effective = device.lowMemory ? 'lite' : mode==='adaptive' ? cap('balanced',hardwareCeiling(device,web)) : mode;
+  const effective = device.lowMemory || (device.thermalStatus??0)>=3 ? 'lite' : mode==='adaptive' ? cap('balanced',hardwareCeiling(device,web)) : mode;
   return {effective,slowStreak:0,fastStreak:0};
 }
 export function advanceAdaptiveState(state:AdaptiveState, mode:PerformanceMode, device:DevicePerformanceInfo, web:WebFeatures, sample:AdaptiveSample):AdaptiveState {
-  if(device.lowMemory) return {effective:'lite',slowStreak:0,fastStreak:0};
+  if(device.lowMemory||(device.thermalStatus??0)>=3) return {effective:'lite',slowStreak:0,fastStreak:0};
   if(mode!=='adaptive') return {effective:mode,slowStreak:0,fastStreak:0};
   const ceiling=hardwareCeiling(device,web);
   const current=cap(state.effective,ceiling);
@@ -90,6 +92,6 @@ export function normalizeDevicePerformance(raw:unknown):DevicePerformanceInfo {
   const bounded=(v:unknown,min:number,max:number)=>typeof v==='number' && Number.isFinite(v)&&v>=min&&v<=max?Math.round(v):undefined;
   const str=(v:unknown)=>typeof v==='string'?v.slice(0,100):undefined;
   return {sdkInt:bounded(o.sdkInt,1,150),totalRamMb:bounded(o.totalRamMb,128,262144),availableRamMb:bounded(o.availableRamMb,0,262144),
-    cpuCores:bounded(o.cpuCores,1,256),lowRam:typeof o.lowRam==='boolean'?o.lowRam:undefined,lowMemory:typeof o.lowMemory==='boolean'?o.lowMemory:undefined,
+    thermalStatus:bounded(o.thermalStatus,0,6),freeStorageMb:bounded(o.freeStorageMb,0,10_000_000),cpuCores:bounded(o.cpuCores,1,256),lowRam:typeof o.lowRam==='boolean'?o.lowRam:undefined,lowMemory:typeof o.lowMemory==='boolean'?o.lowMemory:undefined,
     webViewVersion:str(o.webViewVersion),manufacturer:str(o.manufacturer),model:str(o.model)};
 }

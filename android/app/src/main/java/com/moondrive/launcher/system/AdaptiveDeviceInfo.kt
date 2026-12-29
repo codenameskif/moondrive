@@ -3,6 +3,8 @@ package com.moondrive.launcher.system
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
+import android.os.PowerManager
+import android.os.StatFs
 import androidx.webkit.WebViewCompat
 import org.json.JSONObject
 
@@ -18,6 +20,10 @@ object AdaptiveDeviceInfo {
             put("manufacturer", Build.MANUFACTURER.orEmpty())
             put("model", Build.MODEL.orEmpty())
             put("cpuCores", Runtime.getRuntime().availableProcessors())
+            runCatching { put("freeStorageMb",StatFs(context.filesDir.absolutePath).availableBytes/1048576L) }
+            if (Build.VERSION.SDK_INT >= 29) {
+                runCatching { (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.let { put("thermalStatus",it.currentThermalStatus) } }
+            }
             if (webView != null) put("webViewVersion", webView)
             if (am != null) put("lowRam", am.isLowRamDevice)
             if (hasMemory) {

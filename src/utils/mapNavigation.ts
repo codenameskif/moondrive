@@ -1,3 +1,4 @@
+import { remainingRouteDuration } from '../navigation/experienceRouting';
 import type { NavigationRouteOptions } from './mapRouting';
 import {
   shortestAngleDelta,
@@ -437,7 +438,7 @@ export function computeActiveGuidance(
       : 0;
   const scaledProgressM = ratio * totalRouteDist;
   const remainingDistanceM = Math.max(0, totalRouteDist - scaledProgressM);
-  const remainingDurationMs = Math.max(0, route.durationMillis * (1 - ratio));
+  const remainingDurationMs = remainingRouteDuration(route, scaledProgressM);
   const progressPct = Math.round(ratio * 1000) / 10;
   const arrived = remainingDistanceM <= 35;
 
@@ -914,6 +915,7 @@ function sanitizePersistedManeuver(raw: unknown): RouteManeuver | null {
     ...(typeof m.cumDistanceM === 'number' && Number.isFinite(m.cumDistanceM)
       ? { cumDistanceM: Math.max(0, Math.round(m.cumDistanceM)) }
       : {}),
+    ...(typeof m.cumDurationMs==='number'&&Number.isFinite(m.cumDurationMs)&&m.cumDurationMs>=0?{cumDurationMs:Math.round(m.cumDurationMs)}:{}),
     ...(location ? { location } : {}),
     ...(cleanLanes(m.lanes) ? {lanes:cleanLanes(m.lanes)} : {}),
     label: m.label,

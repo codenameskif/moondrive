@@ -140,14 +140,14 @@ describe('HomeView widget switching UI', () => {
 
   it('expands a widget from bottom-row grid to full screen and collapses back', () => {
     const onExpandChange = vi.fn();
-    render(<StatefulHomeHarness preset="bottom-row" onExpandChange={onExpandChange} />);
+    const { container } = render(
+      <StatefulHomeHarness preset="bottom-row" onExpandChange={onExpandChange} />,
+    );
 
-    const expandButtons = screen.getAllByRole('button', {
-      name: 'Развернуть виджет на весь экран',
-    });
-    expect(expandButtons).toHaveLength(3);
+    const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-widget-slot]'));
+    expect(cards).toHaveLength(3);
 
-    fireEvent.click(expandButtons[0]);
+    fireEvent.click(cards[0]);
     expect(onExpandChange).toHaveBeenCalledTimes(1);
     expect(onExpandChange.mock.calls[0][0]).not.toBeNull();
 
@@ -155,15 +155,9 @@ describe('HomeView widget switching UI', () => {
       name: 'Вернуть виджет в сетку',
     });
     expect(collapseBtn).toBeInTheDocument();
-    expect(
-      screen.queryAllByRole('button', { name: 'Развернуть виджет на весь экран' }),
-    ).toHaveLength(0);
-
     fireEvent.click(collapseBtn);
     expect(onExpandChange).toHaveBeenLastCalledWith(null);
-    expect(
-      screen.getAllByRole('button', { name: 'Развернуть виджет на весь экран' }),
-    ).toHaveLength(3);
+    expect(container.querySelectorAll('[data-widget-slot]')).toHaveLength(3);
   });
 
   it('cycles between different widgets across grid presets', () => {
@@ -173,7 +167,7 @@ describe('HomeView widget switching UI', () => {
       homeWidgets: ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip'],
     });
 
-    render(
+    const { container } = render(
       <HomeView
         {...props}
         expandedWidget={null}
@@ -181,14 +175,12 @@ describe('HomeView widget switching UI', () => {
       />,
     );
 
-    const expandButtons = screen.getAllByRole('button', {
-      name: 'Развернуть виджет на весь экран',
-    });
-    expect(expandButtons.length).toBeGreaterThanOrEqual(3);
+    const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-widget-slot]'));
+    expect(cards.length).toBeGreaterThanOrEqual(3);
 
-    fireEvent.click(expandButtons[0]);
-    fireEvent.click(expandButtons[1]);
-    fireEvent.click(expandButtons[2]);
+    fireEvent.click(cards[0]);
+    fireEvent.click(cards[1]);
+    fireEvent.click(cards[2]);
 
     expect(onToggleExpandWidget).toHaveBeenCalledTimes(3);
     const toggledIds = onToggleExpandWidget.mock.calls.map((c) => c[0]);

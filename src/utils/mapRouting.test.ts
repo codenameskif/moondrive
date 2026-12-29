@@ -49,6 +49,8 @@ describe('searchMapPlaces proximity bounds', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const url = new URL(String(fetchMock.mock.calls[0][0]));
     expect(url.hostname).toBe('photon.komoot.io');
+    expect(url.searchParams.get('lang')).toBeNull();
+    expect(url.searchParams.get('limit')).toBe('15');
     expect(url.searchParams.get('bbox')).toBeTruthy();
     expect(results[0].name).toBe('Helios');
     expect(results[1].name).toBe('АЗС Москва');

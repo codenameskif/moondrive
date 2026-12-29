@@ -370,6 +370,11 @@ class LocalTelemetryDb(context: Context) :
         return try {
             val db = writableDatabase
             val bytesBefore = totalStorageBytes()
+            // Explicit maintenance validates the DB first; never auto-delete a corrupt user store.
+            if (force) {
+                val integrity = db.rawQuery("PRAGMA quick_check(1)",null).use { c -> c.moveToFirst() && c.getString(0) == "ok" }
+                if (!integrity) return@synchronized errorJson("SQLite integrity check failed", "SQLITE_INTEGRITY")
+            }
             val deletedExpired = db.delete(
                 TABLE_MAP_CACHE,
                 "expires_at IS NOT NULL AND expires_at > 0 AND expires_at <= ?",
@@ -390,7 +395,8 @@ class LocalTelemetryDb(context: Context) :
                     ))
 
             var vacuumed = false
-            if (shouldVacuum && !db.inTransaction()) {
+            val available = runCatching { android.os.StatFs(dbFile.parentFile?.absolutePath ?: dbFile.absolutePath).availableBytes }.getOrDefault(0L)
+            if (shouldVacuum && !db.inTransaction() && available > bytesBefore*2 + 64L*1024*1024) {
                 try {
                     db.execSQL("VACUUM")
                     vacuumed = true

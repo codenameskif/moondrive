@@ -28,6 +28,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.moondrive.launcher.media.NativeMediaController
+import com.moondrive.launcher.media.NativeMusicLibrary
+import com.moondrive.launcher.media.NativeMusicPlayer
 import com.moondrive.launcher.obd.BleTpmsManager
 import com.moondrive.launcher.obd.ObdConnectionManager
 import com.moondrive.launcher.system.AnrTelemetryStore
@@ -67,6 +69,9 @@ class MoonDriveJsBridge(
     private val obdManager: ObdConnectionManager,
     private val bleTpmsManager: BleTpmsManager? = null,
     private val mediaController: NativeMediaController,
+    private val musicLibrary: NativeMusicLibrary,
+    private val musicPlayer: NativeMusicPlayer,
+    private val onPickMusic: (String) -> Unit,
     private val locationController: NativeLocationController,
     private val phoneController: NativePhoneController,
     private val eventDispatcher: NativeEventDispatcher,
@@ -93,6 +98,39 @@ class MoonDriveJsBridge(
     private val appIconCache = AppIconLruCache(APP_ICON_CACHE_MAX_ENTRIES)
     private val localDb by lazy { LocalTelemetryDb(appContext) }
     private val tomTomCredential by lazy { TomTomCredentialStore(appContext) }
+
+    @JavascriptInterface
+    fun pickNativeMusic(source: String?): Boolean {
+        val selected = source ?: return false
+        if (selected != "local" && selected != "usb") return false
+        return runIfTrustedOnMain { onPickMusic(selected) }
+    }
+
+    @JavascriptInterface
+    fun getNativeMusicPage(offset: Int, size: Int): String =
+        if (isCallerTrusted()) musicLibrary.page(offset,size) else "{}"
+
+    @JavascriptInterface
+    fun getNativeMusicState(): String = if (isCallerTrusted()) musicPlayer.state() else "{}"
+
+    @JavascriptInterface
+    fun getNativeMusicProgress(): String = if (isCallerTrusted()) musicPlayer.progress() else "{}"
+
+    @JavascriptInterface
+    fun getNativeMusicResume(): String = if (isCallerTrusted()) musicPlayer.resume() else "{}"
+
+    @JavascriptInterface
+    fun nativeMusicCommand(action: String?, id: String?, seconds: Double, play: Boolean): Boolean {
+        if (!isCallerTrusted() || action == null || !seconds.isFinite()) return false
+        if ((action == "select" && play || action == "play") && mediaController.getExternalMediaStateJson().optBoolean("isPlaying",false)) {
+            mediaController.mediaControl("pause", null)
+        }
+        return musicPlayer.command(action,id.orEmpty(),seconds,play)
+    }
+
+    @JavascriptInterface
+    fun configureNativeMusic(gain: Double, balance: Double, bands: String?, repeat: Boolean, shuffle: Boolean): Boolean =
+        isCallerTrusted() && bands != null && musicPlayer.configure(gain,balance,bands,repeat,shuffle)
 
     @JavascriptInterface
     fun getTomTomApiKey(): String {

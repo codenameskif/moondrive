@@ -1,5 +1,6 @@
 import { computeCockpitPlan, type CockpitPlacement } from '../../utils/cockpit';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { FmPreset } from '../../hooks/useAudioEngine';
 import type { SpeedVolumeStatus } from '../../utils/speedVolume';
 import type { WeatherData } from '../../hooks/useWeather';
@@ -43,7 +44,7 @@ import type {
   ExternalMediaSessionState,
   InstalledAndroidApp,
 } from '../../types/nativeBridge';
-import { computeHomeGridPlan } from '../../utils/gridLayout';
+import { computeHomeGridPlan, TAXI_DEFAULT_WIDGETS } from '../../utils/gridLayout';
 import type { ScreenFormFactor } from '../../utils/screenLayout';
 import { LauncherBackground } from '../LauncherBackground';
 import { WidgetPickerModal } from '../modals/WidgetPickerModal';
@@ -68,7 +69,7 @@ import { VehicleHealthWidget } from '../widgets/VehicleHealthWidget';
 import { VehicleMetricsWidget } from '../widgets/VehicleMetricsWidget';
 import { VehicleTpmsWidget } from '../widgets/VehicleTpmsWidget';
 import { WeatherWidget } from '../widgets/WeatherWidget';
-import { Check, Gauge, MapPin, Navigation, Pencil, Phone, Replace } from 'lucide-react';
+import { Check, Gauge, MapPin, Navigation, Pencil, Replace, Smile, X } from 'lucide-react';
 import { WIDGET_CATALOG } from '../../data/defaults';
 import { collectDetectedProblems } from '../../utils/driverBriefing';
 import {
@@ -326,12 +327,22 @@ export const HomeView = React.memo<HomeViewProps>(({
 
   const launchActive = animateLaunchOnMount && !launchSettled && !reduceMotion;
 
+  const isTaxiLayoutLocked = !cockpitPlacements && layout.homePreset === 'three-columns';
+  const canEditWidgets = Boolean(onReplaceWidget && !isTaxiLayoutLocked);
   const defaultPresetSize: WidgetSize =
     layout.homePreset === 'three-columns' ? 'column' : 'compact';
+  const baseWidgets: WidgetId[] = isTaxiLayoutLocked
+    ? [...TAXI_DEFAULT_WIDGETS]
+    : layout.homeWidgets;
   const baseSizes = (Object.keys(layout.widgetSizes) as WidgetId[]).reduce(
     (acc, widgetId) => {
       const sz = layout.widgetSizes[widgetId];
-      acc[widgetId] = sz === 'full' ? defaultPresetSize : sz;
+      acc[widgetId] =
+        isTaxiLayoutLocked && (TAXI_DEFAULT_WIDGETS as readonly WidgetId[]).includes(widgetId)
+          ? 'column'
+          : sz === 'full'
+            ? defaultPresetSize
+            : sz;
       return acc;
     },
     { ...layout.widgetSizes } as Record<WidgetId, WidgetSize>,
@@ -339,11 +350,17 @@ export const HomeView = React.memo<HomeViewProps>(({
   const effectiveSizes: Record<WidgetId, WidgetSize> = expandedWidget
     ? { ...baseSizes, [expandedWidget]: 'full' }
     : baseSizes;
+  const effectiveWidgets: WidgetId[] =
+    expandedWidget && !baseWidgets.includes(expandedWidget)
+      ? [...baseWidgets, expandedWidget]
+      : baseWidgets;
 
-  const plan = cockpitPlacements ? computeCockpitPlan(cockpitPlacements, expandedWidget) : computeHomeGridPlan(layout.homeWidgets, effectiveSizes, layout.homePreset);
+  const plan = cockpitPlacements
+    ? computeCockpitPlan(cockpitPlacements, expandedWidget)
+    : computeHomeGridPlan(effectiveWidgets, effectiveSizes, layout.homePreset);
   const widgetStyle: HomeWidgetStyle = layout.homeWidgetStyle ?? 'compact';
   const isExpandedStyle = widgetStyle === 'expanded';
-  const activeScenarioId = detectActiveHomeScenario(layout.homePreset, layout.homeWidgets);
+  const activeScenarioId = detectActiveHomeScenario(layout.homePreset, baseWidgets);
   const detectedProblems = useMemo(
     () =>
       collectDetectedProblems({
@@ -375,7 +392,11 @@ export const HomeView = React.memo<HomeViewProps>(({
 
   const [isEditingWidgets, setIsEditingWidgets] = useState(false);
   const [editingTaxiBanner, setEditingTaxiBanner] = useState(false);
+  const [showTaxiBannerFull, setShowTaxiBannerFull] = useState(false);
   const [taxiBannerDraft, setTaxiBannerDraft] = useState('');
+  const taxiBannerHoldTimerRef = useRef<number | null>(null);
+  const taxiBannerHoldOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const taxiBannerSuppressClickRef = useRef(false);
   const [pickerTargetId, setPickerTargetId] = useState<WidgetId | null>(null);
   const [pressingWidgetId, setPressingWidgetId] = useState<WidgetId | null>(null);
   const [hoveredWidgetId, setHoveredWidgetId] = useState<WidgetId | null>(null);
@@ -469,11 +490,11 @@ export const HomeView = React.memo<HomeViewProps>(({
   );
 
   useEffect(() => {
-    if (plan.fullWidgetId || !onReplaceWidget) {
+    if (plan.fullWidgetId || !canEditWidgets) {
       resetDragState();
       setIsEditingWidgets(false);
     }
-  }, [plan.fullWidgetId, onReplaceWidget]);
+  }, [plan.fullWidgetId, canEditWidgets]);
 
   useEffect(() => {
     if (!isEditingWidgets || pickerTargetId !== null) return;
@@ -529,7 +550,7 @@ export const HomeView = React.memo<HomeViewProps>(({
     id: WidgetId,
     size: WidgetSize,
   ) => {
-    if (!onReplaceWidget || size === 'full' || e.button !== 0) return;
+    if (!canEditWidgets || size === 'full' || e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (
       target?.closest(
@@ -705,8 +726,22 @@ export const HomeView = React.memo<HomeViewProps>(({
     }
   };
 
+  const handleWidgetCardClick = (e: React.MouseEvent<HTMLDivElement>, id: WidgetId, size: WidgetSize) => {
+    if (size === 'full' || showWidgetEditControls || draggingWidgetId !== null) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        'button, a, input, select, textarea, [role="button"], [role="slider"], [data-widget-edit-control="true"], [data-taxi-timer-card="true"]',
+      )
+    ) {
+      return;
+    }
+    if (typeof window !== 'undefined' && window.getSelection?.()?.toString()) return;
+    onToggleExpandWidget(id);
+  };
+
   const handleWidgetContextMenu = (e: React.MouseEvent<HTMLDivElement>, size: WidgetSize) => {
-    if (!onReplaceWidget || size === 'full') return;
+    if (!canEditWidgets || size === 'full') return;
     e.preventDefault();
   };
 
@@ -758,11 +793,59 @@ export const HomeView = React.memo<HomeViewProps>(({
     /\d{3,}/.test(taxiBannerText) &&
     /^[+\d\s\-()]+$/.test(taxiBannerText);
 
+  const taxiBannerDisplay = useMemo(() => {
+    if (!taxiBannerText || !isTaxiBannerPhone) return taxiBannerText;
+    const digits = taxiBannerText.replace(/\D/g, '');
+    const hasPlus = taxiBannerText.startsWith('+');
+    if (digits.length === 11 && (digits.startsWith('7') || digits.startsWith('8'))) {
+      const prefix = digits.startsWith('8') && !hasPlus ? '8' : '+7';
+      return `${prefix} ${digits.slice(1, 4)} ${digits.slice(4, 7)} ${digits.slice(7, 9)} ${digits.slice(9, 11)}`;
+    }
+    if (digits.length === 10) {
+      return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6, 8)} ${digits.slice(8, 10)}`;
+    }
+    return taxiBannerText.replace(/\s+/g, ' ').trim();
+  }, [taxiBannerText, isTaxiBannerPhone]);
+
+  const clearTaxiBannerHold = () => {
+    if (taxiBannerHoldTimerRef.current !== null) {
+      window.clearTimeout(taxiBannerHoldTimerRef.current);
+      taxiBannerHoldTimerRef.current = null;
+    }
+    taxiBannerHoldOriginRef.current = null;
+  };
+
+  const openTaxiBannerEditor = () => {
+    clearTaxiBannerHold();
+    setShowTaxiBannerFull(false);
+    setTaxiBannerDraft(taxiBannerText);
+    setEditingTaxiBanner(true);
+  };
+
+  useEffect(() => {
+    return () => clearTaxiBannerHold();
+  }, []);
+
   useEffect(() => {
     if (!isTaxiPreset && editingTaxiBanner) {
       setEditingTaxiBanner(false);
     }
-  }, [isTaxiPreset, editingTaxiBanner]);
+    if ((!isTaxiPreset || !taxiBannerText || editingTaxiBanner) && showTaxiBannerFull) {
+      setShowTaxiBannerFull(false);
+    }
+  }, [isTaxiPreset, editingTaxiBanner, taxiBannerText, showTaxiBannerFull]);
+
+  useEffect(() => {
+    if (!showTaxiBannerFull) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setShowTaxiBannerFull(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showTaxiBannerFull]);
 
   const commitTaxiBanner = () => {
     const next = taxiBannerDraft.replace(/[\r\n]+/g, ' ').trim().slice(0, 80);
@@ -871,6 +954,11 @@ export const HomeView = React.memo<HomeViewProps>(({
             fatigueStatus={fatigueStatus}
             onMarkRested={onMarkRested}
             onCycleSize={onCycleSize}
+            onOpenParking={
+              showWidgetEditControls || draggingWidgetId !== null
+                ? undefined
+                : () => onToggleExpandWidget('parking')
+            }
             taxiMode={isTaxiPreset}
             tempUnit={tempUnit}
           />
@@ -1179,7 +1267,7 @@ export const HomeView = React.memo<HomeViewProps>(({
     return `min-h-0 min-w-0 h-full ${COL_START_CLASS[item.colStart]} ${COL_SPAN_CLASS[item.colSpan]} ${ROW_START_CLASS[item.rowStart]} ${ROW_SPAN_CLASS[item.rowSpan]}`;
   };
 
-  const showWidgetEditControls = Boolean(isEditingWidgets && !hasFullWidget && onReplaceWidget);
+  const showWidgetEditControls = Boolean(isEditingWidgets && !hasFullWidget && canEditWidgets);
   const hasScrollableWeather = !showWidgetEditControls && plan.placed.some(item => item.id === 'clock_weather' && item.size === 'column');
 
   const editControlSurfaceClass =
@@ -1397,7 +1485,7 @@ export const HomeView = React.memo<HomeViewProps>(({
                   e.preventDefault();
                   commitTaxiBanner();
                 }}
-                className="flex w-full max-w-2xl items-center justify-center gap-2.5"
+                className="flex w-full max-w-3xl items-center justify-start gap-2.5"
               >
                 <input
                   type="text"
@@ -1414,7 +1502,7 @@ export const HomeView = React.memo<HomeViewProps>(({
                   autoFocus
                   aria-label={t('Текст или номер на плашке')}
                   placeholder={t('+7 999 000-00-00 или название')}
-                  className="min-w-0 flex-1 rounded-xl border border-zinc-900/15 bg-zinc-100/90 px-4 py-2 text-center text-lg sm:text-xl font-semibold text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent-color)] dark:border-white/15 dark:bg-white/10 dark:text-white dark:placeholder:text-white/40"
+                  className="min-w-0 flex-1 rounded-xl border border-zinc-900/15 bg-zinc-100/90 px-4 py-2 text-left text-2xl sm:text-3xl lg:text-4xl font-bold text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent-color)] dark:border-white/15 dark:bg-white/10 dark:text-white dark:placeholder:text-white/40"
                 />
                 <button
                   type="submit"
@@ -1433,33 +1521,68 @@ export const HomeView = React.memo<HomeViewProps>(({
               <>
                 <button
                   type="button"
-                  onClick={() => {
-                    setTaxiBannerDraft(taxiBannerText);
-                    setEditingTaxiBanner(true);
+                  onPointerDown={(e) => {
+                    if (!taxiBannerText) return;
+                    if (e.pointerType === 'mouse' && e.button !== 0) return;
+                    clearTaxiBannerHold();
+                    taxiBannerSuppressClickRef.current = false;
+                    taxiBannerHoldOriginRef.current = { x: e.clientX, y: e.clientY };
+                    taxiBannerHoldTimerRef.current = window.setTimeout(() => {
+                      taxiBannerHoldTimerRef.current = null;
+                      taxiBannerHoldOriginRef.current = null;
+                      taxiBannerSuppressClickRef.current = true;
+                      openTaxiBannerEditor();
+                    }, 550);
                   }}
-                  aria-label={t('Редактировать плашку')}
-                  className="flex min-w-0 flex-1 items-center justify-center gap-3 py-0.5 text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-color)] rounded-xl"
+                  onPointerMove={(e) => {
+                    const origin = taxiBannerHoldOriginRef.current;
+                    if (!origin) return;
+                    if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 10) {
+                      clearTaxiBannerHold();
+                    }
+                  }}
+                  onPointerUp={clearTaxiBannerHold}
+                  onPointerCancel={clearTaxiBannerHold}
+                  onPointerLeave={clearTaxiBannerHold}
+                  onContextMenu={(e) => {
+                    if (taxiBannerText) e.preventDefault();
+                  }}
+                  onClick={() => {
+                    if (taxiBannerSuppressClickRef.current) {
+                      taxiBannerSuppressClickRef.current = false;
+                      return;
+                    }
+                    if (!taxiBannerText) {
+                      openTaxiBannerEditor();
+                      return;
+                    }
+                    setShowTaxiBannerFull(true);
+                  }}
+                  aria-label={taxiBannerText ? t('Показать на весь экран') : t('Редактировать плашку')}
+                  className="flex min-w-0 flex-1 items-center justify-start gap-3.5 py-0 text-left cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[var(--accent-color)] rounded-xl"
                 >
-                  {isTaxiBannerPhone && (
-                    <Phone
-                      className="h-5 w-5 sm:h-6 sm:w-6 shrink-0"
-                      style={{ color: 'var(--accent-color)' }}
+                  {(isTaxiBannerPhone || !taxiBannerText) && (
+                    <Smile
+                      className={`shrink-0 ${
+                        taxiBannerText
+                          ? 'h-7 w-7 sm:h-8 sm:w-8 lg:h-10 lg:w-10'
+                          : 'h-6 w-6 sm:h-7 sm:w-7 text-zinc-400/75 dark:text-white/40'
+                      }`}
+                      style={taxiBannerText ? { color: 'var(--accent-color)' } : undefined}
                       aria-hidden="true"
                     />
                   )}
                   <span
-                    className={`truncate font-semibold tracking-tight ${
+                    className={`truncate ${
                       taxiBannerText
-                        ? 'text-xl sm:text-2xl lg:text-[28px] leading-tight text-zinc-900 dark:text-white tabular-nums'
-                        : 'text-base sm:text-lg text-zinc-400 dark:text-white/40'
+                        ? isTaxiBannerPhone
+                          ? 'text-4xl sm:text-[46px] lg:text-[54px] font-bold leading-none text-zinc-950 dark:text-white font-mono-tabular tabular-nums tracking-[0.02em]'
+                          : 'text-4xl sm:text-[46px] lg:text-[54px] font-bold leading-none text-zinc-950 dark:text-white tracking-tight'
+                        : 'text-lg sm:text-xl font-medium tracking-normal text-zinc-500/80 dark:text-white/55'
                     }`}
                   >
-                    {taxiBannerText || t('Нажмите, чтобы указать текст или номер телефона')}
+                    {taxiBannerDisplay || t('Номер для оплаты')}
                   </span>
-                  <Pencil
-                    className="h-4 w-4 shrink-0 text-zinc-400 opacity-60 transition-opacity group-hover:opacity-100 dark:text-white/50"
-                    aria-hidden="true"
-                  />
                 </button>
                 {!showWidgetEditControls && detectedProblems.length > 0 && (
                   <div className="shrink-0 pl-2">
@@ -1542,6 +1665,7 @@ export const HomeView = React.memo<HomeViewProps>(({
                 setHoveredWidgetId((curr) => (curr === item.id ? null : curr));
               }}
               onClickCapture={handleWidgetClickCapture}
+              onClick={(e) => handleWidgetCardClick(e, item.id, item.size)}
               onContextMenu={(e) => handleWidgetContextMenu(e, item.size)}
               className={`relative ${getItemLayoutClass(item, idx, plan.placed.length)} ${
                 isDraggingThis
@@ -1550,7 +1674,9 @@ export const HomeView = React.memo<HomeViewProps>(({
                     ? 'z-30 cursor-grab touch-none'
                     : showWidgetEditControls
                       ? 'z-20 cursor-grab touch-none'
-                      : ''
+                      : item.size !== 'full'
+                        ? 'cursor-pointer'
+                        : ''
               } ${launchActive ? 'widget-launch-in' : ''} ${
                 pressingWidgetId === item.id ? 'widget-longpress-active' : ''
               }`}
@@ -1638,12 +1764,70 @@ export const HomeView = React.memo<HomeViewProps>(({
         }}
         onSelectWidget={(nextId) => {
           suppressNextClickRef.current = false;
-          if (pickerTargetId && onReplaceWidget) {
+          if (pickerTargetId && canEditWidgets && onReplaceWidget) {
             onReplaceWidget(pickerTargetId, nextId);
           }
           setPickerTargetId(null);
         }}
       />
+
+      {showTaxiBannerFull &&
+        taxiBannerText &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('Номер для оплаты')}
+            onClick={() => setShowTaxiBannerFull(false)}
+            className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-zinc-950/96 text-white backdrop-blur-md p-6 sm:p-10 cursor-pointer select-none"
+          >
+            <div className="absolute top-5 right-5 flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openTaxiBannerEditor();
+                }}
+                aria-label={t('Редактировать плашку')}
+                className="flex h-12 w-12 items-center justify-center rounded-full bg-white/10 text-white/85 hover:bg-white/20 hover:text-white cursor-pointer active:scale-95 car-transition"
+              >
+                <Pencil className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowTaxiBannerFull(false);
+                }}
+                aria-label={t('Закрыть')}
+                className="flex h-12 w-12 items-center justify-center rounded-full bg-white/10 text-white/85 hover:bg-white/20 hover:text-white cursor-pointer active:scale-95 car-transition"
+              >
+                <X className="h-6 w-6" />
+              </button>
+            </div>
+
+            <div className="@container w-full max-w-6xl flex flex-col items-center justify-center gap-6 text-center">
+              {isTaxiBannerPhone && (
+                <Smile
+                  className="h-14 w-14 sm:h-20 sm:w-20 shrink-0"
+                  style={{ color: 'var(--accent-color)' }}
+                  aria-hidden="true"
+                />
+              )}
+              <div
+                className={`w-full font-bold text-white ${
+                  isTaxiBannerPhone
+                    ? 'font-mono-tabular tabular-nums tracking-[0.03em] leading-none whitespace-nowrap text-[clamp(2rem,9cqw,7.5rem)]'
+                    : 'tracking-tight leading-tight break-words text-[clamp(2.25rem,8vw,6rem)]'
+                }`}
+              >
+                {taxiBannerDisplay}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 });

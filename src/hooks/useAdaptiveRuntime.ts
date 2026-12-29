@@ -1,3 +1,4 @@
+import { setLiveCacheStoragePressure } from '../utils/resourceBudget';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { advanceAdaptiveState, initialAdaptiveState, normalizeDevicePerformance, probeWebGL, readWebFeatures, visualPolicy, type AdaptiveSample, type DevicePerformanceInfo, type PerformanceMode } from '../utils/adaptive';
 import { getNativeBridge, parseBridgePayload } from '../utils/nativeBridge';
@@ -75,7 +76,17 @@ export function useAdaptiveRuntime(mode:PerformanceMode, allowSampling:boolean) 
     timer=window.setTimeout(run,4000);
     return ()=>{disposed=true;if(timer!==undefined)clearTimeout(timer);if(raf)cancelAnimationFrame(raf);};
   },[allowSampling,foreground]);
+  const lowStorage=device.freeStorageMb!==undefined&&device.freeStorageMb<256;
+  useEffect(()=>{
+    if(!foreground||(!lowStorage&&!device.lowMemory&&(device.thermalStatus??0)<3))return;
+    // Import only on capable WebViews; preserve every downloaded pack.
+    if(web.bigInt)void import('../utils/offlineMapCache').then(m=>m.pruneLiveMapCache(lowStorage?180:400)).catch(()=>{});
+    void import('../utils/coverArt').then(m=>m.trimCoverArtMemory()).catch(()=>{});
+  },[foreground,lowStorage,device.lowMemory,device.thermalStatus,web.bigInt]);
+  useEffect(()=>{
+    setLiveCacheStoragePressure(lowStorage);
+  },[lowStorage]);
   const policy=useMemo(()=>visualPolicy(state.effective,web),[state.effective,web]);
-  return useMemo(()=>({mode,effective:state.effective,device,web,sample,foreground,startupMs,...policy}),[mode,state.effective,device,web,sample,foreground,startupMs,policy]);
+  return useMemo(()=>({mode,effective:state.effective,device,web,sample,foreground,startupMs,lowStorage,...policy}),[mode,state.effective,device,web,sample,foreground,startupMs,lowStorage,policy]);
 }
 export type AdaptiveRuntime = ReturnType<typeof useAdaptiveRuntime>;

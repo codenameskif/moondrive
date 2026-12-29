@@ -806,6 +806,7 @@ class BleTpmsManager(
             put("reconnectAttempt", reconnectAttempt)
             put("autoReconnect", autoReconnect)
             lastAddress?.let { put("lastAddress", it) }
+            if (lastFrameAtMs > 0L) put("lastFrameAt", lastFrameAtMs)
             if (tireReadings.isNotEmpty()) {
                 put("tiresBar", buildTiresJson())
             }
@@ -914,7 +915,10 @@ class BleTpmsManager(
         }
     }
 
+    private var reconnectGeneration=java.util.concurrent.atomic.AtomicLong(0L)
+
     private fun cancelReconnectLocked() {
+        reconnectGeneration.incrementAndGet()
         reconnectFuture?.cancel(true)
         reconnectFuture = null
     }
@@ -938,11 +942,12 @@ class BleTpmsManager(
             cancelReconnectLocked()
             ensureSchedulerLocked()
             val exec = scheduler ?: return
+            val generation = reconnectGeneration.get()
             reconnectFuture = try {
                 exec.schedule({
-                    if (!released && !paused && !manualDisconnect && autoReconnect && !connected) {
+                    if (generation == reconnectGeneration.get() && !released && !paused && !manualDisconnect && autoReconnect && !connected) {
                         mainHandler.post {
-                            if (!released && !paused && !manualDisconnect && autoReconnect && !connected) {
+                            if (generation == reconnectGeneration.get() && target == lastAddress && !released && !paused && !manualDisconnect && autoReconnect && !connected) {
                                 val result = connectInternal(target, null, isReconnectAttempt = true)
                                 if (result.optString("status") != BridgeResult.STATUS_SUCCESS) {
                                     lastError = result.optString("reason").takeIf { it.isNotBlank() }

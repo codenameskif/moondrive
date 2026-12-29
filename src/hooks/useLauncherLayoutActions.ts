@@ -97,6 +97,7 @@ export function useLauncherLayoutActions({
     (targetId: WidgetId, nextId: WidgetId) => {
       if (targetId === nextId) return;
       updateProfile((p) => {
+        if (p.launcherLayout.homePreset === 'three-columns') return p;
         const list = [...p.launcherLayout.homeWidgets];
         const targetIdx = list.indexOf(targetId);
         if (targetIdx === -1) return p;
@@ -129,6 +130,7 @@ export function useLauncherLayoutActions({
     (sourceId: WidgetId, targetId: WidgetId) => {
       if (sourceId === targetId) return;
       updateProfile((p) => {
+        if (p.launcherLayout.homePreset === 'three-columns') return p;
         const list = [...p.launcherLayout.homeWidgets];
         const fromIdx = list.indexOf(sourceId);
         const toIdx = list.indexOf(targetId);

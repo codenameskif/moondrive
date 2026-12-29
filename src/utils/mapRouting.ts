@@ -1,3 +1,4 @@
+import { normalizeLocalAddress } from '../navigation/experienceRouting';
 import { readTomTomKey, TOMTOM_PROVIDER_ID } from './tomTomKey';
 import { requestTomTomRoutes } from './tomTomRouting';
 import { noteRouteProviderResult, routeProviderReady, validRoutePayload } from './navigationProviders';
@@ -14,6 +15,7 @@ export interface NavigationRouteOptions {
 export interface MapPlaceResult extends NavigationRouteOptions {
   name: string;
   address?: string;
+  distanceM?: number;
   lat: number;
   lng: number;
 }
@@ -30,6 +32,7 @@ export interface RouteManeuver {
   streetName: string;
   distanceMeters: number;
   cumDistanceM?: number;
+  cumDurationMs?: number; // provider elapsed time up to this maneuver
   location?: [number, number]; // [lat, lng]
   lanes?: RouteLaneItem[];
   label: string;
@@ -122,10 +125,10 @@ function buildSearchBbox(lat: number, lon: number, radiusDegLat: number): [numbe
   const cosLat = Math.max(0.25, Math.cos((lat * Math.PI) / 180));
   const radiusDegLon = radiusDegLat / cosLat;
   return [
-    lon - radiusDegLon, // west
-    lat - radiusDegLat, // south
-    lon + radiusDegLon, // east
-    lat + radiusDegLat, // north
+    Math.max(-180, lon - radiusDegLon), // west
+    Math.max(-90, lat - radiusDegLat), // south
+    Math.min(180, lon + radiusDegLon), // east
+    Math.min(90, lat + radiusDegLat), // north
   ];
 }
 
@@ -149,7 +152,7 @@ function cachePlaces(items: MapPlaceResult[]): void {
   } catch { /* storage may be restricted */ }
 }
 function localPlaceSearch(query:string,lat:number,lon:number):MapPlaceResult[] {
-  const norm=(s:string)=>s.toLocaleLowerCase().normalize('NFC').replace(/ё/g,'е').replace(/[^0-9a-zа-яёәғқңөұүһі]+/gi,' ').trim();
+  const norm=normalizeLocalAddress;
   const tokens=norm(query).split(' ').filter(Boolean);
   if (!tokens.length) return [];
   const shortcuts=loadMapShortcuts().filter(p=>p.lat!==null&&p.lng!==null).map(p=>({name:p.label,address:p.address,lat:p.lat!,lng:p.lng!}));
@@ -211,10 +214,11 @@ export async function searchMapPlaces(
     if (items.length && !options.signal?.aborted) { cachePlaces(items); rememberQuery(key,items); }
     return options.signal?.aborted ? [] : items;
   };
-  const fetchPhoton = async (useBbox: boolean): Promise<MapPlaceResult[]> => {
+  const fetchPhoton = async (useBbox: boolean, queryText=q): Promise<MapPlaceResult[]> => {
     const photonUrl = new URL('https://photon.komoot.io/api/');
-    photonUrl.searchParams.set('q', q);
-    if (lang === 'en' || lang === 'ru' || lang === 'kk') photonUrl.searchParams.set('lang', lang === 'kk' ? 'ru' : lang);
+    photonUrl.searchParams.set('q', queryText);
+    // Photon only supports default, de, en, fr; passing ru/kk returns HTTP 400.
+    if (lang === 'en' || lang === 'de' || lang === 'fr') photonUrl.searchParams.set('lang', lang);
     if (hasCoords) {
       photonUrl.searchParams.set('lat', lat.toFixed(4));
       photonUrl.searchParams.set('lon', lon.toFixed(4));
@@ -226,7 +230,7 @@ export async function searchMapPlaces(
         );
       }
     }
-    photonUrl.searchParams.set('limit', '8');
+    photonUrl.searchParams.set('limit', hasCoords ? '15' : '8');
     const res = await fetchWithResilience(photonUrl.toString(), { timeoutMs: 7000, retries: 0, signal: options.signal });
     if (!res.ok) return [];
     const data = (await res.json()) as {
@@ -272,6 +276,13 @@ export async function searchMapPlaces(
     }
     const wideItems = await fetchPhoton(false);
     if (wideItems.length > 0) return cache(wideItems);
+    if(!options.autocomplete&&!options.signal?.aborted&&/[әғқңөұүһі]/i.test(q)){
+      const alternate=normalizeLocalAddress(q);
+      if(alternate&&alternate!==q.toLocaleLowerCase()){
+        const regionItems=await fetchPhoton(hasCoords,alternate);
+        if(regionItems.length)return cache(regionItems);
+      }
+    }
   } catch {
     // Fall through to Nominatim
   }
@@ -283,7 +294,7 @@ export async function searchMapPlaces(
     const nomUrl = new URL('https://nominatim.openstreetmap.org/search');
     nomUrl.searchParams.set('format', 'jsonv2');
     nomUrl.searchParams.set('accept-language', lang === 'kk' ? 'kk,ru,en' : lang);
-    nomUrl.searchParams.set('limit', '8');
+    nomUrl.searchParams.set('limit', hasCoords ? '12' : '8');
     nomUrl.searchParams.set('q', q);
     if (hasCoords) {
       const [west, south, east, north] = buildSearchBbox(lat, lon, 0.8);
@@ -516,12 +527,12 @@ export function resolveLaneGuidanceForManeuver(
   return maneuver.lanes;
 }
 
-async function fetchRoutePayload(points: {lat:number;lng:number}[], options: NavigationRouteOptions & {signal?:AbortSignal}):Promise<unknown> {
+async function fetchRoutePayload(points: {lat:number;lng:number}[], options: NavigationRouteOptions & {signal?:AbortSignal;automatic?:boolean}):Promise<unknown> {
   // OSRM remains the built-in key-free provider; it cannot guarantee avoid flags.
   if(options.avoid?.length || options.signal?.aborted)return null;
   const primary='https://router.project-osrm.org/route/v1/driving';
   if(!routeProviderReady(primary))return null;
-  const url=`${primary}/${points.map(p=>`${p.lng},${p.lat}`).join(';')}?overview=full&geometries=geojson&steps=true&alternatives=${points.length===2?'true':'false'}`;
+  const url=`${primary}/${points.map(p=>`${p.lng},${p.lat}`).join(';')}?overview=full&geometries=geojson&steps=true&alternatives=${points.length===2&&!options.automatic?'true':'false'}`;
   try {
     const response=await fetchWithResilience(url,{timeoutMs:9000,retries:0,signal:options.signal});
     if(options.signal?.aborted)return null;
@@ -541,7 +552,7 @@ export async function computeMapRoutes(
   originLng: number,
   destLat: number,
   destLng: number,
-  options: NavigationRouteOptions & { signal?: AbortSignal; offline?: boolean } = {},
+  options: NavigationRouteOptions & { signal?: AbortSignal; offline?: boolean; automatic?:boolean } = {},
 ): Promise<MapRouteResult[]> {
   if (options.signal?.aborted) return [];
   const points = [{lat: originLat, lng: originLng}, ...(options.waypoints ?? []), {lat: destLat, lng: destLng}];
@@ -550,7 +561,7 @@ export async function computeMapRoutes(
   if(!options.offline&&routeProviderReady(TOMTOM_PROVIDER_ID)){
     const key=readTomTomKey();
     if(key){
-      const reply=await requestTomTomRoutes(key,points,options.avoid??[],options.signal);
+      const reply=await requestTomTomRoutes(key,points,options.avoid??[],options.signal,false,options.automatic===true);
       if(options.signal?.aborted||reply.status==='aborted')return [];
       // A result from a key removed/replaced during the request must not
       // select TomTom or block the new credential.
@@ -577,6 +588,7 @@ export async function computeMapRoutes(
         legs?: Array<{
           steps?: Array<{
             distance?: number;
+            duration?: number;
             name?: string;
             maneuver?: { type?: string; modifier?: string; location?: [number, number] };
             intersections?: RawOsrmIntersection[];
@@ -593,7 +605,8 @@ export async function computeMapRoutes(
       if (!rawCoords || rawCoords.length < 2 || rawCoords.some(p => !Array.isArray(p) || !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || Math.abs(p[0]) > 180 || Math.abs(p[1]) > 90) || !Number.isFinite(route.distance) || !Number.isFinite(route.duration) || (route.distance??0)<=0 || (route.duration??0)<=0) continue;
 
       const rawSteps = (Array.isArray(route.legs) ? route.legs.filter(leg=>leg && (!leg.steps || Array.isArray(leg.steps))) : []).reduce<NonNullable<NonNullable<typeof route.legs>[number]['steps']>>((all,leg,index,legs)=>all.concat((leg.steps??[]).filter(step=>step && typeof step==='object' && (step.maneuver?.type!=='arrive'||index===legs.length-1))),[]);
-      let cumDist = 0;
+      let cumDist = 0, cumDuration = 0;
+      let haveDurations = true;
       const steps: RouteManeuver[] = [];
       for (let idx = 0; idx < rawSteps.length; idx++) {
         const s = rawSteps[idx];
@@ -603,6 +616,9 @@ export async function computeMapRoutes(
         const streetName = typeof s.name === 'string' ? s.name.trim() : '';
         const distanceMeters = Number.isFinite(s.distance) && (s.distance??0)>=0 ? s.distance! : 0;
         const stepCum = cumDist;
+        const stepTime=haveDurations?cumDuration:undefined;
+        if(typeof s.duration==='number'&&Number.isFinite(s.duration)&&s.duration>=0)cumDuration+=s.duration*1000;
+        else haveDurations=false;
         cumDist += distanceMeters;
 
         if (idx > 0 && type === 'depart') continue;
@@ -624,6 +640,7 @@ export async function computeMapRoutes(
           streetName,
           distanceMeters,
           cumDistanceM: stepCum,
+          ...(stepTime!==undefined&&haveDurations?{cumDurationMs:stepTime}:{}),
           ...(Array.isArray(loc) && loc.length === 2 && loc.every(Number.isFinite) ? { location: [loc[1], loc[0]] as [number, number] } : {}),
           ...(lanes ? { lanes } : {}),
           label: formatManeuverLabel(type, modifier, streetName),

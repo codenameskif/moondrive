@@ -286,9 +286,9 @@ describe('useObdState pure telemetry & buffer reducers', () => {
     expect(state.tripFuelLiters).toBeCloseTo(0.01, 4);
     expect(state.avgSpeedKmh).toBe(72);
 
-    // Gap > 30s is clamped to max 30s; 108 km/h for 30s = 0.90 km
+    // A gap > 30s is not measured: no invented distance/fuel after sleep or lost connection.
     state = applyTelemetryPatchWithTrip(state, { speedKmh: 108 }, tracker, 230_000);
-    expect(state.tripKm).toBeCloseTo(1.1, 2);
+    expect(state.tripKm).toBeCloseTo(0.2, 2);
     expect(state.avgSpeedKmh).toBe(Math.round((72 + 72 + 108) / 3));
     expect(state.driveMinutes).toBe(2);
   });

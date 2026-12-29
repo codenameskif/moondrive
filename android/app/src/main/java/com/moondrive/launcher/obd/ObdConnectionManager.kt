@@ -90,6 +90,7 @@ class ObdConnectionManager(
     @Volatile private var transport: ElmTransport? = null
     @Volatile private var pauseClosing = false
     private var pollCycle = 0
+    private val linkPacing = ObdLinkPacing()
     @Volatile private var supportedPidPages: Map<Int, Long> = emptyMap()
 
     @Volatile
@@ -1674,6 +1675,7 @@ class ObdConnectionManager(
 
     private fun resetAdaptivePollingState(isBle: Boolean) {
         pollCycle = 0
+        linkPacing.reset()
         prevSpeedKmh = null
         prevRpm = null
         latestSpeedKmh = null
@@ -1754,14 +1756,16 @@ class ObdConnectionManager(
             val txParts = mutableListOf<String>()
             val rxParts = mutableListOf<String>()
             var transportLost = false
+            var failedCommands = 0
 
             fun queryPid(cmd: String, key: String, prefix: String, decoder: (List<Int>) -> Double?) {
                 if (released || paused || !connected || transportLost || transport !== pollingTransport) return
-                if (!ObdPidSupport.permits(supportedPidPages, cmd)) return
+                if (!ObdPidSupport.permits(supportedPidPages, cmd) || !linkPacing.allow(cmd,SystemClock.elapsedRealtime())) return
                 txParts.add(cmd)
                 when (val outcome = sendCommandOutcome(cmd)) {
                     is ElmCommandOutcome.Success -> {
                         val bytes = parseHexBytes(outcome.raw, prefix)
+                        linkPacing.observePid(cmd,bytes!=null,key !in setOf("spd","rpm","tmp","thr") && Regex("NO\\s*DATA",RegexOption.IGNORE_CASE).containsMatchIn(outcome.raw),SystemClock.elapsedRealtime())
                         if (bytes != null) {
                             val value = decoder(bytes)
                             if (value != null && !value.isNaN() && !value.isInfinite()) {
@@ -1793,7 +1797,7 @@ class ObdConnectionManager(
                     is ElmCommandOutcome.Disconnected -> {
                         transportLost = true
                     }
-                    is ElmCommandOutcome.Timeout, is ElmCommandOutcome.Error -> Unit
+                    is ElmCommandOutcome.Timeout, is ElmCommandOutcome.Error -> { failedCommands++ }
                 }
             }
 
@@ -1829,12 +1833,12 @@ class ObdConnectionManager(
                     is ElmCommandOutcome.Disconnected -> {
                         transportLost = true
                     }
-                    is ElmCommandOutcome.Timeout, is ElmCommandOutcome.Error -> Unit
+                    is ElmCommandOutcome.Timeout, is ElmCommandOutcome.Error -> { failedCommands++ }
                 }
             }
 
             // Медленные PID'ы с адаптивным прореживанием (на BLE — по одному за редкий цикл)
-            for (slowKey in currentPlan.slowPidKeys) {
+            for (slowKey in currentPlan.slowPidKeys.take(linkPacing.slowBudget(currentPlan.slowPidKeys.size))) {
                 if (transportLost || released || paused || !connected) break
                 when (slowKey) {
                     "load" -> queryPid("0104", "load", "4104") { b -> b.getOrNull(0)?.let { (it * 100.0) / 255.0 } }
@@ -1844,6 +1848,7 @@ class ObdConnectionManager(
                     "oil" -> queryPid("015C", "oil", "415C") { b -> b.getOrNull(0)?.let { it - 40.0 } }
                     "ltft" -> queryPid("0107", "ltft", "4107") { b -> b.getOrNull(0)?.let { ((it-128.0)*100.0)/128.0 } }
                     "map" -> queryPid("010B", "map", "410B") { b -> b.getOrNull(0)?.toDouble() }
+                    "fuelRate" -> queryPid("015E", "fuelRate", "415E") { b -> if (b.size >= 2) (b[0]*256+b[1])*0.05 else null }
                     "maf" -> queryPid("0110", "maf", "4110") { b ->
                         if (b.size >= 2) ((b[0] * 256.0 + b[1]) / 100.0) else null
                     }
@@ -1887,12 +1892,16 @@ class ObdConnectionManager(
                 ),
             )
             currentPollTier = nextPlan.tier
-            nextDelayMs = nextPlan.nextDelayMs
+            linkPacing.observeCycle(failedCommands,afterElapsed-nowElapsed)
+            nextDelayMs = linkPacing.delay(nextPlan.nextDelayMs)
             currentPollDelayMs = nextDelayMs
 
             val maf = pids.optDouble("maf", Double.NaN)
             val spd = pids.optDouble("spd", Double.NaN)
-            if (!maf.isNaN() && !spd.isNaN() && spd >= 5.0) {
+            val fuelRate = pids.optDouble("fuelRate", Double.NaN)
+            if (fuelRate.isFinite() && spd.isFinite() && spd >= 5.0) {
+                pids.put("cons", Math.round(fuelRate/spd*1000.0)/10.0)
+            } else if (!maf.isNaN() && !spd.isNaN() && spd >= 5.0) {
                 val cons = (((maf * 3600.0) / (14.7 * 745.0) / spd) * 100.0)
                 pids.put("cons", Math.round(cons * 10.0) / 10.0)
             }
@@ -1941,7 +1950,7 @@ class ObdConnectionManager(
             pollInFlight.set(false)
             synchronized(executorLock) {
                 if (!released && !paused && connected && transport != null) {
-                    scheduleNextPollLocked(nextDelayMs)
+                    scheduleNextPollLocked(if (transport === pollingTransport) nextDelayMs else 250L)
                 }
             }
         }

@@ -546,6 +546,14 @@ export interface NativeAppUpdateState {
 }
 
 export interface MoonDriveNativeBridge {
+  pickNativeMusic?: (source: 'local'|'usb') => boolean;
+  getNativeMusicPage?: (offset: number, size: number) => string;
+  getNativeMusicState?: () => string;
+  getNativeMusicProgress?: () => string;
+  getNativeMusicResume?: () => string;
+  nativeMusicCommand?: (action: string, id: string, seconds: number, play: boolean) => boolean;
+  configureNativeMusic?: (gain: number, balance: number, bands: string, repeat: boolean, shuffle: boolean) => boolean;
+
   getTomTomApiKey?: () => string;
   setTomTomApiKey?: (key: string) => boolean;
   openTomTomKeyGuide?: () => boolean;

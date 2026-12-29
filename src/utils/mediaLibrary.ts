@@ -34,7 +34,7 @@ export function queueMediaImport(track:MediaTrack,file:File):Promise<void>{
     // keep playing from the current picker session without copying more bytes.
     if(existing.length>=MAX_TRACKS||existing.reduce((sum,e)=>sum+e.bytes,0)+file.size>MAX_BYTES)return;
     const {url:_,coverArtUrl:__,...meta}=track;
-    if(!await store.set('blob:'+track.id,file))return;
+    if(!await store.set('blob:'+track.id,file)){await store.delete('blob:'+track.id);return;}
     if(!await store.set(INDEX,[...existing,{track:meta,bytes:file.size,at:Date.now()}]))await store.delete('blob:'+track.id);
   }).catch(()=>{});
   return writeQueue;
@@ -54,10 +54,10 @@ export async function loadMediaLibrary():Promise<MediaTrack[]>{
 export function readMediaResume():MediaResume|null{
   try{
     const v=JSON.parse(localStorage.getItem(RESUME_KEY)||'null');
-    return v&&typeof v.id==='string'&&v.id.startsWith('file-')&&Number.isFinite(v.seconds)&&v.seconds>=0&&v.seconds<86400&&Number.isFinite(v.at)?v:null;
+    return v&&typeof v.id==='string'&&/^(file-|saf-)/.test(v.id)&&Number.isFinite(v.seconds)&&v.seconds>=0&&v.seconds<86400&&Number.isFinite(v.at)?v:null;
   }catch{return null;}
 }
 export function saveMediaResume(id:string,seconds:number):void{
-  if(!id.startsWith('file-')||!Number.isFinite(seconds)||seconds<0||seconds>=86400)return;
+  if(!/^(file-|saf-)/.test(id)||!Number.isFinite(seconds)||seconds<0||seconds>=86400)return;
   try{localStorage.setItem(RESUME_KEY,JSON.stringify({id,seconds,at:Date.now()}));}catch{/* storage unavailable */}
 }

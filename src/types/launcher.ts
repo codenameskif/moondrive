@@ -828,6 +828,7 @@ export interface ObdDtcGroups {
 }
 
 export interface ObdFreezeFrame {
+  at?: number;
   code?: string;
   vals?: Array<[string, string]>;
   none?: boolean;

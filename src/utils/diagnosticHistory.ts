@@ -47,3 +47,22 @@ export function parkedVoltageReport():string{
   const observations=readVoltages();
   return observations.map(x=>`${x.day} | ${x.vehicle} | ${x.voltage.toFixed(2)} V`).join('\n');
 }
+
+const FREEZE_KEY='moondrive:freeze-history:v1';
+interface FreezeHistory {vehicle:string;at:number;code:string;vals:Array<[string,string]>}
+function readFreezeHistory():FreezeHistory[]{
+  try{
+    const rows=JSON.parse(localStorage.getItem(FREEZE_KEY)||'[]');
+    return Array.isArray(rows)?rows.filter(r=>r&&typeof r.vehicle==='string'&&typeof r.code==='string'&&/^[PCBU][0-3][0-9A-F]{3}$/.test(r.code)&&Number.isFinite(r.at)&&r.at<=Date.now()+60000&&r.at>Date.now()-90*86400_000&&Array.isArray(r.vals))
+      .slice(0,60).map(r=>({...r,vehicle:r.vehicle.slice(0,80),vals:r.vals.filter((v:unknown)=>Array.isArray(v)&&v.length===2&&v.every(x=>typeof x==='string')).slice(0,20).map((v:string[])=>[v[0].slice(0,100),v[1].slice(0,100)])})):[];
+  }catch{return [];}
+}
+export function recordFreezeHistory(vehicle:string,frame:import('../types/launcher').ObdFreezeFrame):void{
+  if(!frame.at||!Number.isFinite(frame.at)||Date.now()-frame.at>60000||!frame.code||!frame.vals?.length||!codes([frame.code]).length)return;
+  const rows=readFreezeHistory(), name=vehicle.slice(0,80);
+  if(rows.some(r=>r.vehicle===name&&r.code===frame.code&&r.at===frame.at))return;
+  try{localStorage.setItem(FREEZE_KEY,JSON.stringify([{vehicle:name,at:frame.at,code:frame.code,vals:frame.vals.slice(0,20)},...rows].slice(0,60)));}catch{/* full storage */}
+}
+export function freezeHistoryReport():string{
+  return readFreezeHistory().map(r=>[new Date(r.at).toISOString(),r.vehicle,r.code,...r.vals.map(v=>v.join(': '))].join('\n')).join('\n\n');
+}

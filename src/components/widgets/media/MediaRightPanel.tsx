@@ -69,6 +69,63 @@ interface MediaRightPanelProps {
   onAudioChange: (patch: Partial<AudioSettings>) => void;
 }
 
+function MediaTrackList({tracks,track,onSelectTrack}:{tracks:MediaTrack[];track:MediaTrack|null;onSelectTrack:(idx:number)=>void}){
+  const container=React.useRef<HTMLDivElement|null>(null);
+  const firstRef=React.useRef<HTMLButtonElement|null>(null);
+  const [scroll,setScroll]=React.useState(0);
+  const [viewport,setViewport]=React.useState(500);
+  const [stride,setStride]=React.useState(70);
+  const [gap,setGap]=React.useState(8);
+  const windowed=tracks.length>200;
+  const start=windowed?Math.max(0,Math.min(tracks.length-1,Math.floor(scroll/stride)-8)):0;
+  const end=windowed?Math.min(tracks.length,start+Math.ceil(viewport/stride)+20):tracks.length;
+  React.useLayoutEffect(()=>{
+    if(!windowed||!container.current)return;
+    const el=container.current;
+    const measure=()=>{
+      const spacing=Number.parseFloat(getComputedStyle(el).rowGap)||8;
+      const height=firstRef.current?.getBoundingClientRect().height??0;
+      if(height>5){setStride(Math.max(16,height+spacing));setGap(spacing);}
+      if(el.clientHeight>0)setViewport(el.clientHeight);
+      setScroll(el.scrollTop);
+    };
+    measure();
+    if(typeof ResizeObserver==='function'){
+      const observer=new ResizeObserver(measure);
+      observer.observe(el);if(firstRef.current)observer.observe(firstRef.current);
+      return()=>observer.disconnect();
+    }
+    window.addEventListener('resize',measure);return()=>window.removeEventListener('resize',measure);
+  },[windowed,start,tracks.length]);
+  return <div ref={container} className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto car-scroll pr-1"
+      onScroll={windowed?e=>setScroll(e.currentTarget.scrollTop):undefined}>
+    {start>0&&<div aria-hidden style={{height:Math.max(0,start*stride-gap),flexShrink:0}}/>}
+    {tracks.slice(start,end).map((item,i)=>{const idx=start+i;return (
+            <button
+              key={item.id}
+              ref={windowed&&idx===start?firstRef:undefined}
+              style={windowed?{flexShrink:0}:undefined}
+              type="button"
+              onClick={() => onSelectTrack(idx)}
+              className={`p-3 rounded-xl flex items-center justify-between gap-3 text-left cursor-pointer car-transition ${
+                track && item.id === track.id
+                  ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                  : 'bg-zinc-100/85 hover:bg-zinc-200/70 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-zinc-800 dark:text-zinc-200'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="text-sm font-semibold truncate">{item.title}</div>
+                <div className="text-xs opacity-70 truncate">{item.artist}</div>
+              </div>
+              <span className="font-mono-tabular text-xs shrink-0">
+                {item.durationSec > 0 ? formatTime(item.durationSec) : '—:—'}
+              </span>
+            </button>
+    );})}
+    {end<tracks.length&&<div aria-hidden style={{height:Math.max(0,(tracks.length-end)*stride-gap),flexShrink:0}}/>}
+  </div>;
+}
+
 export const MediaRightPanel = React.memo<MediaRightPanelProps>(({
   size,
   rightView,
@@ -484,28 +541,7 @@ export const MediaRightPanel = React.memo<MediaRightPanelProps>(({
           )}
         </div>
       ) : (
-        <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto car-scroll pr-1">
-          {tracks.map((item, idx) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onSelectTrack(idx)}
-              className={`p-3 rounded-xl flex items-center justify-between gap-3 text-left cursor-pointer car-transition ${
-                track && item.id === track.id
-                  ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
-                  : 'bg-zinc-100/85 hover:bg-zinc-200/70 dark:bg-[#222222] dark:hover:bg-[#2A2A2A] text-zinc-800 dark:text-zinc-200'
-              }`}
-            >
-              <div className="min-w-0">
-                <div className="text-sm font-semibold truncate">{item.title}</div>
-                <div className="text-xs opacity-70 truncate">{item.artist}</div>
-              </div>
-              <span className="font-mono-tabular text-xs shrink-0">
-                {item.durationSec > 0 ? formatTime(item.durationSec) : '—:—'}
-              </span>
-            </button>
-          ))}
-        </div>
+        <MediaTrackList tracks={tracks} track={track} onSelectTrack={onSelectTrack}/>
       )}
     </div>
   );

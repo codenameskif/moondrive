@@ -1498,9 +1498,9 @@ html.theme-switching *::after {
 .vision-home-grid { grid-template-rows:minmax(160px,1fr) 206px !important; gap:10px !important; }
 .taxi-home-grid { grid-template-rows:auto minmax(0,1fr) !important; gap:10px !important; align-items:stretch; }
 .taxi-banner-card {
-  grid-column:1/-1; grid-row:1; min-height:66px; border:0; border-radius:18px; padding:10px 20px;
-  display:flex; align-items:center; justify-content:center; gap:10px;
-  background:var(--vision-panel); color:var(--vision-ink); position:relative; overflow:hidden; min-width:0;
+  grid-column:1/-1; grid-row:1; min-height:66px; border:0; border-radius:18px; padding:4px 4px;
+  display:flex; align-items:center; justify-content:flex-start; gap:10px;
+  background:transparent; box-shadow:none; color:var(--vision-ink); position:relative; overflow:visible; min-width:0;
 }
 .vision-hero {
   grid-column:1/-1; grid-row:1; position:relative; display:flex; align-items:center; justify-content:space-between;

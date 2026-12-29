@@ -38,7 +38,7 @@ object ObdPollingPolicy {
         val slowPidKeys: List<String>,
     )
 
-    private val ALL_SLOW_PID_KEYS = listOf("load", "iat", "fuel", "out", "maf", "oil", "ltft", "map")
+    private val ALL_SLOW_PID_KEYS = listOf("load", "iat", "fuel", "out", "maf", "oil", "ltft", "map", "fuelRate")
 
     const val SPEED_MOVING_THRESHOLD_KMH = 3.0
     const val RPM_ACTIVE_THRESHOLD = 1350.0

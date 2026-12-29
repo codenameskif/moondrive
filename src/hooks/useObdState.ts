@@ -22,6 +22,10 @@ export interface TripTrackerState {
   lastTickMs: number | null;
   lastMafGs: number | null;
   lastConsL100: number | null;
+  lastFuelRateLh?:number;
+  lastFuelRateAt?:number;
+  lastMafAt?:number;
+  lastConsAt?:number;
 }
 
 export function createInitialTripTracker(
@@ -63,8 +67,8 @@ export function applyTelemetryPatchWithTrip(
       tracker.startMs = nowMs;
     }
     const dtSec =
-      tracker.lastTickMs !== null && nowMs > tracker.lastTickMs
-        ? Math.min(30, (nowMs - tracker.lastTickMs) / 1000)
+      tracker.lastTickMs !== null && nowMs > tracker.lastTickMs && nowMs-tracker.lastTickMs<=30_000
+        ? (nowMs - tracker.lastTickMs) / 1000
         : 0;
     const dtHours = dtSec / 3600;
     const distDelta = patch.speedKmh > 0 && dtHours > 0 ? patch.speedKmh * dtHours : 0;
@@ -78,11 +82,14 @@ export function applyTelemetryPatchWithTrip(
     if (patch.tripFuelLiters === undefined) {
       let fuelDeltaL = 0;
       if (dtSec > 0) {
-        if (typeof tracker.lastMafGs === 'number' && tracker.lastMafGs > 0) {
+        const fresh=(at:number|undefined)=>at===undefined||(nowMs>=at&&nowMs-at<=30_000);
+        if(typeof tracker.lastFuelRateLh==='number'&&tracker.lastFuelRateLh>=0&&fresh(tracker.lastFuelRateAt)){
+          fuelDeltaL=tracker.lastFuelRateLh*dtHours;
+        } else if (typeof tracker.lastMafGs === 'number' && tracker.lastMafGs > 0 && fresh(tracker.lastMafAt)) {
           fuelDeltaL = (tracker.lastMafGs / (14.7 * 745)) * dtSec;
         } else if (
           typeof tracker.lastConsL100 === 'number' &&
-          tracker.lastConsL100 > 0 &&
+          tracker.lastConsL100 > 0 && fresh(tracker.lastConsAt) &&
           distDelta > 0
         ) {
           fuelDeltaL = (distDelta * tracker.lastConsL100) / 100;
@@ -236,11 +243,15 @@ export function useObdState({
 
   const recordSamples = useCallback(
     (samples: Record<string, number | null>) => {
+      const sampleTime=Date.now();
+      if(typeof samples.fuelRate==='number'&&Number.isFinite(samples.fuelRate)&&samples.fuelRate>=0){
+        tripTrackerRef.current.lastFuelRateLh=samples.fuelRate;tripTrackerRef.current.lastFuelRateAt=sampleTime;
+      }
       if (typeof samples.maf === 'number' && Number.isFinite(samples.maf)) {
-        tripTrackerRef.current.lastMafGs = samples.maf;
+        tripTrackerRef.current.lastMafGs = samples.maf;tripTrackerRef.current.lastMafAt=sampleTime;
       }
       if (typeof samples.cons === 'number' && Number.isFinite(samples.cons)) {
-        tripTrackerRef.current.lastConsL100 = samples.cons;
+        tripTrackerRef.current.lastConsL100 = samples.cons;tripTrackerRef.current.lastConsAt=sampleTime;
       }
 
       const nowMs = Date.now();
@@ -395,10 +406,7 @@ export function useObdState({
   }, []);
 
   const resetTrip = useCallback(() => {
-    tripTrackerRef.current = createInitialTripTracker({
-      lastMafGs: tripTrackerRef.current.lastMafGs,
-      lastConsL100: tripTrackerRef.current.lastConsL100,
-    });
+    tripTrackerRef.current = createInitialTripTracker();
     setTelemetry((prev) => ({
       ...prev,
       tripKm: prev.tripKm !== null ? 0 : null,

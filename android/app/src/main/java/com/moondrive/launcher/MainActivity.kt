@@ -51,6 +51,8 @@ import com.moondrive.launcher.bridge.NativeEventDispatcher
 import com.moondrive.launcher.bridge.SystemEventLog
 import com.moondrive.launcher.media.HeadUnitBtMediaBridge
 import com.moondrive.launcher.media.NativeMediaController
+import com.moondrive.launcher.media.NativeMusicLibrary
+import com.moondrive.launcher.media.NativeMusicPlayer
 import com.moondrive.launcher.obd.BleTpmsManager
 import com.moondrive.launcher.obd.ObdConnectionManager
 import com.moondrive.launcher.system.AdaptiveRecoveryPolicy
@@ -158,6 +160,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bleTpmsManager: BleTpmsManager
     private lateinit var headUnitBtBridge: HeadUnitBtMediaBridge
     private lateinit var mediaController: NativeMediaController
+    private lateinit var musicLibrary: NativeMusicLibrary
+    private lateinit var musicPlayer: NativeMusicPlayer
+    private var pendingMusicSource: String? = null
+    private var musicReceiverRegistered = false
     private lateinit var locationController: NativeLocationController
     private lateinit var lightSensorController: NativeLightSensorController
     private lateinit var phoneController: NativePhoneController
@@ -369,6 +375,62 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val musicPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val source = pendingMusicSource ?: return@registerForActivityResult
+        pendingMusicSource = null
+        if (!::musicLibrary.isInitialized || result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+        val data = result.data ?: return@registerForActivityResult
+        musicLibrary.add(extractFileChooserUris(result.resultCode, data)?.toList().orEmpty(), source, data.flags)
+    }
+
+    private fun pickMusic(source: String) {
+        if (pendingMusicSource != null || source !in setOf("local", "usb") || isDestroyed || isFinishing) return
+        val intent = if (source == "usb") Intent(Intent.ACTION_OPEN_DOCUMENT_TREE) else Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        pendingMusicSource = source
+        try { musicPicker.launch(intent) } catch (_: Exception) {
+            // Some restricted OEM document providers do not expose folder picking.
+            try { musicPicker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "audio/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }) } catch (_: Exception) {
+                try { musicPicker.launch(Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE); type = "audio/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }) } catch (_: Exception) { pendingMusicSource = null; android.widget.Toast.makeText(this,getString(R.string.music_picker_unavailable),android.widget.Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
+
+    private val musicVolumeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (!::musicLibrary.isInitialized || !::musicPlayer.isInitialized) return
+            when (intent?.action) {
+                Intent.ACTION_MEDIA_MOUNTED -> musicLibrary.refresh()
+                Intent.ACTION_MEDIA_EJECT, Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_REMOVED,
+                Intent.ACTION_MEDIA_BAD_REMOVAL -> musicPlayer.volumeRemoved()
+            }
+        }
+    }
+    private fun registerMusicReceiver() {
+        if (musicReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_MEDIA_MOUNTED); addAction(Intent.ACTION_MEDIA_EJECT)
+            addAction(Intent.ACTION_MEDIA_UNMOUNTED); addAction(Intent.ACTION_MEDIA_REMOVED)
+            addAction(Intent.ACTION_MEDIA_BAD_REMOVAL); addDataScheme("file")
+        }
+        runCatching {
+            ContextCompat.registerReceiver(this, musicVolumeReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            musicReceiverRegistered = true
+        }
+    }
+
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
@@ -425,6 +487,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingMusicSource = savedInstanceState?.getString("pendingMusicSource")
 
         FakeHomeActivity.disable(this)
         configureAutomotiveWindow()
@@ -565,6 +628,14 @@ class MainActivity : AppCompatActivity() {
             headUnitBtBridge = headUnitBtBridge,
         )
 
+        musicLibrary = NativeMusicLibrary(this) {
+            eventDispatcher.dispatch("moondrive:music-library", JSONObject())
+        }
+        musicPlayer = NativeMusicPlayer(this, musicLibrary) {
+            eventDispatcher.dispatch("moondrive:music-player", JSONObject())
+        }
+        registerMusicReceiver()
+
         locationController = NativeLocationController(
             context = this,
             permissionManager = permissionManager,
@@ -588,12 +659,14 @@ class MainActivity : AppCompatActivity() {
             onSleepStateChanged = { sleeping ->
                 if (coreReady && !isFinishing && !isDestroyed) {
                     val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    if (sleeping) musicPlayer.sleep(true, prefs.getBoolean(PREF_AUTO_PAUSE_ON_SLEEP, true), false)
                     if (sleeping) {
                         mediaController.clearSleepResume()
                         if (prefs.getBoolean(PREF_AUTO_PAUSE_ON_SLEEP, true)) mediaController.pauseIfPlaying()
                     }
                     reconcileAutomotiveState("mcu_sleep", sleeping = sleeping)
                     if (!sleeping) {
+                        musicPlayer.sleep(false, prefs.getBoolean(PREF_AUTO_PAUSE_ON_SLEEP, true), prefs.getBoolean(PREF_AUTO_RESUME_ON_WAKE, false))
                         if (prefs.getBoolean(PREF_AUTO_RESUME_ON_WAKE, false)) mediaController.resumeIfPausedBySleep()
                         else mediaController.clearSleepResume()
                     }
@@ -653,6 +726,9 @@ class MainActivity : AppCompatActivity() {
             obdManager = obdManager,
             bleTpmsManager = bleTpmsManager,
             mediaController = mediaController,
+            musicLibrary = musicLibrary,
+            musicPlayer = musicPlayer,
+            onPickMusic = { source -> pickMusic(source) },
             locationController = locationController,
             phoneController = phoneController,
             eventDispatcher = eventDispatcher,
@@ -762,6 +838,16 @@ class MainActivity : AppCompatActivity() {
             eventDispatcher.dispatch("moondrive:lifecycle", JSONObject().put("foreground", active).put("reason", reason))
         }
         resetHeartbeat()
+        if (::musicPlayer.isInitialized) {
+            musicPlayer.setHostActive(active)
+            if (reason == "screen" && !screen && !sleeping) {
+                val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                musicPlayer.sleep(true, prefs.getBoolean(PREF_AUTO_PAUSE_ON_SLEEP, true), false)
+            } else if (reason == "screen" && screen && !sleeping) {
+                val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                musicPlayer.sleep(false, prefs.getBoolean(PREF_AUTO_PAUSE_ON_SLEEP, true), prefs.getBoolean(PREF_AUTO_RESUME_ON_WAKE, false))
+            }
+        }
         appUpdateController.setHostActive(active)
         wakeLockController.setHostActive(active, window)
         anrWatchdog.setForegroundActive(active)
@@ -770,6 +856,7 @@ class MainActivity : AppCompatActivity() {
             obdManager.onHostResume()
             bleTpmsManager.onHostResume()
             mediaController.refreshOnResume()
+            musicLibrary.refreshIfDue()
             locationController.setHostActive(true)
             locationController.pushCurrentState()
             bluetoothController.start()
@@ -871,6 +958,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pendingMusicSource", pendingMusicSource)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onDestroy() {
         mainUiHandler.removeCallbacks(heartbeatCheck)
         mainUiHandler.removeCallbacks(startupTimeout)
@@ -904,6 +996,9 @@ class MainActivity : AppCompatActivity() {
         bluetoothController.release()
         headUnitBtBridge.release()
         mcuMonitor.release()
+        if (musicReceiverRegistered) { runCatching { unregisterReceiver(musicVolumeReceiver) }; musicReceiverRegistered = false }
+        if (::musicPlayer.isInitialized) musicPlayer.release()
+        if (::musicLibrary.isInitialized) musicLibrary.release()
         mediaController.release()
         locationController.stop()
         lightSensorController.release()

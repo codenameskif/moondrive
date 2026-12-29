@@ -30,7 +30,6 @@ import {
 } from 'lucide-react';
 import {
   OpenFreeVectorMap,
-  type VectorRouteTarget,
   type VectorSearchPin,
   type VectorSearchPinKind,
 } from '../map/OpenFreeVectorMap';
@@ -77,7 +76,6 @@ import {
 import {
   fetchNearbyOsmPois,
   fetchQuickMapPois,
-  formatPoiDistance,
   rankNearbyPois,
   type MapQuickPoiKind,
 } from '../../utils/osmPoiSearch';
@@ -350,8 +348,15 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
     };
   }, [destination]);
 
-  const searchOriginRef = useRef({lat: activeLat, lng: activeLon});
-  searchOriginRef.current = hasGpsFix ? {lat:activeLat,lng:activeLon} : {lat:NaN,lng:NaN};
+  const [searchOrigin, setSearchOrigin] = useState<{ lat: number; lng: number } | null>(null);
+  const hasGpsFixRef = useRef(hasGpsFix);
+  hasGpsFixRef.current = hasGpsFix;
+  const mapCenterRef = useRef({ lat: activeLat, lng: activeLon });
+  const handleMapCenterChange = useCallback((lat: number, lng: number) => {
+    mapCenterRef.current = { lat, lng };
+  }, []);
+  const searchOriginRef = useRef({ lat: activeLat, lng: activeLon });
+  searchOriginRef.current = { lat: activeLat, lng: activeLon };
   const runSearch = useCallback(
     async (query: string, autocomplete = false) => {
       searchControllerRef.current?.abort();
@@ -369,7 +374,9 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
       setSearchLoading(true);
       setSearchOpen(true);
       try {
-        const rows = await searchMapPlaces(q, searchOriginRef.current.lat, searchOriginRef.current.lng, {signal:controller.signal,autocomplete});
+        const origin = hasGpsFixRef.current ? searchOriginRef.current : mapCenterRef.current;
+        setSearchOrigin(origin);
+        const rows = await searchMapPlaces(q, origin.lat, origin.lng, {signal:controller.signal,autocomplete});
         if (seq !== searchAbortSeqRef.current || controller.signal.aborted) return;
         setSearchResults(rows);
         setSearchPerformed(true);
@@ -404,12 +411,12 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
           const distinct=[...new Map(candidates.map(item=>[item.id,item])).values()];
           const ranked = prioritizeRoutePois(rankNearbyPois(distinct, activeLat, activeLon, kind, 40),activeRoute,routeCumDist,routeSnap).slice(0,10);
           if (ranked.length > 0) {
+            setSearchOrigin({ lat: activeLat, lng: activeLon });
             setSearchResults(
               ranked.map((poi) => ({
                 name: poi.name,
-                address: poi.is24h
-                  ? `${formatPoiDistance(poi.distanceM)} · 24/7`
-                  : formatPoiDistance(poi.distanceM),
+                address: poi.is24h ? '24/7' : undefined,
+                distanceM: poi.distanceM,
                 lat: poi.lat,
                 lng: poi.lon,
               })),
@@ -421,12 +428,12 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
           const items = prioritizeRoutePois(await fetchQuickMapPois(activeLat, activeLon, kind),activeRoute,routeCumDist,routeSnap);
           if (seq !== searchAbortSeqRef.current) return;
           if (items.length > 0) {
+            setSearchOrigin({ lat: activeLat, lng: activeLon });
             setSearchResults(
               items.map((poi) => ({
                 name: poi.name,
-                address: poi.is24h
-                  ? `${formatPoiDistance(poi.distanceM)} · 24/7`
-                  : formatPoiDistance(poi.distanceM),
+                address: poi.is24h ? '24/7' : undefined,
+                distanceM: poi.distanceM,
                 lat: poi.lat,
                 lng: poi.lon,
               })),
@@ -435,6 +442,7 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
             return;
           }
         }
+        setSearchOrigin({ lat: activeLat, lng: activeLon });
         const rows = await searchMapPlaces(fallbackQuery, activeLat, activeLon);
         if (seq !== searchAbortSeqRef.current) return;
         setSearchResults(rows);
@@ -1072,6 +1080,7 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
         onSelectSearchPin={handleSelectSearchPin}
         gpsTrack={gpsTrack}
         onBearingChange={setMapBearingDeg}
+        onCenterChange={handleMapCenterChange}
         resetNorthSignal={resetNorthSignal}
       />
 
@@ -1704,6 +1713,8 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
               searchResults={searchResults}
               recentDestinations={recentDestinations}
               poiShortcuts={quickSearchPoiShortcuts}
+              originLat={hasGpsFix ? activeLat : (searchOrigin?.lat ?? activeLat)}
+              originLng={hasGpsFix ? activeLon : (searchOrigin?.lng ?? activeLon)}
               weatherTemp={formattedCurrentTemp}
               weatherTitle={weather ? describeWmoCode(weather.weatherCode) : t('Температура')}
               weatherIcon={

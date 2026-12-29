@@ -11,5 +11,5 @@ export function matchRouteContinuously(
   if (Math.abs(candidate.progressM-anchor.progressM)<=allowance) return candidate;
   // Near crossings and parallel return legs, prefer only physically reachable
   // progress. If that corridor is far away, report deviation, not a future turn.
-  return snapPositionToRoute(coords,cumulative,lat,lon,index,heading,anchor.progressM+allowance,Math.max(0,anchor.progressM-allowance)) ?? candidate;
+  return snapPositionToRoute(coords,cumulative,lat,lon,index,heading,anchor.progressM+allowance,Math.max(0,anchor.progressM-allowance));
 }

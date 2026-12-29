@@ -1,3 +1,4 @@
+import { commandNativeMusic, isNativeMusic, MUSIC_PREFS, parseNativeMusicState, readMusicPrefs, readNativeMusicLibrary, readNativeMusicProgress, readNativeMusicResume } from '../utils/nativeMusic';
 import { loadMediaLibrary, mediaFileId, queueMediaImport, readMediaResume, saveMediaResume } from '../utils/mediaLibrary';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { subscribeHostForeground, useHostForeground } from './useHostForeground';
@@ -100,9 +101,9 @@ export function useAudioEngine(
   const [tracks, setTracks] = useState<MediaTrack[]>([]);
   const [trackIndex, setTrackIndex] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [shuffle, setShuffle] = useState<boolean>(false);
-  const [repeat, setRepeat] = useState<boolean>(true);
-  const [likedIds, setLikedIds] = useState<string[]>([]);
+  const [shuffle, setShuffle] = useState<boolean>(()=>readMusicPrefs().shuffle);
+  const [repeat, setRepeat] = useState<boolean>(()=>readMusicPrefs().repeat);
+  const [likedIds, setLikedIds] = useState<string[]>(()=>readMusicPrefs().likedIds);
   const [activeSource, setActiveSource] = useState<MediaSource>('local');
   const [fmFrequency, setFmFrequencyState] = useState<string>('87.5');
   const [fmPresets, setFmPresets] = useState<FmPreset[]>(() => loadFmPresets());
@@ -113,7 +114,18 @@ export function useAudioEngine(
   const [fetchedArtwork, setFetchedArtwork] = useState<{ key: string; url: string } | null>(null);
 
   const pendingResumeRef = useRef<ReturnType<typeof readMediaResume>|undefined>(undefined);
-  if(pendingResumeRef.current===undefined)pendingResumeRef.current=readMediaResume();
+  if(pendingResumeRef.current===undefined){
+    const web=readMediaResume();
+    let native:ReturnType<typeof readNativeMusicResume>=null;
+    try{native=readNativeMusicResume();}catch{/* older bridge */}
+    pendingResumeRef.current=native&&(!web||native.at>=web.at)?native:web;
+  }
+  const nativeStateRef=useRef<ReturnType<typeof parseNativeMusicState>>(null);
+  const expectedNativeRef=useRef<{id:string;until:number}|null>(null);
+  const sourceRef=useRef(activeSource);sourceRef.current=activeSource;
+  useEffect(()=>{
+    safeLocalStorageSet(MUSIC_PREFS,JSON.stringify({shuffle,repeat,likedIds}));
+  },[shuffle,repeat,likedIds]);
   const lastMediaSaveRef = useRef(0);
   const localElapsedRef = useRef<number>(0);
   const externalElapsedRef = useRef<number>(0);
@@ -160,6 +172,37 @@ export function useAudioEngine(
   },[]);
 
   const localTrack: MediaTrack | null = tracks[trackIndex] ?? null;
+  const nativeLocal=isNativeMusic(localTrack);
+  useEffect(()=>{
+    if(!getNativeBridge()?.getNativeMusicPage)return;
+    let controller:AbortController|null=null, timer:ReturnType<typeof setTimeout>|undefined;
+    let closed=false;
+    const reload=()=>{
+      if(closed)return;
+      controller?.abort();if(timer!==undefined)clearTimeout(timer);
+      timer=setTimeout(()=>{
+        const current=new AbortController();controller=current;
+        void readNativeMusicLibrary(current.signal).then(list=>{
+          if(closed||current.signal.aborted||!list)return;
+          setTracks(prev=>{
+            const selected=prev[trackIndexRef.current]?.id;
+            const oldNative=new Map(prev.filter(isNativeMusic).map(t=>[t.id,t]));
+            const next=[...prev.filter(t=>!isNativeMusic(t)),...list.map(t=>oldNative.get(t.id)??t)];
+            const wanted=nativeStateRef.current?.id||pendingResumeRef.current?.id||selected;
+            const index=next.findIndex(t=>t.id===wanted);
+            if(index>=0)setTrackIndex(index);
+            else if(trackIndexRef.current>=next.length)setTrackIndex(0);
+            if(index>=0&&(!prev.length||pendingResumeRef.current?.id===next[index].id)&&next[index].source==='usb')setActiveSource('usb');
+            return next.length===prev.length&&next.every((t,i)=>t===prev[i])?prev:next;
+          });
+        }).catch(()=>{});
+      },200);
+    };
+    window.addEventListener('moondrive:music-library',reload);
+    const unsub=subscribeHostForeground(active=>{if(active)reload();});
+    reload();
+    return()=>{closed=true;controller?.abort();if(timer!==undefined)clearTimeout(timer);unsub();window.removeEventListener('moondrive:music-library',reload);};
+  },[]);
 
   const usingExternalMedia =
     interceptExternalMedia &&
@@ -179,6 +222,7 @@ export function useAudioEngine(
     if(activeSource==='bluetooth'||activeSource==='fm'||usingExternalMedia){
       const element=audioElRef.current;
       if(element&&!element.paused){element.pause();setIsPlaying(false);}
+      if(nativeStateRef.current?.armed||expectedNativeRef.current){expectedNativeRef.current={id:'',until:Date.now()+5000};commandNativeMusic('stop');setIsPlaying(false);}
     }
   },[activeSource,usingExternalMedia]);
 
@@ -201,7 +245,7 @@ export function useAudioEngine(
 
   const hasNativeArtwork = Boolean(usingExternalMedia && externalMedia?.artworkDataUrl);
   const coverLookupParts = useMemo(() => {
-    if (!autoFetchCovers || activeSource === 'fm' || hasNativeArtwork || !rawCurrentTrack) {
+    if (!autoFetchCovers || activeSource === 'fm' || hasNativeArtwork || !rawCurrentTrack || rawCurrentTrack.coverArtUrl) {
       return null;
     }
     return buildCoverQueryParts(rawCurrentTrack.artist, rawCurrentTrack.title);
@@ -211,6 +255,7 @@ export function useAudioEngine(
     hasNativeArtwork,
     rawCurrentTrack?.artist,
     rawCurrentTrack?.title,
+    rawCurrentTrack?.coverArtUrl,
   ]);
 
   useEffect(() => {
@@ -300,6 +345,66 @@ export function useAudioEngine(
     },
     [emitElapsed],
   );
+
+  useEffect(()=>{
+    if(!getNativeBridge()?.getNativeMusicState)return;
+    const sync=()=>{
+      let state:ReturnType<typeof parseNativeMusicState>;
+      try{state=parseNativeMusicState(getNativeBridge()?.getNativeMusicState?.());}catch{return;}
+      if(!state)return;
+      const pending=expectedNativeRef.current;
+      if(pending&&state.id!==pending.id&&Date.now()<pending.until)return;
+      expectedNativeRef.current=null;
+      nativeStateRef.current=state;
+      if(sourceRef.current==='bluetooth'||sourceRef.current==='fm'){
+        if(state.playing)commandNativeMusic('stop');
+        return;
+      }
+      if(!state.id)return;
+      const list=tracksRef.current, index=list.findIndex(t=>t.id===state.id);
+      if(index<0)return;
+      // A stopped native engine cannot take over an explicitly chosen web track.
+      if(!state.armed)return;
+      audioElRef.current?.pause();
+      setTrackIndex(index);
+      if(state.track){
+        const metadata=state.track,old=list[index];
+        if(old.title!==metadata.title||old.artist!==metadata.artist||old.album!==metadata.album||old.durationSec!==metadata.durationSec||old.coverArtUrl!==metadata.coverArtUrl){
+          setTracks(prev=>prev.map(t=>t.id===metadata.id?metadata:t));
+        }
+      }
+      setIsPlaying(state.playing);
+      updateLocalElapsed(state.positionSec);
+      // SAF position is checkpointed by the native player, even with a suspended WebView.
+    };
+    window.addEventListener('moondrive:music-player',sync);
+    const unsub=subscribeHostForeground(active=>{if(active)sync();});
+    sync();
+    return()=>{unsub();window.removeEventListener('moondrive:music-player',sync);};
+  },[updateLocalElapsed]);
+  useEffect(()=>{
+    if(!nativeLocal||!foreground)return;
+    const tick=()=>{
+      try{
+        const state=readNativeMusicProgress();
+        if(state?.id===localTrack?.id){updateLocalElapsed(state.positionSec);setIsPlaying(state.playing);}
+      }catch{/* optional bridge */}
+    };
+    const saved=pendingResumeRef.current;
+    if(saved?.id===localTrack?.id && !nativeStateRef.current?.armed)updateLocalElapsed(saved.seconds);
+    tick();
+    const id=window.setInterval(tick,1000);
+    return()=>window.clearInterval(id);
+  },[nativeLocal,foreground,localTrack?.id,updateLocalElapsed]);
+  const selectNative=useCallback((track:MediaTrack,play:boolean,position=0)=>{
+    audioElRef.current?.pause();
+    if(!commandNativeMusic('select',track.id,position,play)){setIsPlaying(false);return false;}
+    expectedNativeRef.current={id:track.id,until:Date.now()+5000};
+    setIsPlaying(false);
+    updateLocalElapsed(position);
+    if(pendingResumeRef.current?.id===track.id)pendingResumeRef.current=null;
+    return true;
+  },[updateLocalElapsed]);
 
   const updateExternalElapsed = useCallback(
     (nextSec: number) => {
@@ -512,6 +617,7 @@ export function useAudioEngine(
         prev?.packageName !== session.packageName ||
         prev?.title !== session.title ||
         prev?.artist !== session.artist;
+      if(session.isPlaying&&!prev?.isPlaying&&nativeStateRef.current?.playing)commandNativeMusic('pause');
       prevExternalMediaRef.current = session;
       setExternalMedia(session);
 
@@ -728,6 +834,11 @@ export function useAudioEngine(
     });
   }, [effectiveVolume, duckingFactor, audioSettings.eqBands, audioSettings.balanceX]);
 
+  useEffect(()=>{
+    const gain=(effectiveVolume/100)*(Number.isFinite(duckingFactor)?Math.min(1,Math.max(0,duckingFactor)):1);
+    try{getNativeBridge()?.configureNativeMusic?.(gain,audioSettings.balanceX/10,JSON.stringify(audioSettings.eqBands),repeat,shuffle);}catch{/* old bridge */}
+  },[effectiveVolume,duckingFactor,audioSettings.balanceX,audioSettings.eqBands,repeat,shuffle]);
+
   // Initialize HTMLAudioElement events once
   useEffect(() => {
     const el = audioElRef.current ?? new Audio();
@@ -762,6 +873,7 @@ export function useAudioEngine(
         setIsPlaying(false);
         return;
       }
+      if (!repeatRef.current && !shuffleRef.current && trackIndexRef.current===list.length-1) {setIsPlaying(false);return;}
       if (repeatRef.current && list.length === 1) {
         el.currentTime = 0;
         void el.play();
@@ -770,6 +882,7 @@ export function useAudioEngine(
       const nextIdx = shuffleRef.current
         ? Math.floor(Math.random() * list.length)
         : (trackIndexRef.current + 1) % list.length;
+      if(isNativeMusic(list[nextIdx])) selectNative(list[nextIdx],true);
       setTrackIndex(nextIdx);
       updateLocalElapsed(0);
     };
@@ -794,13 +907,18 @@ export function useAudioEngine(
       el.removeEventListener('loadedmetadata', onLoadedMetadata);
       el.removeEventListener('ended', onEnded);
     };
-  }, [updateLocalElapsed]);
+  }, [updateLocalElapsed,selectNative]);
 
   // Load localTrack URL into HTMLAudioElement when track changes
   const localTrackUrl = localTrack?.url ?? null;
   useEffect(() => {
     const el = audioElRef.current;
     if (!el) return;
+    if(nativeLocal){el.pause();el.removeAttribute('src');return;}
+    // During a renderer reload the native catalogue arrives asynchronously. Do not stop
+    // an existing native session before the selected track has been restored.
+    if(!localTrack && nativeStateRef.current?.armed)return;
+    if(nativeStateRef.current?.armed||expectedNativeRef.current){expectedNativeRef.current={id:'',until:Date.now()+5000};commandNativeMusic('stop');nativeStateRef.current=null;}
     if (!localTrackUrl) {
       el.pause();
       el.removeAttribute('src');
@@ -818,7 +936,7 @@ export function useAudioEngine(
         void el.play().catch(() => setIsPlaying(false));
       }
     }
-  }, [localTrackUrl, ensureAudioGraph, updateLocalElapsed]);
+  }, [localTrackUrl, nativeLocal, ensureAudioGraph, updateLocalElapsed]);
 
   // Update browser MediaSession metadata only when track identity fields change
   const localTrackId = localTrack?.id ?? null;
@@ -826,7 +944,7 @@ export function useAudioEngine(
   const localTrackArtist = localTrack?.artist ?? '';
   const localTrackAlbum = localTrack?.album ?? '';
   useEffect(() => {
-    if (!localTrackId) return;
+    if (!localTrackId || nativeLocal) return;
     if ('mediaSession' in navigator && typeof MediaMetadata === 'function') {
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
@@ -838,7 +956,7 @@ export function useAudioEngine(
         // Ignore MediaMetadata errors on older Android WebViews
       }
     }
-  }, [localTrackId, localTrackTitle, localTrackArtist, localTrackAlbum]);
+  }, [localTrackId, localTrackTitle, localTrackArtist, localTrackAlbum,nativeLocal]);
 
   // Revoke object URLs on unmount
   useEffect(() => {
@@ -989,6 +1107,11 @@ export function useAudioEngine(
         return;
       }
       updateLocalElapsed(targetSec);
+      if(nativeLocal){
+        if(localTrack&&nativeStateRef.current?.id===localTrack.id)commandNativeMusic('seek',localTrack.id,targetSec);
+        else if(localTrack)selectNative(localTrack,false,targetSec);
+        return;
+      }
       if (audioElRef.current && Number.isFinite(targetSec)) {
         try {
           if (audioElRef.current.readyState > 0) {
@@ -1004,7 +1127,7 @@ export function useAudioEngine(
       currentTrack?.durationSec,
       dispatchExternalSeek,
       updateExternalElapsed,
-      updateLocalElapsed,
+      updateLocalElapsed,nativeLocal,localTrack,selectNative,
     ],
   );
 
@@ -1020,6 +1143,16 @@ export function useAudioEngine(
       return;
     }
 
+    if(nativeLocal&&localTrack){
+      if(expectedNativeRef.current?.id===localTrack.id){commandNativeMusic('pause',localTrack.id);return;}
+      if(nativeStateRef.current?.id===localTrack.id&&nativeStateRef.current.armed){
+        commandNativeMusic(isPlaying?'pause':'play',localTrack.id);
+      }else{
+        const saved=pendingResumeRef.current;
+        selectNative(localTrack,true,saved?.id===localTrack.id?saved.seconds:0);
+      }
+      return;
+    }
     const el = audioElRef.current;
     if (!localTrack?.url || !el) return;
 
@@ -1038,7 +1171,7 @@ export function useAudioEngine(
     usingExternalMedia,
     externalMedia?.isPlaying,
     invokeMediaControl,
-    localTrack,
+    localTrack,nativeLocal,selectNative,
     ensureAudioGraph,
     isPlaying,
   ]);
@@ -1050,11 +1183,12 @@ export function useAudioEngine(
       return;
     }
     if (tracks.length === 0) return;
-    setTrackIndex((prev) =>
-      shuffle ? Math.floor(Math.random() * tracks.length) : (prev + 1) % tracks.length,
-    );
+    const selected=trackIndexRef.current;
+    const next=shuffle&&tracks.length>1?(selected+1+Math.floor(Math.random()*(tracks.length-1)))%tracks.length:(selected+1)%tracks.length;
+    if(isNativeMusic(tracks[next]))selectNative(tracks[next],isPlayingRef.current);
+    setTrackIndex(next);
     updateLocalElapsed(0);
-  }, [canControlExternalMedia, invokeMediaControl, shuffle, tracks.length, updateLocalElapsed]);
+  }, [canControlExternalMedia, invokeMediaControl, shuffle, tracks, updateLocalElapsed,selectNative]);
 
   const prevTrack = useCallback(() => {
     pausedBySleepRef.current = false; sleepTrackRef.current = null;
@@ -1063,9 +1197,11 @@ export function useAudioEngine(
       return;
     }
     if (tracks.length === 0) return;
-    setTrackIndex((prev) => (prev - 1 + tracks.length) % tracks.length);
+    const next=(trackIndexRef.current-1+tracks.length)%tracks.length;
+    if(isNativeMusic(tracks[next]))selectNative(tracks[next],isPlayingRef.current);
+    setTrackIndex(next);
     updateLocalElapsed(0);
-  }, [canControlExternalMedia, invokeMediaControl, tracks.length, updateLocalElapsed]);
+  }, [canControlExternalMedia, invokeMediaControl, tracks, updateLocalElapsed,selectNative]);
 
   const pauseForSleep = useCallback((): boolean => {
     pausedBySleepRef.current = false;
@@ -1080,6 +1216,7 @@ export function useAudioEngine(
       }
       return false;
     }
+    if(isNativeMusic(tracksRef.current[trackIndexRef.current]))return false;
     const el = audioElRef.current;
     if (isPlayingRef.current && el) {
       el.pause();
@@ -1118,6 +1255,14 @@ export function useAudioEngine(
     (index: number) => {
       const target = tracks[index];
       if (!target) return;
+      pendingResumeRef.current=null;
+      setActiveSource(target.source==='usb'?'usb':'local');
+      if(isNativeMusic(target)){
+        setTrackIndex(index);
+        selectNative(target,true);
+        return;
+      }
+      if(nativeStateRef.current?.armed||expectedNativeRef.current){expectedNativeRef.current={id:'',until:Date.now()+5000};commandNativeMusic('stop');nativeStateRef.current=null;}
       const isSameIndex = index === trackIndexRef.current;
       setTrackIndex(index);
       updateLocalElapsed(0);
@@ -1139,7 +1284,7 @@ export function useAudioEngine(
         void el.play().catch(() => setIsPlaying(false));
       }
     },
-    [ensureAudioGraph, tracks, updateLocalElapsed],
+    [ensureAudioGraph, tracks, updateLocalElapsed,selectNative],
   );
 
   const toggleLike = useCallback((id: string) => {

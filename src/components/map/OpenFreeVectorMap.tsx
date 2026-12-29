@@ -236,6 +236,7 @@ export interface OpenFreeVectorMapProps {
   onSelectSearchPin?: (pin: VectorSearchPin) => void;
   gpsTrack?: GpsTrackPoint[];
   onBearingChange?: (bearingDeg: number) => void;
+  onCenterChange?: (lat: number, lng: number) => void;
   resetNorthSignal?: number;
 }
 
@@ -274,6 +275,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   onSelectSearchPin,
   gpsTrack = [],
   onBearingChange,
+  onCenterChange,
   resetNorthSignal = 0,
   onUnavailable,
 }) => {
@@ -330,6 +332,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   } | null>(null);
   const lastHazardCenterRef = useRef<{ lat: number; lng: number } | null>(null);
   const bearingChangeRef = useRef(onBearingChange);
+  const centerChangeRef = useRef(onCenterChange);
   const lastEmittedBearingRef = useRef<number | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [hazardTick, setHazardTick] = useState(0);
@@ -337,6 +340,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
   gpsTrackRef.current = gpsTrack;
   destinationRef.current = destination;
   bearingChangeRef.current = onBearingChange;
+  centerChangeRef.current = onCenterChange;
   activePmtilesRef.current = activePmtiles;
   activeRouteCoordsRef.current =
     destination && routes.length > 0
@@ -1534,8 +1538,11 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     const onDragStart = () => userDragRef.current();
     const onMoveEnd = () => {
       emitBearing();
-      if (!styleReadyRef.current || !prefsRef.current.showHazards) return;
       const c = map.getCenter();
+      if (centerChangeRef.current && Number.isFinite(c.lat) && Number.isFinite(c.lng)) {
+        centerChangeRef.current(c.lat, c.lng);
+      }
+      if (!styleReadyRef.current || !prefsRef.current.showHazards) return;
       const prev = lastHazardCenterRef.current;
       if (prev && Math.abs(c.lat - prev.lat) < 0.0014 && Math.abs(c.lng - prev.lng) < 0.002) {
         return;
@@ -1877,7 +1884,6 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         Math.abs((pending?.zoom ?? map.getZoom()) - dynamicCameraTarget.zoom) > 0.15;
 
       if (posMoved || bearingMoved || pitchMoved || zoomMoved) {
-        // Respect the adaptive render profile and the user animation preference.
         const camOpts = {
           center: [effectiveLon, effectiveLat] as [number, number],
           padding: getFollowPadding(),
@@ -1890,8 +1896,8 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
           zoom: camOpts.zoom ?? map.getZoom(),
         };
         const isMoving = speedKmh > 3;
-        if (!renderCfg.effectiveAnimations) map.jumpTo(camOpts);
-        else map.easeTo({
+        // Слежение за машиной всегда плавное: с jumpTo карта при GPS раз в секунду двигается рывками
+        map.easeTo({
           ...camOpts,
           duration: isMoving ? 900 : 500,
           easing: isMoving ? (t) => t : (t) => 1 - Math.pow(1 - t, 2),

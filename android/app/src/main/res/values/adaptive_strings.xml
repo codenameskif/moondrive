@@ -9,4 +9,5 @@
     <string name="adaptive_recovery_volume_up">Volume +</string>
     <string name="adaptive_recovery_apps">Installed applications</string>
     <string name="adaptive_recovery_unavailable">Function or application unavailable</string>
+    <string name="music_picker_unavailable">Music file picker unavailable</string>
 </resources>

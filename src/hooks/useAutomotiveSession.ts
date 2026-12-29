@@ -16,6 +16,8 @@ export function useAutomotiveSession(screen: ActiveScreen): void {
       try { bridge.notifyUiHeartbeat?.(); } catch { /* optional OEM bridge */ }
     };
     const stop = () => { if (timer !== undefined) window.clearInterval(timer); timer = undefined; };
+    const checkpoint=()=>{try{checkpointScreen(localStorage,screenRef.current);}catch{/* storage unavailable */}};
+    window.addEventListener('pagehide',checkpoint);
     const unsubscribe = subscribeHostForeground(active => {
       stop();
       if (active) {
@@ -25,9 +27,9 @@ export function useAutomotiveSession(screen: ActiveScreen): void {
           timer = window.setInterval(pulse,30_000);
         }
       } else {
-        try { checkpointScreen(localStorage, screenRef.current); } catch { /* storage unavailable */ }
+        checkpoint();
       }
     });
-    return () => { stop(); unsubscribe(); };
+    return () => { stop(); unsubscribe(); window.removeEventListener('pagehide',checkpoint); };
   }, []);
 }

@@ -11,7 +11,7 @@ internal class BridgeEventQueue(private val capacity: Int = 128) {
     private val snapshots = setOf(
         "moondrive:gps", "moondrive:hardware", "moondrive:wifi", "moondrive:apps",
         "moondrive:media", "moondrive:lux", "moondrive:mcu", "moondrive:lifecycle", "moondrive:bluetooth_scan",
-        "moondrive:obd_ble_scan", "moondrive:tpms_scan",
+        "moondrive:obd_ble_scan", "moondrive:tpms_scan", "moondrive:music-library", "moondrive:music-player",
     )
 
     init { require(capacity > 0) }

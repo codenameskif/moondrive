@@ -3,7 +3,7 @@ import type { CarTelemetry, CanBusStatus, GpsReading, ObdDiagnosticsState } from
 import { usableFix } from '../navigation/position';
 import { subscribeHostForeground } from './useHostForeground';
 import { finishTrip, loadTripJournal, observeTrip, persistTripJournal } from '../utils/tripJournal';
-import { recordDtcHistory, recordParkedVoltage } from '../utils/diagnosticHistory';
+import { recordDtcHistory, recordParkedVoltage, recordFreezeHistory } from '../utils/diagnosticHistory';
 
 interface Input {
   gps:GpsReading; telemetry:CarTelemetry; can:CanBusStatus; obd:ObdDiagnosticsState;
@@ -29,7 +29,7 @@ export function useIntelligentJournal(input:Input):void {
         recordParkedVoltage(p.vehicle,p.telemetry.voltage12v,p.telemetry.rpm,speed,now);
       }
       const point:[number,number]|null=goodGps?[p.gps.latitude!,p.gps.longitude!]:null;
-      const next=observeTrip(journal,{at:now,speedKmh:speed,point,fuelCounterL:live&&Number.isFinite(p.telemetry.tripFuelLiters)&&(Number.isFinite(p.obd.values.maf)||Number.isFinite(p.obd.values.cons)||p.can.source==='can-ws')?p.telemetry.tripFuelLiters:null,
+      const next=observeTrip(journal,{at:now,speedKmh:speed,point,fuelCounterL:live&&Number.isFinite(p.telemetry.tripFuelLiters)&&(Number.isFinite(p.obd.values.fuelRate)||Number.isFinite(p.obd.values.maf)||Number.isFinite(p.obd.values.cons)||p.can.source==='can-ws')?p.telemetry.tripFuelLiters:null,
         fuelPrice:p.fuelPrice,currency:p.currency});
       if(next!==journal){journal=next;if(now-lastSaveAt>=15000)save();}
     };
@@ -48,4 +48,7 @@ export function useIntelligentJournal(input:Input):void {
     if(input.demo||input.obd.demo||!input.can.connected||input.can.source==='demo-emu'||!input.obd.dtc||Date.now()-input.obd.dtc.at>60_000)return;
     recordDtcHistory(input.vehicle,input.obd.dtc);
   },[input.obd.dtc,input.obd.demo,input.can.connected,input.can.source,input.demo,input.vehicle]);
+  useEffect(()=>{
+    if(!input.demo&&!input.obd.demo&&input.can.connected&&input.can.source!=='demo-emu'&&input.obd.ff)recordFreezeHistory(input.vehicle,input.obd.ff);
+  },[input.obd.ff,input.obd.demo,input.can.connected,input.can.source,input.demo,input.vehicle]);
 }

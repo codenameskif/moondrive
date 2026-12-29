@@ -166,7 +166,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                   id: 'three-columns' as HomeLayoutPreset,
                   title: t('Такси'),
                   desc: t('Верхняя плашка с текстом или номером и три колонки'),
-                  footer: t('Музыка · Часы и погода · Скорость и топливо'),
+                  footer: t('Музыка · Часы и погода · Парковка и скорость'),
                 },
               ] as Array<{
                 id: HomeLayoutPreset;

@@ -1,3 +1,4 @@
+import { freezeFrameBytes, freezeFrameCode } from '../utils/freezeFrame';
 import { useCallback, useEffect, useRef } from 'react';
 import { EMPTY_TELEMETRY, INITIAL_TPMS_STATUS } from '../data/defaults';
 import type { ObdLogEntry } from '../types/launcher';
@@ -12,8 +13,6 @@ import {
   FREEZE_FRAME_PIDS,
   isAllowedObdRawCommand,
   normalizeObdRawCommand,
-  obBytes,
-  obCode,
   obMsgs,
   parseDtcService,
   parseMilAndReadiness,
@@ -198,9 +197,24 @@ export function useObdTransport({
   execObdCommandRef.current = execObdCommand;
 
   const dtcTransportKeyRef=useRef('');
+  const diagnosticsEpoch=useRef(0);
+  const ffRequest=useRef<number|null>(null);
+  const dtcRequest=useRef<number|null>(null);
+  const resetDiagnosticEpoch=useCallback(()=>{
+    diagnosticsEpoch.current++;ffRequest.current=null;dtcRequest.current=null;
+    setObdState(prev=>prev.ffBusy||prev.dtcBusy?{...prev,ffBusy:false,dtcBusy:false}:prev);
+  },[setObdState]);
+  const diagnosticConnection=useRef({connected:false,source:'',adapterName:null as string|null});
+  useEffect(()=>{
+    const prev=diagnosticConnection.current,next=state.canStatus;
+    if(prev.connected&&(!next.connected||prev.source!==next.source||prev.adapterName!==next.adapterName)){
+      resetDiagnosticEpoch();lastVerifiedDtcRef.current=null;
+    }
+    diagnosticConnection.current={connected:next.connected,source:next.source,adapterName:next.adapterName};
+  },[state.canStatus.connected,state.canStatus.source,state.canStatus.adapterName,resetDiagnosticEpoch]);
   const lastVerifiedDtcRef=useRef<import('../types/launcher').ObdDtcGroups|null>(null);
   const disconnectCan = useCallback(async () => {
-    lastVerifiedDtcRef.current=null;
+    resetDiagnosticEpoch();lastVerifiedDtcRef.current=null;
     stopPollTimer();
     resetDemoState();
 
@@ -229,36 +243,37 @@ export function useObdTransport({
     }
 
     resetSessionState();
-  }, [resetDemoState, resetSessionState, stopPollTimer]);
+  }, [resetDemoState, resetSessionState, stopPollTimer,resetDiagnosticEpoch]);
   disconnectCanRef.current = disconnectCan;
 
   const readFreezeFrame = useCallback(async () => {
     const bridge = getNativeBridge();
     const hasNativeObd = Boolean(bridge?.sendObdRawAsync || bridge?.sendObdRaw);
     if (!demoActiveRef.current && !transportRef.current && !hasNativeObd) return;
+    if(ffRequest.current!==null)return;
+    const epoch=diagnosticsEpoch.current;ffRequest.current=epoch;
+    const valid=()=>epoch===diagnosticsEpoch.current;
     setObdState((prev) => ({ ...prev, ffBusy: true }));
     try {
       const raw02 = await execObdCommand('020200', 'app');
+      if(!valid())return;
       const clean02 = raw02.replace(/>/g, '').trim();
       if (!clean02 || /TIMEOUT|ERROR|UNABLE|NOT_CONNECTED/i.test(clean02)) {
         setObdState((prev) => ({ ...prev, ffBusy: false }));
         return;
       }
-      const m02 = obMsgs(raw02).find((x) => x.startsWith('4202') && x.length >= 10);
-      if (!m02) {
-        setObdState((prev) => ({ ...prev, ff: { none: true }, ffBusy: false }));
-        return;
-      }
-      const code = obCode(m02.slice(6, 10));
+      const result=freezeFrameCode(raw02);
+      if(!result.confirmed){setObdState(prev=>({...prev,ffBusy:false}));return;}
+      if(!result.code){setObdState(prev=>({...prev,ff:{none:true},ffBusy:false}));return;}
+      const code=result.code;
       const vals: Array<[string, string]> = [];
       const tu = optionsRef.current.tempUnit ?? 'c';
 
       for (const [pid, label, unit, fn, dec, isTemp] of FREEZE_FRAME_PIDS) {
         const raw = await execObdCommand(`02${pid}00`, 'app');
-        const msg = obMsgs(raw).find((x) => x.startsWith(`42${pid}`) && x.length >= 8);
-        if (!msg) continue;
-        const bytes = obBytes(msg.slice(6));
-        if (!bytes.length) continue;
+        if(!valid())return;
+        const bytes=freezeFrameBytes(raw,pid);
+        if(!bytes?.length)continue;
         const rawVal = fn(bytes);
         if (!Number.isFinite(rawVal)) continue;
         const displayVal = isTemp ? convTemp(rawVal, tu) : rawVal;
@@ -271,24 +286,31 @@ export function useObdTransport({
 
       setObdState((prev) => ({
         ...prev,
-        ff: { code, vals },
+        ff: { code, vals, at:Date.now() },
         ffBusy: false,
       }));
     } catch {
-      setObdState((prev) => ({ ...prev, ffBusy: false }));
-    }
+      if(valid())setObdState((prev) => ({ ...prev, ffBusy: false }));
+    } finally { if(ffRequest.current===epoch)ffRequest.current=null; }
   }, [demoActiveRef, execObdCommand, optionsRef, setObdState]);
 
   const readDtc = useCallback(async () => {
     const bridge = getNativeBridge();
     const hasNativeObd = Boolean(bridge?.sendObdRawAsync || bridge?.sendObdRaw);
     if (!demoActiveRef.current && !transportRef.current && !hasNativeObd) return;
+    if(dtcRequest.current!==null)return;
+    const epoch=diagnosticsEpoch.current;dtcRequest.current=epoch;
+    const valid=()=>epoch===diagnosticsEpoch.current;
     setObdState((prev) => ({ ...prev, dtcBusy: true }));
     try {
       const raw0101 = await execObdCommand('0101', 'app');
+      if(!valid())return;
       const raw03 = await execObdCommand('03', 'app');
+      if(!valid())return;
       const raw07 = await execObdCommand('07', 'app');
+      if(!valid())return;
       const raw0A = await execObdCommand('0A', 'app');
+      if(!valid())return;
 
       const parsedMil = parseMilAndReadiness(raw0101);
       const isCan = demoActiveRef.current || /CAN|15765/i.test(canStatusRef.current.protocol ?? '') ? true : null;
@@ -325,12 +347,12 @@ export function useObdTransport({
 
       if (st.length > 0) {
         void readFreezeFrame();
-      } else {
+      } else if(verified[0]) {
         setObdState((prev) => ({ ...prev, ff: { none: true } }));
       }
     } catch {
-      setObdState((prev) => ({ ...prev, dtcBusy: false }));
-    }
+      if(valid())setObdState((prev) => ({ ...prev, dtcBusy: false }));
+    } finally { if(dtcRequest.current===epoch)dtcRequest.current=null; }
   }, [canStatusRef, demoActiveRef, execObdCommand, notifyDtcCodes, readFreezeFrame, setCanStatus, setObdState]);
   readDtcRef.current = readDtc;
 
@@ -338,9 +360,12 @@ export function useObdTransport({
     const bridge = getNativeBridge();
     const hasNativeObd = Boolean(bridge?.sendObdRawAsync || bridge?.sendObdRaw);
     if (!demoActiveRef.current && !transportRef.current && !hasNativeObd) return;
+    if(dtcRequest.current!==null||ffRequest.current!==null)return;
+    const epoch=diagnosticsEpoch.current;dtcRequest.current=epoch;
     setObdState((prev) => ({ ...prev, dtcBusy: true }));
     try {
       const raw04 = await execObdCommand('04', 'app');
+      if(epoch!==diagnosticsEpoch.current)return;
       if (!obMsgs(raw04).some(msg => msg.startsWith('44'))) {
         appendLog('err', t('Команда сброса DTC отклонена или адаптер не подключён'), 'app');
         setObdState((prev) => ({ ...prev, dtcBusy: false }));
@@ -348,10 +373,11 @@ export function useObdTransport({
       }
       // A positive reset is not evidence that permanent DTCs or MIL are gone.
       // Read the actual ECU state instead of showing invented empty groups.
+      dtcRequest.current=null;
       await readDtc();
     } catch {
-      setObdState((prev) => ({ ...prev, dtcBusy: false }));
-    }
+      if(epoch===diagnosticsEpoch.current)setObdState((prev) => ({ ...prev, dtcBusy: false }));
+    } finally {if(dtcRequest.current===epoch)dtcRequest.current=null;}
   }, [appendLog, demoActiveRef, execObdCommand, readDtc, setObdState]);
 
   const sendRawObdCommand = useCallback(
