@@ -1,3 +1,4 @@
+import { ModuleRecovery } from './ModuleRecovery';
 import { lazy, Suspense, type ComponentProps, type ComponentType } from 'react';
 import { MapRuntimeFallback } from './map/MapRuntimeFallback';
 
@@ -9,6 +10,7 @@ import { MapRuntimeFallback } from './map/MapRuntimeFallback';
 function lazyScreen<M, P extends object>(
   importer: () => Promise<M>,
   pick: (module: M) => ComponentType<P>,
+  Fallback?: ComponentType<P>,
 ) {
   const loader = async () => {
     try {
@@ -22,9 +24,11 @@ function lazyScreen<M, P extends object>(
   };
   const Lazy = lazy(loader);
   const Wrapped = (props: P) => (
-    <Suspense fallback={null}>
-      <Lazy {...(props as ComponentProps<typeof Lazy>)} />
-    </Suspense>
+    <ModuleRecovery name="lazy-screen" fallback={Fallback?<Fallback {...props}/>:undefined}>
+      <Suspense fallback={null}>
+        <Lazy {...(props as ComponentProps<typeof Lazy>)} />
+      </Suspense>
+    </ModuleRecovery>
   );
   return { Wrapped, loader };
 }
@@ -46,7 +50,7 @@ export async function loadMapScreen() {
     return { default: MapRuntimeFallback };
   }
 }
-const map = lazyScreen(loadMapScreen, (m) => m.default);
+const map = lazyScreen(loadMapScreen, (m) => m.default, MapRuntimeFallback);
 const connections = lazyScreen(() => import('./ConnectionsModal'), (m) => m.ConnectionsModal);
 const telemetry = lazyScreen(() => import('./TelemetryModal'), (m) => m.TelemetryModal);
 const tpms = lazyScreen(() => import('./modals/VehicleTpmsModal'), (m) => m.VehicleTpmsModal);

@@ -1,3 +1,4 @@
+import { ModuleRecovery } from './components/ModuleRecovery';
 import { useIntelligentJournal } from './hooks/useIntelligentJournal';
 import { NavigationProvider } from './navigation/NavigationCore';
 import { AdaptiveContext } from './contexts/AdaptiveContext';
@@ -1356,6 +1357,7 @@ function MoonDriveAppShell() {
 
               {activeScreen === 'media' && (
                 <div className="h-full p-2 overflow-hidden">
+                  <ModuleRecovery name="media">
                   <MediaWidget
                     size="full"
                     isStandaloneFullScreen
@@ -1397,6 +1399,7 @@ function MoonDriveAppShell() {
                     onOpenFullMedia={handleOpenFullMedia}
                     onCycleSize={handleBackHome}
                   />
+                  </ModuleRecovery>
                 </div>
               )}
 

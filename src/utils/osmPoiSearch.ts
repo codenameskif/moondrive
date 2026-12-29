@@ -7,6 +7,17 @@ const POI_CELL_STEP_DEG = 0.04;
 const POI_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const POI_CACHE_PREFIX = 'moondrive_osm_poi_v1:';
 const POI_COOLDOWN_MS = 45_000;
+const offline=()=>typeof navigator!=='undefined'&&navigator.onLine===false;
+function rememberBounded<K,V>(cache:Map<K,V>,key:K,value:V,max=32){cache.delete(key);cache.set(key,value);while(cache.size>max)cache.delete(cache.keys().next().value!);}
+function pruneStoredCells(storage:Storage,prefix:string,max:number){
+  const valid:Array<{key:string;at:number}>=[];
+  for(let i=0;i<storage.length;i++){
+    const key=storage.key(i);if(!key?.startsWith(prefix))continue;
+    try{const v=JSON.parse(storage.getItem(key)??'null');valid.push({key,at:Number.isFinite(v?.fetchedAt)?v.fetchedAt:0});}catch{valid.push({key,at:0});}
+  }
+  valid.sort((a,b)=>b.at-a.at).slice(max).forEach(row=>storage.removeItem(row.key));
+}
+function validPoiPoint(item:{lat:number;lon:number}):boolean{return Number.isFinite(item.lat)&&Math.abs(item.lat)<=90&&Number.isFinite(item.lon)&&Math.abs(item.lon)<=180;}
 
 export interface OsmRawPoi {
   id: string;
@@ -153,7 +164,7 @@ export function getCachedOsmPoiCell(
   const key = getOsmPoiCellKey(lat, lon);
   const mem = memoryPoiCache.get(key);
   if (mem) {
-    if (nowMs - mem.fetchedAt <= POI_CACHE_TTL_MS) return mem;
+    if (nowMs >= mem.fetchedAt && nowMs - mem.fetchedAt <= POI_CACHE_TTL_MS) return mem;
     memoryPoiCache.delete(key);
   }
 
@@ -164,11 +175,12 @@ export function getCachedOsmPoiCell(
     if (!raw) return null;
     const parsed = JSON.parse(raw) as OsmPoiCacheCell;
     if (!parsed || parsed.key !== key || !Array.isArray(parsed.items)) return null;
-    if (nowMs - parsed.fetchedAt > POI_CACHE_TTL_MS) {
+    if (!Number.isFinite(parsed.fetchedAt)||nowMs<parsed.fetchedAt||nowMs - parsed.fetchedAt > POI_CACHE_TTL_MS) {
       storage.removeItem(`${POI_CACHE_PREFIX}${key}`);
       return null;
     }
-    memoryPoiCache.set(key, parsed);
+    parsed.items=parsed.items.filter(item=>item&&validPoiPoint(item)&&typeof item.name==='string'&&typeof item.id==='string').slice(0,500);
+    rememberBounded(memoryPoiCache,key,parsed);
     return parsed;
   } catch {
     return null;
@@ -176,7 +188,7 @@ export function getCachedOsmPoiCell(
 }
 
 function saveOsmPoiCell(cell: OsmPoiCacheCell): void {
-  memoryPoiCache.set(cell.key, cell);
+  rememberBounded(memoryPoiCache,cell.key,cell);
   const storage = getStorage();
   if (!storage) return;
   try {
@@ -207,11 +219,12 @@ export async function fetchNearbyOsmPois(
   forceRefresh: boolean = false,
 ): Promise<OsmPoiCacheCell | null> {
   const key = getOsmPoiCellKey(lat, lon);
-  if (!forceRefresh) {
+  if (!forceRefresh || offline()) {
     const cached = getCachedOsmPoiCell(lat, lon);
     if (cached) return cached;
   }
 
+  if(offline())return null;
   const existing = inFlightPoiFetches.get(key);
   if (existing) return existing;
 
@@ -236,7 +249,7 @@ export async function fetchNearbyOsmPois(
         });
         if (!response.ok) continue;
         const json = (await response.json()) as { elements?: OverpassPoiElement[] };
-        const items = parseOverpassPoiElements(json.elements);
+        const items = parseOverpassPoiElements(json.elements).filter(validPoiPoint).slice(0,500);
         const cell: OsmPoiCacheCell = {
           key,
           fetchedAt: Date.now(),
@@ -251,7 +264,7 @@ export async function fetchNearbyOsmPois(
         // Try next mirror
       }
     }
-    failedPoiCooldown.set(key, Date.now());
+    rememberBounded(failedPoiCooldown,key,Date.now(),64);
     return null;
   })().finally(() => {
     inFlightPoiFetches.delete(key);
@@ -422,7 +435,7 @@ export async function fetchQuickMapPois(
   const cellKey = `${kind}:${getOsmPoiCellKey(lat, lon)}`;
   const nowMs = Date.now();
   const mem = quickPoiMemoryCache.get(cellKey);
-  if (mem && nowMs - mem.fetchedAt <= POI_CACHE_TTL_MS) {
+  if (mem && nowMs >= mem.fetchedAt && nowMs - mem.fetchedAt <= POI_CACHE_TTL_MS) {
     return mem.items
       .map((item) => ({
         ...item,
@@ -437,8 +450,9 @@ export async function fetchQuickMapPois(
       const raw = storage.getItem(`${QUICK_POI_CACHE_PREFIX}${cellKey}`);
       if (raw) {
         const parsed = JSON.parse(raw) as { fetchedAt: number; items: QuickMapPoiResult[] };
-        if (parsed && Array.isArray(parsed.items) && nowMs - parsed.fetchedAt <= POI_CACHE_TTL_MS) {
-          quickPoiMemoryCache.set(cellKey, parsed);
+        if (parsed && Array.isArray(parsed.items) && Number.isFinite(parsed.fetchedAt) && nowMs >= parsed.fetchedAt && nowMs - parsed.fetchedAt <= POI_CACHE_TTL_MS) {
+          parsed.items=parsed.items.filter(item=>item&&validPoiPoint(item)&&typeof item.name==='string'&&typeof item.id==='string').slice(0,40);
+          rememberBounded(quickPoiMemoryCache,cellKey,parsed);
           return parsed.items
             .map((item) => ({
               ...item,
@@ -452,6 +466,7 @@ export async function fetchQuickMapPois(
     }
   }
 
+  if(offline())return [];
   const existing = quickPoiInFlight.get(cellKey);
   if (existing) return existing;
 
@@ -473,10 +488,11 @@ export async function fetchQuickMapPois(
         const json = (await response.json()) as { elements?: OverpassPoiElement[] };
         const items = parseQuickPoiElements(json.elements, kind, lat, lon, 12);
         const payload = { fetchedAt: Date.now(), items };
-        quickPoiMemoryCache.set(cellKey, payload);
+        rememberBounded(quickPoiMemoryCache,cellKey,payload);
         if (storage) {
           try {
             storage.setItem(`${QUICK_POI_CACHE_PREFIX}${cellKey}`, JSON.stringify(payload));
+            pruneStoredCells(storage,QUICK_POI_CACHE_PREFIX,32);
           } catch {
             // Memory cache remains active
           }

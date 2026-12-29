@@ -19,8 +19,9 @@ export function parseNativeMusicState(value:unknown) {
   const track=parseNativeMusicTrack(o.track);
   return {id:o.id,playing:o.playing,armed:o.armed===true,positionSec:time(o.positionSec),error:o.error===true,track};
 }
-export function readNativeMusicResume(){
-  const o=parse(getNativeBridge()?.getNativeMusicResume?.());
+export function readNativeMusicResume(source?:'local'|'usb'){
+  const bridge=getNativeBridge();
+  const o=parse(source?bridge?.getNativeMusicResumeForSource?.(source):bridge?.getNativeMusicResume?.());
   return o&&typeof o.id==='string'&&isNativeMusic({id:o.id})&&typeof o.at==='number'&&Number.isFinite(o.at)&&typeof o.seconds==='number'?{id:o.id,at:o.at,seconds:time(o.seconds)}:null;
 }
 export function readNativeMusicProgress(){

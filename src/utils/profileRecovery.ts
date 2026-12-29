@@ -39,19 +39,20 @@ export function recoverProfile(storage: Pick<Storage, 'getItem'>): {
 } {
   // A pending write is an interrupted transaction; otherwise a valid newer
   // primary can be an intentional import from an older version.
+  const read=(key:string)=>{try{return storage.getItem(key);}catch{return null;}};
   const primary=[PROFILE_KEY,'primary'] as const,journal=[PROFILE_RECOVERY_KEY,'journal'] as const;
   const candidates = [...(trustedCopy(storage)==='journal'?[journal,primary]:[primary,journal]),[LEGACY_PROFILE_KEY,'legacy'] as const];
   for (const [key, source] of candidates) {
-    const settings = parseProfile(storage.getItem(key));
+    const settings = parseProfile(read(key));
     if (settings) return {settings, source};
   }
-  const raw = storage.getItem(AUTO_BACKUP_STORAGE_KEY);
+  const raw = read(AUTO_BACKUP_STORAGE_KEY);
   if (raw) {
     const backup = parseBackupPayload(raw);
     if (backup.ok) return {settings: backup.settings, source: 'auto-backup'};
   }
   try {
-    const checkpoint=validCheckpoint(storage.getItem('moondrive:pre-update:v1'));
+    const checkpoint=validCheckpoint(read('moondrive:pre-update:v1'));
     if(checkpoint){
       const backup=parseBackupPayload(JSON.stringify(checkpoint));
       if(backup.ok)return {settings:backup.settings,source:'pre-update'};

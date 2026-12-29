@@ -325,14 +325,15 @@ export function useObdTransport({
       const st=verified[0]?parseDtcService(raw03,'43',isCan):prev?.st??[];
       const pe=verified[1]?parseDtcService(raw07,'47',isCan):prev?.pe??[];
       const pm=verified[2]?parseDtcService(raw0A,'4A',isCan):prev?.pm??[];
-      lastVerifiedDtcRef.current={st,pe,pm,at:Date.now()};
+      const verification={st:verified[0],pe:verified[1],pm:verified[2]};
+      lastVerifiedDtcRef.current={st,pe,pm,at:Date.now(),verified:verification};
       const allCodes = Array.from(new Set([...st, ...pe, ...pm]));
 
       setObdState((prev) => ({
         ...prev,
         mil: parsedMil?.mil ?? prev.mil,
         readiness: parsedMil?.readiness ?? prev.readiness,
-        dtc: { st, pe, pm, at: Date.now() },
+        dtc: { st, pe, pm, at: Date.now(), verified:verification },
         dtcBusy: false,
       }));
 

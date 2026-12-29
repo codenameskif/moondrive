@@ -15,6 +15,14 @@ class ObdLinkPacingTest {
         assertEquals(3, p.slowBudget(3))
         assertEquals(500L, p.delay(500))
     }
+    @Test fun constrainedSlowSlotsRotate() {
+        val p=ObdLinkPacing()
+        p.observeCycle(1,1000)
+        val keys=listOf("stft","ltft","fuelRate")
+        assertEquals(listOf("stft"),p.pickSlow(keys))
+        assertEquals(listOf("ltft"),p.pickSlow(keys))
+        assertEquals(listOf("fuelRate"),p.pickSlow(keys))
+    }
     @Test fun explicitNoDataIsTemporaryAndTimeoutIsNotUnsupported() {
         val p = ObdLinkPacing()
         repeat(5) { p.observePid("015E", false, false, 1000) }

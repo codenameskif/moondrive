@@ -1,3 +1,4 @@
+import { rankAddressPlaces } from '../navigation/roadReadySearch';
 import { normalizeLocalAddress } from '../navigation/experienceRouting';
 import { readTomTomKey, TOMTOM_PROVIDER_ID } from './tomTomKey';
 import { requestTomTomRoutes } from './tomTomRouting';
@@ -142,7 +143,7 @@ function sortPlacesByDistance(items: MapPlaceResult[], lat: number, lon: number)
 
 const PLACE_CACHE_KEY = 'moondrive:navigation-places:v1';
 function readPlaceCache(): MapPlaceResult[] {
-  try { const values=JSON.parse(localStorage.getItem(PLACE_CACHE_KEY) || '[]'); return Array.isArray(values) ? values.filter(p=>typeof p?.name==='string' && Number.isFinite(p.lat)&&Number.isFinite(p.lng)).slice(0,300) : []; } catch { return []; }
+  try { const values=JSON.parse(localStorage.getItem(PLACE_CACHE_KEY) || '[]'); return Array.isArray(values) ? values.filter(p=>typeof p?.name==='string' && (p.address===undefined||typeof p.address==='string') && Number.isFinite(p.lat)&&Math.abs(p.lat)<=90&&Number.isFinite(p.lng)&&Math.abs(p.lng)<=180).slice(0,300) : []; } catch { return []; }
 }
 function cachePlaces(items: MapPlaceResult[]): void {
   try {
@@ -159,10 +160,10 @@ function localPlaceSearch(query:string,lat:number,lon:number):MapPlaceResult[] {
   const seen=new Set<string>();
   const candidates=[...shortcuts,...loadRecentDestinations(),...readPlaceCache()].filter(p=>{
     const key=`${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
-    if(seen.has(key)||!tokens.every(token=>norm(p.name+' '+(p.address??'')).includes(token)))return false;
+    if(seen.has(key)||!tokens.every(token=>{const words=norm(p.name+' '+(p.address??'')).split(' ');return /^\d/.test(token)?words.includes(token):words.some(w=>w.includes(token));}))return false;
     seen.add(key);return true;
   });
-  return Number.isFinite(lat)&&Number.isFinite(lon)?sortPlacesByDistance(candidates,lat,lon).slice(0,8):candidates.slice(0,8);
+  return Number.isFinite(lat)&&Number.isFinite(lon)?rankAddressPlaces(candidates,query,lat,lon).slice(0,8):candidates.slice(0,8);
 }
 export function parseCoordinateRoute(input:string):MapPlaceResult|null {
   const [raw,avoidRaw,...extra]=input.split('!');
@@ -209,7 +210,7 @@ export async function searchMapPlaces(
   const key = queryCacheKey(q,lang,lat,lon);
   const cached = queryCache.get(key);
   if (cached && Date.now()-cached.at < QUERY_TTL_MS) return hasCoords
-    ? sortPlacesByDistance(cached.items,lat,lon) : [...cached.items];
+    ? rankAddressPlaces(cached.items,q,lat,lon) : [...cached.items];
   const cache = (items: MapPlaceResult[]) => {
     if (items.length && !options.signal?.aborted) { cachePlaces(items); rememberQuery(key,items); }
     return options.signal?.aborted ? [] : items;
@@ -264,7 +265,7 @@ export async function searchMapPlaces(
         lng: plng,
       });
     }
-    return hasCoords ? sortPlacesByDistance(items, lat, lon).slice(0, 6) : items.slice(0, 6);
+    return hasCoords ? rankAddressPlaces(items,q,lat,lon).slice(0, 6) : items.slice(0, 6);
   };
 
   // Fast proximity-aware search via Komoot Photon (no API key required).
@@ -276,7 +277,7 @@ export async function searchMapPlaces(
     }
     const wideItems = await fetchPhoton(false);
     if (wideItems.length > 0) return cache(wideItems);
-    if(!options.autocomplete&&!options.signal?.aborted&&/[әғқңөұүһі]/i.test(q)){
+    if(!options.autocomplete&&!options.signal?.aborted&&/[әғқңөұүһі]|улица|проспект|көшесі|даңғылы/i.test(q)){
       const alternate=normalizeLocalAddress(q);
       if(alternate&&alternate!==q.toLocaleLowerCase()){
         const regionItems=await fetchPhoton(hasCoords,alternate);
@@ -327,7 +328,7 @@ export async function searchMapPlaces(
         lng: plng,
       });
     }
-    return hasCoords ? sortPlacesByDistance(out, lat, lon).slice(0, 6) : out.slice(0, 6);
+    return hasCoords ? rankAddressPlaces(out,q,lat,lon).slice(0, 6) : out.slice(0, 6);
   };
 
   try {

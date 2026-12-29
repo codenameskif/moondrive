@@ -14,7 +14,10 @@ function publish() {
   const next = isHostForeground();
   if (next === lastForeground) return;
   lastForeground = next;
-  listeners.forEach(listener => listener(next));
+  // A failed module must not prevent GPS, audio or other independent modules from suspending/resuming.
+  listeners.forEach(listener => {
+    try{listener(next);}catch(error){console.warn('MoonDrive lifecycle subscriber failed',error);}
+  });
 }
 function nativeLifecycle(event: Event) {
   const value = (event as CustomEvent<{foreground?: boolean}>).detail?.foreground;
@@ -34,7 +37,7 @@ export function subscribeHostForeground(listener: (foreground: boolean) => void)
     window.addEventListener('pageshow', pageShow);
   }
   listeners.add(listener);
-  listener(isHostForeground());
+  try{listener(isHostForeground());}catch(error){console.warn('MoonDrive lifecycle subscriber failed',error);}
   return () => {
     listeners.delete(listener);
     if (listeners.size) return;

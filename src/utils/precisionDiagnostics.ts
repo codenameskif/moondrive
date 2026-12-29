@@ -1,3 +1,4 @@
+import { warmupReport } from './roadReadyDiagnostics';
 import type { ObdDiagnosticsState } from '../types/launcher';
 const KEY='moondrive:precision-diagnostics:v1';
 const LIMIT=60, AGE=90*86400_000;
@@ -22,7 +23,7 @@ function rows(now=Date.now()):Row[]{
   }catch{return [];}
 }
 export function freshObdMetric(obd:ObdDiagnosticsState,key:string,now:number,maxAge=12000){
-  const values=obd.driftHistory?.[key];const v=values?.[values.length-1];
+  const values=obd.driftHistory?.[key];const v=obd.lastSamples?obd.lastSamples[key]:values?.[values.length-1];
   return v&&finite(v.t,now-maxAge,now)&&Number.isFinite(v.v)?v:null;
 }
 export interface StartVoltage {before:number;after:number;at:number}
@@ -46,9 +47,10 @@ export function recordPrecisionDiagnostic(id:string,vehicle:string,obd:ObdDiagno
   if(changed)try{localStorage.setItem(KEY,JSON.stringify([row,...list.filter(x=>x!==existing)].slice(0,LIMIT)));}catch{/* retain existing history */}
 }
 export function precisionDiagnosticReport():string{
-  return rows().map(r=>[
+  const precision=rows().map(r=>[
     new Date(r.at).toISOString()+' | '+r.vehicle+' | '+r.id,
     ...Object.entries(r.samples).map(([k,s])=>k+': n='+s.n+' min='+s.min.toFixed(2)+' max='+s.max.toFixed(2)+' mean='+(s.sum/s.n).toFixed(2)+' first='+s.first.toFixed(2)+' last='+s.last.toFixed(2)),
     ...(r.startVoltage?['Observed voltage around RPM rise (V, not cranking minimum): '+r.startVoltage.before.toFixed(2)+' -> '+r.startVoltage.after.toFixed(2)]:[])
   ].join('\n')).join('\n\n');
+  const warmups=warmupReport();return [precision,warmups?'Observed warm-up (70 C threshold, not a readiness recommendation):\n'+warmups:''].filter(Boolean).join('\n\n');
 }

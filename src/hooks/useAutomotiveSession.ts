@@ -2,9 +2,9 @@ import { useEffect, useRef } from 'react';
 import type { ActiveScreen } from '../types/launcher';
 import { checkpointScreen } from '../utils/automotiveCore';
 import { getNativeBridge } from '../utils/nativeBridge';
-import { subscribeHostForeground } from './useHostForeground';
+import { isHostForeground, subscribeHostForeground } from './useHostForeground';
 
-/** Persist only when leaving foreground. Restore is one-shot, not a forced boot screen. */
+/** Keep a recent checkpoint on selection, sleep and wake; never force a startup screen. */
 export function useAutomotiveSession(screen: ActiveScreen): void {
   const screenRef = useRef(screen);
   screenRef.current = screen;
@@ -21,6 +21,8 @@ export function useAutomotiveSession(screen: ActiveScreen): void {
     const stop = () => { if (timer !== undefined) window.clearInterval(timer); timer = undefined; };
     const checkpoint=()=>{try{checkpointScreen(localStorage,screenRef.current);}catch{/* storage unavailable */}};
     window.addEventListener('pagehide',checkpoint);
+    const probe=()=>{if(isHostForeground())pulse();};
+    window.addEventListener('moondrive:heartbeat-probe',probe);
     const unsubscribe = subscribeHostForeground(active => {
       stop();
       if (active) {
@@ -33,6 +35,6 @@ export function useAutomotiveSession(screen: ActiveScreen): void {
         checkpoint();
       }
     });
-    return () => { stop(); unsubscribe(); window.removeEventListener('pagehide',checkpoint); };
+    return () => { stop(); unsubscribe(); window.removeEventListener('pagehide',checkpoint); window.removeEventListener('moondrive:heartbeat-probe',probe); };
   }, []);
 }

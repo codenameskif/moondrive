@@ -854,7 +854,7 @@ export function useAudioEngine(
       const track=tracksRef.current[trackIndexRef.current];
       if(track?.url===el.src&&Date.now()-lastMediaSaveRef.current>=5000){
         lastMediaSaveRef.current=Date.now();
-        saveMediaResume(track.id,el.currentTime);
+        saveMediaResume(track.id,el.currentTime,track.source);
       }
     };
     const onLoadedMetadata = () => {
@@ -894,8 +894,15 @@ export function useAudioEngine(
 
     const checkpoint=()=>{
       const track=tracksRef.current[trackIndexRef.current];
-      if(track?.url===el.src)saveMediaResume(track.id,el.currentTime);
+      if(track?.url===el.src)saveMediaResume(track.id,el.currentTime,track.source);
     };
+    const onError=()=>{
+      const track=tracksRef.current[trackIndexRef.current];
+      if(!track?.url||track.url!==el.src)return;
+      el.pause();setIsPlaying(false);
+      recordAppError({level:'warn',source:'app',code:'LOCAL_AUDIO_ERROR',message:'Local audio unavailable or unsupported'});
+    };
+    el.addEventListener('error',onError);
     el.addEventListener('pause',checkpoint);
     window.addEventListener('pagehide',checkpoint);
     const unsub=subscribeHostForeground(active=>{if(!active)checkpoint();});
@@ -907,6 +914,7 @@ export function useAudioEngine(
       checkpoint();
       unsub();
       window.removeEventListener('pagehide',checkpoint);
+      el.removeEventListener('error',onError);
       el.removeEventListener('pause',checkpoint);
       el.removeEventListener('timeupdate', onTimeUpdate);
       el.removeEventListener('loadedmetadata', onLoadedMetadata);
@@ -1259,6 +1267,32 @@ export function useAudioEngine(
     return false;
   }, [canControlExternalMedia, ensureAudioGraph, invokeMediaControl]);
 
+  // Explicit source switch restores its own last track paused, never auto-plays.
+  const switchSource=useCallback((source:MediaSource)=>{
+    if(sourceRef.current===source)return;
+    const list=tracksRef.current,current=list[trackIndexRef.current],el=audioElRef.current;
+    if(current&&(sourceRef.current==='local'||sourceRef.current==='usb')){
+      if(current.url&&el?.src===current.url)saveMediaResume(current.id,el.currentTime,current.source);
+      else if(isNativeMusic(current))saveMediaResume(current.id,localElapsedRef.current,current.source);
+    }
+    el?.pause();setIsPlaying(false);isPlayingRef.current=false;
+    if(nativeStateRef.current?.armed||expectedNativeRef.current){
+      expectedNativeRef.current={id:'',until:Date.now()+5000};commandNativeMusic('stop');nativeStateRef.current=null;
+    }
+    sourceRef.current=source;setActiveSource(source);
+    if(source!=='usb'&&source!=='local')return;
+    let native:ReturnType<typeof readNativeMusicResume>=null;
+    try{native=readNativeMusicResume(source);}catch{/* old bridge */}
+    const web=readMediaResume(source),saved=native&&(!web||native.at>=web.at)?native:web;
+    const idx=saved?list.findIndex(t=>t.id===saved.id&&t.source===source):-1;
+    const next=idx>=0?idx:list.findIndex(t=>t.source===source);
+    setTrackIndex(next);pendingResumeRef.current=idx>=0?saved:null;
+    const target=list[next],position=idx>=0?saved?.seconds??0:0;
+    updateLocalElapsed(position);
+    if(isNativeMusic(target))selectNative(target,false,position);
+    else if(target?.url&&el?.src===target.url&&position>0)try{el.currentTime=position;pendingResumeRef.current=null;}catch{/* wait for metadata */}
+  },[selectNative,updateLocalElapsed]);
+
   const selectTrack = useCallback(
     (index: number) => {
       const target = tracks[index];
@@ -1377,7 +1411,7 @@ export function useAudioEngine(
     likedIds,
     toggleLike,
     activeSource,
-    setActiveSource,
+    setActiveSource: switchSource,
     fmFrequency,
     setFmFrequency,
     fmPresets,

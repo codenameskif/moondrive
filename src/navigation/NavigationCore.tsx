@@ -59,6 +59,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   const snapIndex = useRef(initialSnapIndex);
   const progressAnchor = useRef<RouteProgressAnchor|null>(null);
   const lastProgressSave = useRef(0);
+  const lastMeasuredGuidance = useRef<{route:MapRouteResult;at:number;distance:number;duration:number;progress:number}|null>(null);
   const lastChecked = useRef('');
   const lastDeviationAt=useRef(0);
   const visualAnchor=useRef<VisualAnchor|null>(null);
@@ -167,9 +168,9 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   const reverseHeading=routeSnap && fix.headingDeg!==null && (speedKmh??fix.speedKmh??0)>=12 &&
     Math.abs(((fix.headingDeg-routeSnap.bearingDeg+540)%360)-180)>115;
   const reliableSnap = routeSnap && !reverseHeading && routeSnap.distanceM <= Math.max(45, (fix.accuracyM ?? 15) * 1.5) ? routeSnap : null;
-  const prefetchBucket = reliableSnap ? Math.floor(reliableSnap.progressM/5000) : 0;
+  const prefetchBucket = reliableSnap ? Math.floor(reliableSnap.progressM/5000) : -1;
   useEffect(() => {
-    if (!prefetchEnabled || !online || !foreground || !activeRoute || activeRoute.provider==='tomtom' || !hasFix) return;
+    if (!prefetchEnabled || !online || !foreground || !activeRoute || activeRoute.provider==='tomtom' || !hasFix || prefetchBucket<0) return;
     const abort = new AbortController();
     // Defer startup/route rendering, cancel on sleep, network change or route change.
     const timer = setTimeout(() => {
@@ -182,12 +183,18 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   const guidance = useMemo(() => {
     if (!activeRoute) return null;
     const computed = computeActiveGuidance(activeRoute,reliableSnap,routeCumDist[routeCumDist.length-1]??0,sharpBends);
-    if(!reliableSnap) return {...computed,nextManeuver:null,followingManeuver:null,distanceToNextTurnM:null,distanceAfterNextTurnM:null,upcomingBend:null,arrived:false};
+    if(!reliableSnap){
+      const old=lastMeasuredGuidance.current;
+      return {...computed,...(old&&old.route===activeRoute&&Date.now()-old.at<=10*60_000?{remainingDistanceM:old.distance,remainingDurationMs:old.duration,progressPct:old.progress}:{}),nextManeuver:null,followingManeuver:null,distanceToNextTurnM:null,distanceAfterNextTurnM:null,upcomingBend:null,arrived:false};
+    }
     const end=activeRoute.coords[activeRoute.coords.length-1];
     const arrived=computed.arrived && (fix.accuracyM??20)<=35 && haversineDistanceMeters(fix.latitude!,fix.longitude!,end[0],end[1])<=45;
     return {...computed,arrived};
   }, [activeRoute, reliableSnap, routeCumDist, sharpBends, fix.latitude,fix.longitude,fix.accuracyM]);
   useEffect(()=>{
+    if(activeRoute&&reliableSnap&&guidance&&hasFix&&foreground){
+      lastMeasuredGuidance.current={route:activeRoute,at:Date.now(),distance:guidance.remainingDistanceM,duration:guidance.remainingDurationMs,progress:guidance.progressPct};
+    }
     if(!foreground||!activeRoute||!reliableSnap||!hasFix||measuredFix.current===fix)return;
     measuredFix.current=fix;
     const at=Date.now()-Math.max(0,fix.fixAgeMs??0);

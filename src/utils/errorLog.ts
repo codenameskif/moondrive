@@ -219,6 +219,19 @@ export function useAppErrorLog(): AppErrorLogEntry[] {
   return entries;
 }
 
+function boundedLogDetails(record:Record<string,unknown>,depth=0):Record<string,unknown>{
+  const out:Record<string,unknown>={};
+  if(depth>2)return out;
+  for(const [key,value] of Object.entries(record).slice(0,24)){
+    if(key==='__proto__'||key==='constructor'||key==='prototype')continue;
+    if(/(?:api.?key|token|secret|password|authorization)/i.test(key)){out[key]='[REDACTED]';continue;}
+    if(typeof value==='string')out[key]=safeSlice(redactSensitiveText(value),400);
+    else if(value===null||typeof value==='boolean'||typeof value==='number'&&Number.isFinite(value))out[key]=value;
+    else if(Array.isArray(value))out[key]=value.slice(0,16).map(v=>typeof v==='string'?safeSlice(redactSensitiveText(v),200):typeof v==='number'&&Number.isFinite(v)||typeof v==='boolean'||v===null?v:'[object]');
+    else if(value&&typeof value==='object'&&depth<2)out[key]=boundedLogDetails(value as Record<string,unknown>,depth+1);
+  }
+  return out;
+}
 export function recordAppError(input: {
   level?: AppErrorLevel;
   source: AppErrorSource;
@@ -234,11 +247,11 @@ export function recordAppError(input: {
   try {
     const now = Date.now();
     const level: AppErrorLevel = input.level ?? 'error';
-    const message = safeSlice(input.message.trim() || 'Unknown error', 600);
+    const message = safeSlice(redactSensitiveText(input.message.trim() || 'Unknown error'), 600);
     const code = safeSlice(input.code.trim() || 'ERROR', 48);
-    const stack = input.stack ? safeSlice(input.stack, 1600) : undefined;
-    const componentStack = input.componentStack ? safeSlice(input.componentStack, 1600) : undefined;
-    const location = input.location ? safeSlice(input.location, 180) : undefined;
+    const stack = input.stack ? safeSlice(redactSensitiveText(input.stack), 1600) : undefined;
+    const componentStack = input.componentStack ? safeSlice(redactSensitiveText(input.componentStack), 1600) : undefined;
+    const location = input.location ? safeSlice(redactSensitiveText(input.location), 180) : undefined;
 
     const current = loadStoredEntries();
     const head = current[0];
@@ -271,7 +284,7 @@ export function recordAppError(input: {
       ...(location ? { location } : {}),
       ...(stack ? { stack } : {}),
       ...(componentStack ? { componentStack } : {}),
-      ...(input.details ? { details: input.details } : {}),
+      ...(input.details ? { details: boundedLogDetails(input.details) } : {}),
     };
     persistEntries([entry, ...current].slice(0, MAX_LOG_ENTRIES));
   } finally {

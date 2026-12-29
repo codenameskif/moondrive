@@ -465,7 +465,8 @@ export function computeActiveGuidance(
       // Keep the first lane instruction until independently measured progress crosses
       // a tightly spaced junction. Never infer a lane connection for the next turn.
       const closeSequence=nextStep&&nextOffset>stepOffset&&nextOffset-stepOffset<=120;
-      if (stepOffset > scaledProgressM + (closeSequence?-3:8)) {
+      const roundabout=step.type==='roundabout'||step.type==='rotary'||step.type==='roundabout turn';
+      if (stepOffset > scaledProgressM + (roundabout?-12:closeSequence?-3:8)) {
         nextManeuver = step;
         distanceToNextTurnM = Math.max(0, Math.round(stepOffset - scaledProgressM));
         if (nextStep) {

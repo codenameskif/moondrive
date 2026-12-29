@@ -342,7 +342,7 @@ export function mergeUniqueCameras(
   dedupMeters = 22,
 ): OsmHazardPoint[] {
   if (indexCameras.length === 0) return existingHazards;
-  const existingCams = existingHazards.filter((h) => h.kind === 'camera');
+  const existingCams = existingHazards.filter((h) => h.kind === 'camera').sort((a,b)=>a.lat-b.lat);
   if (existingCams.length === 0) return [...indexCameras, ...existingHazards];
 
   const latTol = dedupMeters / 111_320;
@@ -352,7 +352,10 @@ export function mergeUniqueCameras(
     const cosLat = Math.max(0.2, Math.cos((cam.lat * Math.PI) / 180));
     const lonTol = latTol / cosLat;
     let duplicate = false;
-    for (let i = 0; i < existingCams.length; i += 1) {
+    // Binary search by latitude, then examine only the small local strip.
+    let lo=0,hi=existingCams.length;
+    while(lo<hi){const mid=(lo+hi)>>>1;if(existingCams[mid].lat<cam.lat-latTol)lo=mid+1;else hi=mid;}
+    for (let i = lo; i < existingCams.length && existingCams[i].lat<=cam.lat+latTol; i += 1) {
       const ex = existingCams[i];
       if (Math.abs(ex.lat - cam.lat) <= latTol && Math.abs(ex.lon - cam.lon) <= lonTol) {
         if (haversineDistanceMeters(ex.lat, ex.lon, cam.lat, cam.lon) <= dedupMeters) {

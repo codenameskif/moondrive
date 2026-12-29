@@ -56,6 +56,7 @@ import com.moondrive.launcher.media.NativeMusicPlayer
 import com.moondrive.launcher.obd.BleTpmsManager
 import com.moondrive.launcher.obd.ObdConnectionManager
 import com.moondrive.launcher.system.AdaptiveRecoveryPolicy
+import com.moondrive.launcher.system.HeartbeatRecoveryPolicy
 import com.moondrive.launcher.system.AdaptiveRecoveryView
 import com.moondrive.launcher.system.AnrTelemetryStore
 import com.moondrive.launcher.system.AnrWatchdog
@@ -93,6 +94,8 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var lastUiHeartbeatMs = 0L
     @Volatile private var heartbeatMisses = 0
     private var heartbeatWarned = false
+    @Volatile private var heartbeatProbeAt = 0L
+    private var lastFocusSyncAt = 0L
     private val heartbeatCheck = object : Runnable {
         override fun run() {
             if (!coreReady || !automotiveLifecycle.active || !uiReady || webViewDestroyed || recoveryView != null) return
@@ -106,6 +109,29 @@ class MainActivity : AppCompatActivity() {
                     message = "WebView UI heartbeat absent for more than 90 seconds",
                 )
             }
+            val nowElapsed=android.os.SystemClock.elapsedRealtime()
+            val focused=hasWindowFocus()
+            val reverse=::mcuMonitor.isInitialized&&mcuMonitor.isReverseGear()==true
+            if(focused&&!reverse&&age>=HeartbeatRecoveryPolicy.PROBE_AFTER_MS){
+                if(heartbeatProbeAt==0L){
+                    heartbeatProbeAt=nowElapsed
+                    // A responsive page re-sends its normal authenticated heartbeat.
+                    runCatching{webView.evaluateJavascript("window.dispatchEvent(new Event('moondrive:heartbeat-probe'))",null)}
+                }else{
+                    val prefs=getSharedPreferences("moondrive_adaptive_recovery",MODE_PRIVATE)
+                    val now=System.currentTimeMillis()
+                    if(isTrustedOriginLoaded&&HeartbeatRecoveryPolicy.canReload(automotiveLifecycle.active,focused,reverse,age,nowElapsed-heartbeatProbeAt,prefs.getLong("heartbeat_reload_at",0L),now)){
+                        prefs.edit().putLong("heartbeat_reload_at",now).apply()
+                        systemEventLog.recordInternalOnly(
+                            level=SystemEventLog.LEVEL_WARN,category="webview",code="WEBVIEW_HEARTBEAT_RECOVERY",
+                            operation="uiHeartbeat",status=BridgeResult.STATUS_SUCCESS,message="One guarded WebView reload after unsuccessful heartbeat probe",
+                        )
+                        heartbeatProbeAt=0L
+                        webView.reload()
+                        return
+                    }
+                }
+            }else heartbeatProbeAt=0L
             mainUiHandler.postDelayed(this, 30_000L)
         }
     }
@@ -113,6 +139,7 @@ class MainActivity : AppCompatActivity() {
         mainUiHandler.removeCallbacks(heartbeatCheck)
         lastUiHeartbeatMs = android.os.SystemClock.elapsedRealtime()
         heartbeatWarned = false
+        heartbeatProbeAt=0L
         if (automotiveLifecycle.active && uiReady && !webViewDestroyed) mainUiHandler.postDelayed(heartbeatCheck, 30_000L)
     }
 
@@ -421,9 +448,9 @@ class MainActivity : AppCompatActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (!::musicLibrary.isInitialized || !::musicPlayer.isInitialized) return
             when (intent?.action) {
-                Intent.ACTION_MEDIA_MOUNTED -> musicLibrary.refresh()
+                Intent.ACTION_MEDIA_MOUNTED -> musicLibrary.volumeChanged()
                 Intent.ACTION_MEDIA_EJECT, Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_REMOVED,
-                Intent.ACTION_MEDIA_BAD_REMOVAL -> musicPlayer.volumeRemoved()
+                Intent.ACTION_MEDIA_BAD_REMOVAL -> { musicPlayer.volumeRemoved(intent?.data?.path); musicLibrary.volumeChanged() }
             }
         }
     }
@@ -758,6 +785,7 @@ class MainActivity : AppCompatActivity() {
             onUiHeartbeat = {
                 lastUiHeartbeatMs = android.os.SystemClock.elapsedRealtime()
                 heartbeatWarned = false
+                heartbeatProbeAt=0L
             },
             automotiveStateProvider = { getAutomotiveStateJson() },
             onAppsRefresh = { refreshInstalledApps() },
@@ -909,6 +937,19 @@ class MainActivity : AppCompatActivity() {
         recheckPermissionsAfterSettings()
         reconcileAutomotiveState("android_resume", mcuMonitor.isScreenInteractive(), mcuMonitor.getSleepState() == "sleeping")
         if (automotiveLifecycle.active && ::appUpdateController.isInitialized) appUpdateController.onHostResume()
+    }
+
+    override fun onWindowFocusChanged(hasFocus:Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if(!coreReady||!hasFocus||!automotiveLifecycle.active||webViewDestroyed||recoveryView!=null||!uiReady)return
+        if(mcuMonitor.isReverseGear()==true)return
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now-lastFocusSyncAt<2000L)return
+        lastFocusSyncAt=now
+        resetHeartbeat()
+        locationController.pushCurrentState()
+        pushHardwareStateSync()
+        mediaController.refreshOnResume()
     }
 
     override fun onPause() {

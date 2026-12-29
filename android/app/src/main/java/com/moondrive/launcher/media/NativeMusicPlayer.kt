@@ -94,6 +94,7 @@ class NativeMusicPlayer(context: Context, private val library: NativeMusicLibrar
     private var repeat = true
     private var shuffle = false
     private var volume = 1f
+    private var trackGain = 1f
     private var pan = 0f
     private var eq = List(5) { 0.0 }
     private var focusDuck = 1f
@@ -104,6 +105,10 @@ class NativeMusicPlayer(context: Context, private val library: NativeMusicLibrar
     private var sleeping = false
     private var metadata: JSONObject? = null
     private var failure = false
+    private var prepareTimeout: Runnable? = null
+    private val artworkCache=object: LinkedHashMap<String,String>(8,.75f,true){
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,String>?):Boolean=size>8
+    }
     private val prefs = app.getSharedPreferences("native_music_resume", Context.MODE_PRIVATE)
     private var lastCheckpoint = 0L
     private var playQueue:List<String> = try{val a=JSONArray(prefs.getString("queue","[]"));(0 until minOf(a.length(),NativeMusicLibrary.MAX_TRACKS)).map{a.optString(it)}.filter{it.startsWith("saf-")}.distinct()}catch(_:Exception){emptyList()}
@@ -158,6 +163,7 @@ class NativeMusicPlayer(context: Context, private val library: NativeMusicLibrar
     fun state(): String = snapshot
     fun progress(): String = progress
     fun resume(): String = resume
+    fun resumeForSource(source:String):String = if(source=="local"||source=="usb")prefs.getString("last_"+source,"{}")?:"{}" else "{}"
     private fun post(task: () -> Unit): Boolean {
         if (closed) return false
         return handler.post { if (!closed) task() }
@@ -213,7 +219,15 @@ class NativeMusicPlayer(context: Context, private val library: NativeMusicLibrar
             if (resume) { if (hostActive) { wantPlay = true; start() } else waitingWake = true }
         }
     } }
-    fun volumeRemoved() { post { if (track?.source == "usb") { pendingSeek=position(); pauseInternal(); releasePlayer(); failure = true; publish() } } }
+    fun volumeRemoved(path:String?=null) { post {
+        val current=track ?: return@post
+        if(current.source!="usb")return@post
+        val documentId=if(current.uri.authority=="com.android.externalstorage.documents")
+            runCatching{android.provider.DocumentsContract.getDocumentId(current.uri)}.getOrNull() else null
+        // Unknown volume identity: conservatively pause rather than continue reading a removed drive.
+        if(MusicRefreshPolicy.sameVolume(documentId,path)==false)return@post
+        pendingSeek=position(); pauseInternal(); releasePlayer(); failure=true; publish()
+    } }
     fun externalPlaying() { post { if (playing || wantPlay || resumeOnWake || resumeOnFocus) pauseInternal() } }
     private fun requestFocus(): Boolean {
         if (focused) return true
@@ -265,6 +279,7 @@ class NativeMusicPlayer(context: Context, private val library: NativeMusicLibrar
         releasePlayer(); track = null; metadata = null; pendingSeek = 0; lastKnownPosition = 0; failure = false; publish()
     }
     private fun releasePlayer() {
+        prepareTimeout?.let{handler.removeCallbacks(it)};prepareTimeout=null
         ready = false; playing = false
         handler.removeCallbacks(visualTick);visualQueued.set(false);releaseVisualizer();visualizerFailed=false
         metadataTask?.cancel(true); metadataTask = null
@@ -280,7 +295,7 @@ class NativeMusicPlayer(context: Context, private val library: NativeMusicLibrar
     private fun load(next: NativeMusicLibrary.Track, play: Boolean, offset: Int = 0) {
         checkpoint(true)
         releasePlayer(); if (!play || sleeping) abandonFocus()
-        track = next; metadata = null; failure = false; armed = true; wantPlay = play
+        track = next; metadata = null; trackGain=1f; failure = false; armed = true; wantPlay = play
         resumeOnFocus = false; resumeOnWake = false; pendingSeek = offset; lastKnownPosition = offset
         session.isActive = false
         try {
@@ -289,6 +304,7 @@ class NativeMusicPlayer(context: Context, private val library: NativeMusicLibrar
             mp.setAudioAttributes(attrs)
             mp.setOnPreparedListener {
                 if (player !== it || closed) return@setOnPreparedListener
+                prepareTimeout?.let{task->handler.removeCallbacks(task)};prepareTimeout=null
                 ready = true
                 runCatching { equalizer = Equalizer(0,it.audioSessionId).apply { setEnabled(true) } }
                 applyVolume(); applyEqualizer()
@@ -299,8 +315,10 @@ class NativeMusicPlayer(context: Context, private val library: NativeMusicLibrar
             mp.setOnErrorListener { p, _, _ -> if (player === p) fail(); true }
             mp.setDataSource(app, next.uri)
             mp.prepareAsync()
+            val timeout=Runnable{if(!closed&&player===mp&&!ready)fail()}
+            prepareTimeout=timeout;handler.postDelayed(timeout,20_000L)
             publish()
-            runCatching { metadataTask = metadataWorker.submit { if (!Thread.currentThread().isInterrupted) { val info = readMetadata(next); post { if (track?.id == next.id && player === mp) { metadata = info; publish() } } } } }
+            runCatching { metadataTask = metadataWorker.submit { if (!Thread.currentThread().isInterrupted) { val info = readMetadata(next); post { if (track?.id == next.id && player === mp) { metadata = info; trackGain=info.optDouble("trackGain",1.0).coerceIn(0.25,1.0).toFloat();applyVolume();publish() } } } } }
         } catch (_: Exception) { fail() }
     }
     private fun readMetadata(item: NativeMusicLibrary.Track): JSONObject {
@@ -311,7 +329,13 @@ class NativeMusicPlayer(context: Context, private val library: NativeMusicLibrar
             listOf("title" to MediaMetadataRetriever.METADATA_KEY_TITLE, "artist" to MediaMetadataRetriever.METADATA_KEY_ARTIST, "album" to MediaMetadataRetriever.METADATA_KEY_ALBUM,"genre" to MediaMetadataRetriever.METADATA_KEY_GENRE).forEach { (key, tag) ->
                 retriever.extractMetadata(tag)?.trim()?.takeIf { it.isNotEmpty() }?.let { json.put(key,it.take(250)) }
             }
-            if(item.name.endsWith(".mp3",true))runCatching{app.contentResolver.openInputStream(item.uri)?.use{EmbeddedLyrics.read(it)}}.getOrNull()?.let{json.put("lyrics",it)}
+            if(item.name.endsWith(".mp3",true)){
+                runCatching{app.contentResolver.openInputStream(item.uri)?.use{EmbeddedLyrics.read(it)}}.getOrNull()?.let{json.put("lyrics",it)}
+                runCatching{app.contentResolver.openInputStream(item.uri)?.use{TrackGain.fromId3(it)}}.getOrNull()?.let{json.put("trackGain",it.toDouble())}
+            }
+            val key=item.id+":"+item.modified+":"+item.size
+            val cached=if(item.modified>0&&item.size>=0)artworkCache[key] else null
+            if(cached!=null){json.put("coverArtUrl",cached);return json}
             val raw = retriever.embeddedPicture
             if (raw != null && raw.size <= 4*1024*1024) {
                 val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -321,7 +345,10 @@ class NativeMusicPlayer(context: Context, private val library: NativeMusicLibrar
                 val bitmap = BitmapFactory.decodeByteArray(raw,0,raw.size,BitmapFactory.Options().apply { inSampleSize = sample })
                 bitmap?.let { b ->
                     val out = ByteArrayOutputStream()
-                    try { if (b.compress(Bitmap.CompressFormat.JPEG,75,out) && out.size() <= 160*1024) json.put("coverArtUrl","data:image/jpeg;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP)) } finally { b.recycle() }
+                    try { if (b.compress(Bitmap.CompressFormat.JPEG,75,out) && out.size() <= 160*1024) {
+                        val url="data:image/jpeg;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP)
+                        json.put("coverArtUrl",url);if(item.modified>0&&item.size>=0)artworkCache[key]=url
+                    } } finally { b.recycle() }
                 }
             }
         } catch (_: Exception) { } finally { runCatching { retriever.release() } }
@@ -365,7 +392,7 @@ class NativeMusicPlayer(context: Context, private val library: NativeMusicLibrar
         }
     }
     private fun applyVolume() {
-        val gain = volume * focusDuck
+        val gain = volume * focusDuck * trackGain
         runCatching { player?.setVolume(gain*(1f-maxOf(0f,pan)),gain*(1f+minOf(0f,pan))) }
     }
     private fun applyEqualizer() {
@@ -388,7 +415,7 @@ class NativeMusicPlayer(context: Context, private val library: NativeMusicLibrar
         lastCheckpoint = now
         val data = JSONObject().put("id",id).put("seconds",position()/1000.0).put("at",System.currentTimeMillis()).toString()
         resume = data
-        prefs.edit().putString("last",data).apply()
+        prefs.edit().putString("last",data).putString("last_"+(track?.source ?: "local"),data).apply()
     }
     private fun publish(notify: Boolean = true) {
         val pos = position()

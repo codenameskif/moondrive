@@ -827,6 +827,7 @@ export interface ObdDtcGroups {
   pe: string[];
   pm: string[];
   at: number;
+  verified?: {st:boolean;pe:boolean;pm:boolean};
 }
 
 export interface ObdFreezeFrame {
@@ -860,6 +861,7 @@ export interface ObdDiagnosticsState {
   values: Record<string, number | null>;
   history: Record<string, number[]>;
   driftHistory?: Record<string, ObdDriftSample[]>;
+  lastSamples?: Record<string, ObdDriftSample>;
   minMax: Record<string, { min: number; max: number }>;
   log: ObdLogEntry[];
   showPoll: boolean;

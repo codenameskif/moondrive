@@ -106,12 +106,12 @@ export function clearTripJournal():void { try{localStorage.removeItem(KEY);windo
 const csvCell=(v:unknown)=>'"'+String(v??'').replace(/"/g,'""')+'"';
 export function tripJournalCsv(state:TripJournal):string {
   const rows=[...(state.active?[state.active]:[]),...state.completed];
-  const header=['started_at','ended_at','distance_km','observed_min','moving_min','average_kmh','max_kmh','estimated_fuel_l','estimated_cost','currency','route_lat_lon'];
+  const header=['started_at','ended_at','distance_km','observed_min','moving_min','average_kmh','max_kmh','estimated_fuel_l','estimated_l_per_100km','estimated_cost','currency','route_lat_lon'];
   return '\uFEFF'+[header,...rows.map(t=>[
     new Date(t.startedAt).toISOString(),new Date(t.endedAt).toISOString(),
     t.distanceKm.toFixed(3),(t.observedMs/60000).toFixed(1),(t.movingMs/60000).toFixed(1),
     t.observedMs>0?(t.distanceKm/(t.observedMs/3600000)).toFixed(1):'',t.maxSpeedKmh.toFixed(1),
-    t.fuelLiters===null?'':t.fuelLiters.toFixed(3),t.fuelLiters===null?'':(t.fuelLiters*t.fuelPrice).toFixed(2),
+    t.fuelLiters===null?'':t.fuelLiters.toFixed(3),t.fuelLiters===null||t.distanceKm<0.1?'':(100*t.fuelLiters/t.distanceKm).toFixed(2),t.fuelLiters===null?'':(t.fuelLiters*t.fuelPrice).toFixed(2),
     t.currency,JSON.stringify(t.route),
   ])].map(r=>r.map(csvCell).join(',')).join('\r\n');
 }

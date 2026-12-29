@@ -1838,7 +1838,7 @@ class ObdConnectionManager(
             }
 
             // Медленные PID'ы с адаптивным прореживанием (на BLE — по одному за редкий цикл)
-            for (slowKey in currentPlan.slowPidKeys.take(linkPacing.slowBudget(currentPlan.slowPidKeys.size))) {
+            for (slowKey in linkPacing.pickSlow(currentPlan.slowPidKeys)) {
                 if (transportLost || released || paused || !connected) break
                 when (slowKey) {
                     "load" -> queryPid("0104", "load", "4104") { b -> b.getOrNull(0)?.let { (it * 100.0) / 255.0 } }
@@ -1846,6 +1846,7 @@ class ObdConnectionManager(
                     "fuel" -> queryPid("012F", "fuel", "412F") { b -> b.getOrNull(0)?.let { (it * 100.0) / 255.0 } }
                     "out" -> queryPid("0146", "out", "4146") { b -> b.getOrNull(0)?.let { it - 40.0 } }
                     "oil" -> queryPid("015C", "oil", "415C") { b -> b.getOrNull(0)?.let { it - 40.0 } }
+                    "stft" -> queryPid("0106", "stft", "4106") { b -> b.getOrNull(0)?.let { ((it-128.0)*100.0)/128.0 } }
                     "ltft" -> queryPid("0107", "ltft", "4107") { b -> b.getOrNull(0)?.let { ((it-128.0)*100.0)/128.0 } }
                     "map" -> queryPid("010B", "map", "410B") { b -> b.getOrNull(0)?.toDouble() }
                     "fuelRate" -> queryPid("015E", "fuelRate", "415E") { b -> if (b.size >= 2) (b[0]*256+b[1])*0.05 else null }

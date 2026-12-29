@@ -1,4 +1,5 @@
-import { hasLiveCacheStoragePressure } from './resourceBudget';
+import { hasLiveCacheStoragePressure, liveCacheEntryLimit } from './resourceBudget';
+import { allowLiveCache, liveCacheHeaders, liveCacheFresh, validTileJson, usableCachedResponse } from './roadReadyCache';
 import { deleteRoutingGraph } from '../navigation/graphStorage';
 import { addProtocol, type RequestParameters } from 'maplibre-gl';
 import { FileSource, PMTiles, Protocol } from 'pmtiles';
@@ -347,7 +348,7 @@ function rewriteTileJsonTiles(raw: Record<string, unknown>): Record<string, unkn
 
 let liveWrites = 0;
 let pruningLive = false;
-export async function pruneLiveMapCache(maxEntries = 1100): Promise<number> {
+export async function pruneLiveMapCache(maxEntries = liveCacheEntryLimit()): Promise<number> {
   if (typeof caches === 'undefined' || pruningLive) return 0;
   pruningLive = true;
   try {
@@ -356,7 +357,7 @@ export async function pruneLiveMapCache(maxEntries = 1100): Promise<number> {
     // Cache.keys preserves insertion order; metadata and fonts are kept.
     const tiles = (await cache.keys()).filter(request => !isTileJsonUrl(request.url) && !request.url.includes('/fonts/'));
     let removed = 0;
-    for (const request of tiles.slice(0, Math.max(0, tiles.length-maxEntries))) {
+    for (const request of tiles.slice(0, Math.max(0, tiles.length-Math.min(maxEntries,liveCacheEntryLimit())))) {
       if (await cache.delete(request)) removed++;
     }
     return removed;
@@ -370,9 +371,9 @@ function safeCachePutResponse(
   sourceHeaders: Headers,
 ): void {
   if (typeof caches === 'undefined' || (hasLiveCacheStoragePressure()&&cacheName===LIVE_TILE_CACHE_NAME)) return;
-  const headers = new Headers();
-  const contentType = sourceHeaders.get('content-type');
-  if (contentType) headers.set('content-type', contentType);
+  const size=typeof body==='string'?body.length*2:body.byteLength;
+  if(!allowLiveCache(sourceHeaders,size))return;
+  const headers=liveCacheHeaders(sourceHeaders);
   const response = new Response(body, { status: 200, headers });
   void caches
     .open(cacheName)
@@ -414,60 +415,60 @@ export function ensureOfflineMapProtocols(): { pmtilesProtocol: Protocol } {
       const realUrl = unwrapMdCacheUrl(params.url);
       const wantJson = params.type === 'json' || isTileJsonUrl(realUrl);
       const offline = isBrowserOffline();
-      let cachedResponse: Response | undefined;
-
+      const signal=abortController.signal;
+      // Never use unrelated application caches. Explicit packs survive live-cache trimming.
+      let cachedData: ArrayBuffer | Record<string,unknown> | undefined;
+      let fresh=false;
       if (typeof caches !== 'undefined') {
         try {
-          cachedResponse = await caches.match(realUrl);
-        } catch {
-          cachedResponse = undefined;
-        }
+          const names=await caches.keys();
+          for(const name of [LIVE_TILE_CACHE_NAME,...names.filter(n=>n.startsWith(PACK_CACHE_PREFIX))]){
+            if(!names.includes(name))continue;
+            const cache=await caches.open(name), response=await cache.match(realUrl);
+            if(!response)continue;
+            try{
+              if(!usableCachedResponse(response))throw new Error('Invalid cached response');
+              let value: ArrayBuffer | Record<string,unknown>;
+              if(wantJson){
+                const json:unknown=await response.json();
+                if(!validTileJson(json))throw new Error('Invalid cached TileJSON');
+                value=rewriteTileJsonTiles(json);
+              }else{
+                const buf=await response.arrayBuffer();
+                if(!buf.byteLength||buf.byteLength>4*1024*1024)throw new Error('Invalid cached tile');
+                value=buf;
+              }
+              const validFresh=name!==LIVE_TILE_CACHE_NAME||liveCacheFresh(response.headers);
+              if(cachedData===undefined||validFresh){cachedData=value;fresh=validFresh;}
+              if(fresh)break;
+            }catch{if(name===LIVE_TILE_CACHE_NAME)await cache.delete(realUrl).catch(()=>false);}
+          }
+        }catch{/* Cache API may be unavailable on older WebViews. */}
       }
-
-      // Cache-first for instant highway loading & full offline availability
-      if (cachedResponse && (offline || !wantJson)) {
-        if (wantJson) {
-          const json = (await cachedResponse.clone().json()) as Record<string, unknown>;
-          return { data: rewriteTileJsonTiles(json) };
-        }
-        return { data: await cachedResponse.arrayBuffer() };
-      }
-
+      if(signal.aborted)throw new DOMException('Aborted','AbortError');
+      if(cachedData!==undefined&&(offline||fresh))return {data:cachedData};
+      if(offline)throw new Error('Map resource not cached');
       try {
-        const res = await fetch(realUrl, { signal: abortController.signal });
-        if (!res.ok) {
-          if (cachedResponse) {
-            if (wantJson) {
-              const json = (await cachedResponse.clone().json()) as Record<string, unknown>;
-              return { data: rewriteTileJsonTiles(json) };
-            }
-            return { data: await cachedResponse.arrayBuffer() };
-          }
-          throw new Error(`HTTP ${res.status}`);
-        }
-
+        const res = await fetchWithTimeout(realUrl, TILE_TIMEOUT_MS, signal);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if(signal.aborted)throw new DOMException('Aborted','AbortError');
         if (wantJson) {
-          const text = await res.text();
-          if (res.status === 200) {
-            safeCachePutResponse(LIVE_TILE_CACHE_NAME, realUrl, text, res.headers);
-          }
-          const json = JSON.parse(text) as Record<string, unknown>;
-          return { data: rewriteTileJsonTiles(json) };
+          const text=await res.text();
+          const json:unknown=JSON.parse(text);
+          if(!validTileJson(json))throw new Error('Invalid TileJSON');
+          if (res.status===200&&!signal.aborted) safeCachePutResponse(LIVE_TILE_CACHE_NAME,realUrl,text,res.headers);
+          return {data:rewriteTileJsonTiles(json)};
         }
-        const buf = await res.arrayBuffer();
-        if (res.status === 200) {
-          // Copy buffer before returning so MapLibre worker transfer cannot detach cached bytes
-          safeCachePutResponse(LIVE_TILE_CACHE_NAME, realUrl, buf.slice(0), res.headers);
+        const buf=await res.arrayBuffer();
+        if(signal.aborted)throw new DOMException('Aborted','AbortError');
+        // A successful zero-length vector tile can represent an empty area. Do not persist it.
+        if (res.status===200&&allowLiveCache(res.headers,buf.byteLength)&&!hasLiveCacheStoragePressure()) {
+          safeCachePutResponse(LIVE_TILE_CACHE_NAME,realUrl,buf.slice(0),res.headers);
         }
-        return { data: buf };
+        return {data:buf};
       } catch (err) {
-        if (cachedResponse) {
-          if (wantJson) {
-            const json = (await cachedResponse.clone().json()) as Record<string, unknown>;
-            return { data: rewriteTileJsonTiles(json) };
-          }
-          return { data: await cachedResponse.arrayBuffer() };
-        }
+        if(signal.aborted)throw err;
+        if(cachedData!==undefined)return {data:cachedData};
         throw err;
       }
     },
@@ -574,12 +575,20 @@ async function fetchWithTimeout(
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<Response> {
+  if(signal?.aborted)throw new DOMException('Aborted','AbortError');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const onParentAbort = () => controller.abort();
   signal?.addEventListener('abort', onParentAbort, { once: true });
   try {
-    return await fetch(url, { signal: controller.signal });
+    const result=await fetch(url, { signal: controller.signal });
+    if(!result.ok)return result;
+    // Include body consumption in the cancellation/timeout budget.
+    const buffer=await result.arrayBuffer();
+    if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
+    const headers=new Headers(result.headers);
+    headers.delete('content-encoding');headers.delete('content-length');
+    return new Response(result.status===204||result.status===205?null:buffer,{status:result.status,headers});
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', onParentAbort);
@@ -590,59 +599,48 @@ export async function fetchAndCacheTileJsonTemplate(
   cacheName: string = LIVE_TILE_CACHE_NAME,
   signal?: AbortSignal,
 ): Promise<{ tileUrlTemplate: string; minzoom: number; maxzoom: number } | null> {
+  if(signal?.aborted)return null;
+  const parse=async(response:Response)=>{
+    if(!response.ok)return null;
+    const json:unknown=await response.json();
+    if(!validTileJson(json))return null;
+    const minzoom=typeof json.minzoom==='number'&&Number.isFinite(json.minzoom)?Math.max(0,Math.min(14,json.minzoom)):0;
+    const maxzoom=typeof json.maxzoom==='number'&&Number.isFinite(json.maxzoom)?Math.max(minzoom,Math.min(14,json.maxzoom)):14;
+    return {tileUrlTemplate:(json.tiles as string[])[0],minzoom,maxzoom};
+  };
+  let fallback:Awaited<ReturnType<typeof parse>>=null;
+  if(typeof caches!=='undefined'){
+    try{
+      const names=await caches.keys();
+      for(const name of [cacheName,LIVE_TILE_CACHE_NAME,...names.filter(k=>k.startsWith(PACK_CACHE_PREFIX))]){
+        if(!names.includes(name))continue;
+        const cache=await caches.open(name), response=await cache.match(OPENFREEMAP_TILEJSON_URL);
+        if(!response||!usableCachedResponse(response))continue;
+        try{
+          const info=await parse(response);
+          if(!info){if(name===LIVE_TILE_CACHE_NAME)await cache.delete(OPENFREEMAP_TILEJSON_URL);continue;}
+          fallback??=info;
+          if(!signal?.aborted&&(isBrowserOffline()||name!==LIVE_TILE_CACHE_NAME||liveCacheFresh(response.headers)))return info;
+        }catch{if(name===LIVE_TILE_CACHE_NAME)await cache.delete(OPENFREEMAP_TILEJSON_URL).catch(()=>false);}
+      }
+    }catch{/* unavailable storage */}
+  }
+  if(signal?.aborted)return null;
+  if(isBrowserOffline())return fallback;
   try {
     const res = await fetchWithTimeout(OPENFREEMAP_TILEJSON_URL, TILE_TIMEOUT_MS, signal);
     if (res.ok) {
-      const json = (await res.clone().json()) as {
-        tiles?: string[];
-        minzoom?: number;
-        maxzoom?: number;
-      };
-      if (typeof caches !== 'undefined') {
-        try {
-          const cache = await caches.open(cacheName);
-          await cache.put(OPENFREEMAP_TILEJSON_URL, res.clone());
-        } catch {
-          // Ignore quota errors
+      const text=await res.text();
+      const info=await parse(new Response(text,{headers:res.headers}));
+      if(info&&!signal?.aborted){
+        if(typeof caches!=='undefined'&&allowLiveCache(res.headers,text.length*2)&&!(cacheName===LIVE_TILE_CACHE_NAME&&hasLiveCacheStoragePressure())){
+          try{const cache=await caches.open(cacheName);await cache.put(OPENFREEMAP_TILEJSON_URL,new Response(text,{headers:liveCacheHeaders(res.headers)}));}catch{/* storage unavailable */}
         }
-      }
-      const firstTile = json.tiles?.[0];
-      if (typeof firstTile === 'string' && firstTile.includes('{z}')) {
-        return {
-          tileUrlTemplate: firstTile,
-          minzoom: typeof json.minzoom === 'number' ? json.minzoom : 0,
-          maxzoom: typeof json.maxzoom === 'number' ? json.maxzoom : 14,
-        };
+        return info;
       }
     }
-  } catch {
-    // Fall back to cached TileJSON
-  }
-
-  if (typeof caches !== 'undefined') {
-    try {
-      const cached = await caches.match(OPENFREEMAP_TILEJSON_URL);
-      if (cached) {
-        const json = (await cached.json()) as {
-          tiles?: string[];
-          minzoom?: number;
-          maxzoom?: number;
-        };
-        const firstTile = json.tiles?.[0];
-        if (typeof firstTile === 'string' && firstTile.includes('{z}')) {
-          return {
-            tileUrlTemplate: firstTile,
-            minzoom: typeof json.minzoom === 'number' ? json.minzoom : 0,
-            maxzoom: typeof json.maxzoom === 'number' ? json.maxzoom : 14,
-          };
-        }
-      }
-    } catch {
-      // Ignore
-    }
-  }
-
-  return null;
+  }catch{/* use validated cached TileJSON */}
+  return signal?.aborted?null:fallback;
 }
 
 // FNV-1a over the exact URL list: repeat download of the same pack resumes instead of duplicating storage.
@@ -681,11 +679,11 @@ export async function downloadOfflineRegionPack(
   const checkpoint=()=>saveOfflinePacks([pack(),...loadOfflinePacks().filter(p=>p.id!==packId)]);
   // Keep metadata and glyphs with the pack, not only the volatile live cache.
   const json=await caches.match(OPENFREEMAP_TILEJSON_URL);
-  if(json)await cache.put(OPENFREEMAP_TILEJSON_URL,json).catch(()=>{});
+  if(json&&usableCachedResponse(json))try{if(validTileJson(await json.clone().json()))await cache.put(OPENFREEMAP_TILEJSON_URL,json);}catch{/* corrupted metadata */}
   for(const range of OFFLINE_GLYPH_RANGES){
     if(signal?.aborted)break;
     const url=OPENFREEMAP_GLYPHS_URL.replace('{fontstack}','Noto Sans Regular').replace('{range}',range);
-    try{if(!await cache.match(url)){const res=await fetchWithTimeout(url,TILE_TIMEOUT_MS,signal);if(res.ok)await cache.put(url,res);}}catch{/* non-fatal */}
+    try{if(!await cache.match(url)){const res=await fetchWithTimeout(url,TILE_TIMEOUT_MS,signal);if(res.ok){const body=await res.arrayBuffer();if(allowLiveCache(res.headers,body.byteLength))await cache.put(url,new Response(body,{headers:liveCacheHeaders(res.headers)}));}}}catch{/* non-fatal */}
   }
   onProgress({done:0,total:urls.length,bytes:0,phase:'tiles'});
   const worker=async()=>{
@@ -699,7 +697,7 @@ export async function downloadOfflineRegionPack(
           await cache.delete(url);
         }
         const res=await fetchWithTimeout(url,TILE_TIMEOUT_MS,signal);
-        if(res.ok){const buf=await res.clone().arrayBuffer();if(buf.byteLength){await cache.put(url,res);totalBytes+=buf.byteLength;downloadedCount++;}}
+        if(res.ok){const buf=await res.arrayBuffer();if(allowLiveCache(res.headers,buf.byteLength)){await cache.put(url,new Response(buf,{headers:liveCacheHeaders(res.headers)}));totalBytes+=buf.byteLength;downloadedCount++;}}
       }catch{/* failed tiles remain pending and can be resumed */}
       finally{done++;if(done===urls.length||done%4===0)onProgress({done,total:urls.length,bytes:totalBytes,phase:'tiles'});if(done%24===0)checkpoint();}
     }
@@ -736,7 +734,7 @@ export function upcomingRouteTiles(coords:[number,number][], cum:number[], progr
   return [...tiles.values()];
 }
 export async function prefetchRouteAhead(coords:[number,number][], cum:number[], progressM:number, signal:AbortSignal):Promise<number> {
-  if (signal.aborted || typeof caches==='undefined' || isBrowserOffline()) return 0;
+  if (signal.aborted || typeof caches==='undefined' || isBrowserOffline() || hasLiveCacheStoragePressure()) return 0;
   const connection=(navigator as Navigator & {connection?:{saveData?:boolean;type?:string}}).connection;
   if (connection?.saveData || connection?.type==='cellular') return 0;
   try {
@@ -748,13 +746,15 @@ export async function prefetchRouteAhead(coords:[number,number][], cum:number[],
     const cache=await caches.open(LIVE_TILE_CACHE_NAME);
     let saved=0, bytes=0;
     for (const url of tileUrls) {
-      if (signal.aborted || isBrowserOffline() || bytes>=3*1024*1024) break;
-      if (!url.startsWith('https://tiles.openfreemap.org/') || await caches.match(url)) continue;
+      if (signal.aborted || isBrowserOffline() || hasLiveCacheStoragePressure() || bytes>=3*1024*1024) break;
+      if (!url.startsWith('https://tiles.openfreemap.org/')) continue;
+      const cached=await cache.match(url);if(cached&&usableCachedResponse(cached)&&liveCacheFresh(cached.headers))continue;
       const response=await fetchWithTimeout(url,5000,signal);
       if (!response.ok || signal.aborted) break; // don't hammer a failed or rate-limited endpoint
       const body=await response.arrayBuffer();
       if (signal.aborted || !body.byteLength || bytes+body.byteLength>3*1024*1024) break;
-      await cache.put(url,new Response(body,{headers:response.headers}));
+      if(!allowLiveCache(response.headers,body.byteLength))continue;
+      await cache.put(url,new Response(body,{headers:liveCacheHeaders(response.headers)}));
       bytes+=body.byteLength; saved++;
       await new Promise<void>(resolve=>setTimeout(resolve,500));
     }

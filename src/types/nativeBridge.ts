@@ -553,6 +553,7 @@ export interface MoonDriveNativeBridge {
   getNativeMusicSpectrum?: () => string;
   requestNativeMusicVisualizer?: () => boolean;
   getNativeMusicResume?: () => string;
+  getNativeMusicResumeForSource?: (source: string) => string;
   nativeMusicCommand?: (action: string, id: string, seconds: number, play: boolean) => boolean;
   configureNativeMusic?: (gain: number, balance: number, bands: string, repeat: boolean, shuffle: boolean) => boolean;
 

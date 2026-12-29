@@ -16,12 +16,12 @@ import java.util.concurrent.Executors
 /** SAF-only catalogue. Audio bytes stay on their original volume. All provider queries run off the UI thread. */
 class NativeMusicLibrary(context: Context, private val changed: () -> Unit) {
     data class Track(val id: String, val uri: Uri, val root: String, val source: String, val name: String,
-        val path: String = name, val modified: Long = 0, val title: String = "", val artist:String="", val album:String="", val genre:String="", val durationSec:Int=0, val indexed:Boolean=false) {
+        val path: String = name, val modified: Long = 0, val title: String = "", val artist:String="", val album:String="", val genre:String="", val durationSec:Int=0, val indexed:Boolean=false, val size:Long=-1, val indexedAt:Long=0) {
         fun publicJson() = JSONObject().put("id", id).put("source", source)
             .put("title", title.ifBlank { name.substringBeforeLast('.', name).take(250) })
             .put("artist", artist).put("album", album).put("genre",genre).put("durationSec",durationSec)
         fun storedJson() = publicJson().put("uri", uri.toString()).put("root", root).put("name", name)
-            .put("path",path).put("modified",modified).put("indexed",indexed)
+            .put("path",path).put("modified",modified).put("indexed",indexed).put("size",size).put("indexedAt",indexedAt)
     }
     private val app = context.applicationContext
     private val resolver = app.contentResolver
@@ -45,6 +45,7 @@ class NativeMusicLibrary(context: Context, private val changed: () -> Unit) {
     @Volatile private var closed = false
     @Volatile private var busy = false
     private val refreshQueued = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val volumeDirty = java.util.concurrent.atomic.AtomicBoolean(false)
 
     init {
         lastScan=android.os.SystemClock.elapsedRealtime()
@@ -71,7 +72,7 @@ class NativeMusicLibrary(context: Context, private val changed: () -> Unit) {
                 val uri = Uri.parse(r.optString("uri"))
                 val root = r.optString("root")
                 val source = roots[root] ?: continue
-                if (uri.scheme == "content") restored.add(Track(id(uri), uri, root, source, r.optString("name").take(250),r.optString("path",r.optString("name")).take(1000),r.optLong("modified",0),r.optString("title").take(250),r.optString("artist").take(250),r.optString("album").take(250),r.optString("genre").take(100),r.optInt("durationSec",0).coerceIn(0,86400),r.optBoolean("indexed",false)))
+                if (uri.scheme == "content") restored.add(Track(id(uri), uri, root, source, r.optString("name").take(250),r.optString("path",r.optString("name")).take(1000),r.optLong("modified",0),r.optString("title").take(250),r.optString("artist").take(250),r.optString("album").take(250),r.optString("genre").take(100),r.optInt("durationSec",0).coerceIn(0,86400),r.optBoolean("indexed",false),r.optLong("size",-1),r.optLong("indexedAt",0)))
             }
             val orders=json.optJSONObject("playlists")
             for(root in roots.keys){val a=orders?.optJSONArray(root)?:continue;playlistOrders[root]=(0 until minOf(a.length(),MAX_TRACKS)).map{a.optString(it)}.filter{it.isNotBlank()}.distinct()}
@@ -114,7 +115,7 @@ class NativeMusicLibrary(context: Context, private val changed: () -> Unit) {
                     initialRefreshQueued=false
                     if(!closed&&hostActive&&initialRefreshPending){initialRefreshPending=false;refreshInternal()}
                 },4,TimeUnit.SECONDS)
-            }else if(!initialRefreshPending)scheduleIndex()
+            }else if(!initialRefreshPending){if(volumeDirty.get())refresh();else scheduleIndex()}
         }} else if(!active&&!closed)runCatching{worker.execute{flushIndex()}}
     }
     private fun flushIndex(){
@@ -149,8 +150,8 @@ class NativeMusicLibrary(context: Context, private val changed: () -> Unit) {
             fun tag(key:Int)=retriever.extractMetadata(key)?.trim()?.take(250).orEmpty()
             t.copy(title=tag(MediaMetadataRetriever.METADATA_KEY_TITLE),artist=tag(MediaMetadataRetriever.METADATA_KEY_ARTIST),
                 album=tag(MediaMetadataRetriever.METADATA_KEY_ALBUM),genre=tag(MediaMetadataRetriever.METADATA_KEY_GENRE).take(100),
-                durationSec=((tag(MediaMetadataRetriever.METADATA_KEY_DURATION).toLongOrNull()?:0L)/1000).coerceIn(0,86400).toInt(),indexed=true)
-        }catch(_:Exception){t.copy(indexed=true)}finally{runCatching{retriever.release()}}
+                durationSec=((tag(MediaMetadataRetriever.METADATA_KEY_DURATION).toLongOrNull()?:0L)/1000).coerceIn(0,86400).toInt(),indexed=true,indexedAt=System.currentTimeMillis())
+        }catch(_:Exception){t.copy(indexed=true,indexedAt=System.currentTimeMillis())}finally{runCatching{retriever.release()}}
     }
 
     /** Only user-selected content URIs can enter the catalogue, never paths supplied by JS. */
@@ -167,10 +168,14 @@ class NativeMusicLibrary(context: Context, private val changed: () -> Unit) {
             refreshInternal()
         } }
     }
-    fun refreshIfDue() { if (android.os.SystemClock.elapsedRealtime()-lastScan > 60_000L) refresh() }
+    fun refreshIfDue() { if (volumeDirty.get() || android.os.SystemClock.elapsedRealtime()-lastScan > 60_000L) refresh() }
+    fun volumeChanged() { volumeDirty.set(true); if(hostActive)refresh() }
     fun refresh() {
         if (closed || !refreshQueued.compareAndSet(false, true)) return
-        runCatching { worker.execute { try { refreshInternal() } finally { refreshQueued.set(false) } } }
+        runCatching { worker.execute {
+            try { volumeDirty.set(false); refreshInternal() }
+            finally { refreshQueued.set(false); if(!closed&&hostActive&&volumeDirty.get())refresh() }
+        } }
             .onFailure { refreshQueued.set(false) }
     }
 
@@ -205,16 +210,16 @@ class NativeMusicLibrary(context: Context, private val changed: () -> Unit) {
         val result = ArrayList<Track>()
         val playlists=ArrayList<Pair<Uri,String>>()
         val known=entries.associateBy{it.id}
-        fun item(uri: Uri, name: String, mime: String?, path:String, modified:Long) {
+        fun item(uri: Uri, name: String, mime: String?, path:String, modified:Long,size:Long) {
             val ext=name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
             if(ext in setOf("m3u","m3u8")){if(playlists.size<32)playlists.add(uri to path);return}
             if (result.size < limit && (mime?.startsWith("audio/") == true || ext in EXTENSIONS)) {
-                val track=Track(id(uri),uri,rootKey,source,name.take(250),path.take(1000),modified)
+                val track=Track(id(uri),uri,rootKey,source,name.take(250),path.take(1000),modified,size=size)
                 val old=known[track.id]
-                result.add(if(old!=null&&old.modified==modified&&old.name==track.name&&old.indexed)old.copy(root=rootKey,source=source,path=track.path) else track)
+                result.add(if(old!=null&&(MusicRefreshPolicy.reusable(old.modified,modified,old.size,size,old.name,track.name,old.indexed)||modified<=0&&old.modified<=0&&old.indexed&&old.size==size&&old.name==track.name&&System.currentTimeMillis()-old.indexedAt in 0L..(6*3600_000L)))old.copy(root=rootKey,source=source,path=track.path) else track)
             }
         }
-        val projection = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE,DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE,DocumentsContract.Document.COLUMN_LAST_MODIFIED,DocumentsContract.Document.COLUMN_SIZE)
         if (root.pathSegments.firstOrNull() == "tree") {
             val pending = java.util.ArrayDeque<Pair<String,String>>()
             val visited = HashSet<String>()
@@ -240,14 +245,14 @@ class NativeMusicLibrary(context: Context, private val changed: () -> Unit) {
                         if(path.length>1000)continue
                         if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                             if (pending.size < MAX_DOCUMENTS) pending.add(doc to path)
-                        } else item(DocumentsContract.buildDocumentUriUsingTree(root, doc), name, mime,path,c.getLong(3))
+                        } else item(DocumentsContract.buildDocumentUriUsingTree(root, doc), name, mime,path,if(c.isNull(3))0 else c.getLong(3),if(c.isNull(4))-1L else c.getLong(4))
                     }
                 }
             }
         } else {
-            resolver.query(root, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            resolver.query(root, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME,android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
                 if (!c.moveToFirst()) return null
-                val name=c.getString(0) ?: "Audio"; item(root,name,resolver.getType(root),name,0)
+                val name=c.getString(0) ?: "Audio"; item(root,name,resolver.getType(root),name,0,if(c.isNull(1))-1L else c.getLong(1))
             } ?: return null
         }
         // Folder playlists use only the already authorized tracks in the folder.

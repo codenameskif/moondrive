@@ -1,3 +1,4 @@
+import { mergeFreshSamples } from '../utils/roadReadyDiagnostics';
 import { useCallback, useRef, useState } from 'react';
 import { EMPTY_TELEMETRY, INITIAL_CAN_STATUS, INITIAL_TPMS_STATUS } from '../data/defaults';
 import type {
@@ -41,7 +42,7 @@ export function createInitialTripTracker(
   };
 }
 
-export const DRIFT_CHANNEL_KEYS = new Set(['volt', 'tmp', 'oil', 'ltft', 'oilp']);
+export const DRIFT_CHANNEL_KEYS = new Set(['volt', 'tmp', 'oil', 'ltft', 'oilp', 'stft']);
 
 export function applyTelemetryPatchWithTrip(
   prev: CarTelemetry,
@@ -126,6 +127,7 @@ export function extractBridgeTelemetrySamples(
   patch: Partial<CarTelemetry>,
 ): Record<string, number | null> {
   const bridgeSamples: Record<string, number | null> = {};
+  if(typeof patch.speedKmh==='number'&&Number.isFinite(patch.speedKmh))bridgeSamples.spd=patch.speedKmh;
   if (typeof patch.coolantTempC === 'number' && Number.isFinite(patch.coolantTempC)) {
     bridgeSamples.tmp = patch.coolantTempC;
   }
@@ -223,6 +225,7 @@ export function useObdState({
   const obdValuesRef = useRef<Record<string, number | null>>({});
   const obdHistoryRef = useRef<Record<string, number[]>>({});
   const obdDriftHistoryRef = useRef<Record<string, ObdDriftSample[]>>({});
+  const freshSamplesRef=useRef<Record<string,ObdDriftSample>>({});
   const tripTrackerRef = useRef<TripTrackerState>(createInitialTripTracker());
   const lastTelemetryPersistRef = useRef<number>(0);
 
@@ -268,12 +271,14 @@ export function useObdState({
       obdValuesRef.current = nextValues;
       obdHistoryRef.current = nextHistory;
       obdDriftHistoryRef.current = nextDriftHistory;
+      freshSamplesRef.current=mergeFreshSamples(freshSamplesRef.current,samples,nowMs);
 
       setObdState((prev) => ({
         ...prev,
         values: nextValues,
         history: nextHistory,
         driftHistory: nextDriftHistory,
+        lastSamples:freshSamplesRef.current,
         minMax: mergeObdMinMax(prev.minMax, samples),
       }));
 
@@ -281,22 +286,18 @@ export function useObdState({
       evaluateDriftAlerts(nextValues, nextHistory, nextDriftHistory);
 
       if (!isDemoActive() && nowMs - lastTelemetryPersistRef.current >= TELEMETRY_LOG_INTERVAL_MS) {
-        const hasNumericSample =
-          typeof nextValues.spd === 'number' ||
-          typeof nextValues.rpm === 'number' ||
-          typeof nextValues.tmp === 'number' ||
-          typeof nextValues.volt === 'number' ||
-          typeof nextValues.fuel === 'number';
+        const fresh=(k:string)=>{const v=freshSamplesRef.current[k];return v&&nowMs-v.t<=12000&&nowMs>=v.t?v.v:null;};
+        const hasNumericSample=['spd','rpm','tmp','volt','fuel'].some(k=>fresh(k)!==null);
         if (hasNumericSample) {
           lastTelemetryPersistRef.current = nowMs;
           void appendTelemetryLog({
             ts: nowMs,
             source: hasActiveTransport() ? 'obd' : 'can',
-            speedKmh: nextValues.spd ?? null,
-            rpm: nextValues.rpm ?? null,
-            coolantC: nextValues.tmp ?? null,
-            voltageV: nextValues.volt ?? null,
-            fuelPct: nextValues.fuel ?? null,
+            speedKmh: fresh('spd'),
+            rpm: fresh('rpm'),
+            coolantC: fresh('tmp'),
+            voltageV: fresh('volt'),
+            fuelPct: fresh('fuel'),
           });
         }
       }
@@ -397,6 +398,7 @@ export function useObdState({
       }));
     }
     obdValuesRef.current = {};
+    freshSamplesRef.current={};
     obdHistoryRef.current = {};
     obdDriftHistoryRef.current = {};
     setObdState((prev) => ({

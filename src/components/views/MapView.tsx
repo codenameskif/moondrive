@@ -1,7 +1,8 @@
 import { estimateVisualPoint } from '../../navigation/precisionDrive';
 import { useHostForeground } from '../../hooks/useHostForeground';
 import '../map/premiumMap.css';
-import { prioritizeRoutePois } from '../../navigation/routePois';
+import { isRouteServiceQuery } from '../../navigation/roadReadySearch';
+import { mergeRoutePois, prioritizeRoutePois } from '../../navigation/routePois';
 import { NavigationProvider, useNavigation } from '../../navigation/NavigationCore';
 import { MapRuntimeFallback } from '../map/MapRuntimeFallback';
 import { useAdaptive } from '../../contexts/AdaptiveContext';
@@ -374,6 +375,8 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
   }, []);
   const searchOriginRef = useRef({ lat: activeLat, lng: activeLon });
   searchOriginRef.current = { lat: activeLat, lng: activeLon };
+  const routeSearchRef=useRef({activeRoute,routeCumDist,routeSnap});
+  routeSearchRef.current={activeRoute,routeCumDist,routeSnap};
   const runSearch = useCallback(
     async (query: string, autocomplete = false) => {
       searchControllerRef.current?.abort();
@@ -395,7 +398,11 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
         setSearchOrigin(origin);
         const rows = await searchMapPlaces(q, origin.lat, origin.lng, {signal:controller.signal,autocomplete});
         if (seq !== searchAbortSeqRef.current || controller.signal.aborted) return;
-        setSearchResults(rows);
+        const route=routeSearchRef.current;
+        const ranked=!autocomplete&&isRouteServiceQuery(q)&&route.routeSnap
+          ? prioritizeRoutePois(rows.map(p=>({...p,lon:p.lng,distanceM:Math.round(haversineDistanceMeters(origin.lat,origin.lng,p.lat,p.lng))})),route.activeRoute,route.routeCumDist,route.routeSnap)
+          : rows;
+        setSearchResults(ranked);
         setSearchPerformed(true);
       } finally {
         if (seq === searchAbortSeqRef.current) {
@@ -442,8 +449,15 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
             return;
           }
         } else {
-          const items = prioritizeRoutePois(await fetchQuickMapPois(activeLat, activeLon, kind),activeRoute,routeCumDist,routeSnap);
-          if (seq !== searchAbortSeqRef.current) return;
+          const local=await fetchQuickMapPois(activeLat,activeLon,kind);
+          if(seq!==searchAbortSeqRef.current)return;
+          let ahead:typeof local=[];
+          if(activeRoute&&routeSnap&&kind==='parking'){
+            const point=interpolatePointOnRoute(activeRoute.coords,routeCumDist,routeSnap.progressM+5000);
+            ahead=await fetchQuickMapPois(point[0],point[1],kind);
+            if(seq!==searchAbortSeqRef.current)return;
+          }
+          const items=prioritizeRoutePois(mergeRoutePois([local,ahead],activeLat,activeLon),activeRoute,routeCumDist,routeSnap).slice(0,12);
           if (items.length > 0) {
             setSearchOrigin({ lat: activeLat, lng: activeLon });
             setSearchResults(

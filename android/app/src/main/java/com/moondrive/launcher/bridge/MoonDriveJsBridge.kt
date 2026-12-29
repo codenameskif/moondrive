@@ -127,6 +127,9 @@ class MoonDriveJsBridge(
     fun getNativeMusicResume(): String = if (isCallerTrusted()) musicPlayer.resume() else "{}"
 
     @JavascriptInterface
+    fun getNativeMusicResumeForSource(source:String?):String = if(isCallerTrusted())musicPlayer.resumeForSource(source.orEmpty()) else "{}"
+
+    @JavascriptInterface
     fun nativeMusicCommand(action: String?, id: String?, seconds: Double, play: Boolean): Boolean {
         if (!isCallerTrusted() || action == null || !seconds.isFinite()) return false
         if ((action == "select" && play || action == "play") && mediaController.getExternalMediaStateJson().optBoolean("isPlaying",false)) {

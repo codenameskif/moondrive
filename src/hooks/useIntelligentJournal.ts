@@ -1,3 +1,5 @@
+import { observeWarmup, saveWarmup, type WarmupState } from '../utils/roadReadyDiagnostics';
+import type { ObdDriftSample } from '../types/launcher';
 import { freshObdMetric, observeStartVoltage, recordPrecisionDiagnostic, type StartVoltage } from '../utils/precisionDiagnostics';
 import { verifiedStop, saveAutomaticParking, type ParkingObservation } from '../utils/precisionParking';
 import { useEffect, useRef } from 'react';
@@ -29,18 +31,22 @@ export function useIntelligentJournal(input:Input):void {
     let journal=loadTripJournal();
     let timer:ReturnType<typeof setInterval>|null=null;
     let lastSaveAt=0,lastBatterySampleAt=0,lastDiagAt=0;
+    let warmup:WarmupState|null=null,priorRpm:ObdDriftSample|null=null;
     let previousStart:{rpm:number;voltage:number;at:number}|null=null, startVoltage:StartVoltage|null=null, previousVehicle='';
     const save=()=>{if(persistTripJournal(journal))lastSaveAt=Date.now();};
     finalizeAccRef.current=()=>{if(journal.active){journal=finishTrip(journal);save();}};
     const sample=()=>{
       const p=latest.current,now=Date.now();
-      if(p.demo||p.obd.demo||p.can.source==='demo-emu'){previousStart=null;startVoltage=null;return;}
-      if(p.accOff){previousStart=null;startVoltage=null;if(journal.active){journal=finishTrip(journal);save();}return;}
+      if(p.demo||p.obd.demo||p.can.source==='demo-emu'){previousStart=null;startVoltage=null;warmup=null;priorRpm=null;return;}
+      if(p.accOff){previousStart=null;startVoltage=null;warmup=null;priorRpm=null;if(journal.active){journal=finishTrip(journal);save();}return;}
       const live=p.can.connected&&p.can.source!=='disconnected'&&p.can.lastFrameAt!==null&&now-p.can.lastFrameAt>=0&&now-p.can.lastFrameAt<=12000;
-      if(previousVehicle!==p.vehicle){previousVehicle=p.vehicle;previousStart=null;startVoltage=null;}
+      if(previousVehicle!==p.vehicle){previousVehicle=p.vehicle;previousStart=null;startVoltage=null;warmup=null;priorRpm=null;}
       const liveObd=live&&(p.can.source.startsWith('obd')||p.can.source==='android-bridge');
       if(liveObd){
         const rpm=freshObdMetric(p.obd,'rpm',now),volt=freshObdMetric(p.obd,'volt',now);
+        const observed=observeWarmup(warmup,priorRpm,{vehicle:p.vehicle,rpm,coolant:freshObdMetric(p.obd,'tmp',now),now});
+        warmup=observed.state;if(observed.completed)saveWarmup(observed.completed);
+        if(rpm&&(!priorRpm||rpm.t>priorRpm.t))priorRpm=rpm;
         if(rpm&&volt&&Math.abs(rpm.t-volt.t)<=5000){
           const current={rpm:rpm.v,voltage:volt.v,at:Math.max(rpm.t,volt.t)};
           const captured=observeStartVoltage(previousStart,current);if(captured){startVoltage=captured;recordPrecisionDiagnostic("start-"+captured.at,p.vehicle,p.obd,captured,now);}
@@ -52,23 +58,25 @@ export function useIntelligentJournal(input:Input):void {
           recordPrecisionDiagnostic(id,p.vehicle,p.obd,startVoltage,now);
           if(journal.active)startVoltage=null;
         }
-      }else previousStart=null;
+      }else {previousStart=null;warmup=null;priorRpm=null;}
       const goodGps=usableFix(p.gps)&&(p.gps.accuracyM??Infinity)<=35;
-      const speed=live&&typeof p.telemetry.speedKmh==='number'?p.telemetry.speedKmh:goodGps?p.gps.speedKmh:null;
+      const obdSpeed=liveObd?freshObdMetric(p.obd,'spd',now)?.v:null;
+      const speed=obdSpeed??(live&&p.can.source==='can-ws'&&typeof p.telemetry.speedKmh==='number'?p.telemetry.speedKmh:goodGps?p.gps.speedKmh:null);
       if(typeof speed!=='number'||!Number.isFinite(speed)||speed<0||speed>350)return;
-      if(live&&typeof p.telemetry.voltage12v==='number'&&p.telemetry.rpm===0&&speed<=1&&now-lastBatterySampleAt>=60000){
+      const parkedVolt=liveObd?freshObdMetric(p.obd,'volt',now):null,parkedRpm=liveObd?freshObdMetric(p.obd,'rpm',now):null;
+      if(parkedVolt&&parkedRpm?.v===0&&speed<=1&&now-lastBatterySampleAt>=60000){
         lastBatterySampleAt=now;
-        recordParkedVoltage(p.vehicle,p.telemetry.voltage12v,p.telemetry.rpm,speed,now);
+        recordParkedVoltage(p.vehicle,parkedVolt.v,parkedRpm.v,speed,now);
       }
       const point:[number,number]|null=goodGps?[p.gps.latitude!,p.gps.longitude!]:null;
-      const next=observeTrip(journal,{at:now,speedKmh:speed,point,fuelCounterL:live&&Number.isFinite(p.telemetry.tripFuelLiters)&&(Number.isFinite(p.obd.values.fuelRate)||Number.isFinite(p.obd.values.maf)||Number.isFinite(p.obd.values.cons)||p.can.source==='can-ws')?p.telemetry.tripFuelLiters:null,
+      const next=observeTrip(journal,{at:now,speedKmh:speed,point,fuelCounterL:live&&Number.isFinite(p.telemetry.tripFuelLiters)&&(Boolean(freshObdMetric(p.obd,'fuelRate',now,30000)||freshObdMetric(p.obd,'maf',now,30000)||freshObdMetric(p.obd,'cons',now,30000))||p.can.source==='can-ws')?p.telemetry.tripFuelLiters:null,
         fuelPrice:p.fuelPrice,currency:p.currency});
       if(next!==journal){journal=next;if(now-lastSaveAt>=15000)save();}
     };
     const unsub=subscribeHostForeground(active=>{
       if(timer!==null){clearInterval(timer);timer=null;}
       if(active){journal=loadTripJournal();sample();timer=setInterval(sample,5000);}
-      else {save();previousStart=null;}
+      else {save();previousStart=null;warmup=null;priorRpm=null;}
     });
     const onClear=()=>{journal={completed:[],active:null};};
     window.addEventListener('moondrive:trip-journal-cleared',onClear);

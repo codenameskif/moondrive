@@ -1,3 +1,4 @@
+import { isHostForeground, subscribeHostForeground } from '../../hooks/useHostForeground';
 import type { NavigationRouteOptions } from '../../utils/mapRouting';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -5,6 +6,7 @@ import {
   Map as MapLibreMap,
   Marker,
   type GeoJSONSource,
+  type VectorTileSource,
   type MapMouseEvent,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -57,6 +59,8 @@ import {
 } from '../../utils/mapPreferences';
 import {
   ensureOfflineMapProtocols,
+  OPENFREEMAP_TILEJSON_URL,
+  wrapMdCacheUrl,
   type ActivePmtilesArchive,
 } from '../../utils/offlineMapCache';
 import {
@@ -1469,7 +1473,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
         fadeDuration: cfg.fadeDurationMs,
         pixelRatio: Math.min(window.devicePixelRatio || 1, cfg.pixelRatioCap),
         maxTileCacheZoomLevels: cfg.isEco ? 2 : undefined,
-        maxTileCacheSize: cfg.isEco ? 48 : undefined,
+        maxTileCacheSize: cfg.isEco ? 48 : 160,
         attributionControl: false,
       });
       const initialPad = getFollowPadding();
@@ -1616,6 +1620,30 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     map.on('click', onClick);
     emitBearing();
     window.addEventListener('moondrive:osm-cache-updated', onCacheUpdated);
+    let networkRetry:ReturnType<typeof setTimeout>|undefined;
+    let networkWasLost=typeof navigator!=='undefined'&&navigator.onLine===false;
+    const onOffline=()=>{networkWasLost=true;if(networkRetry!==undefined)clearTimeout(networkRetry);networkRetry=undefined;};
+    const onOnline=()=>{
+      if(!networkWasLost||!isHostForeground()||navigator.onLine===false)return;
+      if(networkRetry!==undefined)clearTimeout(networkRetry);
+      networkRetry=setTimeout(()=>{
+        networkRetry=undefined;
+        if(!isHostForeground()||navigator.onLine===false||mapRef.current!==map)return;
+        networkWasLost=false;
+        try{
+          const source=map.getSource('ofm') as VectorTileSource|undefined;
+          if(source){
+            // If TileJSON itself failed, reload only source metadata. Otherwise
+            // refresh tiles in-place: camera, layers, route and markers stay put.
+            if(!source.tiles?.length)source.setUrl(wrapMdCacheUrl(OPENFREEMAP_TILEJSON_URL));
+            else map.refreshTiles('ofm');
+          }
+        }catch{/* failure remains recoverable on a later explicit connection transition */}
+      },1200);
+    };
+    const unsubNetwork=subscribeHostForeground(active=>{if(active)onOnline();});
+    window.addEventListener('offline',onOffline);
+    window.addEventListener('online',onOnline);
     void loadSpeedCamerasIndex();
 
     const ro =
@@ -1626,6 +1654,10 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
 
     return () => {
       window.removeEventListener('moondrive:osm-cache-updated', onCacheUpdated);
+      window.removeEventListener('offline',onOffline);
+      window.removeEventListener('online',onOnline);
+      unsubNetwork();
+      if(networkRetry!==undefined)clearTimeout(networkRetry);
       ro?.disconnect();
       if (carPositionRafRef.current !== null) {
         cancelAnimationFrame(carPositionRafRef.current);

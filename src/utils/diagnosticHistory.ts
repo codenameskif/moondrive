@@ -1,25 +1,26 @@
 import type { ObdDtcGroups } from '../types/launcher';
 import { getDtcDetailedGuide } from './obdSmartDiagnostics';
 const KEY='moondrive:obd-history:v1';
-export interface DtcHistoryEntry { at:number; vehicle:string; stored:string[]; pending:string[]; permanent:string[]; }
+export interface DtcHistoryEntry { at:number; vehicle:string; stored:string[]; pending:string[]; permanent:string[]; verified?:ObdDtcGroups['verified']; }
 const codes=(v:unknown)=>Array.isArray(v)?[...new Set<string>(v.filter((x):x is string=>typeof x==='string'&&/^[PCBU][0-3][0-9A-F]{3}$/i.test(x)).map(x=>x.toUpperCase()))].sort().slice(0,64):[];
 export function loadDtcHistory():DtcHistoryEntry[]{
   try {
     const raw=JSON.parse(localStorage.getItem(KEY)||'[]');
     return Array.isArray(raw)?raw.filter(x=>x&&typeof x.at==='number'&&Number.isFinite(x.at)&&x.at>Date.now()-90*86400_000&&x.at<=Date.now()+60_000&&typeof x.vehicle==='string').slice(0,80)
-      .map(x=>({at:x.at,vehicle:x.vehicle.slice(0,80),stored:codes(x.stored),pending:codes(x.pending),permanent:codes(x.permanent)})):[];
+      .map(x=>({at:x.at,vehicle:x.vehicle.slice(0,80),stored:codes(x.stored),pending:codes(x.pending),permanent:codes(x.permanent),...(x.verified?{verified:{st:x.verified.st===true,pe:x.verified.pe===true,pm:x.verified.pm===true}}:{})})):[];
   }catch{return [];}
 }
 export function recordDtcHistory(vehicle:string,dtc:ObdDtcGroups):void{
   const all=loadDtcHistory();
-  const next={at:dtc.at,vehicle:vehicle.slice(0,80),stored:codes(dtc.st),pending:codes(dtc.pe),permanent:codes(dtc.pm)};
+  const next={at:dtc.at,vehicle:vehicle.slice(0,80),stored:codes(dtc.st),pending:codes(dtc.pe),permanent:codes(dtc.pm),verified:dtc.verified};
   const prev=all.find(x=>x.vehicle===next.vehicle);
-  if(prev&&JSON.stringify([prev.stored,prev.pending,prev.permanent])===JSON.stringify([next.stored,next.pending,next.permanent])&&next.at-prev.at<24*3600_000)return;
+  if(prev&&JSON.stringify([prev.stored,prev.pending,prev.permanent,prev.verified])===JSON.stringify([next.stored,next.pending,next.permanent,next.verified])&&next.at-prev.at<24*3600_000)return;
   try{localStorage.setItem(KEY,JSON.stringify([next,...all].slice(0,80)));}catch{/* quota */}
 }
 export function buildDtcHistoryReport():string{
   return loadDtcHistory().map(row=>[
     new Date(row.at).toISOString(),row.vehicle,
+    ...(['stored','pending','permanent'] as const).map((key,i)=>key+': '+(row[key].join(', ')||'—')+(row.verified&&!row.verified[(['st','pe','pm'] as const)[i]]?' (not verified at this read)':'')),
     ...[...new Set([...row.stored,...row.pending,...row.permanent])].map(c=>{
       const d=getDtcDetailedGuide(c);
       return `${c}: ${d.title}; ${d.plainExplanation}; ${d.whatToCheck.join('; ')}`;

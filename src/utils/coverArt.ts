@@ -21,6 +21,11 @@ interface MemoryCoverEntry {
 const memoryCache = new Map<string, MemoryCoverEntry>();
 const inFlightRequests = new Map<string, Promise<string | null>>();
 
+function rememberCover(key:string,value:{url:string|null;at:number}){
+  memoryCache.delete(key);memoryCache.set(key,value);
+  while(memoryCache.size>MAX_IDB_COVERS)memoryCache.delete(memoryCache.keys().next().value!);
+}
+
 const IGNORED_TITLE_PATTERNS = [
   /^нет активного трека$/i,
   /^нет bt audio потока$/i,
@@ -142,7 +147,7 @@ export async function hydrateCoverArtCache(): Promise<number> {
       now - val.at < POSITIVE_TTL_MS &&
       !memoryCache.has(key)
     ) {
-      memoryCache.set(key, { url: val.url, at: val.at });
+      rememberCover(key, { url: val.url, at: val.at });
       loaded += 1;
     }
   }
@@ -173,7 +178,7 @@ export function getCachedCoverArt(
     persisted.url.startsWith('https://') &&
     now - persisted.at < POSITIVE_TTL_MS
   ) {
-    memoryCache.set(parts.cacheKey, { url: persisted.url, at: persisted.at });
+    rememberCover(parts.cacheKey, { url: persisted.url, at: persisted.at });
     return persisted.url;
   }
 
@@ -305,10 +310,10 @@ export async function fetchAlbumCoverArt(
         }
         const now = Date.now();
         if (artworkUrl) {
-          memoryCache.set(parts.cacheKey, { url: artworkUrl, at: now });
+          rememberCover(parts.cacheKey, { url: artworkUrl, at: now });
           writePersistedEntry(parts.cacheKey, artworkUrl);
         } else {
-          memoryCache.set(parts.cacheKey, { url: null, at: now });
+          rememberCover(parts.cacheKey, { url: null, at: now });
         }
         return artworkUrl;
       } catch {

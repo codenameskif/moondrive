@@ -51,13 +51,13 @@ export async function loadMediaLibrary():Promise<MediaTrack[]>{
   }
   return tracks;
 }
-export function readMediaResume():MediaResume|null{
+export function readMediaResume(source?:'local'|'usb'):MediaResume|null{
   try{
-    const v=JSON.parse(localStorage.getItem(RESUME_KEY)||'null');
+    const v=JSON.parse(localStorage.getItem(source?RESUME_KEY+':'+source:RESUME_KEY)||'null');
     return v&&typeof v.id==='string'&&/^(file-|saf-)/.test(v.id)&&Number.isFinite(v.seconds)&&v.seconds>=0&&v.seconds<86400&&Number.isFinite(v.at)?v:null;
   }catch{return null;}
 }
-export function saveMediaResume(id:string,seconds:number):void{
+export function saveMediaResume(id:string,seconds:number,source?:MediaSource):void{
   if(!/^(file-|saf-)/.test(id)||!Number.isFinite(seconds)||seconds<0||seconds>=86400)return;
-  try{localStorage.setItem(RESUME_KEY,JSON.stringify({id,seconds,at:Date.now()}));}catch{/* storage unavailable */}
+  try{const row=JSON.stringify({id,seconds,at:Date.now()});localStorage.setItem(RESUME_KEY,row);if(source==='local'||source==='usb')localStorage.setItem(RESUME_KEY+':'+source,row);}catch{/* storage unavailable */}
 }

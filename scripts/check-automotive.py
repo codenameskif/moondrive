@@ -34,7 +34,8 @@ def main():
                 notifyUiHeartbeat:()=>{window.__pulseCount++;return true;},
                 notifyUiReady:()=>true
               };
-              Object.defineProperty(navigator,'onLine',{get:()=>false,configurable:true});
+              window.__roadReadyOnline=false;
+              Object.defineProperty(navigator,'onLine',{get:()=>window.__roadReadyOnline,configurable:true});
               Object.defineProperty(navigator,'geolocation',{value:{
                 watchPosition(ok,err){window.__gpsWatchCount++;setTimeout(()=>err?.({code:1,message:'denied'}),30);return window.__gpsWatchCount;},
                 clearWatch(){},getCurrentPosition(ok,err){err?.({code:1,message:'denied'});}
@@ -44,6 +45,10 @@ def main():
                 localStorage.setItem(%s,'{corrupted');
                 localStorage.setItem(%s,JSON.stringify(%s));
                 sessionStorage.setItem('automotive-fixture','1');
+              }
+              if(sessionStorage.getItem('roadready-corrupt-checkpoint')==='1'){
+                localStorage.setItem('moondrive_automotive_session_v1','{broken');
+                sessionStorage.removeItem('roadready-corrupt-checkpoint');
               }
             """ % (json.dumps(PROFILE),json.dumps(JOURNAL),json.dumps(fixture,ensure_ascii=False)))
             page = ctx.new_page()
@@ -59,17 +64,21 @@ def main():
             harness.dock(page,"Приложения")
             harness.screen(page,"apps")
             shell = page.locator("[data-foreground][data-adaptive]")
-            for _ in range(5):
+            for _ in range(10):
                 page.evaluate("window.dispatchEvent(new CustomEvent('moondrive:lifecycle',{detail:{foreground:false}}))")
                 expect(shell).to_have_attribute("data-foreground","false")
                 checkpoint = page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",CHECKPOINT)
                 assert checkpoint["screen"] == "apps"
                 before = page.evaluate("window.__pulseCount")
+                page.evaluate("window.dispatchEvent(new Event('moondrive:heartbeat-probe'))")
+                assert page.evaluate("window.__pulseCount")==before
                 page.evaluate("window.dispatchEvent(new CustomEvent('moondrive:lifecycle',{detail:{foreground:true}}))")
                 expect(shell).to_have_attribute("data-foreground","true")
                 assert page.evaluate("window.__pulseCount") == before+1
                 awake_checkpoint = page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",CHECKPOINT)
                 assert awake_checkpoint["schema"] == 1 and awake_checkpoint["screen"] == "apps" and awake_checkpoint["at"] >= checkpoint["at"]
+                page.evaluate("window.dispatchEvent(new Event('moondrive:heartbeat-probe'))")
+                assert page.evaluate("window.__pulseCount")==before+2
             print("PASS repeated background/wake transitions + checkpoint",flush=True)
             page.evaluate("window.dispatchEvent(new CustomEvent('moondrive:memory-pressure',{detail:{level:100}}))")
             expect(shell).to_have_attribute("data-adaptive","lite")
@@ -81,6 +90,13 @@ def main():
             assert page.evaluate("(key)=>JSON.parse(localStorage.getItem(key)).vehicleName",PROFILE) == fixture["vehicleName"]
             assert not errors, f"Unhandled JS errors: {errors}"
             print("PASS session restores selected screen after reload; user profile intact",flush=True)
+            page.evaluate("sessionStorage.setItem('roadready-corrupt-checkpoint','1')")
+            page.reload(wait_until="networkidle")
+            expect(page.locator(".vision-hero")).to_be_visible(timeout=20000)
+            page.wait_for_function("(key)=>{try{return JSON.parse(localStorage.getItem(key)).screen==='home'}catch{return false}}",arg=CHECKPOINT)
+            assert page.evaluate("(key)=>JSON.parse(localStorage.getItem(key)).vehicleName",PROFILE) == fixture["vehicleName"]
+            print("PASS corrupted session checkpoint safely starts at home",flush=True)
+            assert not errors, f"Unhandled JS errors: {errors}"
             print("Automotive smoke: OK (simulated browser/native contract)",flush=True)
         finally:
             ctx.close()
