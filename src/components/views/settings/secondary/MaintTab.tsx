@@ -1,3 +1,4 @@
+import {FuelComparison} from './FuelComparison'
 import {KM_PER_MILE,speedUnitLabel} from '../../../../utils/units'
 import React from 'react';
 import {
@@ -460,6 +461,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
           </label>
         </div>
 
+        <FuelComparison vehicle={settings.vehicleName} />
         <div className="space-y-3"><div className="rounded-xl bg-zinc-50 dark:bg-[#333742]">
             {/* Корректировка спидометра */}
             <div className="p-3.5 space-y-3">

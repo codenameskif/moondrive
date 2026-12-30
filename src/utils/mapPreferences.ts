@@ -244,13 +244,11 @@ export function buildCarMarkerMarkup(
         <stop offset="0%" stop-color="${isDark ? '#93c5fd' : '#60a5fa'}" stop-opacity="${isDark ? 0.42 : 0.24}"/>
         <stop offset="100%" stop-color="#60a5fa" stop-opacity="0"/>
       </linearGradient>
-      <linearGradient id="md-wing-l" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#8ec5ff"/>
-        <stop offset="100%" stop-color="#2f7dff"/>
+      <linearGradient id="md-teal-face" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop stop-color="#37dff4"/><stop offset="1" stop-color="#00abc3"/>
       </linearGradient>
-      <linearGradient id="md-wing-r" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#2a72f5"/>
-        <stop offset="100%" stop-color="#1140ad"/>
+      <linearGradient id="md-teal-base">
+        <stop stop-color="#83aeba"/><stop offset=".5" stop-color="#e2f8fc"/><stop offset="1" stop-color="#6993a0"/>
       </linearGradient>
       <linearGradient id="md-car-body" x1="0%" y1="0%" x2="0%" y2="100%">
         <stop offset="0%" stop-color="#f8fafc"/>
@@ -260,10 +258,14 @@ export function buildCarMarkerMarkup(
   `;
 
   let shapeHtml = '';
-  if (style === 'arrow') {
+  if (style === 'prism' || style === 'arrow') {
+    const face='M30.6 19.5 Q34 15.7 37.4 19.5 L53.3 38.3 Q56.5 43.2 50.7 44.1 L34 41.2 L17.3 44.1 Q11.5 43.2 14.7 38.3 Z';
     shapeHtml = `
-      <circle cx="34" cy="34" r="18" fill="rgba(15,23,42,0.42)" stroke="rgba(255,255,255,0.85)" stroke-width="1.6"/>
-      <path d="M34 14 L46 44 L34 38 L22 44 Z" fill="#3b82f6" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
+      <ellipse cx="34" cy="47" rx="21" ry="5" fill="#071722" opacity=".34"/>
+      ${style==='prism'?`<path d="${face}" transform="translate(0 5)" fill="url(#md-teal-base)" stroke="#254854" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="${face}" transform="translate(0 3.8)" fill="url(#md-teal-base)" stroke="#c5e0e7" stroke-linejoin="round"/>`:''}
+      <path d="${face}" fill="url(#md-teal-face)" stroke="#07576a" stroke-width="3.8" stroke-linejoin="round"/>
+      <path d="${face}" fill="url(#md-teal-face)" stroke="#f4feff" stroke-width="1.85" stroke-linejoin="round"/>
     `;
   } else if (style === 'car') {
     shapeHtml = `
@@ -283,17 +285,6 @@ export function buildCarMarkerMarkup(
       <circle cx="34" cy="34" r="8.5" fill="#3b82f6" stroke="#ffffff" stroke-width="2.6"/>
       <path d="M34 16 L39 24 L29 24 Z" fill="#3b82f6" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/>
     `;
-  } else {
-    // Classic TRON / MoonDrive 3D prism puck
-    shapeHtml = `
-      <circle cx="34" cy="34" r="19" fill="rgba(16, 28, 56, 0.35)" stroke="rgba(125, 185, 255, 0.72)" stroke-width="1.5"/>
-      <path d="M34 17 L48 48 L34 42 L20 48 Z" fill="rgba(0, 0, 0, 0.45)" transform="translate(0, 3.5)"/>
-      <path d="M34 15 L47.5 45.5 L34 39.5 L20.5 45.5 Z" fill="#0c3288" stroke="#0a2466" stroke-width="1.2" stroke-linejoin="round" transform="translate(0, 2.8)"/>
-      <path d="M34 13 L20.5 44 L34 37.5 Z" fill="url(#md-wing-l)"/>
-      <path d="M34 13 L47.5 44 L34 37.5 Z" fill="url(#md-wing-r)"/>
-      <path d="M34 13 L47.5 44 L34 37.5 L20.5 44 Z" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
-      <line x1="34" y1="14.5" x2="34" y2="37.5" stroke="rgba(255,255,255,0.72)" stroke-width="1.2" stroke-linecap="round"/>
-    `;
   }
 
   return `
@@ -301,7 +292,7 @@ export function buildCarMarkerMarkup(
       <svg width="${pixelSize}" height="${pixelSize}" viewBox="0 0 68 68" style="overflow:visible;">
         ${defs}
         ${beamHtml}
-        ${glowHtml}
+        ${style==='prism'||style==='arrow'?(showGlow?'<circle cx="34" cy="34" r="32" fill="#60d8ed" opacity=".13"/>':''):glowHtml}
         ${shapeHtml}
       </svg>
     </div>

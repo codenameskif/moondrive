@@ -300,6 +300,8 @@ export function useObdState({
       obdValuesRef.current = nextValues;
       obdHistoryRef.current = nextHistory;
       obdDriftHistoryRef.current = nextDriftHistory;
+      const knock=optionsRef?.current.customPids?.find(cp=>/^(knockRetard|Коррекция детонации)$/i.test(cp.name.trim()));
+      if(knock&&("custom:"+knock.id) in samples)samples.knockRetard=samples["custom:"+knock.id];
       const lastSamples=mergeFreshSamples(freshSamplesRef.current,samples,nowMs);
       freshSamplesRef.current=lastSamples;
 

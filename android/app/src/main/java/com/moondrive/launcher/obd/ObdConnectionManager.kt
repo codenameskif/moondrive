@@ -1852,6 +1852,7 @@ class ObdConnectionManager(
                     "oil" -> queryPid("015C", "oil", "415C") { b -> b.getOrNull(0)?.let { it - 40.0 } }
                     "stft" -> queryPid("0106", "stft", "4106") { b -> b.getOrNull(0)?.let { ((it-128.0)*100.0)/128.0 } }
                     "ltft" -> queryPid("0107", "ltft", "4107") { b -> b.getOrNull(0)?.let { ((it-128.0)*100.0)/128.0 } }
+                    "adv" -> queryPid("010E", "adv", "410E") { b -> b.getOrNull(0)?.let { it / 2.0 - 64.0 } }
                     "baro" -> queryPid("0133", "baro", "4133") { b -> b.getOrNull(0)?.toDouble() }
                     "map" -> queryPid("010B", "map", "410B") { b -> b.getOrNull(0)?.toDouble() }
                     "fuelRate" -> queryPid("015E", "fuelRate", "415E") { b -> if (b.size >= 2) (b[0]*256+b[1])*0.05 else null }

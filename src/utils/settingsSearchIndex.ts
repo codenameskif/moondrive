@@ -25,6 +25,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
   {id:'country',category:'system',categoryLabelKey:'Общие',titleKey:'Страна',keywords:'страна регион country'},
   {id:'money',category:'system',categoryLabelKey:'Общие',titleKey:'Валюта расчётов',keywords:'валюта деньги тенге'},
   {id:'lang',category:'system',categoryLabelKey:'Общие',titleKey:'Язык',keywords:'язык language'},
+  {id:'fuel-check',category:'maint',categoryLabelKey:'Автомобиль',titleKey:'После заправки',keywords:'качество топлива бензин заправка fuel quality жанармай'},
   {id:'tank',category:'maint',categoryLabelKey:'Автомобиль',titleKey:'Объём бака (литры)',keywords:'бак объем топливо цена'},
   {id:'tyreregion',category:'maint',categoryLabelKey:'Автомобиль',titleKey:'Настройка дат смены резины',keywords:'шины сезон регион зимняя летняя'},
   {id:'homeapp',category:'system',categoryLabelKey:'Общие',titleKey:'Лаунчер по умолчанию (HOME)',keywords:'домой запуск launcher home'},

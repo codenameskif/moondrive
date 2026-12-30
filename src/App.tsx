@@ -1,3 +1,4 @@
+import {useFuelComparison} from './hooks/useFuelComparison'
 import {performAutomation} from './utils/automationActions';
 import {loadActiveRouteDestination as storedNavigation} from './utils/mapNavigation';
 import {useHardwareHub} from "./hooks/useHardwareHub";
@@ -533,6 +534,7 @@ function MoonDriveAppShell() {
   });
 
   useEffect(()=>{if(routeRunning||demoTripActive||obdState.demo)window.dispatchEvent(new CustomEvent("md-road",{detail:routeRunning&&!demoTripActive&&!obdState.demo?"end-guidance":"stop"}))},[routeRunning,demoTripActive,obdState.demo])
+  useFuelComparison(profile.vehicleName,obdState,Boolean(canStatus.connected&&!demoTripActive&&!obdState.demo))
   const road=useRoad({profile,gps:correctedGps,car:telemetry,speed:liveSpeedKmh,values:canStatus.connected?obdState.values:{},
     codes:automationSensors.codes,simulate:demoTripActive||obdState.demo,action:id=>{
       if(id.startsWith('rule:')){

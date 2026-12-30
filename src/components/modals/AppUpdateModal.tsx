@@ -1,3 +1,4 @@
+import './appUpdate.css';
 import React, { useEffect } from 'react';
 import {
  AlertCircle,
@@ -69,7 +70,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
  aria-labelledby="app-update-modal-title"
  >
  <div
- className="w-full max-w-lg max-h-full flex flex-col md-card p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100"
+ className="md-update-window w-full max-h-full flex flex-col md-card p-4 sm:p-5 shadow-2xl text-zinc-900 dark:text-zinc-100"
  onClick={(e) => e.stopPropagation()}
  >
  {/* Header */}
@@ -118,7 +119,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
  </div>
 
  {/* Body */}
- <div className="mt-4 space-y-3 overflow-y-auto car-scroll pr-0.5">
+ <div className="mt-4 min-h-0 space-y-3 overflow-y-auto car-scroll pr-0.5">
  {/* Trust / Security Badges */}
  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
  {trust.sha256Hex && (
@@ -210,8 +211,8 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
  </div>
 
  {/* Footer Actions (large 44px+ driving-safe touch targets) */}
-        <div className="mt-4 pt-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
- <div className="flex flex-wrap items-center gap-2">
+        <div className="md-update-buttons mt-4 pt-3 shrink-0">
+
  <button
  type="button"
  onClick={() => {
@@ -234,9 +235,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
  {t('Подробнее')}
  </button>
  )}
- </div>
 
- <div className="flex flex-wrap items-center gap-2 ml-auto">
  <button
  type="button"
  onClick={onClose}
@@ -302,7 +301,6 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
  {t('Страница релиза')}
  </a>
  )}
- </div>
  </div>
  </div>
  </div>
