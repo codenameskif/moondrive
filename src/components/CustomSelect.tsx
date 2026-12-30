@@ -41,21 +41,22 @@ export function CustomSelect<T extends string | number>({
   className = '',
   ariaLabel,
 }: CustomSelectProps<T>) {
-  const { frameEl, dropdownHostEl } = useLauncherOverlay();
+  const { frameEl, dropdownHostEl, dropdownsBlocked = false } = useLauncherOverlay();
   const [open, setOpen] = useState(false);
+  const menuOpen = open && !dropdownsBlocked;
   const [coords, setCoords] = useState<MenuCoords | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const didScrollOnOpenRef = useRef(false);
 
-  const latestPropsRef = useRef({ options, value, onChange, minMenuWidth, size, frameEl });
-  latestPropsRef.current = { options, value, onChange, minMenuWidth, size, frameEl };
+  const latestPropsRef = useRef({ options, value, onChange, minMenuWidth, size, frameEl, dropdownsBlocked });
+  latestPropsRef.current = { options, value, onChange, minMenuWidth, size, frameEl, dropdownsBlocked };
 
   const selectedOption = options.find((opt) => opt.value === value) ?? options[0];
 
   const computeCoords = useCallback(() => {
     const trigger = triggerRef.current;
-    if (!trigger) return;
+    if (!trigger || latestPropsRef.current.dropdownsBlocked) return;
     const {
       options: curOpts,
       minMenuWidth: curMinW,
@@ -113,16 +114,22 @@ export function CustomSelect<T extends string | number>({
   }, []);
 
   useLayoutEffect(() => {
-    if (!open) {
+    if (dropdownsBlocked) {
+      // Do not return keyboard focus to a control obscured by the driving screen.
+      // Clearing the actual state (not only hiding the portal) prevents a stale menu on unlock.
+      if (open) setOpen(false);
+      if (triggerRef.current === document.activeElement) triggerRef.current?.blur();
+    }
+    if (!menuOpen) {
       didScrollOnOpenRef.current = false;
       setCoords((prev) => (prev === null ? prev : null));
       return;
     }
     computeCoords();
-  }, [open, options.length, minMenuWidth, size, computeCoords]);
+  }, [menuOpen, open, dropdownsBlocked, options.length, minMenuWidth, size, computeCoords]);
 
   useEffect(() => {
-    if (!open || !coords || didScrollOnOpenRef.current) return;
+    if (!menuOpen || !coords || didScrollOnOpenRef.current) return;
     const menu = menuRef.current;
     const activeEl = menu?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (menu && activeEl) {
@@ -135,10 +142,10 @@ export function CustomSelect<T extends string | number>({
         menu.scrollTop = itemBottom - menu.clientHeight + 6;
       }
     }
-  }, [open, coords]);
+  }, [menuOpen, coords]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!menuOpen) return;
 
     const handlePointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
@@ -149,6 +156,7 @@ export function CustomSelect<T extends string | number>({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (latestPropsRef.current.dropdownsBlocked) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         setOpen(false);
@@ -189,7 +197,7 @@ export function CustomSelect<T extends string | number>({
       window.removeEventListener('resize', handleViewportChange);
       window.removeEventListener('scroll', handleViewportChange, true);
     };
-  }, [open, computeCoords]);
+  }, [menuOpen, computeCoords]);
 
   const triggerSizeClass =
     size === 'sm'
@@ -203,12 +211,13 @@ export function CustomSelect<T extends string | number>({
         id={id}
         type="button"
         role="combobox"
-        aria-expanded={open}
+        aria-expanded={menuOpen}
         aria-haspopup="listbox"
         aria-label={ariaLabel}
-        onClick={() => setOpen((prev) => !prev)}
+        disabled={dropdownsBlocked}
+        onClick={() => { if (!dropdownsBlocked) setOpen((prev) => !prev); }}
         className={`w-full bg-white dark:bg-[#22252D] border font-semibold text-zinc-900 dark:text-zinc-100 flex items-center justify-between gap-2.5 text-left car-transition cursor-pointer focus:outline-none ${triggerSizeClass} ${
-          open
+          menuOpen
             ? 'border-zinc-400 dark:border-zinc-500 ring-2 ring-zinc-900/10 dark:ring-white/15'
             : 'border-zinc-200 dark:border-zinc-700 hover:border-zinc-300 dark:hover:border-zinc-600'
         } ${className}`}
@@ -228,12 +237,12 @@ export function CustomSelect<T extends string | number>({
         </span>
         <ChevronDown
           className={`w-4 h-4 text-zinc-400 shrink-0 transition-transform duration-150 ${
-            open ? 'rotate-180 text-zinc-700 dark:text-zinc-200' : ''
+            menuOpen ? 'rotate-180 text-zinc-700 dark:text-zinc-200' : ''
           }`}
         />
       </button>
 
-      {open &&
+      {menuOpen &&
         coords &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -262,7 +271,7 @@ export function CustomSelect<T extends string | number>({
                   disabled={isDisabled}
                   aria-selected={selected}
                   onClick={() => {
-                    if (isDisabled) return;
+                    if (isDisabled || latestPropsRef.current.dropdownsBlocked) return;
                     onChange(opt.value);
                     setOpen(false);
                     triggerRef.current?.focus();

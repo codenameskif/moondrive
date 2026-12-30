@@ -17,9 +17,9 @@
 
 @layer base {
   :root {
-    --font-display: "Google Sans", system-ui, -apple-system, sans-serif;
-    --font-sans: "Google Sans", system-ui, -apple-system, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --font-display: "MoonDrive Currency", "Google Sans", system-ui, -apple-system, sans-serif;
+    --font-sans: "MoonDrive Currency", "Google Sans", system-ui, -apple-system, sans-serif;
+    --font-mono: "MoonDrive Currency", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
     --accent-color: #B4343A;
     --accent-contrast: #FFFFFF;
   }
@@ -1634,8 +1634,15 @@ html.theme-switching *::after {
 .vision-power-actions>button{min-height:52px;height:100%;background:var(--vision-panel);color:var(--vision-ink);flex-direction:row;border-radius:16px;}
 .vision-power-actions>button:hover{background:var(--vision-secondary);}
 .vision-screen-title{font-size:27px;font-weight:700;letter-spacing:-.035em;margin:0 0 10px 2px;line-height:1.2;flex-shrink:0;}
-.vision-settings-layout{grid-template-columns:210px minmax(0,1fr);}
+.vision-settings-layout{grid-template-columns:236px minmax(0,1fr);}
 .vision-settings-nav{min-height:0;}
+/* Keep category labels readable without enlarging the portrait tab strip. */
+@media (min-width:651px) and (min-aspect-ratio:9/10){
+  .vision-settings-nav{flex-direction:column;overflow-x:hidden;overflow-y:auto;}
+  .vision-settings-nav button{white-space:normal;min-width:0;}
+  .vision-settings-nav button > span:first-of-type{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.25;}
+  .vision-settings-nav button > svg{flex-shrink:0;}
+}
 .vision-settings-nav button[aria-pressed="true"]{background:var(--vision-accent-soft);color:var(--accent-color);}
 .vision-settings-content{padding:14px 16px;min-width:0;}
 .app-directory{padding:10px;gap:12px;}
@@ -1678,7 +1685,7 @@ html.theme-switching *::after {
   .vision-system-footer{padding:4px 13px 9px;}
   .vision-system-option{min-height:44px;}
   .vision-system-slider{padding:9px 12px;}
-  .vision-settings-layout{grid-template-columns:164px minmax(0,1fr);}
+  .vision-settings-layout{grid-template-columns:196px minmax(0,1fr);}
   .vision-settings-content{padding:10px 11px;}
   .vision-screen-title,.app-directory-heading h1{font-size:23px;}
   .app-directory-card{min-height:58px;}
@@ -1744,42 +1751,161 @@ html.theme-switching *::after {
 .vision-system-range::-moz-range-thumb{width:19px;height:19px;border-radius:50%;background:var(--accent-color);border:2px solid var(--vision-panel)}
 .vision-system-range:focus-visible{outline:2px solid var(--accent-color);outline-offset:-2px;border-radius:9px}
 .vision-source-suffix{color:var(--vision-muted)}
-/* Driving is deliberately dark and low-glare, regardless of the launcher theme.
- * Reuse the actual tachometer, speed and alert data; never draw simulated readings. */
-[data-vision-drive]{background:var(--vision-bg);padding:10px;gap:8px;}
-[data-vision-drive]>[aria-hidden="true"]{display:none;}
-[data-vision-drive] > header{padding:4px 6px 0;}
-.vision-drive-body{padding:0 2px;overflow-y:auto;align-items:stretch;}
-.vision-drive-grid{max-width:none;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:10px;min-height:0;align-items:stretch;}
-.vision-drive-gauge{grid-area:1/1/3/2;width:100%;height:100%;min-height:190px;background:var(--vision-panel);border-radius:18px;padding:8px;}
-.vision-drive-gauge > div:first-child{max-width:100%;max-height:49vh;}
-.vision-drive-alerts{grid-area:1/2/2/3;background:var(--vision-panel);border-radius:18px;padding:12px;align-items:center;}
-.vision-drive-alerts:empty{display:none;}
-.vision-drive-trip{grid-area:2/2/3/3;border-radius:18px;background:var(--vision-panel);padding:12px 16px;}
-.vision-drive-alerts:empty + .vision-drive-gauge + .vision-drive-trip{grid-row:1/3;}
-.vision-drive-trip:empty{display:none;}
-.vision-drive-grid[data-vision-drive-detail="false"] .vision-drive-gauge{grid-column:1/-1;}
-.vision-drive-trip > [role="region"]{border:0;max-width:none;width:100%;}
-.vision-drive-media{border-radius:16px;background:var(--vision-panel);padding:8px 14px;}
+/* Premium Cluster: a single low-glare driving surface, not separate cards.
+ * The real sensor data and original ambient background drive the instrument. */
+[data-vision-drive]{background:#101316;color:#fff;padding:10px 14px;gap:6px;}
+[data-vision-drive] > header{padding:2px 6px 0;}
+.vision-drive-body{padding:0 6px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;}
+.vision-drive-grid{
+  --drive-diameter:min(43vw,calc(100vh - 126px),520px);
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.75fr) minmax(0,1fr);
+  grid-template-areas:"road gauge trip";align-items:center;align-content:center;gap:clamp(8px,1.6vw,24px);
+  width:100%;max-width:1600px;min-height:100%;margin:0 auto;
+}
+.vision-drive-gauge{grid-area:gauge;min-width:0;display:flex;align-items:center;justify-content:center;}
+.vision-drive-instrument{position:relative;display:flex;align-items:center;justify-content:center;width:var(--drive-diameter);height:var(--drive-diameter);max-width:100%;flex-shrink:0;}
+.vision-drive-reading{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:clamp(2px,0.6vh,7px);width:72%;min-width:0;}
+.vision-drive-speed{font-size:clamp(40px,calc(var(--drive-diameter)*.35),170px);font-variant-numeric:tabular-nums;}
+.vision-drive-unit{font-size:clamp(12px,calc(var(--drive-diameter)*.053),25px);line-height:1.1;}
+.vision-drive-rpm{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px 9px;font-size:clamp(10px,calc(var(--drive-diameter)*.044),20px);line-height:1.2;}
+.vision-drive-eco{font-size:clamp(11px,calc(var(--drive-diameter)*.055),24px);line-height:1.2;}
+.vision-drive-gauge[data-drive-rpm="false"] .vision-drive-speed{font-size:clamp(54px,calc(var(--drive-diameter)*.43),210px);}
+.vision-drive-gauge[data-drive-rpm="false"] .vision-drive-reading{width:100%;}
+.vision-drive-grid[data-vision-drive-detail="false"]{grid-template-columns:1fr;grid-template-areas:"gauge";--drive-diameter:min(75vw,calc(100vh - 126px),520px);}
+.vision-drive-alerts{grid-area:road;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:clamp(8px,1.8vh,20px);min-width:0;max-width:330px;justify-self:stretch;padding:0 3px;}
+.vision-drive-alerts[hidden],.vision-drive-trip[hidden]{display:none;}
+.vision-drive-limit{width:clamp(46px,12vh,84px);height:clamp(46px,12vh,84px);font-size:clamp(18px,4.6vh,37px);border-width:clamp(4px,0.9vh,8px);}
+.vision-drive-warning{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;font-size:clamp(12px,1.9vh,20px);line-height:1.3;}
+.vision-drive-warning-line,.vision-drive-road-name{display:flex;align-items:center;gap:7px;min-width:0;max-width:100%;font-size:clamp(12px,1.9vh,20px);line-height:1.3;}
+.vision-drive-warning-line>span,.vision-drive-road-name>span{min-width:0;overflow-wrap:anywhere;}
+.vision-drive-trip{grid-area:trip;display:flex;justify-content:center;min-width:0;width:100%;max-width:340px;justify-self:end;padding:0 3px;}
+.vision-drive-stat{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 8px;padding:clamp(7px,2vh,19px) 0;}
+.vision-drive-stat + .vision-drive-stat{border-top:1px solid rgba(255,255,255,.13);}
+.vision-drive-stat-label{font-size:clamp(11px,1.9vh,20px);line-height:1.2;}
+.vision-drive-stat-value{font-size:clamp(18px,4.3vh,36px);line-height:1.15;white-space:normal;overflow-wrap:anywhere;text-align:right;margin-left:auto;}
+/* Symmetric side columns guarantee the actual artwork/title group is centered,
+ * even on short screens. No line above the player or beside the mute button. */
+.vision-drive-media{display:grid;grid-template-columns:minmax(54px,1fr) minmax(0,max-content) minmax(54px,1fr);align-items:center;gap:8px;padding:2px 6px 4px;background:transparent;border:0;}
+.vision-drive-media>button{grid-column:1;justify-self:start;}
+.vision-drive-player{grid-column:2;justify-self:center;max-width:min(440px,calc(100vw - 164px));overflow:hidden;border:0;}
+.vision-drive-player > div:first-child{background:transparent;}
+@media (max-width:650px) and (min-aspect-ratio:1/1){
+  [data-vision-drive]{padding:6px 8px;gap:4px;}
+  .vision-drive-grid{--drive-diameter:min(42vw,calc(100vh - 104px),520px);gap:6px;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr);}
+  .vision-drive-grid[data-vision-drive-detail="false"]{--drive-diameter:min(75vw,calc(100vh - 104px),520px);}
+  .vision-drive-body{padding:0 2px;}
+  .vision-drive-alerts,.vision-drive-trip{padding:0;}
+  .vision-drive-warning-line,.vision-drive-road-name{font-size:11px;gap:4px;}
+  .vision-drive-stat{padding:5px 0;}
+  .vision-drive-stat-value{font-size:16px;}
+  .vision-drive-media{grid-template-columns:minmax(44px,1fr) minmax(0,max-content) minmax(44px,1fr);gap:6px;padding:0 2px 2px;}
+  .vision-drive-media>button{width:44px;height:44px;}
+  .vision-drive-player{max-width:min(440px,calc(100vw - 126px));}
+  .vision-drive-player > div:first-child{width:38px;height:38px;}
+}
+/* Portrait: keep the speed/limit in the first visible area, with both wings
+ * below; only the middle section can scroll. Header and centered player stay put. */
+@media (max-aspect-ratio:999/1000){
+  .vision-drive-grid{--drive-diameter:min(76vw,45vh,440px);grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"gauge gauge" "road trip";align-content:center;gap:10px;}
+  .vision-drive-grid[data-vision-drive-detail="false"]{--drive-diameter:min(88vw,62vh,520px);}
+  .vision-drive-grid:not([data-vision-drive-detail="false"]){align-content:start;}
+  .vision-drive-alerts,.vision-drive-trip{align-self:start;justify-self:stretch;max-width:none;padding:0;}
+  .vision-drive-stat{padding:7px 0;}
+  .vision-drive-stat-value{font-size:clamp(16px,4.4vw,26px);}
+  .vision-drive-stat-label{font-size:12px;}
+  .vision-drive-warning-line,.vision-drive-road-name{font-size:clamp(11px,3.4vw,18px);}
+  .vision-drive-player{max-width:min(440px,calc(100vw - 164px));}
+}
+@media (max-width:420px){
+  [data-vision-drive] > header{gap:6px;padding-inline:2px;}
+  [data-vision-drive] > header > div:last-child{gap:5px;}
+  [data-vision-drive] > header > div:last-child > button{min-height:44px;}
+  [data-vision-drive] > header > div:last-child > button[data-gesture-ignore]:first-child:not(:last-child){padding-inline:8px;font-size:12px;gap:4px;}
+  [data-vision-drive] > header > div:last-child > button:last-child{width:44px;height:44px;}
+}
+/* Chromium 66-class WebViews do not implement CSS min()/clamp(). Keep a
+ * viewport-based instrument and fixed readable text instead of an invalid size. */
+@supports not (width:min(1vw,1px)){
+  .vision-drive-grid{--drive-diameter:40vw;gap:8px;}
+  .vision-drive-grid[data-vision-drive-detail="false"]{--drive-diameter:60vh;}
+  .vision-drive-instrument{max-width:100%;max-height:calc(100vh - 112px);}
+  .vision-drive-reading{gap:4px;}
+  .vision-drive-speed{font-size:calc(var(--drive-diameter)*.35);}
+  .vision-drive-gauge[data-drive-rpm="false"] .vision-drive-speed{font-size:calc(var(--drive-diameter)*.43);}
+  .vision-drive-unit{font-size:16px;}
+  .vision-drive-rpm{font-size:12px;}
+  .vision-drive-eco{font-size:14px;}
+  .vision-drive-alerts{gap:10px;}
+  .vision-drive-limit{width:52px;height:52px;font-size:21px;border-width:5px;}
+  .vision-drive-warning,.vision-drive-warning-line,.vision-drive-road-name,.vision-drive-stat-label{font-size:12px;}
+  .vision-drive-stat{padding:8px 0;}
+  .vision-drive-stat-value{font-size:18px;}
+  .vision-drive-player{max-width:calc(100vw - 164px);}
+}
+@supports not (width:min(1vw,1px)){
+  @media (min-aspect-ratio:16/10){.vision-drive-grid{--drive-diameter:60vh;}}
+  @media (max-width:650px) and (min-aspect-ratio:1/1){.vision-drive-grid{--drive-diameter:39vw;}.vision-drive-player{max-width:calc(100vw - 126px);}}
+  @media (max-aspect-ratio:999/1000){.vision-drive-grid{--drive-diameter:70vw;}.vision-drive-grid[data-vision-drive-detail="false"]{--drive-diameter:80vw;}}
+}
 .vision-vehicle-console > div:first-child{border-color:var(--vision-line);}
 .vision-vehicle-console aside{background:var(--vision-secondary);border:0;border-radius:16px;}
 .vision-vehicle-console aside button[aria-pressed="true"]{background:var(--vision-accent-soft);color:var(--accent-color);box-shadow:none;}
 .vision-weather-screen [class~="weather-item-in"][class~="rounded-2xl"]{background:var(--vision-panel);box-shadow:none;}
 .vision-map .md-card,.vision-map .md-card-lg{border:1px solid var(--vision-line);border-radius:16px;}
-@media(max-aspect-ratio:9/10),(max-width:650px){
- .vision-drive-grid{display:flex;flex-direction:column;min-height:100%;gap:10px;}
- .vision-drive-gauge{order:0;min-height:310px;height:auto;}
- .vision-drive-alerts{order:1;}
- .vision-drive-trip{order:2;}
- .vision-drive-gauge > div:first-child{max-height:42vh;}
-}
+
 
 /* Suspend invisible UI animation work; no changes to foreground layout or wallpaper art. */
 [data-foreground="false"] *,[data-foreground="false"] *::before,[data-foreground="false"] *::after { animation-play-state: paused !important; }
 
-/* Short head units: preserve all weather details, with the existing card/header. */
-.clock-weather-column-body { overflow-y: auto; overflow-x: hidden; touch-action: pan-y; overscroll-behavior: contain; }
-.clock-weather-column-body > * { flex-shrink: 0; }
+/* Tall clock/weather widgets: keep the clock outside the scroll region.
+ * Start-aligned flex content never escapes above the top of its scrollport. */
+.clock-weather-column-clock{container-type:inline-size;}
+.clock-weather-clock-readout{padding:2px 0 5px;min-width:0;}
+.clock-weather-hours{font-size:40px;font-size:clamp(18px,5.65vw,92px);line-height:1.08;}
+.clock-weather-seconds{font-size:20px;font-size:clamp(10px,2.55vw,44px);line-height:1.08;}
+.clock-weather-column-body{overflow-y:auto;overflow-x:hidden;touch-action:pan-y;overscroll-behavior:contain;justify-content:flex-start;}
+.clock-weather-column-body > *{flex-shrink:0;}
+.clock-weather-column-details{margin-top:auto;}
+@supports (font-size:1cqw){
+  .clock-weather-hours{font-size:clamp(18px,23.5cqw,92px);}
+  .clock-weather-seconds{font-size:clamp(10px,10.5cqw,44px);}
+}
+/* Taxi preset: never squeeze a large speed number into a zero-height flex row.
+ * Adapt to the individual card's size, with a viewport fallback for old WebView. */
+.taxi-speed-card{container:taxi-speed / size;justify-content:flex-start;overscroll-behavior:contain;touch-action:pan-y;}
+.taxi-speed-readout{flex:1 0 auto;min-height:auto;min-width:0;}
+.taxi-speed-line{flex-wrap:wrap;max-width:100%;}
+.taxi-speed-value{font-size:54px;font-size:clamp(32px,11vh,84px);line-height:1;}
+.taxi-speed-unit{line-height:1.2;}
+.taxi-speed-metrics{flex-shrink:0;}
+.taxi-speed-metric-value{white-space:normal;overflow-wrap:anywhere;}
+@media(max-height:620px){
+  .taxi-speed-card{padding:10px;gap:6px;}
+  .taxi-speed-metrics{gap:6px;}
+  .taxi-speed-metric{padding:6px 9px;gap:4px;}
+  .taxi-speed-metric .text-xl,.taxi-speed-metric-value{font-size:18px;}
+  .clock-weather-column-temp{font-size:clamp(42px,13vh,76px);}
+}
+@supports (font-size:1cqh){
+  .taxi-speed-value{font-size:clamp(28px,min(27cqh,19cqw),84px);}
+}
+@container taxi-speed (max-height:240px){
+  .taxi-speed-metrics{gap:6px;}
+  .taxi-speed-metric{padding:6px 9px;gap:4px;}
+  .taxi-speed-metric .text-xl,.taxi-speed-metric-value{font-size:18px;}
+}
+/* Single-column / portrait layouts can grow vertically, instead of collapsing
+ * the bottom speed card under the parking timer. No change to wide grid. */
+@media(max-width:767px),(max-aspect-ratio:9/10){
+  [data-taxi-preset="true"] [data-widget-slot="speed_trip"]{min-height:350px;}
+  [data-taxi-preset="true"] [data-widget-slot="clock_weather"]{min-height:320px;}
+  .clock-weather-hours{font-size:clamp(26px,16vw,84px);}
+  .clock-weather-seconds{font-size:clamp(14px,7vw,38px);}
+  @supports (font-size:1cqw){
+    .clock-weather-hours{font-size:clamp(18px,23.5cqw,92px);}
+    .clock-weather-seconds{font-size:clamp(10px,10.5cqw,44px);}
+  }
+}
 
 
 /* 1.7.1: responsive layout only. The original colors, backgrounds, fonts and desktop proportions are unchanged. */

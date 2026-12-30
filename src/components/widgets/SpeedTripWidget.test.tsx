@@ -125,4 +125,24 @@ describe('SpeedTripWidget', () => {
     expect(screen.getByText('112')).toBeInTheDocument();
     expect(screen.getByText('0 кодов')).toBeInTheDocument();
   });
+
+  it('keeps taxi speed, parking timer and all telemetry in separate layout regions', () => {
+    const {container}=render(<SpeedTripWidget size="column" taxiMode
+      telemetry={{...BASE_TELEMETRY,speedKmh:8,tripKm:25.5,tripFuelLiters:2.24}}
+      canStatus={BASE_CAN} gps={BASE_GPS} speedUnit="kmh" distanceUnit="km" language="ru"
+      maintenanceSettings={{...DEFAULT_SETTINGS.maintenanceSettings,currency:'KZT',fuelPrice:205}}
+      onCycleSize={vi.fn()}/>);
+    const speed=container.querySelector('[data-taxi-speed-readout]')!;
+    const metrics=container.querySelector('[data-taxi-speed-metrics]')!;
+    expect(speed).toHaveTextContent('8');
+    expect(speed.querySelector('.taxi-speed-value')).toHaveTextContent('8');
+    expect(metrics.children).toHaveLength(4);
+    expect(metrics).toHaveTextContent('25.5 км');
+    expect(metrics).toHaveTextContent('459 ₸');
+    expect(metrics.querySelector('.taxi-speed-metric-value')).toBeInTheDocument();
+    expect(speed.nextElementSibling).toBe(metrics);
+    expect(container.querySelector('[data-taxi-timer-card]')).toBeInTheDocument();
+    expect(speed.closest('[data-taxi-speed-card]')).not.toHaveClass('overflow-hidden');
+  });
+
 });

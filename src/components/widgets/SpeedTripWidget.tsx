@@ -248,18 +248,20 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
 
  if (size === 'column' && taxiMode) {
  return (
- <div className="flex flex-col gap-2.5 h-full min-h-0">
+ <div className="taxi-speed-stack flex flex-col gap-2.5 h-full min-h-0">
  <TaxiParkingTimerCard size={size} onCycleSize={onCycleSize} onOpenParking={onOpenParking} />
 
  <section
- className={`md-card flex-1 min-h-0 flex flex-col justify-between overflow-hidden gap-2 ${
+ data-taxi-speed-card="true"
+ data-gesture-ignore="true"
+ className={`taxi-speed-card md-card flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden gap-2 car-scroll ${
  isExpandedStyle ? 'p-4' : 'p-3.5 sm:p-4'
  }`}
  >
- <div className="flex-1 min-h-0 flex flex-col justify-center items-center text-center">
- <div className="flex items-baseline justify-center gap-2.5 min-w-0">
+ <div className="taxi-speed-readout flex flex-col justify-center items-center text-center" data-taxi-speed-readout="true">
+ <div className="taxi-speed-line flex items-baseline justify-center gap-2.5 min-w-0">
  <span
- className={`font-mono-tabular text-[4.5rem] sm:text-[5.25rem] xl:text-[6rem] font-bold leading-[0.86] tracking-tighter shrink-0 ${
+ className={`taxi-speed-value font-mono-tabular font-bold tracking-tighter shrink-0 ${
  isOverRoadLimit
  ? 'text-red-500 dark:text-red-400'
  : 'text-zinc-900 dark:text-zinc-100'
@@ -267,7 +269,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  >
  {speedValue !== null ? speedValue : '—'}
  </span>
- <span className="text-base sm:text-lg font-semibold text-zinc-500 dark:text-zinc-400 whitespace-nowrap shrink-0">
+ <span className="taxi-speed-unit text-base sm:text-lg font-semibold text-zinc-500 dark:text-zinc-400 whitespace-nowrap shrink-0">
  {speedLabel}
  </span>
  </div>
@@ -294,8 +296,8 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  )}
  </div>
 
- <div className="shrink-0 grid grid-cols-2 gap-2">
- <div className="rounded-2xl px-3.5 py-2.5 bg-cyan-500/[0.08] dark:bg-cyan-500/[0.11] min-w-0 flex flex-col justify-between gap-2">
+ <div className="taxi-speed-metrics shrink-0 grid grid-cols-2 gap-2" data-taxi-speed-metrics="true">
+ <div className="taxi-speed-metric rounded-2xl px-3.5 py-2.5 bg-cyan-500/[0.08] dark:bg-cyan-500/[0.11] min-w-0 flex flex-col justify-between gap-2">
  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
  <Thermometer className="w-4 h-4 shrink-0" />
  <span className="truncate">{t('ОЖ')}</span>
@@ -306,7 +308,7 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  </div>
  </div>
 
- <div className="rounded-2xl px-3.5 py-2.5 bg-emerald-500/[0.08] dark:bg-emerald-500/[0.11] min-w-0 flex flex-col justify-between gap-2">
+ <div className="taxi-speed-metric rounded-2xl px-3.5 py-2.5 bg-emerald-500/[0.08] dark:bg-emerald-500/[0.11] min-w-0 flex flex-col justify-between gap-2">
  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
  <BatteryCharging className="w-4 h-4 shrink-0" />
  <span className="truncate">{t('АКБ 12В')}</span>
@@ -317,20 +319,20 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  </div>
  </div>
 
- <div className="rounded-2xl px-3.5 py-2.5 bg-zinc-100/85 dark:bg-white/[0.05] min-w-0 flex flex-col justify-between gap-2">
+ <div className="taxi-speed-metric rounded-2xl px-3.5 py-2.5 bg-zinc-100/85 dark:bg-white/[0.05] min-w-0 flex flex-col justify-between gap-2">
  <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
  {t('Проехал')}
  </div>
- <div className="font-mono-tabular text-lg sm:text-[21px] font-bold text-zinc-900 dark:text-zinc-100 leading-none truncate">
+ <div className="taxi-speed-metric-value font-mono-tabular text-lg sm:text-[21px] font-bold text-zinc-900 dark:text-zinc-100 leading-tight">
  {tripKmText}
  </div>
  </div>
 
- <div className="rounded-2xl px-3.5 py-2.5 bg-zinc-100/85 dark:bg-white/[0.05] min-w-0 flex flex-col justify-between gap-2">
+ <div className="taxi-speed-metric rounded-2xl px-3.5 py-2.5 bg-zinc-100/85 dark:bg-white/[0.05] min-w-0 flex flex-col justify-between gap-2">
  <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
  {t('Потрачено')}
  </div>
- <div className="font-mono-tabular text-lg sm:text-[21px] font-bold text-zinc-900 dark:text-zinc-100 leading-none truncate">
+ <div className="taxi-speed-metric-value font-mono-tabular text-lg sm:text-[21px] font-bold text-zinc-900 dark:text-zinc-100 leading-tight">
  {fuelCostText}
  </div>
  </div>

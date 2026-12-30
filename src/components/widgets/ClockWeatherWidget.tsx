@@ -322,31 +322,24 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  </div>
  )}
 
+ {/* Clock is a fixed, non-shrinking row above the scrollable weather details. */}
+ {size === 'column' && (
+ <div className="clock-weather-column-clock relative z-10 shrink-0 w-full" data-clock-weather-clock="true">
+ <div className="clock-weather-clock-readout flex items-baseline justify-between gap-1 w-full whitespace-nowrap">
+ <span className="clock-weather-hours font-mono-tabular font-bold tracking-[-0.04em] text-zinc-900 dark:text-zinc-100">{timeStr}</span>
+ <span className="clock-weather-seconds font-mono-tabular font-semibold tracking-[-0.03em] shrink-0" style={{color:'var(--accent-color)'}}>:{secStr}</span>
+ </div>
+ <div className="h-px w-full bg-zinc-200/80 dark:bg-white/[0.1] shrink-0" />
+ </div>
+ )}
+
  {/* COLUMN (1x2): Watch/CarPlay Thermal Hero + Next Shift Tile + 3h Forecast + Telemetry */}
  {size === 'column' && (
  <div
  key={weatherAnimKey}
  data-gesture-ignore="true"
- className={`clock-weather-column-body relative z-10 flex-1 min-h-0 flex flex-col justify-end gap-2 pt-1 transition-opacity duration-200 car-scroll ${loadingFadeClass}`}
+ className={`clock-weather-column-body relative z-10 flex-1 min-h-0 flex flex-col justify-start gap-2 pt-1 transition-opacity duration-200 car-scroll ${loadingFadeClass}`}
  >
- {/* Full-width clock right above weather hero (no overlap with top buttons) */}
- <div className="@container w-full shrink-0 pb-0.5">
- <div className="flex items-baseline justify-between gap-1 w-full whitespace-nowrap">
- <span className="font-mono-tabular font-bold leading-none tracking-[-0.04em] text-zinc-900 dark:text-zinc-100 text-[clamp(2.5rem,24.5cqw,5.75rem)]">
- {timeStr}
- </span>
- <span
- className="font-mono-tabular font-semibold leading-none tracking-[-0.03em] text-[clamp(1.25rem,12cqw,2.8rem)] shrink-0"
- style={{ color: 'var(--accent-color)' }}
- >
- :{secStr}
- </span>
- </div>
- </div>
-
- {/* Divider between clock and temperature */}
- <div className="h-px w-full bg-zinc-200/80 dark:bg-white/[0.1] shrink-0" />
-
  {/* Minimal Hero Temperature (clickable to open Fullscreen Weather) */}
  <button
  type="button"
@@ -357,13 +350,13 @@ export const ClockWeatherWidget = React.memo<ClockWeatherWidgetProps>(({
  onOpenFullWeather ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
  }`}
  >
- <span className="font-mono-tabular text-[4.5rem] sm:text-[5.25rem] font-bold tracking-tight text-zinc-900 dark:text-white leading-none">
+ <span className="clock-weather-column-temp font-mono-tabular text-[4.5rem] sm:text-[5.25rem] font-bold tracking-tight text-zinc-900 dark:text-white leading-none">
  {actualDisplay}
  </span>
  </button>
 
  {/* Bottom stack: 3-Hour Forecast Strip + Wind / Humidity + GPS */}
- <div className="space-y-1.5 shrink-0">
+ <div className="clock-weather-column-details space-y-1.5 shrink-0">
  <div className="grid grid-cols-3 gap-1.5">
  {hourlySlots.map((h, idx) => (
  <div

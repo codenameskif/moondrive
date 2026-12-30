@@ -1023,9 +1023,11 @@ function MoonDriveAppShell() {
     onBrightnessDelta: handleBrightnessDelta,
   });
 
+  const dropdownsBlocked =
+    drivingScreenMode !== 'closed' || displayOff || powerOff || rebooting || !runtime.foreground;
   const overlayContextValue = useMemo(
-    () => ({ frameEl, modalHostEl, dropdownHostEl }),
-    [frameEl, modalHostEl, dropdownHostEl],
+    () => ({ frameEl, modalHostEl, dropdownHostEl, dropdownsBlocked }),
+    [frameEl, modalHostEl, dropdownHostEl, dropdownsBlocked],
   );
 
   const dockPosition = formFactor === 'portrait' ? 'bottom' : (profile.themeSettings.dockPosition ?? 'left');
@@ -1785,10 +1787,13 @@ function MoonDriveAppShell() {
             className="pointer-events-none absolute inset-0 z-50"
           />
 
-          {/* Portaled Dropdown Menus (above modals z-50 & DrivingScreen z-[65], strictly below dimmer z-[90]) */}
+          {/* Dropdowns above ordinary modals, but below the driving lock. The
+              context closes menus; hiding this host is a second visual/input barrier. */}
           <div
             ref={setDropdownHostEl}
-            className="pointer-events-none absolute inset-0 z-[80]"
+            data-dropdown-host="true"
+            hidden={dropdownsBlocked}
+            className="pointer-events-none absolute inset-0 z-[60]"
           />
 
           {(shortcutToast || automation.toast) && (

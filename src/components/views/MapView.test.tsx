@@ -291,7 +291,7 @@ describe('MapView', () => {
     expect(window.localStorage.getItem('moondrive:active-route:v1')).toBeNull();
   });
 
-  it('shows verified lane arrows in the maneuver card, and hides stale or imprecise guidance', () => {
+  it('shows verified lane arrows independently above the map, and hides stale or imprecise guidance', () => {
     const lat = baseGps.latitude!;
     const lng = baseGps.longitude!;
     const lanes = [
@@ -319,13 +319,39 @@ describe('MapView', () => {
     const { rerender } = render(<MapView {...props} gps={baseGps} />);
     const card = screen.getByTestId('route-guidance-card');
     const strip = screen.getByTestId('lane-guidance-strip');
-    expect(card.contains(strip)).toBe(true);
+    const trip = screen.getByTestId('route-trip-card');
+    expect(card.contains(strip)).toBe(false);
+    expect(card.parentElement?.contains(strip)).toBe(true);
+    expect(trip.contains(screen.getByTestId('route-progress-bar'))).toBe(true);
+    expect(trip.contains(screen.getByRole('button', { name: 'Сбросить маршрут' }))).toBe(true);
+    expect(card.contains(screen.getByTestId('route-progress-bar'))).toBe(false);
     expect(strip.querySelectorAll('[role="listitem"]')).toHaveLength(3);
     expect(strip.querySelectorAll('[aria-current="true"]')).toHaveLength(2);
     rerender(<MapView {...props} gps={{ ...baseGps, accuracyM: 60 }} />);
     expect(screen.queryByTestId('lane-guidance-strip')).toBeNull();
     rerender(<MapView {...props} gps={{ ...baseGps, available: false, latitude: null, longitude: null }} />);
     expect(screen.queryByTestId('lane-guidance-strip')).toBeNull();
+  });
+
+  it('shows the corrected right arrow and text for an opposite maneuver at a verified route junction', () => {
+    const lat=baseGps.latitude!, lng=baseGps.longitude!;
+    const coords:[[number,number],[number,number],[number,number]]=[[lat-.001,lng],[lat+.002,lng],[lat+.002,lng+.004]];
+    const turn = {type:'turn',modifier:'left',streetName:'Поворотная улица',
+      label:'Поверните налево · Поворотная улица',distanceMeters:250,cumDistanceM:334,
+      location:coords[1],lanes:[{indications:['left'],valid:true},{indications:['right'],valid:false}]};
+    localStorage.setItem('moondrive:active-route:v1',JSON.stringify({
+      destination:{name:'Пункт назначения',lat:coords[2][0],lng:coords[2][1]},
+      savedAt:Date.now(),selectedRouteIndex:0,route:{coords,distanceMeters:585,durationMillis:70000,nextManeuver:turn,
+        steps:[{type:'depart',label:'Старт',streetName:'',distanceMeters:334,cumDistanceM:0},turn,
+          {type:'arrive',label:'Финиш',streetName:'',distanceMeters:0,cumDistanceM:585}]} }));
+    const {container}=render(<MapView isDark={false} gps={{...baseGps,headingDeg:0}} telemetry={baseTelemetry}
+      osmRoadInfo={baseOsm} language="ru" quickMapApp="yandex" />);
+    const card=screen.getByTestId('route-guidance-card');
+    expect(card.textContent).toContain('Поверните направо');
+    expect(card.querySelector('.lucide-corner-up-right')).not.toBeNull();
+    expect(card.querySelector('.lucide-corner-up-left')).toBeNull();
+    expect(screen.queryByTestId('lane-guidance-strip')).toBeNull();
+    expect(screen.getByTestId('route-trip-card').textContent).toContain(baseOsm.streetName);
   });
 
   it('renders maneuver label without ellipsis truncation on the active route card', () => {

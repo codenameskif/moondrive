@@ -182,21 +182,36 @@ def check_map(page, root):
     inside(rect(label),rect(card),"maneuver")
     assert rect(label)["width"] >= 100, f"Maneuver squeezed: {rect(label)}"
     inside(rect(card),rect(root),"route card")
-    lanes = card.get_by_test_id("lane-guidance-strip")
-    inside(rect(lanes),rect(card),"lane guidance")
+    trip = root.get_by_test_id("route-trip-card")
+    progress = trip.get_by_test_id("route-progress-bar")
+    lanes = root.get_by_test_id("lane-guidance-strip")
+    inside(rect(lanes),rect(root),"independent lane guidance")
+    inside(rect(trip),rect(root),"bottom trip")
+    inside(rect(progress),rect(trip),"route progress")
+    separate(rect(lanes),rect(card),"lane guidance / maneuver")
+    separate(rect(card),rect(trip),"maneuver / trip")
+    separate(rect(lanes),rect(trip),"lane guidance / trip")
+    assert rect(card)["height"] <= 105, f"Maneuver card too tall: {rect(card)}"
+    assert rect(progress)["width"] >= 100, "Route progress squeezed"
     assert lanes.locator('[role="listitem"]').count() == 3, "Lane data lost"
     assert lanes.locator('[aria-current="true"]').count() == 2, "Incorrect active lanes"
     no_horizontal_overflow(lanes,"lane strip")
     rail = root.locator(".premium-controls-rail")
     inside(rect(rail),rect(root),"map controls")
     separate(rect(card),rect(rail),"route card / controls")
+    separate(rect(lanes),rect(rail),"lanes / controls")
+    separate(rect(trip),rect(rail),"trip / controls")
     separate(rect(quick),rect(rail),"quick destinations / controls")
     inside(rect(quick),rect(root),"quick destinations")
     separate(rect(card),rect(quick),"route card / quick destinations")
+    separate(rect(trip),rect(quick),"trip / quick destinations")
+    separate(rect(lanes),rect(quick),"lanes / quick destinations")
+    separate(rect(trip),rect(island),"trip / dock")
+    separate(rect(lanes),rect(island),"lanes / dock")
     separate(rect(card),rect(island),"route card / dock")
     separate(rect(quick),rect(island),"quick destinations / dock")
     for btn in root.locator(".map-route-actions button").all():
-        inside(rect(btn),rect(card),"route action")
+        inside(rect(btn),rect(trip),"route action")
     if page.viewport_size["height"] > page.viewport_size["width"]:
         assert rect(island)["width"] >= page.viewport_size["width"]-20, "Portrait dock is not full width"
 
@@ -207,9 +222,23 @@ def check_settings(page, root):
     inside(rect(content),rect(root),"settings details")
     separate(rect(nav),rect(content),"settings navigation/details")
     assert nav.locator("button").count() == 12, "Settings category inventory changed: update coverage"
+    assert page.evaluate("""async () => {
+        const faces=await document.fonts.load('16px "MoonDrive Currency"', '₸₴');
+        return faces.length > 0 && faces.every(f => f.status === 'loaded');
+    }"""), "Local currency glyph font failed to load"
+
+    w,h=page.viewport_size["width"],page.viewport_size["height"]
+    if w>650 and w/h>=0.9:
+        assert rect(nav)["width"]>=195, "Settings sidebar unexpectedly narrowed"
+        for label in nav.locator("button > span:first-of-type").all():
+            assert label.evaluate("e => e.scrollWidth <= e.clientWidth+2"), "Clipped settings category"
+
     for btn in nav.locator("button").all():
         click(btn)
         expect(btn).to_have_attribute("aria-pressed","true")
+        currency=content.locator('#sys-currency-select')
+        if currency.count() and currency.is_visible():
+            assert currency.locator('.font-mono-tabular').first.evaluate("e => getComputedStyle(e).fontFamily.includes('MoonDrive Currency')"), "Currency select lost offline glyph fallback"
         no_horizontal_overflow(content,"settings details")
     click(nav.locator("button").first)
 
@@ -281,9 +310,10 @@ def profile_context(browser, base, language, theme, width, height):
     ctx.route("**/*",lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
     ctx.add_init_script("""localStorage.setItem('moondrive_first_run_setup_done_v1','1');
       window.MoonDriveBridge = {getInstalledApps:()=>JSON.stringify("""+json.dumps(APPS,ensure_ascii=False)+""")};
+      window.__responsiveGpsSpeedMps = 2;
       Object.defineProperty(navigator,'geolocation',{value:{
-        watchPosition(cb){const sample=()=>cb({coords:{latitude:55.75,longitude:37.620,heading:90,speed:2,accuracy:4,altitude:null},timestamp:Date.now()});setTimeout(sample,100);return setInterval(sample,4000);},
-        clearWatch(id){clearInterval(id);}, getCurrentPosition(cb){cb({coords:{latitude:55.75,longitude:37.620,heading:90,speed:2,accuracy:4},timestamp:Date.now()});}
+        watchPosition(cb){const sample=()=>cb({coords:{latitude:55.75,longitude:37.620,heading:90,speed:window.__responsiveGpsSpeedMps,accuracy:4,altitude:null},timestamp:Date.now()});setTimeout(sample,100);return setInterval(sample,4000);},
+        clearWatch(id){clearInterval(id);}, getCurrentPosition(cb){cb({coords:{latitude:55.75,longitude:37.620,heading:90,speed:window.__responsiveGpsSpeedMps,accuracy:4},timestamp:Date.now()});}
       },configurable:true});
       if(!localStorage.getItem('moondrive:active-route:v1')){
         const route = """+json.dumps(ROUTE,ensure_ascii=False)+""";route.savedAt=Date.now();
@@ -360,6 +390,26 @@ def run_case(page, tr, width, height, full, lang):
         driving=layout_root(page,'[data-vision-drive="true"]')
         exit_test=driving.get_by_role("button",name=tr("Завершить тест"))
         inside(rect(exit_test),rect(driving),"driving exit")
+        gauge=driving.locator(".vision-drive-instrument")
+        media=driving.locator(".vision-drive-media")
+        player=media.locator(".vision-drive-player")
+        mute=media.locator("button").first
+        speed=driving.locator("[data-drive-speed]")
+        inside(rect(gauge),rect(driving),"driving instrument")
+        inside(rect(speed),rect(gauge),"speed readout")
+        inside(rect(player),rect(media),"driving player")
+        inside(rect(mute),rect(media),"driving mute")
+        separate(rect(mute),rect(player),"mute/player")
+        separate(rect(gauge),rect(media),"instrument/player")
+        p,m=rect(player),rect(media)
+        assert abs((p["x"]+p["width"]/2)-(m["x"]+m["width"]/2))<=2, "Driving player is not centered"
+        assert media.evaluate("e => getComputedStyle(e).borderTopWidth === '0px'"), "Unexpected media divider"
+        assert player.evaluate("e => getComputedStyle(e).borderLeftWidth === '0px'"), "Unexpected mute divider"
+        for wing in driving.locator("[data-drive-wing]:not([hidden])").all():
+            inside(rect(wing),rect(driving),"driving wing",axes="x")
+            separate(rect(wing),rect(gauge),"wing/instrument")
+        no_horizontal_overflow(media,"driving media")
+
         click(exit_test)
         expect(driving).to_have_count(0)
         print("  driving",flush=True)
@@ -371,6 +421,85 @@ def run_case(page, tr, width, height, full, lang):
             print("  demo alerts",flush=True)
     dock(page,tr("Домой"))
     screen(page,"home")
+
+def check_taxi_widget_fit(page, tr):
+    # Restore the actual three-column taxi preset, including a tall weather card
+    # and the speed/parking stack from the reported screenshot.
+    profile=page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",PROFILE_KEY)
+    profile["cockpitSettings"].update(activeDesktopId="classic",autoSwitch=False)
+    layout=profile["launcherLayout"]
+    layout.update(homePreset="three-columns",homeWidgets=["media","clock_weather","speed_trip"],
+                  homeWidgetStyle="compact",taxiBannerText="Такси",showMapTile=True)
+    layout["widgetSizes"].update(media="column",clock_weather="column",speed_trip="column")
+    page.evaluate("([key,profile])=>localStorage.setItem(key,JSON.stringify(profile))",[PROFILE_KEY,profile])
+    page.reload(wait_until="networkidle")
+    dock(page,tr("Домой"))
+    home=screen(page,"home")
+    taxi=home.locator('[data-taxi-preset="true"]')
+    expect(taxi).to_be_visible()
+    clock=taxi.locator('[data-clock-weather-clock]')
+    clock_slot=taxi.locator('[data-widget-slot="clock_weather"]')
+    body=clock_slot.locator('.clock-weather-column-body')
+    clock.scroll_into_view_if_needed()
+    inside(rect(clock),rect(clock_slot),"taxi clock")
+    inside(rect(clock.locator('.clock-weather-hours')),rect(clock),"taxi hours")
+    inside(rect(clock.locator('.clock-weather-seconds')),rect(clock),"taxi seconds")
+    separate(rect(clock),rect(body),"clock/forecast")
+    before=rect(clock)
+    body.evaluate("e => e.scrollTop=e.scrollHeight")
+    after=rect(clock)
+    assert abs(before["y"]-after["y"])<=1, "Scrolling forecast moved/clipped the clock"
+    speed=taxi.locator('[data-taxi-speed-card]')
+    readout=speed.locator('[data-taxi-speed-readout]')
+    metrics=speed.locator('[data-taxi-speed-metrics]')
+    speed.scroll_into_view_if_needed()
+    speed.evaluate("e=>e.scrollTop=0")
+    inside(rect(readout.locator('.taxi-speed-value')),rect(speed),"taxi speed number")
+    separate(rect(readout),rect(metrics),"taxi speed/telemetry")
+    no_horizontal_overflow(speed,"taxi speed card")
+    speed.evaluate("e=>e.scrollTop=e.scrollHeight")
+    last=metrics.locator('.taxi-speed-metric').last
+    inside(rect(last),rect(speed),"last taxi metric reachable")
+    print("  taxi clock and speed: no overlap, metrics reachable",flush=True)
+
+
+def check_auto_driving_dropdown(page, tr):
+    # Reproduce: user opens the currency list, actual simulated GPS speed crosses
+    # the automatic lock threshold, then the vehicle stops. No UI click closes it.
+    profile=page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",PROFILE_KEY)
+    profile["safetySettings"].update(autoDrivingMode=True,drivingSpeedThreshold=30)
+    profile["hardwareModules"]["gpsEnabled"]=True
+    initial_currency=profile["maintenanceSettings"]["currency"]
+    page.evaluate("([key,profile])=>localStorage.setItem(key,JSON.stringify(profile))",[PROFILE_KEY,profile])
+    page.reload(wait_until="networkidle")
+    dock(page,tr("Настройки"))
+    root=screen(page,"settings")
+    click(root.locator(".vision-settings-nav").get_by_role("button",name=tr("Основное"),exact=True))
+    currency=root.locator('#sys-currency-select')
+    host=page.locator('[data-dropdown-host="true"]')
+    menu=host.get_by_role('listbox')
+    click(currency)
+    expect(menu).to_be_visible()
+    page.evaluate("window.__responsiveGpsSpeedMps=25")
+    driving=page.locator('[data-vision-drive="true"]')
+    expect(driving).to_be_visible(timeout=20000)
+    expect(host).to_be_hidden()
+    expect(host.locator('[role="listbox"]')).to_have_count(0)
+    expect(currency).to_have_attribute('aria-expanded','false')
+    expect(currency).to_be_disabled()
+    page.keyboard.press('ArrowDown')
+    assert page.evaluate("(key)=>JSON.parse(localStorage.getItem(key)).maintenanceSettings.currency",PROFILE_KEY)==initial_currency
+    page.evaluate("window.__responsiveGpsSpeedMps=0")
+    expect(driving).to_have_count(0,timeout=20000)
+    expect(currency).to_be_enabled()
+    expect(currency).to_have_attribute('aria-expanded','false')
+    expect(host.locator('[role="listbox"]')).to_have_count(0)
+    click(currency)
+    expect(menu).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(host.locator('[role="listbox"]')).to_have_count(0)
+    print("  automatic driving dismisses currency dropdown and does not reopen it",flush=True)
+
 
 def main():
     # Fail closed when a developer adds a new route without adding a browser check.
@@ -407,6 +536,10 @@ def main():
                     try:
                         ctx,page,errors=profile_context(browser,base,lang,theme,w,h)
                         run_case(page,tr,w,h,full=True,lang=lang)
+                        if lang=="ru" and (w,h) in [(390,820),(800,480),(1024,600)]:
+                            check_taxi_widget_fit(page,tr)
+                        if lang=="ru" and (w,h)==(800,480):
+                            check_auto_driving_dropdown(page,tr)
                         assert not errors, f"Unhandled JS errors: {errors}"
                         results.append({"case":name,"status":"passed"})
                         print(f"PASS {name}: 8 screens + 12 settings categories + OBD / system / driving",flush=True)

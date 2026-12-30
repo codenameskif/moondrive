@@ -182,7 +182,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   },[prefetchEnabled,online,foreground,activeRoute,routeCumDist,hasFix,prefetchBucket]);
   const guidance = useMemo(() => {
     if (!activeRoute) return null;
-    const computed = computeActiveGuidance(activeRoute,reliableSnap,routeCumDist[routeCumDist.length-1]??0,sharpBends);
+    const computed = computeActiveGuidance(activeRoute,reliableSnap,routeCumDist[routeCumDist.length-1]??0,sharpBends,routeCumDist);
     if(!reliableSnap){
       const old=lastMeasuredGuidance.current;
       return {...computed,...(old&&old.route===activeRoute&&Date.now()-old.at<=10*60_000?{remainingDistanceM:old.distance,remainingDurationMs:old.duration,progressPct:old.progress}:{}),nextManeuver:null,followingManeuver:null,distanceToNextTurnM:null,distanceAfterNextTurnM:null,upcomingBend:null,arrived:false};

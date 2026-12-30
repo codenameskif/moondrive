@@ -226,4 +226,43 @@ describe('DrivingSpeedScreen UI flows', () => {
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
+
+  it('keeps the live RPM instrument centered between the road and trip wings', () => {
+    const { container, rerender } = render(<DrivingSpeedScreen {...baseProps}
+      speedKmh={52} obdConnected rpm={2200} roadSpeedLimitKmh={60}
+      streetName="улица Сатпаева" upcomingHazard={{id:'camera-1',kind:'camera',distanceM:450,maxspeed:60,name:null}}
+      tripKm={12.4} driveMinutes={24} avgSpeedKmh={31} />);
+    const road = container.querySelector('[data-drive-wing="road"]')!;
+    const gauge = container.querySelector('.vision-drive-gauge')!;
+    const trip = container.querySelector('[data-drive-wing="trip"]')!;
+    expect(road).toHaveTextContent('60');
+    expect(road).toHaveTextContent('450');
+    expect(road).toHaveTextContent('улица Сатпаева');
+    expect(gauge).toHaveAttribute('data-drive-rpm', 'true');
+    expect(gauge.querySelector('[data-drive-speed]')).toHaveTextContent('52');
+    expect(gauge.querySelector('[data-rpm-tick="0"]')).toHaveTextContent('0');
+    expect(gauge.querySelector('[data-rpm-tick="6000"]')).toHaveTextContent('6');
+    expect(gauge.querySelector('.vision-drive-rpm')).toHaveTextContent(/2[ ,.\u00a0\u202f]*200/);
+    expect(trip).toHaveTextContent('12.4 км');
+    expect(trip).toHaveTextContent('31 км/ч');
+    expect(container.querySelector('.vision-drive-backdrop')).toBeInTheDocument();
+    rerender(<DrivingSpeedScreen {...baseProps} speedKmh={52} speedSource="GPS" obdConnected={false} rpm={2200} />);
+    expect(gauge).toHaveAttribute('data-drive-rpm', 'false');
+    expect(gauge.querySelector('[data-rpm-tick]')).toBeNull();
+    expect(gauge.querySelector('.vision-drive-rpm')).toHaveTextContent('GPS');
+    expect(gauge.querySelector('.vision-drive-rpm')).not.toHaveTextContent('об/мин');
+  });
+
+  it('keeps the mute button separate from the single centered player', () => {
+    const { container, rerender } = render(<DrivingSpeedScreen {...baseProps} />);
+    const footer = container.querySelector('.vision-drive-media')!;
+    const player = footer.querySelector('.vision-drive-player')!;
+    expect(player).toHaveTextContent('Night Drive');
+    expect(footer.children.length).toBe(2);
+    expect(footer.firstElementChild).toBe(screen.getByRole('button', {name:'Выключить звук'}));
+    rerender(<DrivingSpeedScreen {...baseProps} currentTrack={null} isPlaying={false} />);
+    expect(player).toHaveTextContent('Нет активного трека');
+    expect(screen.getByRole('button', {name:'Звук недоступен, музыка не играет'})).toBeDisabled();
+  });
+
 });

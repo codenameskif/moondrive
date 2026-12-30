@@ -27,84 +27,87 @@
   box-shadow: var(--nav-shadow);
   backdrop-filter: none;
 }
-.premium-map .premium-top-hud { top: 12px; gap: 8px; }
+/* Variant A: compact maneuver at the top-left; the lane sign is a sibling. */
+.premium-map .premium-top-hud { top: 12px; gap: 6px; }
+.premium-map .premium-top-hud > :not(.premium-nav-top-row) { max-width: 342px; }
+.premium-map[data-route-active="false"] .premium-top-hud { max-width: 342px; }
+.premium-map .premium-nav-top-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 12px; min-width: 0; }
 .premium-map .premium-route-card {
-  border-radius: 18px;
-  padding: 14px 14px 10px;
-  gap: 8px;
+  flex: 0 1 248px;
+  max-width: 100%;
+  border-radius: 14px;
+  padding: 9px 10px;
   box-shadow: var(--nav-shadow);
-  flex-shrink: 0;
-  max-height: calc(100vh - 150px);
-  overflow: auto;
-  scrollbar-width: thin;
-}
-.premium-map .premium-route-card .map-route-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px 8px;
 }
 .premium-map .premium-route-card .map-route-summary {
-  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr);
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
   width: 100%;
-  gap: 12px;
+  gap: 9px;
 }
-.premium-map .premium-maneuver-glyph {
-  width: 54px;
-  height: 68px;
-  color: var(--nav-route);
-}
-.premium-map .premium-maneuver-icon { width: 47px; height: 47px; stroke-width: 2.2; }
+.premium-map .premium-maneuver-glyph { width: 42px; height: 46px; color: var(--nav-route); }
+.premium-map .premium-maneuver-icon { width: 37px; height: 37px; stroke-width: 2.2; }
 .premium-map .premium-turn-distance {
-  font-size: clamp(28px, 3.5vw, 38px);
+  font-size: clamp(26px, 3vw, 34px);
   font-weight: 650;
   letter-spacing: -.045em;
   color: var(--nav-ink);
-  line-height: 1.05;
-  margin: 0 0 4px;
+  line-height: 1.04;
+  margin: 0 0 3px;
 }
 .premium-map .premium-turn-label {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 500;
-  line-height: 1.28;
+  line-height: 1.2;
   color: var(--nav-ink);
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   word-break: normal;
 }
-.premium-map .map-route-metrics {
+.premium-map .premium-navigation-alerts:empty { display: none; }
+.premium-map .premium-lane-hud {
+  max-width: 100%;
+  flex: 0 1 auto;
+  margin-left: clamp(0px, calc(45% - 270px), 30vw);
+}
+/* Variant B: trip summary and original controls below the map, progress beneath. */
+.premium-map .premium-trip-card {
+  width: fit-content;
+  max-width: min(410px, 100%);
+  border-radius: 14px;
+  padding: 7px 10px 6px;
+  gap: 4px;
+}
+.premium-map .premium-trip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.premium-map .premium-trip-card .map-route-metrics {
+  flex: 1 1 150px;
   color: var(--nav-muted);
   font-size: 12px;
   min-width: 0;
+  gap: 3px 5px;
   align-self: center;
 }
 .premium-map .premium-trip-data {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 3px 9px;
+  gap: 2px 7px;
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
-  line-height: 1.3;
+  font-size: 12px;
+  line-height: 1.2;
 }
 .premium-map .premium-trip-data > span { white-space: nowrap; }
 .premium-map .premium-trip-data .premium-arrival {
-  font-size: 23px;
+  font-size: 20px;
   font-weight: 620;
   letter-spacing: -.035em;
   color: var(--nav-ink);
-  width: 100%;
 }
-.premium-map .map-route-actions { gap: 3px; margin: 0; }
-.premium-map .premium-route-card > [aria-hidden="true"] {
-  order: 9;
-  height: 3px;
-  margin-top: 1px;
-}
-.premium-map .premium-route-card > [aria-hidden="true"] > div:first-child { background: var(--nav-rule); height: 2px; }
-.premium-map .premium-route-card > [aria-hidden="true"] > div:first-child > div { background: var(--nav-route); }
-.premium-map .premium-route-card > [aria-hidden="true"] > div:nth-child(2) { display: none; }
+.premium-map .premium-current-road { width: 100%; min-width: 0; overflow-wrap: anywhere; font-size: 11px; color: var(--nav-ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.premium-map .premium-trip-card .map-route-actions { gap: 3px; margin: 0; }
+.premium-map .premium-route-progress { height: 5px; margin-top: 1px; }
+.premium-map .premium-route-progress > div:first-child { background: var(--nav-rule); height: 2px; }
+.premium-map .premium-route-progress > div:first-child > div { background: var(--nav-route); }
 .premium-map .premium-speed-group { gap: 6px; }
 .premium-map .premium-speed-combo {
   background: var(--nav-panel);
@@ -124,6 +127,7 @@
 }
 .premium-map .premium-controls-rail button:focus-visible,
 .premium-map .premium-route-card button:focus-visible,
+.premium-map .premium-trip-card button:focus-visible,
 .premium-map .map-quick-pill button:focus-visible {
   outline: 2px solid var(--nav-route);
   outline-offset: -2px;
@@ -134,22 +138,14 @@
 .premium-map .map-quick-destinations { max-width: 100%; }
 .premium-map .maplibregl-ctrl-attrib { opacity: .85; }
 @media (max-width: 650px) {
-  .premium-map .premium-route-card {
-    border-radius: 15px;
-    padding: 11px 10px 8px;
-  }
-  .premium-map .premium-route-card .map-route-summary {
-    grid-template-columns: 40px minmax(0, 1fr);
-    gap: 8px;
-  }
-  .premium-map .premium-maneuver-glyph {
-    width: 40px; height: 55px;
-  }
-  .premium-map .premium-maneuver-icon { width: 36px; height: 36px; }
-  .premium-map .premium-turn-distance { font-size: 29px; }
-  .premium-map .premium-turn-label { font-size: 14px; }
-  .premium-map .premium-trip-data { font-size: 12px; gap: 2px 6px; }
-  .premium-map .premium-trip-data .premium-arrival { font-size: 20px; }
+  .premium-map .premium-route-card { border-radius: 13px; padding: 7px 9px; flex-basis: 218px; }
+  .premium-map .premium-route-card .map-route-summary { grid-template-columns: 36px minmax(0, 1fr); gap: 7px; }
+  .premium-map .premium-maneuver-glyph { width: 36px; height: 42px; }
+  .premium-map .premium-maneuver-icon { width: 32px; height: 32px; }
+  .premium-map .premium-turn-distance { font-size: 28px; }
+  .premium-map .premium-turn-label { font-size: 13px; }
+  .premium-map .premium-lane-hud { margin-left: 0; }
+  .premium-map .premium-trip-card { border-radius: 12px; padding: 6px 8px 5px; }
   .premium-map .premium-speed-combo { border-radius: 12px; }
   .premium-map .premium-current-speed { width: 41px; height: 40px; }
   .premium-map .premium-current-speed span { font-size: 21px; }
@@ -157,20 +153,22 @@
   .premium-map .map-quick-destinations { margin-left: auto; }
 }
 @media (max-width: 360px) {
-  .premium-map .premium-route-card .map-route-row { grid-template-columns: minmax(0,1fr); gap: 5px; }
-  .premium-map .premium-trip-data .premium-arrival { width: auto; }
-  .premium-map .map-route-actions { justify-content: flex-start; }
-  .premium-map .premium-route-card { max-height: 250px; }
+  .premium-map .premium-route-card { flex-basis: 100%; }
+  /* At 300–360px the trip can be level with the control rail. Reserve its width. */
+  .premium-map .premium-trip-card { max-width: calc(100% - 48px); }
+  .premium-map .premium-trip-card .map-route-metrics { flex-basis: 100%; }
+  .premium-map .premium-trip-card .map-route-actions { margin-left: auto; }
 }
 @media (max-height: 420px) {
-  .premium-map .premium-top-hud { top: 7px; gap: 5px; }
-  .premium-map .premium-route-card { max-height: calc(100vh - 124px); padding: 9px 10px 7px; gap: 5px; }
-  .premium-map .premium-route-card .map-route-summary { grid-template-columns: 40px minmax(0, 1fr); gap: 7px; }
-  .premium-map .premium-maneuver-glyph { width: 40px; height: 46px; }
+  .premium-map .premium-top-hud { top: 7px; gap: 4px; }
+  .premium-map .premium-route-card { padding: 6px 8px; gap: 5px; }
+  .premium-map .premium-route-card .map-route-summary { grid-template-columns: 36px minmax(0, 1fr); gap: 7px; }
+  .premium-map .premium-maneuver-glyph { width: 36px; height: 40px; }
   .premium-map .premium-turn-distance { font-size: 25px; }
   .premium-map .premium-turn-label { font-size: 13px; }
-  .premium-map .map-route-actions button { width: 32px; height: 32px; }
-  .premium-map .premium-maneuver-icon { width: 33px; height: 33px; }
+  .premium-map .premium-trip-card { padding: 5px 8px 4px; gap: 3px; }
+  .premium-map .premium-trip-card .map-route-actions button { width: 36px; height: 36px; }
+  .premium-map .premium-maneuver-icon { width: 32px; height: 32px; }
   .premium-map .premium-current-speed { width: 38px; height: 35px; }
   .premium-map .premium-speed-combo [data-speed-zone] { width: 33px; height: 33px; font-size: 14px; }
   .premium-map .premium-current-speed span { font-size: 20px; }
@@ -185,7 +183,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .premium-map .premium-controls-rail *,
-  .premium-map .premium-route-card * { transition: none !important; }
+  .premium-map .premium-route-card *,
+  .premium-map .premium-trip-card * { transition: none !important; }
 }
 
 /* Navigation instrument numerals use the original launcher display family,
@@ -197,8 +196,11 @@
   font-variant-numeric: tabular-nums;
 }
 .premium-map .premium-turn-street {
-  display: block;
-  font-size: 16px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 14px;
   font-weight: 650;
   line-height: 1.22;
 }
@@ -206,7 +208,7 @@
   display: block;
   font-size: 12px;
   color: var(--nav-muted);
-  margin-top: 4px;
+  margin-top: 2px;
 }
 .premium-map .premium-trip-data .premium-arrival {
   display: inline-flex;
@@ -226,34 +228,37 @@
 
 /* Only actual provider/OSM lane data is shown. No invented recommendations. */
 .premium-map .premium-lane-strip {
-  background: #2674ca;
-  border-radius: 8px;
+  background: var(--nav-panel);
+  border: 1px solid var(--nav-rule);
+  border-radius: 12px;
   padding: 4px 5px;
   max-width: 100%;
   width: fit-content;
-  box-shadow: none;
-  flex-shrink: 0;
-  overflow: auto;
+  box-shadow: var(--nav-shadow);
+  flex-shrink: 1;
+  overflow: hidden;
 }
 .premium-map .premium-lane-list { min-width: 0; max-width: 100%; justify-content: flex-start; }
 .premium-map .premium-lane-cell {
-  min-width: 24px;
-  width: 41px;
-  max-width: 44px;
+  min-width: 0;
+  width: 36px;
+  max-width: 40px;
   height: 35px;
   padding: 1px;
-  flex: 1 1 41px;
-  color: #123e70;
+  flex: 1 1 36px;
+  color: var(--nav-muted);
+  opacity: .55;
   border-radius: 0;
-  border-color: rgba(255,255,255,.28);
+  border-color: var(--nav-rule);
   border-style: solid;
   background: transparent;
   box-shadow: none;
 }
-.premium-map .premium-lane-cell[aria-current="true"] { color: #fff; }
+.premium-map .premium-lane-cell[aria-current="true"] { color: var(--nav-route); opacity: 1; }
 .premium-map .premium-lane-cell svg { width: 100%; max-width: 30px; height: 27px; }
 .premium-map .premium-lane-cell [data-lane-layer="primary"] { filter: none; }
 .premium-map .premium-lane-cell [data-lane-indicator] { display: none; }
+.premium-map .premium-lane-strip > :not([role="list"]) { color: var(--nav-muted); }
 @media (max-height: 420px) {
   .premium-map .premium-lane-cell { height: 28px; }
   .premium-map .premium-lane-cell svg { height: 23px; }

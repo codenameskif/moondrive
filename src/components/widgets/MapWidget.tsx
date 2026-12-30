@@ -346,7 +346,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
     };
     const polyTotal =
       routeCumDist.length > 0 ? routeCumDist[routeCumDist.length - 1] : r.distanceMeters;
-    return computeActiveGuidance(routeObj, routeSnap, polyTotal, []);
+    return computeActiveGuidance(routeObj, routeSnap, polyTotal, [], routeCumDist);
   }, [routeState, routeCumDist, routeSnap, hasFix, navigation?.guidance]);
 
   const trackPoints = useMemo(

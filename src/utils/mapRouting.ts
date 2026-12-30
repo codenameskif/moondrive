@@ -36,6 +36,8 @@ export interface RouteManeuver {
   cumDurationMs?: number; // provider elapsed time up to this maneuver
   location?: [number, number]; // [lat, lng]
   lanes?: RouteLaneItem[];
+  /** Runtime-only: a verified geometry contradicted the provider direction. */
+  geometryCorrected?: true;
   label: string;
 }
 

@@ -2,6 +2,7 @@ import { remainingRouteDuration } from '../navigation/experienceRouting';
 import type { NavigationRouteOptions } from './mapRouting';
 import {
   shortestAngleDelta,
+  formatManeuverLabel,
   type MapRouteResult,
   type RouteManeuver,
   type RouteThroughLaneSection,
@@ -403,6 +404,70 @@ export function detectSharpBends(route: MapRouteResult): SharpBend[] {
 }
 
 /**
+ * Match the provider's actual maneuver point against the same selected
+ * polyline. Never substitute a nearby bend or a different route branch.
+ * Provider offsets are in service metres, not necessarily geometric metres.
+ */
+function verifiedManeuverOffset(
+  route: MapRouteResult, cum: number[], maneuver: RouteManeuver,
+): number | null {
+  const loc = maneuver.location;
+  const total = cum[cum.length - 1];
+  if (!loc || !loc.every(Number.isFinite) || !Number.isFinite(total) || total <= 0 ||
+      route.distanceMeters <= 0 || typeof maneuver.cumDistanceM !== 'number' ||
+      !Number.isFinite(maneuver.cumDistanceM) || maneuver.cumDistanceM < 0) return null;
+  const expected = maneuver.cumDistanceM * total / route.distanceMeters;
+  const min = Math.max(0, expected - 60), max = Math.min(total, expected + 60);
+  let lo = 0, hi = cum.length;
+  while (lo < hi) { const mid = (lo + hi) >>> 1; if (cum[mid] < min) lo = mid + 1; else hi = mid; }
+  let best = -1, bestDistance = 12;
+  for (let i = lo; i < cum.length && cum[i] <= max && i < lo + 300; i++) {
+    const distance = haversineDistanceMeters(...loc, ...route.coords[i]);
+    if (distance < bestDistance) { best = i; bestDistance = distance; }
+  }
+  if (best < 0) return null;
+  // Loops or closely parallel segments make the maneuver position ambiguous.
+  for (let i = lo; i < cum.length && cum[i] <= max && i < lo + 300; i++) {
+    if (Math.abs(cum[i] - cum[best]) > 25 &&
+        haversineDistanceMeters(...loc, ...route.coords[i]) <= 12) return null;
+  }
+  return cum[best];
+}
+
+/** Correct only an unmistakable opposite ordinary turn, with a verified
+ * maneuver location and matching short/long approaches. Keep fork, roundabout,
+ * U-turn, straight and unverifiable instructions from the routing service. */
+export function reconcileManeuverDirection(
+  route: MapRouteResult, cum: number[], maneuver: RouteManeuver | null,
+): RouteManeuver | null {
+  if (!maneuver || (maneuver.type !== 'turn' && maneuver.type !== 'end of road') ||
+      (maneuver.modifier !== 'left' && maneuver.modifier !== 'right' &&
+       maneuver.modifier !== 'sharp left' && maneuver.modifier !== 'sharp right')) return maneuver;
+  const offset = verifiedManeuverOffset(route, cum, maneuver);
+  const total = cum[cum.length - 1];
+  if (offset === null || offset < 30 || total - offset < 30) return maneuver;
+  const at = interpolatePointOnRoute(route.coords, cum, offset);
+  const measure = (distance: number) => {
+    const before = interpolatePointOnRoute(route.coords, cum, offset - distance);
+    const after = interpolatePointOnRoute(route.coords, cum, offset + distance);
+    if (haversineDistanceMeters(...before, ...at) < distance * .65 ||
+        haversineDistanceMeters(...at, ...after) < distance * .65) return null;
+    return shortestAngleDelta(computeSegmentBearingDeg(...before, ...at), computeSegmentBearingDeg(...at, ...after));
+  };
+  const near = measure(12), far = measure(30);
+  if (near === null || far === null || Math.sign(near) !== Math.sign(far) ||
+      Math.abs(near) < 55 || Math.abs(near) > 140 ||
+      Math.abs(far) < 55 || Math.abs(far) > 140 ||
+      Math.abs(near - far) > 30) return maneuver;
+  const right = near > 0;
+  if (right === maneuver.modifier.endsWith('right')) return maneuver;
+  const modifier = (Math.abs(near) >= 120 && Math.abs(far) >= 120 ? 'sharp ' : '') + (right ? 'right' : 'left');
+  // Do not reuse potentially contradictory lane recommendations.
+  return { ...maneuver, modifier, label: formatManeuverLabel(maneuver.type, modifier, maneuver.streetName),
+    lanes: undefined, geometryCorrected: true };
+}
+
+/**
  * Computes live guidance telemetry from the current snapped route progress.
  */
 export function computeActiveGuidance(
@@ -410,9 +475,11 @@ export function computeActiveGuidance(
   snap: RouteSnap | null,
   totalPolylineDistM: number,
   bends: SharpBend[],
+  polylineCum?: number[],
 ): ActiveRouteGuidance {
   const totalRouteDist = Math.max(1, route.distanceMeters || totalPolylineDistM);
   if (!snap) {
+    const cum = polylineCum ?? buildRouteCumulativeDistances(route.coords);
     const firstTurnIdx = route.steps.findIndex((s, i) => !(i === 0 && s.type === 'depart'));
     const following =
       firstTurnIdx >= 0 && firstTurnIdx + 1 < route.steps.length
@@ -423,9 +490,9 @@ export function computeActiveGuidance(
         ? Math.max(0, Math.round(route.steps[firstTurnIdx].distanceMeters || 0))
         : null;
     return {
-      nextManeuver: route.nextManeuver,
-      distanceToNextTurnM: route.nextManeuver ? Math.max(0, route.nextManeuver.distanceMeters) : null,
-      followingManeuver: following,
+      nextManeuver: reconcileManeuverDirection(route, cum, route.nextManeuver),
+      distanceToNextTurnM: route.nextManeuver ? Math.max(0, route.nextManeuver.cumDistanceM ?? route.nextManeuver.distanceMeters) : null,
+      followingManeuver: reconcileManeuverDirection(route, cum, following),
       distanceAfterNextTurnM: distAfter,
       remainingDistanceM: route.distanceMeters,
       remainingDurationMs: route.durationMillis,
@@ -499,10 +566,11 @@ export function computeActiveGuidance(
     }
   }
 
+  const cum = polylineCum ?? buildRouteCumulativeDistances(route.coords);
   return {
-    nextManeuver,
+    nextManeuver: reconcileManeuverDirection(route, cum, nextManeuver),
     distanceToNextTurnM,
-    followingManeuver,
+    followingManeuver: reconcileManeuverDirection(route, cum, followingManeuver),
     distanceAfterNextTurnM,
     remainingDistanceM,
     remainingDurationMs,
@@ -824,16 +892,17 @@ export function computeNextTurnArrow(
   }
 
   const totalLen = cumDist[cumDist.length - 1];
-  const at = m.location ?? interpolatePointOnRoute(route.coords, cumDist, m.cumDistanceM);
+  const offset = verifiedManeuverOffset(route, cumDist, m) ?? (m.cumDistanceM * totalLen / Math.max(1, route.distanceMeters));
+  const at = interpolatePointOnRoute(route.coords, cumDist, offset);
   const ahead = interpolatePointOnRoute(
     route.coords,
     cumDist,
-    Math.min(totalLen, m.cumDistanceM + 26),
+    Math.min(totalLen, offset + 26),
   );
   const behind = interpolatePointOnRoute(
     route.coords,
     cumDist,
-    Math.max(0, m.cumDistanceM - 10),
+    Math.max(0, offset - 10),
   );
   const useAhead =
     Math.abs(ahead[0] - at[0]) > 1e-6 || Math.abs(ahead[1] - at[1]) > 1e-6;
@@ -1654,6 +1723,7 @@ export function buildLaneGuidanceOverlay(
   }
 
   const m = guidance.nextManeuver;
+  if (m?.geometryCorrected) return null;
   const distToTurn = guidance.distanceToNextTurnM;
   const totalLen = cumDist[cumDist.length-1];
   const ratio=route.distanceMeters>0?route.distanceMeters/Math.max(1,totalLen):1;
