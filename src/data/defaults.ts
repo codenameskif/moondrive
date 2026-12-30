@@ -87,6 +87,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
   canWsUrl: 'ws://127.0.0.1:8765',
   obdWifiAddress: '192.168.0.10:35000',
   themeSettings: {
+    interfaceTheme: 'vision',
     backgroundStyle: 'orbit',
     dockStyle: 'm3-expressive',
     dockPosition: 'left',

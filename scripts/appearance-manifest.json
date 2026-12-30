@@ -23,14 +23,17 @@
   "src/components/map/MapSearchCard.tsx": "9c8b505ad6f0594e6f1f080a7618057176716a6f86e12afaff04d9654af558be",
   "src/components/map/OpenFreeVectorMap.tsx": "281c66ef27933ed2a9c63f0883f743eb582ee024bb52823c96f6340a0ce45341",
   "src/components/map/premiumMap.css": "6e36b138cf8a597b0e75c9a9178971d85e358d142c5196971733b6770645d00c",
-  "src/components/views/HomeView.tsx": "ea978c3d062fb57a60b9c77042a9417c8cb3c2454f6d2a610b5feb60eef34122",
+  "src/components/signature/SignatureHomeDetails.tsx": "76ba71420f7b144a8c521fae93ec1c67442eaec7627a335e305e3108843e6275",
+  "src/components/views/HomeView.tsx": "a86f2b673efee99355f65e2c8b0686ddda73650e3868809ce50dd1c5543b7e4e",
   "src/components/views/MapView.tsx": "48708ee8686529006c4047a72e04bd93d55bb950e998dd29b5d114c40edce276",
-  "src/components/views/settings/primary/DisplayTab.tsx": "d20a9ac74351fe0c51aa44c29604ac621fc6034cbe64008d60538be797d36f75",
+  "src/components/views/settings/primary/DisplayTab.tsx": "b10819c784664796f614ff681e794fa69959e5ebbfe029ab7861b603ab971c3f",
   "src/components/widgets/ClockWeatherWidget.tsx": "88fd5c58fc01aafe631931a9bd9e6fec145c2f27c985fd208d6f73737ef58478",
-  "src/components/widgets/SpeedTripWidget.tsx": "790470a9d89c5783e17c6f67aeee07b60672e848c034e8538de0143c02941c9d",
+  "src/components/widgets/SpeedTripWidget.tsx": "c5ca2a81fa6f1cc76e5020619bdebbb308edfe0c5c303d3d359bf1ffdf979fad",
   "src/components/widgets/TaxiParkingTimerCard.tsx": "16308f1c655df01a1720cea593e7c3bf9ba4f045f6d4d9f3bc77312b22aa244f",
   "src/components/widgets/WidgetSizeButton.tsx": "8da72ec56ac6f4763281da8159a55508ebc333f7025dbc64741bc45a53204b6b",
   "src/hooks/useLauncherLayoutActions.ts": "245e0c06de212e92c07ba70640576d15e1a0e84573a661fcb1d085571ada74f7",
   "src/index.css": "7e3c70772285e2676ed1e2d7dcade7ab87dbe52977251364f666b6428db18fc5",
-  "src/utils/gridLayout.ts": "de0108397683df7773da13512e6383ce8635c3e6e834a726b7c700d4e8ae58df"
+  "src/signature.css": "fed7bbee4c6e17231e33669dce9ce76b14c82b5ce3992659f9459acf83533dca",
+  "src/utils/gridLayout.ts": "de0108397683df7773da13512e6383ce8635c3e6e834a726b7c700d4e8ae58df",
+  "src/utils/signatureWallpaper.ts": "1a84907b15d6b5198a1128c6ff97c47334778d0c95e83ab33a8ff2d7e618f32c"
 }

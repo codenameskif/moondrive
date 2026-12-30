@@ -1,4 +1,5 @@
 import { sanitizePerformanceMode } from './adaptive';
+import { normalizeInterfaceTheme } from './interfaceTheme';
 import { sanitizeCockpitSettings } from './cockpit';
 import { t } from './i18n';
 import type {
@@ -473,6 +474,7 @@ export function sanitizeLauncherSettings(
     canWsUrl: safeBoundedString(input.canWsUrl, 128, defaults.canWsUrl),
     obdWifiAddress: safeString(input.obdWifiAddress, 64, defaults.obdWifiAddress ?? '192.168.0.10:35000'),
     themeSettings: {
+      interfaceTheme: normalizeInterfaceTheme(input.themeSettings?.interfaceTheme),
       backgroundStyle:
         input.themeSettings?.backgroundStyle &&
         VALID_BACKGROUND_STYLES.includes(input.themeSettings.backgroundStyle)

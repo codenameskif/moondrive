@@ -20,6 +20,7 @@ import {
   HeadUnitShortcutId,
   HeadUnitShortcutsSettings,
   HomeWidgetStyle,
+  InterfaceTheme,
   LanguageCode,
   LauncherLayout,
   MaintenanceSettings,
@@ -47,6 +48,8 @@ import type {
 import { computeHomeGridPlan, TAXI_DEFAULT_WIDGETS } from '../../utils/gridLayout';
 import type { ScreenFormFactor } from '../../utils/screenLayout';
 import { LauncherBackground } from '../LauncherBackground';
+import { normalizeInterfaceTheme } from '../../utils/interfaceTheme';
+import { SignatureWallpaper, SignatureSpeedReadout, SignatureWeatherReadout, SignatureParkingShortcut } from '../signature/SignatureHomeDetails';
 import { WidgetPickerModal } from '../modals/WidgetPickerModal';
 import { AppsWidget } from '../widgets/AppsWidget';
 import { CalendarWidget } from '../widgets/CalendarWidget';
@@ -85,6 +88,10 @@ interface HomeViewProps {
   layout: LauncherLayout;
   cockpitPlacements?: CockpitPlacement[];
   formFactor?: ScreenFormFactor;
+  interfaceTheme?: InterfaceTheme;
+  liveSpeedKmh?: number | null;
+  liveSpeedSource?: 'OBD' | 'GPS' | null;
+  effectiveSpeedLimitKmh?: number;
   driverName: string;
   carBrandLogo?: import('../../types/launcher').CarBrandLogoId;
   vehicleName: string;
@@ -209,6 +216,10 @@ export const HomeView = React.memo<HomeViewProps>(({
   layout,
   cockpitPlacements,
   formFactor = 'standard',
+  interfaceTheme = 'vision',
+  liveSpeedKmh,
+  liveSpeedSource,
+  effectiveSpeedLimitKmh,
   driverName,
   carBrandLogo = 'none',
   vehicleName,
@@ -783,6 +794,14 @@ export const HomeView = React.memo<HomeViewProps>(({
     !cockpitPlacements && layout.homePreset === 'bottom-row' &&
     plan.placed.length > 0 &&
     plan.placed.every((item) => item.rowStart === 2);
+  const selectedTheme = normalizeInterfaceTheme(interfaceTheme);
+  const signatureCompact = selectedTheme !== 'vision' && isBottomCompactBarOnly;
+  const themedSpeedKmh = liveSpeedKmh === undefined ? telemetry.speedKmh ?? gps.speedKmh : liveSpeedKmh;
+  const themedSpeedSource = liveSpeedSource === undefined
+    ? (telemetry.speedKmh !== null ? 'OBD' : gps.speedKmh !== null ? 'GPS' : null)
+    : liveSpeedSource;
+  const themedSpeedLimit = effectiveSpeedLimitKmh ?? safetySettings?.speedLimitKmh ?? 60;
+  const themedOverspeed = Boolean(safetySettings?.speedLimitAlert ?? true) && themedSpeedKmh !== null && themedSpeedKmh > themedSpeedLimit;
   const isTaxiPreset =
     !plan.fullWidgetId &&
     !cockpitPlacements &&
@@ -960,6 +979,7 @@ export const HomeView = React.memo<HomeViewProps>(({
                 : () => onToggleExpandWidget('parking')
             }
             taxiMode={isTaxiPreset}
+            compactPresentation={signatureCompact ? selectedTheme : undefined}
             tempUnit={tempUnit}
           />
         );
@@ -1276,6 +1296,8 @@ export const HomeView = React.memo<HomeViewProps>(({
   return (
     <div
       data-home-widget-style={widgetStyle}
+      data-home-theme={selectedTheme}
+      data-signature-home={signatureCompact ? selectedTheme : undefined}
       data-vision-hero={isBottomCompactBarOnly ? "true" : undefined}
       data-taxi-preset={isTaxiPreset ? "true" : undefined}
       data-cockpit-full={hasFullWidget ? 'true' : 'false'}
@@ -1295,6 +1317,8 @@ export const HomeView = React.memo<HomeViewProps>(({
               }`
       }`}
     >
+      {/* Signature uses the original wallpaper as a full-stage layer. */}
+      {signatureCompact && <SignatureWallpaper style={backgroundStyle} isDark={isDark} />}
       {/* Subtle Automotive Abstract Background */}
       {!hideBackground && !isBottomCompactBarOnly && (
         <div
@@ -1376,7 +1400,7 @@ export const HomeView = React.memo<HomeViewProps>(({
 
       {cockpitPlacements && plan.placed.length===0 && <div className="absolute inset-0 z-20 flex items-center justify-center p-8 text-center text-sm opacity-70">{t('Рабочий стол пуст. Добавьте виджеты в редакторе.')}</div>}
       {/* Adaptive Bento Grid (Standard 3×2 / Ultrawide Panoramic / Portrait Tesla-style) */}
-      <div ref={gridContainerRef} className={`${gridClassName} ${isBottomCompactBarOnly ? "vision-home-grid" : ""} ${isTaxiPreset ? "taxi-home-grid" : ""}`} style={gridInlineStyle}>
+      <div ref={gridContainerRef} className={`${gridClassName} ${isBottomCompactBarOnly ? "vision-home-grid" : ""} ${isTaxiPreset ? "taxi-home-grid" : ""}`} style={signatureCompact ? { ...gridInlineStyle, '--signature-columns': plan.placed.length } as React.CSSProperties : gridInlineStyle}>
         {draggingWidgetId && dragOverWidgetId && dragSlotRects[dragOverWidgetId] && (() => {
           const targetRect = dragSlotRects[dragOverWidgetId]!;
           return (
@@ -1398,7 +1422,8 @@ export const HomeView = React.memo<HomeViewProps>(({
         {isBottomCompactBarOnly && (
           <section
             className={`vision-hero ${showWidgetEditControls ? 'pointer-events-none opacity-25' : ''}`}
-            data-vision-wall={backgroundStyle}
+            data-vision-wall={signatureCompact ? undefined : backgroundStyle}
+            data-signature-hero={signatureCompact ? selectedTheme : undefined}
           >
             <div className="vision-hero-clock">
               {weather?.locationLabel && <div className="vision-hero-place"><MapPin size={15} /> <span>{weather.locationLabel}</span></div>}
@@ -1416,6 +1441,12 @@ export const HomeView = React.memo<HomeViewProps>(({
                 </span>
                 <span className="vision-clock-date">{heroDate}</span>
               </button>
+              {signatureCompact && <div className="signature-hero-readouts">
+                <SignatureWeatherReadout weather={weather} tempUnit={tempUnit} onOpen={onOpenFullWeather}/>
+                {baseWidgets.includes('speed_trip') && <SignatureSpeedReadout theme={selectedTheme} speedKmh={themedSpeedKmh} source={themedSpeedSource}
+                  speedUnit={vehicleSettings.speedUnit ?? 'auto'} language={language} overLimit={themedOverspeed}
+                  onOpen={() => onToggleExpandWidget('speed_trip')}/>}
+              </div>}
               {!hideBriefingBanner && (
                 <DriverBriefingBanner
                   now={now} driverName={driverName} carBrandLogo={carBrandLogo}
@@ -1430,7 +1461,7 @@ export const HomeView = React.memo<HomeViewProps>(({
                 />
               )}
             </div>
-            {backgroundStyle !== 'dragon' &&
+            {!signatureCompact && backgroundStyle !== 'dragon' &&
               backgroundStyle !== 'crane' &&
               backgroundStyle !== 'kitsune' && (
                 <div
@@ -1454,6 +1485,7 @@ export const HomeView = React.memo<HomeViewProps>(({
                   {t('Телеметрия')}
                 </small></span>
               </button>
+              {signatureCompact && !baseWidgets.includes('parking') && <SignatureParkingShortcut onOpen={() => onToggleExpandWidget('parking')}/>}
               <div className="vision-hero-maintenance">
                 <NearestMaintenanceWidget now={now} telemetry={telemetry} maintenanceSettings={maintenanceSettings}
                   firstAidSettings={firstAidSettings} distanceUnit={vehicleSettings.distanceUnit} speedUnit={vehicleSettings.speedUnit}

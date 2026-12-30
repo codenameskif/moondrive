@@ -45,7 +45,7 @@ describe('legacy profile migration', () => {
         taxiBannerText: 'Тестовое такси',
         vehicleWidgetMetrics: ['range', 'cabinTemp', 'coolant', 'voltage'],
       },
-      themeSettings: {...DEFAULT_SETTINGS.themeSettings, backgroundStyle: 'kitsune'},
+      themeSettings: {...DEFAULT_SETTINGS.themeSettings, backgroundStyle: 'kitsune', interfaceTheme:'obsidian'},
       cockpitSettings: {
         ...DEFAULT_SETTINGS.cockpitSettings,
         desktops: [...DEFAULT_SETTINGS.cockpitSettings.desktops, {
@@ -72,6 +72,7 @@ describe('legacy profile migration', () => {
         placements:[{widget:'map', x:0, y:0, w:2, h:2}],
       });
       expect(settings.themeSettings.backgroundStyle).toBe('kitsune');
+      expect(settings.themeSettings.interfaceTheme).toBe('obsidian');
     };
     expectPreserved(first.result.current.settings);
     first.unmount();
