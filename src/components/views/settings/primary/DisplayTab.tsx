@@ -15,7 +15,6 @@ import type {
   EffectsMode,
   FontScaleIdx,
   HomeLayoutPreset,
-  InterfaceTheme,
   LauncherSettings,
   ThemeMode,
 } from "../../../../types/launcher";
@@ -23,8 +22,6 @@ import { applyHomeLayoutPreset } from "../../../../utils/gridLayout";
 import { t, useLang } from "../../../../utils/i18n";
 import { CAR_BRAND_LOGOS, CarBrandLogo, getCarBrandLabel } from "../../../CarBrandLogo";
 import { LauncherBackground } from "../../../LauncherBackground";
-import { normalizeInterfaceTheme } from "../../../../utils/interfaceTheme";
-import { signatureWallpaperUrl } from "../../../../utils/signatureWallpaper";
 import { SegmentedSwitch } from "../../../SegmentedSwitch";
 import { ToggleSlider } from "../../../ToggleSlider";
 import { ToggleCard } from "../secondary/ToggleCard";
@@ -79,33 +76,6 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
           <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
             {t('Экран')}
           </h2>
-        </div>
-
-        <div className="space-y-2.5">
-          <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t('Стиль интерфейса')}</div>
-          <div className="signature-theme-picker" role="group" aria-label={t('Стиль интерфейса')}>
-            {([
-              { id: 'vision', title: 'Vision', description: t('Привычное оформление MoonDrive') },
-              { id: 'signature', title: 'Signature Immersive', description: t('Открытый фон и единая панель виджетов') },
-              { id: 'obsidian', title: 'Obsidian Precision', description: t('Приборная графика и точная телеметрия') },
-            ] as Array<{ id: InterfaceTheme; title: string; description: string }>).map(option => {
-              const selected = normalizeInterfaceTheme(settings.themeSettings.interfaceTheme) === option.id;
-              const image = signatureWallpaperUrl(settings.themeSettings.backgroundStyle ?? 'orbit', isDark);
-              return <button key={option.id} type="button" data-interface-theme-option={option.id} aria-pressed={selected}
-                onClick={() => onUpdateSettings(p => ({ ...p, themeSettings: { ...p.themeSettings, interfaceTheme: option.id } }))}
-                className="signature-theme-option">
-                <div className="signature-theme-preview" data-preview-theme={option.id} aria-hidden="true"
-                  style={image ? {backgroundImage: `linear-gradient(90deg,rgba(5,10,14,.8),transparent 74%),url("${image}")`} : undefined}>
-                  <i className="signature-preview-dock"/>
-                  <span className="signature-preview-time">10:07</span>
-                  <span className="signature-preview-gauge">8</span>
-                  <i className="signature-preview-bar"><b/><b/><b/></i>
-                </div>
-                <span className="signature-theme-option-name">{option.title}{selected && <CheckCircle2 size={17} className="shrink-0 text-[var(--accent-color)]" />}</span>
-                <span className="signature-theme-option-description">{option.description}</span>
-              </button>;
-            })}
-          </div>
         </div>
 
         {/* Яркость экрана */}

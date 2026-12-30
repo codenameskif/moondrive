@@ -3305,9 +3305,5 @@
   "Ключ хранится отдельно от резервных копий и диагностических отчётов.": "The key is stored separately from backups and diagnostic reports.",
   "Лимит запросов TomTom исчерпан.": "TomTom request quota exhausted.",
   "Проверка расходует один запрос квоты. При использовании TomTom координаты маршрута передаются этому сервису по HTTPS. Проверьте тариф и разрешение на использование маршрутов с картой OSM в условиях вашего аккаунта.": "The test uses one request from your quota. TomTom receives route coordinates over HTTPS when used. Check your plan and whether your account permits routes on an OSM map.",
-  "Ключ удалён. Новые маршруты строятся через OSRM.": "Key removed. New routes use OSRM.",
-  "Стиль интерфейса": "Interface style",
-  "Привычное оформление MoonDrive": "Classic MoonDrive appearance",
-  "Открытый фон и единая панель виджетов": "Immersive wallpaper and unified widget strip",
-  "Приборная графика и точная телеметрия": "Instrument graphics and precise telemetry"
+  "Ключ удалён. Новые маршруты строятся через OSRM.": "Key removed. New routes use OSRM."
 }

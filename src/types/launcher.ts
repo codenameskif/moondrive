@@ -1,7 +1,6 @@
 import type { CockpitSettings } from '../utils/cockpit';
 
 export type ThemeMode = 'auto-time' | 'light' | 'dark';
-export type InterfaceTheme = 'vision' | 'signature' | 'obsidian';
 export type BackgroundStyle =
   | 'aero'
   | 'wave'
@@ -449,7 +448,6 @@ export interface SystemSettings {
 }
 
 export interface ThemeSettings {
-  interfaceTheme?: InterfaceTheme;
   backgroundStyle?: BackgroundStyle;
   dockStyle?: DockStyle;
   dockPosition?: DockPosition;

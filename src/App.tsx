@@ -1258,10 +1258,6 @@ function MoonDriveAppShell() {
                   layout={homeLayout}
                   cockpitPlacements={isClassic?undefined:activeDesktop.placements}
                   formFactor={formFactor}
-                  interfaceTheme={profile.themeSettings.interfaceTheme}
-                  liveSpeedKmh={liveSpeedKmh}
-                  liveSpeedSource={liveSpeedSource}
-                  effectiveSpeedLimitKmh={effectiveSpeedLimitKmh}
                   driverName={profile.driverName}
                   carBrandLogo={profile.carBrandLogo}
                   vehicleName={profile.vehicleName}

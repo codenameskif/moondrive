@@ -91,22 +91,3 @@ describe('sanitizeLauncherSettings', () => {
     expect(Number.isFinite(result.safetySettings.speedLimitKmh)).toBe(true);
   });
 });
-
-describe('interface theme migration', () => {
-  it.each(['vision', 'signature', 'obsidian'] as const)('preserves %s without altering background or schedule', (theme) => {
-    const settings = { ...DEFAULT_SETTINGS, themeSettings: {
-      ...DEFAULT_SETTINGS.themeSettings, interfaceTheme: theme, backgroundStyle: 'kitsune' as const, mode: 'auto-time' as const
-    }};
-    const result = sanitizeLauncherSettings(settings, DEFAULT_SETTINGS);
-    expect(result.themeSettings).toMatchObject({interfaceTheme:theme, backgroundStyle:'kitsune', mode:'auto-time'});
-    expect(result.launcherLayout).toEqual(DEFAULT_SETTINGS.launcherLayout);
-  });
-  it('falls back to Vision for old or corrupted profiles', () => {
-    for (const interfaceTheme of [undefined, 'unknown', 42]) {
-      const settings = { ...DEFAULT_SETTINGS, themeSettings: {
-        ...DEFAULT_SETTINGS.themeSettings, interfaceTheme: interfaceTheme as typeof DEFAULT_SETTINGS.themeSettings.interfaceTheme
-      }};
-      expect(sanitizeLauncherSettings(settings, DEFAULT_SETTINGS).themeSettings.interfaceTheme).toBe('vision');
-    }
-  });
-});

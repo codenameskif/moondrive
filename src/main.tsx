@@ -4,7 +4,6 @@ import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { hydrateAppErrorLog, installGlobalErrorHandlers } from './utils/errorLog.ts';
 import { initI18n, readSavedLanguageFromStorage, resolveLanguage } from './utils/i18n.ts';
 import './index.css';
-import './signature.css';
 
 installGlobalErrorHandlers();
 

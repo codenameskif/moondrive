@@ -11,8 +11,8 @@ android {
         applicationId = "com.moondrive.launcher"
         minSdk = 23
         targetSdk = 35
-        versionCode = 35
-        versionName = "2.4.0"
+        versionCode = 36
+        versionName = "2.4.1"
 
         vectorDrawables.useSupportLibrary = true
     }

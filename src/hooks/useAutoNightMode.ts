@@ -1,4 +1,3 @@
-import { normalizeInterfaceTheme } from '../utils/interfaceTheme';
 import { subscribeHostForeground } from './useHostForeground';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ThemeSettings } from '../types/launcher';
@@ -297,9 +296,6 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
   useEffect(() => {
     const root = document.documentElement;
     root.removeAttribute('data-ui-style');
-    const interfaceTheme = normalizeInterfaceTheme(themeSettings.interfaceTheme);
-    if (interfaceTheme === 'vision') root.removeAttribute('data-interface-theme');
-    else root.setAttribute('data-interface-theme', interfaceTheme);
     root.setAttribute('data-accent', themeSettings.accentColor);
 
     if (themeSettings.reduceMotion || themeSettings.effectsMode === 'off') {
@@ -362,7 +358,6 @@ export function useAutoNightMode(themeSettings: ThemeSettings, now: Date) {
   }, [
     isDark,
     themeSettings.amoledBlack,
-    themeSettings.interfaceTheme,
     themeSettings.accentColor,
     themeSettings.reduceMotion,
     themeSettings.effectsMode,

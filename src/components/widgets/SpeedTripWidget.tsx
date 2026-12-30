@@ -10,7 +10,6 @@ import type {
  FatigueStatus,
  GpsReading,
  HomeWidgetStyle,
- InterfaceTheme,
  LanguageCode,
  MaintenanceSettings,
  ObdDiagnosticsState,
@@ -53,7 +52,6 @@ function formatHazardLabel(hz: OsmHazardAlert): string {
 interface SpeedTripWidgetProps {
  size: WidgetSize;
  widgetStyle?: HomeWidgetStyle;
- compactPresentation?: InterfaceTheme;
  taxiMode?: boolean;
  tempUnit?: TempUnit;
  telemetry: CarTelemetry;
@@ -76,7 +74,6 @@ interface SpeedTripWidgetProps {
 export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  size,
  widgetStyle = 'compact',
- compactPresentation,
  taxiMode = false,
  tempUnit = 'c',
  telemetry,
@@ -249,39 +246,6 @@ export const SpeedTripWidget = React.memo<SpeedTripWidgetProps>(({
  ? t('Отдых через {}', formatDriveDurationShort(fatigueStatus.remainingMinutes))
  : t('Отдых через {}', formatDriveDurationShort(fatigueStatus?.limitMinutes ?? 120));
 
- // The main speed readout lives in the Signature hero. Keep all trip data
- // in this same expandable widget; its full view is still the original widget.
- if (size === 'compact' && (compactPresentation === 'signature' || compactPresentation === 'obsidian')) {
-   const metrics = [
-     { label: t('ОЖ'), value: coolantValC === null ? '—' : coolantDisplay + tempUnitLabel(tempUnit), icon: Thermometer, level: coolantLevel },
-     { label: t('АКБ 12В'), value: voltVal === null || !Number.isFinite(voltVal) ? '—' : t('{} В', voltVal.toFixed(1)), icon: BatteryCharging, level: voltLevel },
-     { label: t('Проехал'), value: tripKmText, icon: Navigation, level: 'ok' as const },
-     { label: t('Потрачено'), value: fuelCostText, icon: null, level: 'ok' as const },
-   ];
-   return <section className="md-card signature-trip-card" data-signature-trip={compactPresentation} data-gesture-ignore="true">
-     <div className="signature-trip-heading">
-       <span><Gauge size={17} />{t('Поездка и скорость')}</span>
-       {roadLimitDisplay !== null && <span title={roadLimitTitle} className={`signature-trip-limit rounded-full border-[2.5px] font-mono-tabular font-bold flex items-center justify-center shrink-0 ${roadLimitRingClass}`}>{roadLimitDisplay}</span>}
-       <WidgetSizeButton size={size} onCycle={onCycleSize} />
-     </div>
-     <div className="signature-trip-metrics">
-       {metrics.map(metric => <div key={metric.label} className="signature-trip-metric" data-level={metric.level}>
-         <span>{metric.icon && <metric.icon size={14} aria-hidden="true"/>}{metric.label}</span>
-         <strong className="font-mono-tabular">{metric.value}</strong>
-       </div>)}
-     </div>
-     <div className="signature-trip-secondary">
-       <span>{t('Топливо')} <strong className={textTone(fuelLevel)}>{fuelPctText}</strong></span>
-       <span>{t('Обороты')} <strong className={textTone(rpmLevel)}>{rpmValue ?? '—'}</strong></span>
-       {isExpandedStyle && <span>{t('Средняя')} <strong>{avgSpeedConverted === null ? '—' : avgSpeedConverted + ' ' + speedLabel}</strong></span>}
-       {ecoEnabled && ecoSummary && ecoSummary.sampleCount > 0 && <span className={ecoToneClass}>{t('Eco {}', ecoSummary.score)}</span>}
-     </div>
-     {(roadHazard || roadInTunnel || roadStreetName || fatigueStatus?.due) && <div className="signature-trip-road" data-warning={Boolean(roadHazard || roadInTunnel || fatigueStatus?.due)}>
-       {(roadHazard || roadInTunnel || fatigueStatus?.due) ? <AlertTriangle size={14}/> : <Navigation size={14}/>}
-       <span>{roadHazard ? formatHazardLabel(roadHazard) : fatigueStatus?.due ? t('Пора отдохнуть') : roadInTunnel ? t('В тоннеле') : roadStreetName}</span>
-     </div>}
-   </section>;
- }
  if (size === 'column' && taxiMode) {
  return (
  <div className="taxi-speed-stack flex flex-col gap-2.5 h-full min-h-0">

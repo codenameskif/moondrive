@@ -45,7 +45,7 @@ describe('legacy profile migration', () => {
         taxiBannerText: 'Тестовое такси',
         vehicleWidgetMetrics: ['range', 'cabinTemp', 'coolant', 'voltage'],
       },
-      themeSettings: {...DEFAULT_SETTINGS.themeSettings, backgroundStyle: 'kitsune', interfaceTheme:'obsidian'},
+      themeSettings: {...DEFAULT_SETTINGS.themeSettings, backgroundStyle: 'kitsune'},
       cockpitSettings: {
         ...DEFAULT_SETTINGS.cockpitSettings,
         desktops: [...DEFAULT_SETTINGS.cockpitSettings.desktops, {
@@ -72,7 +72,6 @@ describe('legacy profile migration', () => {
         placements:[{widget:'map', x:0, y:0, w:2, h:2}],
       });
       expect(settings.themeSettings.backgroundStyle).toBe('kitsune');
-      expect(settings.themeSettings.interfaceTheme).toBe('obsidian');
     };
     expectPreserved(first.result.current.settings);
     first.unmount();
@@ -115,4 +114,42 @@ it('does not restore an already-persisted stale profile on pagehide before reloa
   expect(newPage.result.current.settings.vehicleName).toBe('Imported car');
   expect(newPage.result.current.settings.safetySettings.autoDrivingMode).toBe(false);
   newPage.unmount();
+});
+
+describe('2.4.0 appearance rollback', () => {
+  it.each(['signature', 'obsidian'])('ignores obsolete style %s and keeps the user profile', (oldTheme) => {
+    localStorage.clear();
+    const custom = {
+      ...DEFAULT_SETTINGS,
+      driverName: 'Driver',
+      themeSettings: {
+        ...DEFAULT_SETTINGS.themeSettings, interfaceTheme: oldTheme,
+        backgroundStyle: 'kitsune', mode: 'dark', accentColor: 'nothing-red', dockPosition: 'bottom',
+      },
+      launcherLayout: {
+        ...DEFAULT_SETTINGS.launcherLayout, homeWidgets: ['media', 'parking', 'apps'],
+      },
+      maintenanceSettings: {...DEFAULT_SETTINGS.maintenanceSettings, currency: 'KZT'},
+      systemSettings: {...DEFAULT_SETTINGS.systemSettings, autoBackup:false},
+    };
+    localStorage.setItem('moondrive_launcher_profile_v1', JSON.stringify(custom));
+    const first = renderHook(useLocalSettings);
+    const verify = (settings: LauncherSettings) => {
+      expect(settings.themeSettings).not.toHaveProperty('interfaceTheme');
+      expect(settings.themeSettings).toMatchObject({
+        backgroundStyle: 'kitsune', mode: 'dark', accentColor: 'nothing-red', dockPosition: 'bottom',
+      });
+      expect(settings.driverName).toBe('Driver');
+      expect(settings.launcherLayout.homeWidgets).toEqual(['media', 'parking', 'apps']);
+      expect(settings.maintenanceSettings.currency).toBe('KZT');
+    };
+    verify(first.result.current.settings);
+    first.unmount();
+    const reopened = renderHook(useLocalSettings);
+    verify(reopened.result.current.settings);
+    reopened.unmount();
+    const parsed = parseBackupPayload(JSON.stringify(custom));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) verify(parsed.settings);
+  });
 });

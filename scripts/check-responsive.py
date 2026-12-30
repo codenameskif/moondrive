@@ -449,76 +449,6 @@ def run_case(page, tr, width, height, full, lang):
     dock(page,tr("Домой"))
     screen(page,"home")
 
-def check_signature_themes(page, tr):
-    """Exercise both opt-in skins via actual settings, retaining the exact layout
-    and original wallpaper, including after a process/page restart."""
-    profile=page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",PROFILE_KEY)
-    profile["themeSettings"].update(interfaceTheme="vision",backgroundStyle="kitsune")
-    profile["cockpitSettings"].update(activeDesktopId="classic",autoSwitch=False)
-    layout=profile["launcherLayout"]
-    layout.update(homePreset="bottom-row",homeWidgets=["media","parking","speed_trip"],homeWidgetStyle="compact")
-    layout["widgetSizes"].update(media="compact",parking="compact",speed_trip="compact")
-    page.evaluate("([key,profile])=>localStorage.setItem(key,JSON.stringify(profile))",[PROFILE_KEY,profile])
-    page.reload(wait_until="networkidle")
-
-    def choose(theme):
-        dock(page,tr("Настройки"))
-        settings=screen(page,"settings")
-        click(settings.locator(".vision-settings-nav").get_by_role("button",name=tr("Экран"),exact=True))
-        option=settings.locator('[data-interface-theme-option="'+theme+'"]')
-        click(option)
-        expect(option).to_have_attribute("aria-pressed","true")
-        page.wait_for_function("([k,t])=>JSON.parse(localStorage.getItem(k)).themeSettings.interfaceTheme===t",arg=[PROFILE_KEY,theme])
-        if theme!="vision":
-            expect(page.locator("html")).to_have_attribute("data-interface-theme",theme)
-        else:
-            assert page.locator("html").get_attribute("data-interface-theme") is None
-        saved=page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",PROFILE_KEY)
-        assert saved["themeSettings"]["backgroundStyle"]=="kitsune", "Theme changed wallpaper"
-        assert saved["launcherLayout"]["homeWidgets"]==["media","parking","speed_trip"], "Theme replaced widgets"
-        assert saved["launcherLayout"]["homePreset"]=="bottom-row", "Theme replaced preset"
-        dock(page,tr("Домой"))
-        return screen(page,"home")
-
-    for theme in ["signature","obsidian"]:
-        root=choose(theme)
-        skin=root.locator('[data-signature-home="'+theme+'"]')
-        expect(skin).to_be_visible()
-        expect(skin.locator('[data-signature-wallpaper="kitsune"] img')).to_have_attribute("src",re.compile("kitsune"))
-        hero=skin.locator(".vision-hero")
-        speed=hero.locator('[data-signature-speed="'+theme+'"]')
-        weather=hero.locator(".signature-weather")
-        expect(speed).to_be_visible()
-        expect(speed.locator(".signature-speed-dial")).to_have_count(1 if theme=="obsidian" else 0)
-        assert skin.locator("[data-widget-slot]").count()==3, "Theme lost widgets"
-        slots=skin.locator("[data-widget-slot]").all()
-        for slot in slots:
-            inside(rect(slot),rect(root),"themed widget",axes="x")
-            separate(rect(hero),rect(slot),"hero/widget")
-        for index,slot in enumerate(slots):
-            for other in slots[index+1:]:
-                separate(rect(slot),rect(other),"themed widget/widget")
-        speed.scroll_into_view_if_needed()
-        inside(rect(speed),rect(root),"themed speed",axes="x")
-        separate(rect(speed),rect(weather),"speed/weather")
-        controls=hero.locator(".vision-hero-action").all()
-        assert len(controls)==2, "Shortcuts unexpectedly removed or duplicated"
-        for control in controls:
-            control.scroll_into_view_if_needed()
-            inside(rect(control),rect(root),"theme shortcut",axes="x")
-        no_horizontal_overflow(skin,"themed home")
-        require_controls_inside(root,"themed home")
-        click(speed)
-        expect(root.locator('[data-widget-slot="speed_trip"]')).to_be_visible()
-        click(root.get_by_role("button",name=tr("Вернуть виджет в сетку")))
-        expect(root.locator('[data-signature-home="'+theme+'"]')).to_be_visible()
-        page.reload(wait_until="networkidle")
-        expect(page.locator('[data-signature-home="'+theme+'"]')).to_be_visible(timeout=15000)
-    root=choose("vision")
-    expect(root.locator('[data-signature-home]')).to_have_count(0)
-    expect(root.locator('[data-vision-wall="kitsune"]')).to_be_visible()
-    print("  Signature + Obsidian: theme selection, restart, original wallpaper, widgets and layout",flush=True)
-
 def check_taxi_widget_fit(page, tr):
     # Restore the actual three-column taxi preset, including a tall weather card
     # and the speed/parking stack from the reported screenshot.
@@ -633,8 +563,6 @@ def main():
                     try:
                         ctx,page,errors=profile_context(browser,base,lang,theme,w,h)
                         run_case(page,tr,w,h,full=True,lang=lang)
-                        if (w,h) in [(300,512),(390,820),(800,480),(1024,600),(1280,720)]:
-                            check_signature_themes(page,tr)
                         if lang=="ru" and (w,h) in [(390,820),(800,480),(1024,600)]:
                             check_taxi_widget_fit(page,tr)
                         if lang=="ru" and (w,h)==(800,480):
