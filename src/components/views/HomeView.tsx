@@ -783,6 +783,63 @@ export const HomeView = React.memo<HomeViewProps>(({
     !cockpitPlacements && layout.homePreset === 'bottom-row' &&
     plan.placed.length > 0 &&
     plan.placed.every((item) => item.rowStart === 2);
+
+  useEffect(() => {
+    const el = gridContainerRef.current;
+    if (!el) return;
+    const isStandardVisionBottomBar =
+      isBottomCompactBarOnly &&
+      !cockpitPlacements &&
+      formFactor !== 'portrait' &&
+      formFactor !== 'ultrawide' &&
+      !plan.fullWidgetId &&
+      plan.placed.length === 3;
+    if (!isStandardVisionBottomBar) {
+      el.style.removeProperty('--vision-bottom-row-h');
+      return;
+    }
+
+    const padX = isExpandedStyle ? 20 : 16;
+    const padY = isExpandedStyle ? 20 : 16;
+    const tileGap = isExpandedStyle ? 8 : 6;
+
+    const updateBottomRowHeight = () => {
+      const gridW = el.clientWidth;
+      if (gridW <= 0) return;
+      const cs = window.getComputedStyle(el);
+      const parsedGap = parseFloat(cs.columnGap || cs.gap || '10');
+      const gridGap = Number.isFinite(parsedGap) ? parsedGap : 10;
+      const cardW = (gridW - gridGap * 2) / 3;
+      const tileW = (cardW - padX - tileGap * 2) / 3;
+      if (tileW <= 0) return;
+      const squareRowH = Math.round(tileW * 2 + tileGap + padY);
+      const gridH = el.clientHeight;
+      const maxRowH = gridH > 0 ? Math.max(185, Math.floor(gridH * 0.46)) : 260;
+      const clampedRowH = Math.max(148, Math.min(squareRowH, maxRowH));
+      el.style.setProperty('--vision-bottom-row-h', `${clampedRowH}px`);
+    };
+
+    updateBottomRowHeight();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(updateBottomRowHeight);
+      ro.observe(el);
+    }
+    window.addEventListener('resize', updateBottomRowHeight);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', updateBottomRowHeight);
+      el.style.removeProperty('--vision-bottom-row-h');
+    };
+  }, [
+    isBottomCompactBarOnly,
+    cockpitPlacements,
+    formFactor,
+    plan.fullWidgetId,
+    plan.placed.length,
+    isExpandedStyle,
+  ]);
+
   const isTaxiPreset =
     !plan.fullWidgetId &&
     !cockpitPlacements &&

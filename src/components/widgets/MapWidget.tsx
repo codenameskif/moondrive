@@ -1,3 +1,5 @@
+import { useExternalTurn } from "../../navigation/connected";
+import { getNativeBridge as navBridge } from "../../utils/nativeBridge";
 import { useNavigation } from '../../navigation/NavigationCore';
 import { useAdaptive } from '../../contexts/AdaptiveContext';
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
@@ -373,7 +375,8 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
     [routeCoords, routeState?.destination, activeLat, activeLon, zoom],
   );
 
-  const hasActiveRoute = Boolean(routeState?.destination || routeCoords.length >= 2);
+  const external = useExternalTurn(!routeState);
+  const hasActiveRoute = Boolean(external || routeState?.destination || routeCoords.length >= 2);
   const streetLabel = hasFix ? osmRoadInfo?.streetName?.trim() || null : null;
   const speedLimitKmh =
     hasFix ? (osmRoadInfo?.speedLimitKmh ?? osmRoadInfo?.lastKnownSpeedLimitKmh ?? null) : null;
@@ -381,16 +384,16 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
     ? `${activeLat.toFixed(4)}, ${activeLon.toFixed(4)}`
     : t('Ожидание GPS...');
   const primaryLocationLabel = streetLabel || routeState?.destination.name || coordsLabel;
-  const routeMetricsLabel = [routeEtaMetrics?.durationText, routeEtaMetrics?.distanceText]
+  const routeMetricsLabel = external?.metrics ?? [routeEtaMetrics?.durationText, routeEtaMetrics?.distanceText]
     .filter(Boolean)
     .join(' · ');
-  const activeManeuver = hasFix && (!navigation || navigation.routeSnap) ? (routeGuidance?.nextManeuver ?? routeState?.route?.nextManeuver ?? null) : null;
+  const activeManeuver = external ? external.maneuver : hasFix && (!navigation || navigation.routeSnap) ? (routeGuidance?.nextManeuver ?? routeState?.route?.nextManeuver ?? null) : null;
   const maneuverDistText =
     routeGuidance?.distanceToNextTurnM !== null &&
     routeGuidance?.distanceToNextTurnM !== undefined
       ? t('через {}', formatRouteDistance(routeGuidance.distanceToNextTurnM))
       : null;
-  const maneuverCueLabel = routeGuidance?.arrived
+  const maneuverCueLabel = external ? external.cue : routeGuidance?.arrived
     ? t('Вы прибываете в пункт назначения')
     : activeManeuver
       ? maneuverDistText
@@ -403,6 +406,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
     size === 'full' ? 'p-5 sm:p-6' : isExpandedStyle ? 'p-3.5 lg:p-4' : 'p-3 lg:p-3.5';
 
   const handleOpenMap = () => {
+    if(external && navBridge()?.launchApp){navBridge()?.launchApp?.(external.pkg);return}
     onOpenMaps?.();
   };
 
@@ -581,10 +585,10 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
           >
             {useSchematic ? t('Схема маршрута') : t('Карта')}
           </span>
-          {size === 'compact' && routeMetricsLabel && (
+          {size === 'compact' && (routeMetricsLabel || external?.eta) && (
             <span className="px-2 py-0.5 rounded-lg text-[10px] font-mono-tabular font-semibold bg-black/58 text-white backdrop-blur-md truncate">
               {routeMetricsLabel}
-              {routeEtaMetrics?.etaTimeText ? ` · ${routeEtaMetrics.etaTimeText}` : ''}
+              {(external?.eta ?? routeEtaMetrics?.etaTimeText) ? ` · ${(external?.eta ?? routeEtaMetrics?.etaTimeText ?? "")}` : ''}
             </span>
           )}
         </div>
@@ -648,7 +652,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
                     }`}
                   >
                     <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-color)] shrink-0" />
-                    <span className="truncate">{routeState?.destination.name}</span>
+                    <span className="truncate">{external?.street || routeState?.destination.name}</span>
                     {streetLabel && (
                       <span className="truncate opacity-75">· {streetLabel}</span>
                     )}
@@ -764,7 +768,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
                   {maneuverCueLabel ?? primaryLocationLabel}
                 </div>
                 <div className="text-[11px] font-mono-tabular text-zinc-500 dark:text-zinc-400 truncate">
-                  {routeState
+                  {external ? external.street : routeState
                     ? t('Маршрут: {}', routeState.destination.name)
                     : hasFix
                       ? coordsLabel
@@ -775,10 +779,10 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
                       {routeMetricsLabel}
                     </>
                   )}
-                  {routeEtaMetrics?.etaTimeText && (
+                  {(external?.eta ?? routeEtaMetrics?.etaTimeText) && (
                     <>
                       {' · '}
-                      {t('прибытие в {}', routeEtaMetrics.etaTimeText)}
+                      {t('прибытие в {}', (external?.eta ?? routeEtaMetrics?.etaTimeText ?? ""))}
                     </>
                   )}
                   {trackPoints.length >= 2 && (

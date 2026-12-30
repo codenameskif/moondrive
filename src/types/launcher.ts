@@ -585,6 +585,21 @@ export interface CalendarReminder {
 }
 
 export type AutomationTriggerType =
+  | 'bt_named'
+  | 'bt_left'
+  | 'wifi_named'
+  | 'usb_storage'
+  | 'engine_on'
+  | 'engine_off'
+  | 'acc_on'
+  | 'acc_off'
+  | 'route_on'
+  | 'route_off'
+  | 'zone_in'
+  | 'zone_out'
+  | 'fuel_low'
+  | 'dtc_new'
+  | 'external_in'
   | 'bt_connected'
   | 'bt_disconnected'
   | 'headlights_on'
@@ -597,6 +612,14 @@ export type AutomationTriggerType =
   | 'wifi_connected';
 
 export type AutomationActionType =
+  | 'launch_pkg'
+  | 'audio_source'
+  | 'route_home'
+  | 'park_save'
+  | 'park_time'
+  | 'obd_report'
+  | 'backup_now'
+  | 'external_out'
   | 'play_media'
   | 'pause_media'
   | 'set_theme_dark'
@@ -609,6 +632,7 @@ export type AutomationActionType =
   | 'dim_extras';
 
 export interface AutomationAction {
+  parameter?: string;
   type: AutomationActionType;
   value?: number;
 }
@@ -618,6 +642,7 @@ export interface AutomationRule {
   name: string;
   enabled: boolean;
   trigger: AutomationTriggerType;
+  parameter?: string;
   triggerValue?: number;
   actions: AutomationAction[];
 }
@@ -850,6 +875,7 @@ export interface ObdDriftSample {
 }
 
 export interface ObdDiagnosticsState {
+  engineReport?:()=>string;
   demo: boolean;
   vin: string;
   mil: { on: boolean; n: number } | null;

@@ -36,12 +36,10 @@ export interface SystemTabProps {
 }
 
 export const SystemTab: React.FC<SystemTabProps> = ({
-  settings,
   maint,
   sys,
   launcherStatus,
   isNativeAndroid,
-  platformVendorBadge,
   onRequestDefaultLauncher,
   onUpdateSettings,
   demoTripActive = false,

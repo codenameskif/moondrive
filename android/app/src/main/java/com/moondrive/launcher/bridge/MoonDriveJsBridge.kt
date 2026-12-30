@@ -101,6 +101,34 @@ class MoonDriveJsBridge(
     private val tomTomCredential by lazy { TomTomCredentialStore(appContext) }
 
     @JavascriptInterface
+    fun configurePeripherals(): Boolean = runIfTrustedOnMain {
+        (activityProvider() as? com.moondrive.launcher.MainActivity)?.configurePeripherals()
+    }
+
+    @JavascriptInterface
+    fun sendAutomationEvent(pkg:String?, name:String?):Boolean =
+        isCallerTrusted() && com.moondrive.launcher.HardwareHub.signal(appContext,pkg.orEmpty(),name.orEmpty())
+
+    @JavascriptInterface
+    fun takeNavigation(): String = if (isCallerTrusted()) com.moondrive.launcher.ConnectedNav.take() else ""
+
+    @JavascriptInterface
+    fun externalGuidance(): String = if (isCallerTrusted()) com.moondrive.launcher.ConnectedNav.current() else "[]"
+
+    @JavascriptInterface
+    fun chooseRoute(id: Int, labels: String): Boolean = runIfTrustedOnMain {
+        val host = activityProvider() ?: return@runIfTrustedOnMain
+        if (!host.isFinishing && !host.isDestroyed && labels.length <= 4096) {
+            val rows = runCatching { org.json.JSONArray(labels) }.getOrNull() ?: return@runIfTrustedOnMain
+            val items = Array(minOf(rows.length(), 6)) { rows.optString(it).take(300) }
+            android.app.AlertDialog.Builder(host).setTitle("MoonDrive")
+                .setItems(items) { _, index ->
+                    eventDispatcher.dispatch("moondrive:choice", org.json.JSONObject().put("id", id).put("index", index))
+                }.setNegativeButton(android.R.string.cancel, null).show()
+        }
+    }
+
+    @JavascriptInterface
     fun pickNativeMusic(source: String?): Boolean {
         val selected = source ?: return false
         if (selected != "local" && selected != "usb") return false

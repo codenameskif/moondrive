@@ -175,6 +175,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var webView: WebView
+    private var hardwareHub: HardwareHub? = null
+    fun configurePeripherals() { hardwareHub?.configure() }
     private lateinit var eventDispatcher: NativeEventDispatcher
     private lateinit var systemEventLog: SystemEventLog
     private lateinit var permissionManager: PermissionManager
@@ -523,6 +525,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) ConnectedNav.accept(intent)
         pendingMusicSource = savedInstanceState?.getString("pendingMusicSource")
 
         FakeHomeActivity.disable(this)
@@ -571,6 +574,7 @@ class MainActivity : AppCompatActivity() {
             trustedHost = TRUSTED_HOST,
             trustedPathPrefix = TRUSTED_PATH_PREFIX,
         )
+        hardwareHub = HardwareHub(this,eventDispatcher)
         systemEventLog = SystemEventLog(eventDispatcher).also {
             eventDispatcher.attachEventLog(it)
         }
@@ -841,6 +845,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        ConnectedNav.accept(intent)
+        if (coreReady && isTrustedOriginLoaded) eventDispatcher.dispatch("moondrive:incoming", JSONObject())
         setIntent(intent)
         if (!coreReady || recoveryView != null) return
         if (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Intent.ACTION_MAIN) {
@@ -880,6 +886,7 @@ class MainActivity : AppCompatActivity() {
         val changed = automotiveLifecycle.update(hostResumed, screen, sleeping, reason)
         if (!changed && !force) return
         val active = automotiveLifecycle.active && recoveryView == null && !webViewDestroyed
+        hardwareHub?.setActive(active)
         if (uiReady && !webViewDestroyed) {
             eventDispatcher.dispatch("moondrive:lifecycle", JSONObject().put("foreground", active).put("reason", reason))
         }
@@ -1023,6 +1030,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        hardwareHub?.close()
         mainUiHandler.removeCallbacks(heartbeatCheck)
         mainUiHandler.removeCallbacks(startupTimeout)
         recoveryView?.dispose()
@@ -1956,6 +1964,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 updateTrustedOriginState(url, view)
                 if (isTrustedOriginLoaded) {
+                    eventDispatcher.dispatch("moondrive:incoming", JSONObject())
                     // Event queue remains gated until notifyUiReady.
                     pushPermissionsSync()
                     pushHardwareStateSync()

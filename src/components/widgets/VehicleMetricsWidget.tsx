@@ -307,7 +307,7 @@ export const VehicleMetricsWidget = React.memo<VehicleMetricsWidgetProps>(({
  const resolveMetric = (key: VehicleMetricKey): ResolvedMetricValue => {
  const vals = obdState?.values ?? {};
  const fuelPct = finiteNum(telemetry.fuelLevelPct) ?? finiteNum(vals.fuel);
- const cons = finiteNum(vals.cons);
+ const cons = finiteNum(vals.recentCons) ?? finiteNum(vals.cons);
 
  switch (key) {
  case 'range': {
@@ -501,8 +501,8 @@ export const VehicleMetricsWidget = React.memo<VehicleMetricsWidgetProps>(({
           : isColumn
             ? 'p-3.5 gap-2.5'
             : isExpandedStyle
-              ? 'min-h-[172px] md:min-h-0 p-3 gap-2'
-              : 'min-h-[144px] md:min-h-0 p-2.5 gap-1.5'
+              ? 'min-h-[172px] md:min-h-0 p-3.5 lg:p-4 gap-2'
+              : 'min-h-[144px] md:min-h-0 p-3 lg:p-3.5 gap-1.5'
       }`}
  >
  {(isFull || isColumn) && (

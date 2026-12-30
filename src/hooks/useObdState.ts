@@ -1,3 +1,6 @@
+import {EngineIntel} from '../utils/engineIntel';
+import type {UseVehicleBridgeOptions} from './useObdAlerts';
+import {useEffect,useMemo} from 'react';
 import { mergeFreshSamples } from '../utils/roadReadyDiagnostics';
 import { useCallback, useRef, useState } from 'react';
 import { EMPTY_TELEMETRY, INITIAL_CAN_STATUS, INITIAL_TPMS_STATUS } from '../data/defaults';
@@ -196,6 +199,7 @@ export function mergeObdMinMax(
 }
 
 export interface UseObdStateDeps {
+  optionsRef?:{current:UseVehicleBridgeOptions};
   isDemoActive: () => boolean;
   hasActiveTransport: () => boolean;
   evaluateThresholdAlerts: (samples: Record<string, number | null>) => void;
@@ -207,6 +211,7 @@ export interface UseObdStateDeps {
 }
 
 export function useObdState({
+  optionsRef,
   isDemoActive,
   hasActiveTransport,
   evaluateThresholdAlerts,
@@ -229,6 +234,15 @@ export function useObdState({
   const tripTrackerRef = useRef<TripTrackerState>(createInitialTripTracker());
   const lastTelemetryPersistRef = useRef<number>(0);
 
+  const vehicle=optionsRef?.current.engineName??'';
+  const engine=useMemo(()=>new EngineIntel(vehicle),[vehicle]);
+  const diesel=useRef(false);
+  diesel.current=obdState.readiness?.diesel===true;
+  useEffect(()=>{
+    const flush=()=>engine.save();
+    window.addEventListener('pagehide',flush);
+    return ()=>{window.removeEventListener('pagehide',flush);flush()};
+  },[engine]);
   const appendLog = useCallback((kind: ObdLogEntry['kind'], msg: string, src: ObdLogEntry['src'] = 'app') => {
     setObdState((prev) => {
       const nextLog = [...prev.log, { t: Date.now(), kind, src, msg }].slice(-250);
@@ -257,6 +271,21 @@ export function useObdState({
         tripTrackerRef.current.lastConsL100 = samples.cons;tripTrackerRef.current.lastConsAt=sampleTime;
       }
 
+      if(!isDemoActive()){
+        const extra=engine.observe(samples,sampleTime,optionsRef?.current.fuelPrice??0,optionsRef?.current.customPids,diesel.current);
+        samples={...samples,...extra};
+        if(samples.spd!=null){
+          const tracker=tripTrackerRef.current;
+          tracker.lastFuelRateLh=extra.estimatedRate??undefined;
+          tracker.lastFuelRateAt=sampleTime;
+          tracker.lastMafGs=null;
+          if(extra.estimatedRate!=null){
+            samples.cons=samples.spd>=5?extra.estimatedRate*100/samples.spd:null;
+            tracker.lastConsL100=null;
+          }
+          if(extra.cons===null&&extra.estimatedRate==null){samples.cons=null;tracker.lastConsL100=null}
+        }
+      }
       const nowMs = Date.now();
       const minIntervalMs = isDemoActive() ? 1200 : 5000;
       const { nextValues, nextHistory, nextDriftHistory } = mergeObdSampleBuffers({
@@ -276,6 +305,7 @@ export function useObdState({
 
       setObdState((prev) => ({
         ...prev,
+        engineReport:()=>engine.report(),
         values: nextValues,
         history: nextHistory,
         driftHistory: nextDriftHistory,
@@ -303,7 +333,7 @@ export function useObdState({
         }
       }
     },
-    [evaluateDriftAlerts, evaluateThresholdAlerts, hasActiveTransport, isDemoActive],
+    [engine, optionsRef,evaluateDriftAlerts, evaluateThresholdAlerts, hasActiveTransport, isDemoActive],
   );
 
   const mergeTelemetry = useCallback(
@@ -378,6 +408,7 @@ export function useObdState({
   }, []);
 
   const resetSessionState = useCallback(() => {
+    engine.reset();
     tripTrackerRef.current = createInitialTripTracker();
     setCanStatus((prev) => ({
       ...INITIAL_CAN_STATUS,
@@ -406,7 +437,7 @@ export function useObdState({
       ...createInitialObdState(),
       showPoll: prev.showPoll,
     }));
-  }, []);
+  }, [engine]);
 
   const resetTrip = useCallback(() => {
     tripTrackerRef.current = createInitialTripTracker();
@@ -445,6 +476,7 @@ export function useObdState({
     tpmsStatusRef,
     obdState,
     setObdState,
+    engine,
     appendLog,
     recordSamples,
     mergeTelemetry,

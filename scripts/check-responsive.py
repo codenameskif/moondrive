@@ -56,9 +56,15 @@ def serve_bundle():
         httpd.server_close()
         thread.join()
 
-def rect(locator):
+def rect(locator, *, remount=False):
     expect(locator).to_be_visible(timeout=10000)
     result = locator.bounding_box()
+    # A responsive widget can remount between the visibility check and measurement.
+    # Retry only an empty measurement, never failed bounds or overlap assertions.
+    if remount and (not result or not result["width"] or not result["height"]):
+        locator.evaluate("e => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",timeout=3000)
+        expect(locator).to_be_visible(timeout=3000)
+        result = locator.bounding_box()
     assert result and result["width"] > 0 and result["height"] > 0, f"Zero-size element: {locator}"
     return result
 
@@ -471,11 +477,21 @@ def check_taxi_widget_fit(page, tr):
     inside(rect(clock),rect(clock_slot),"taxi clock")
     inside(rect(clock.locator('.clock-weather-hours')),rect(clock),"taxi hours")
     inside(rect(clock.locator('.clock-weather-seconds')),rect(clock),"taxi seconds")
-    separate(rect(clock),rect(body),"clock/forecast")
-    before=rect(clock)
+    separate(rect(clock),rect(body,remount=True),"clock/forecast")
+    # Async status content can move the entire widget on narrow screens.
+    # Measure both boxes in one frame and check the fixed row within its slot.
+    def clock_offset():
+        return clock.evaluate("""e => {
+            const slot=e.closest('[data-widget-slot]').getBoundingClientRect();
+            const c=e.getBoundingClientRect();
+            return c.top-slot.top;
+        }""")
+    before=clock_offset()
     body.evaluate("e => e.scrollTop=e.scrollHeight")
-    after=rect(clock)
-    assert abs(before["y"]-after["y"])<=1, "Scrolling forecast moved/clipped the clock"
+    after=clock_offset()
+    assert abs(before-after)<=1, f"Scrolling forecast moved/clipped the clock: {before} -> {after}"
+    inside(rect(clock),rect(clock_slot),"taxi clock after scrolling")
+    separate(rect(clock),rect(body,remount=True),"clock/forecast after scrolling")
     speed=taxi.locator('[data-taxi-speed-card]')
     readout=speed.locator('[data-taxi-speed-readout]')
     metrics=speed.locator('[data-taxi-speed-metrics]')

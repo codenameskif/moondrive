@@ -38,10 +38,8 @@ export interface SafeTabProps {
 }
 
 export const SafeTab: React.FC<SafeTabProps> = ({
-  settings,
   safety,
   obdEvents,
-  headUnitPlatform,
   editingThreshold,
   setEditingThreshold,
   confirmAction,

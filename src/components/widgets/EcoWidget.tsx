@@ -222,7 +222,7 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  }}
  title={t('Сбросить эко-рейтинг')}
  aria-label={t('Сбросить эко-рейтинг')}
- className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white car-transition cursor-pointer"
+ className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-900/[0.06] dark:hover:bg-white/[0.08] car-transition cursor-pointer"
  >
  <RotateCcw className="w-3.5 h-3.5"/>
  </button>
@@ -242,10 +242,10 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  >
  {/* Hero score row */}
  <div
- className={`flex items-center min-w-0 ${
+ className={`flex min-w-0 ${
  isColumn
- ? 'flex-1 flex-col justify-center text-center gap-2.5'
- : 'flex-1 justify-between gap-3'
+ ? 'flex-1 flex-col items-center justify-center text-center gap-2.5'
+ : 'flex-1 flex-col items-stretch justify-between gap-1.5'
  }`}
  >
  {isColumn ? (
@@ -291,22 +291,32 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  </svg>
  </>
  ) : (
- <div className="flex items-center gap-3.5 min-w-0 w-full">
- <div className="flex items-center gap-2 shrink-0">
+ <>
+ <div className="flex-1 min-h-0 flex items-center justify-between gap-3.5 min-w-0 w-full">
+ <div className="flex items-center gap-2.5 shrink-0">
  <span
- className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${tone.badgeBg} ${tone.labelColor}`}
+ className={`rounded-full flex items-center justify-center shrink-0 ${
+ isExpandedStyle ? 'w-10 h-10' : 'w-9 h-9'
+ } ${tone.badgeBg} ${tone.labelColor}`}
  >
- <Leaf className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+ <Leaf
+ className={isExpandedStyle ? 'w-[18px] h-[18px] shrink-0' : 'w-4 h-4 shrink-0'}
+ strokeWidth={2.2}
+ />
  </span>
  <span
  className={`font-mono-tabular font-bold leading-none tracking-tight text-zinc-900 dark:text-white ${
- isExpandedStyle ? 'text-[58px]' : 'text-[52px]'
+ isExpandedStyle ? 'text-[52px] lg:text-[56px]' : 'text-[46px] lg:text-[52px]'
  }`}
  >
  {clampedScore}
  </span>
  </div>
- <div className="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
+ <div
+ className={`min-w-0 flex-1 flex flex-col justify-center ${
+ isExpandedStyle ? 'gap-1.5' : 'gap-1'
+ }`}
+ >
  <div className="flex items-center justify-between gap-2 text-xs leading-[1.28] text-zinc-700 dark:text-zinc-200">
  <span className="truncate">{t('Разгон')}</span>
  <span className="font-mono-tabular font-semibold shrink-0">{summary.accelSmoothPct}%</span>
@@ -315,11 +325,12 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  <span className="truncate">{t('Торможение')}</span>
  <span className="font-mono-tabular font-semibold shrink-0">{summary.brakeSmoothPct}%</span>
  </div>
- <div className="text-[11px] leading-[1.28] text-zinc-500 dark:text-zinc-300/85 line-clamp-2 mt-0.5">
+ </div>
+ </div>
+ <p className="w-full text-[11px] leading-[1.3] text-zinc-500 dark:text-zinc-300/85 line-clamp-2 text-left shrink-0">
  {tipText}
- </div>
- </div>
- </div>
+ </p>
+ </>
  )}
  </div>
 
@@ -440,7 +451,7 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  </span>
  <div className="relative flex-1 h-2 rounded-full eco-spectrum-bar min-w-[40px]">
  <span
- className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.45)] ${
+ className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white border border-black/15 dark:border-transparent shadow-[0_1px_4px_rgba(0,0,0,0.4)] ${
  reduceMotion ? '' : 'transition-all duration-300'
  }`}
  style={{ left: `${clampedScore}%` }}

@@ -13,6 +13,7 @@ import { analyzeTelemetryDrift } from '../utils/obdSmartDiagnostics';
 import { playObdAlertBeep } from '../utils/soundAlert';
 
 export interface UseVehicleBridgeOptions {
+  engineName?:string; fuelPrice?:number;
   customPids?: CustomPidDef[];
   tempUnit?: TempUnit;
   thresholds?: SafetySettings['obdThresholds'];

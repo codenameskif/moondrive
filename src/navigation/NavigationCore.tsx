@@ -1,3 +1,4 @@
+import { useIncomingRoute } from "./connected";
 import { playRoadHazardOnce } from '../utils/soundAlert';
 import { measuredVisualAnchor, mayRefreshTraffic, trafficRefreshUsable, type VisualAnchor } from './precisionDrive';
 import { validDeviationObservation } from './experienceRouting';
@@ -92,6 +93,15 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
     targetRef.current = next;
     setTarget(next);
   }, []);
+  useEffect(()=>{
+    const home=(e:Event)=>setDestination((e as CustomEvent).detail);
+    window.addEventListener('moondrive:home-route',home);
+    return ()=>window.removeEventListener('moondrive:home-route',home);
+  },[setDestination]);
+  useEffect(()=>{
+    window.dispatchEvent(new CustomEvent('moondrive:guidance-active',{detail:Boolean(destination && routes[selectedRouteIndex])}));
+  },[Boolean(destination && routes[selectedRouteIndex])]);
+  useIncomingRoute(foreground, originRef, setDestination);
   const activeRoute = routes[selectedRouteIndex] ?? routes[0] ?? null;
   const targetKey = destination ? JSON.stringify([destination.lat,destination.lng,destination.waypoints,destination.avoid]) : '';
   const hasOrigin = origin !== null;

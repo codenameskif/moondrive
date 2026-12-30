@@ -29,6 +29,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
   const alerts = useObdAlerts(optionsRef);
 
   const state = useObdState({
+    optionsRef,
     isDemoActive,
     hasActiveTransport,
     evaluateThresholdAlerts: alerts.evaluateThresholdAlerts,
@@ -45,6 +46,7 @@ export function useVehicleBridge(options: UseVehicleBridgeOptions = {}) {
 
   return {
     telemetry: state.telemetry,
+    usbLog: state.appendLog,
     canStatus: state.canStatus,
     tpmsStatus: state.tpmsStatus,
     obdState: state.obdState,

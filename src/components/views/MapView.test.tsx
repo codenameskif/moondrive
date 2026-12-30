@@ -344,7 +344,7 @@ describe('MapView', () => {
       savedAt:Date.now(),selectedRouteIndex:0,route:{coords,distanceMeters:585,durationMillis:70000,nextManeuver:turn,
         steps:[{type:'depart',label:'Старт',streetName:'',distanceMeters:334,cumDistanceM:0},turn,
           {type:'arrive',label:'Финиш',streetName:'',distanceMeters:0,cumDistanceM:585}]} }));
-    const {container}=render(<MapView isDark={false} gps={{...baseGps,headingDeg:0}} telemetry={baseTelemetry}
+    render(<MapView isDark={false} gps={{...baseGps,headingDeg:0}} telemetry={baseTelemetry}
       osmRoadInfo={baseOsm} language="ru" quickMapApp="yandex" />);
     const card=screen.getByTestId('route-guidance-card');
     expect(card.textContent).toContain('Поверните направо');

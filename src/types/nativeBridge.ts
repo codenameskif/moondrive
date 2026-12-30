@@ -546,6 +546,11 @@ export interface NativeAppUpdateState {
 }
 
 export interface MoonDriveNativeBridge {
+  configurePeripherals?:()=>boolean;
+  sendAutomationEvent?:(pkg:string,name:string)=>boolean;
+  takeNavigation?:()=>string;
+  externalGuidance?:()=>string;
+  chooseRoute?:(id:number,labels:string)=>boolean;
   pickNativeMusic?: (source: 'local'|'usb') => boolean;
   getNativeMusicPage?: (offset: number, size: number) => string;
   getNativeMusicState?: () => string;

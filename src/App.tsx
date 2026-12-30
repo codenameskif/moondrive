@@ -1,3 +1,6 @@
+import {performAutomation} from './utils/automationActions';
+import {loadActiveRouteDestination as storedNavigation} from './utils/mapNavigation';
+import {useHardwareHub} from "./hooks/useHardwareHub";
 import { ModuleRecovery } from './components/ModuleRecovery';
 import { useIntelligentJournal } from './hooks/useIntelligentJournal';
 import { NavigationProvider } from './navigation/NavigationCore';
@@ -174,7 +177,7 @@ function MoonDriveAppShell() {
   const EffectiveMapView=runtime.vectorFullMap?MapView:MapRuntimeFallback;
 
   const {
-    telemetry,
+    telemetry: baseTelemetry, usbLog,
     canStatus,
     tpmsStatus,
     obdState,
@@ -219,6 +222,7 @@ function MoonDriveAppShell() {
     clearObdEvents,
   } = useVehicleBridge({
     customPids: profile.customPids,
+    engineName: profile.vehicleName, fuelPrice: profile.maintenanceSettings.fuelPrice,
     tempUnit: profile.mapWeatherSettings.tempUnit,
     thresholds: profile.safetySettings.obdThresholds,
     obdAlertsEnabled: profile.safetySettings.obdAlertsEnabled,
@@ -226,7 +230,7 @@ function MoonDriveAppShell() {
 
   const {
     network,
-    gps,
+    gps: builtInGps,
     savedBtDevices,
     androidPairedDevices,
     connectedBtDevices,
@@ -275,6 +279,7 @@ function MoonDriveAppShell() {
     now,
   );
 
+  const {gps,telemetry,storage:usbStorage}=useHardwareHub(baseTelemetry,builtInGps,!obdState.demo,profile.hardwareModules.gpsEnabled,usbLog);
   const { demoTripActive, demoGps, toggleDemoTrip } = useDemoTrip({
     canStatus,
     telemetrySpeedKmh: telemetry.speedKmh,
@@ -305,7 +310,7 @@ function MoonDriveAppShell() {
   const weatherState = useWeather(correctedGps, network.online && !profile.hardwareModules.airplaneMode, runtime.foreground && !displayOff && !powerOff && !rebooting);
 
   useVehicleBusSync({
-    telemetry,
+    telemetry:baseTelemetry,
     canStatus,
     obdState,
     tpmsStatus,
@@ -482,8 +487,21 @@ function MoonDriveAppShell() {
   });
   latestEffectiveBrightnessRef.current = effectiveBrightness;
 
+  const [routeRunning,setRouteRunning]=useState(()=>Boolean(storedNavigation()?.route));
+  useEffect(()=>{
+    const listener=(e:Event)=>setRouteRunning((e as CustomEvent).detail===true);
+    window.addEventListener('moondrive:guidance-active',listener);
+    return ()=>window.removeEventListener('moondrive:guidance-active',listener);
+  },[]);
   const automationSensors = useMemo(
     () => ({
+      devices:connectedBtDevices.flatMap(d=>[d.name,d.address??'',d.id]),
+      ssid:wifiState?.connected?wifiState.ssid?.replace(/^"|"$/g,''):wifiState?'':null,
+      storage:usbStorage,route:routeRunning,position:demoTripActive?undefined:correctedGps,
+      acc:headUnitPlatform?.accSource?headUnitPlatform.accPowered:null,
+      rpm:canStatus.connected&&!obdState.demo?telemetry.rpm:null,
+      fuel:canStatus.connected&&!obdState.demo?telemetry.fuelLevelPct:null,
+      codes:canStatus.connected&&!obdState.demo?(obdState.dtc?[...obdState.dtc.st,...obdState.dtc.pe,...obdState.dtc.pm]:canStatus.dtcCodes):null,
       btConnected: connectedBtDevices.length > 0,
       headlightsOn,
       speedKmh: liveSpeedKmh,
@@ -495,7 +513,7 @@ function MoonDriveAppShell() {
     [
       audio.isPlaying,
       canStatus.connected,
-      connectedBtDevices.length,
+      connectedBtDevices,wifiState,usbStorage,routeRunning,correctedGps,demoTripActive,headUnitPlatform,canStatus,obdState.demo,obdState.dtc,telemetry.rpm,telemetry.fuelLevelPct,
       headlightsOn,
       isDark,
       liveSpeedKmh,
@@ -505,6 +523,7 @@ function MoonDriveAppShell() {
   );
 
   const automation = useAutomationEngine({
+    perform:action=>performAutomation(action,{gps:correctedGps,profile,obd:obdState,adapter:canStatus.adapterName,source:audio.setActiveSource,openMap:()=>setActiveScreen('map')}),
     settings: profile.automationSettings,
     sensors: automationSensors,
     updateProfile,
@@ -904,6 +923,7 @@ function MoonDriveAppShell() {
     setExpandedWidget(null);
     setActiveScreen('map');
   }, []);
+  useEffect(()=>{window.addEventListener("moondrive:open-route", handleOpenMapsFromApps);return ()=>window.removeEventListener("moondrive:open-route",handleOpenMapsFromApps)},[handleOpenMapsFromApps]);
   const handleHomeLaunchIntroDone = useCallback(() => setHomeLaunchIntroDone(true), []);
   const handleConfigureQuickLaunch = useCallback((target: 'navi' | 'media') => {
     setSettingsCategory(target === 'media' ? 'media' : 'wx');

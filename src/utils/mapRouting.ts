@@ -135,14 +135,6 @@ function buildSearchBbox(lat: number, lon: number, radiusDegLat: number): [numbe
   ];
 }
 
-function sortPlacesByDistance(items: MapPlaceResult[], lat: number, lon: number): MapPlaceResult[] {
-  return [...items].sort(
-    (a, b) =>
-      haversineDistanceMeters(lat, lon, a.lat, a.lng) -
-      haversineDistanceMeters(lat, lon, b.lat, b.lng),
-  );
-}
-
 const PLACE_CACHE_KEY = 'moondrive:navigation-places:v1';
 function readPlaceCache(): MapPlaceResult[] {
   try { const values=JSON.parse(localStorage.getItem(PLACE_CACHE_KEY) || '[]'); return Array.isArray(values) ? values.filter(p=>typeof p?.name==='string' && (p.address===undefined||typeof p.address==='string') && Number.isFinite(p.lat)&&Math.abs(p.lat)<=90&&Number.isFinite(p.lng)&&Math.abs(p.lng)<=180).slice(0,300) : []; } catch { return []; }

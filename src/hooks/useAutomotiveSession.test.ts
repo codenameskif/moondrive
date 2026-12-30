@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ActiveScreen } from '../types/launcher';
-import { AUTOMOTIVE_SESSION_KEY, readSessionScreen } from '../utils/automotiveCore';
+import { readSessionScreen } from '../utils/automotiveCore';
 import { useAutomotiveSession } from './useAutomotiveSession';
 
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();localStorage.clear();});

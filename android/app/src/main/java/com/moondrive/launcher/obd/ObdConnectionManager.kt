@@ -473,7 +473,7 @@ class ObdConnectionManager(
         // 1. Attached USB OTG Serial devices
         val usbManager = appContext.getSystemService(Context.USB_SERVICE) as? UsbManager
         usbManager?.deviceList?.values?.forEach { dev ->
-            if (findSerialInterface(dev) != null) {
+            if (!com.moondrive.launcher.HardwareHub.reserved(appContext,dev) && findSerialInterface(dev) != null) {
                 val product = dev.productName ?: "USB OBD-II (${"%04X:%04X".format(dev.vendorId, dev.productId)})"
                 list.put(
                     JSONObject().apply {
@@ -1479,6 +1479,10 @@ class ObdConnectionManager(
         if (!currentConnection(epoch)) { rejectStaleConnection("connectObd:usb-serial", requestId); return }
         disconnectInternal(emitEvent = false)
         val usbManager = appContext.getSystemService(Context.USB_SERVICE) as? UsbManager
+        if (com.moondrive.launcher.HardwareHub.reserved(appContext,device)) {
+            rejectStaleConnection("connectObd:usb-serial", requestId)
+            return
+        }
         val devLabel = device.productName ?: "USB ELM327 (${device.deviceName})"
         if (usbManager == null) {
             val res = BridgeResult.unavailable(
@@ -1848,6 +1852,7 @@ class ObdConnectionManager(
                     "oil" -> queryPid("015C", "oil", "415C") { b -> b.getOrNull(0)?.let { it - 40.0 } }
                     "stft" -> queryPid("0106", "stft", "4106") { b -> b.getOrNull(0)?.let { ((it-128.0)*100.0)/128.0 } }
                     "ltft" -> queryPid("0107", "ltft", "4107") { b -> b.getOrNull(0)?.let { ((it-128.0)*100.0)/128.0 } }
+                    "baro" -> queryPid("0133", "baro", "4133") { b -> b.getOrNull(0)?.toDouble() }
                     "map" -> queryPid("010B", "map", "410B") { b -> b.getOrNull(0)?.toDouble() }
                     "fuelRate" -> queryPid("015E", "fuelRate", "415E") { b -> if (b.size >= 2) (b[0]*256+b[1])*0.05 else null }
                     "maf" -> queryPid("0110", "maf", "4110") { b ->
@@ -2094,13 +2099,12 @@ class ObdConnectionManager(
     }
 
     private fun findUsbTarget(usbManager: UsbManager, addressOrPort: String?): UsbDevice? {
-        val devices = usbManager.deviceList.values
+        val devices = usbManager.deviceList.values.filterNot { com.moondrive.launcher.HardwareHub.reserved(appContext,it) }
         val key = addressOrPort?.trim().orEmpty()
         if (key.isNotEmpty() && key != "auto") {
-            devices.firstOrNull { it.deviceName == key }?.let { return it }
+            return devices.firstOrNull { it.deviceName == key }
         }
-        return devices.firstOrNull { findSerialInterface(it) != null && isObdUsbBridge(it.vendorId) }
-            ?: devices.firstOrNull { findSerialInterface(it) != null }
+        return devices.firstOrNull { findSerialInterface(it) != null && isObdUsbBridge(it.vendorId) && it.vendorId != 0x2341 }
     }
 
     @SuppressLint("MissingPermission")
@@ -2861,6 +2865,7 @@ class ObdConnectionManager(
             if (closed.get()) {
                 return ElmCommandOutcome.Disconnected("USB Serial соединение закрыто", "USB_DISCONNECTED")
             }
+            if (com.moondrive.launcher.HardwareHub.reserved(appContext,device)) return ElmCommandOutcome.Disconnected("USB RX", "USB_DISCONNECTED")
             val c = conn ?: return ElmCommandOutcome.Disconnected("USB connection closed", "USB_DISCONNECTED")
             val out = outEp ?: return ElmCommandOutcome.Disconnected("USB OUT endpoint null", "USB_DISCONNECTED")
             val input = inEp ?: return ElmCommandOutcome.Disconnected("USB IN endpoint null", "USB_DISCONNECTED")

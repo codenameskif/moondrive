@@ -1,5 +1,6 @@
 package com.moondrive.launcher.media
 
+import com.moondrive.launcher.ConnectedNav
 import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -11,8 +12,12 @@ import android.service.notification.StatusBarNotification
  */
 class MoonDriveMediaListenerService : NotificationListenerService() {
 
+    override fun onDestroy() { ConnectedNav.clear(); super.onDestroy() }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
+        ConnectedNav.clear()
+        runCatching { activeNotifications?.sortedBy { it.postTime }?.forEach { ConnectedNav.update(it) } }
         NativeMediaControllerRegistry.onListenerConnected(
             applicationContext,
             ComponentName(this, MoonDriveMediaListenerService::class.java),
@@ -20,16 +25,19 @@ class MoonDriveMediaListenerService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        ConnectedNav.clear()
         super.onListenerDisconnected()
         NativeMediaControllerRegistry.onListenerDisconnected()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        ConnectedNav.update(sbn)
         // MediaSession callbacks drive metadata updates; refresh session bindings lazily if needed
         NativeMediaControllerRegistry.refreshIfBound()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        ConnectedNav.update(sbn, true)
         NativeMediaControllerRegistry.refreshIfBound()
     }
 }

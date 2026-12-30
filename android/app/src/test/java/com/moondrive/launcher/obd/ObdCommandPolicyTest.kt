@@ -43,6 +43,7 @@ class ObdCommandPolicyTest {
     fun `allows read services 01 02 03 07 09 0A 19 21 22 and clear DTC 04`() {
         val allowedServices = listOf(
             "0100",
+            "0600", "06A2",
             "01 0C",
             "0123",
             "020200",
@@ -91,6 +92,7 @@ class ObdCommandPolicyTest {
             "0100\t03",
             "0100;2701",
             "1003",
+            "06", "062100",
             "1101",
             "2701",
             "2EF190",

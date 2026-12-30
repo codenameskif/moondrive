@@ -70,6 +70,19 @@ export const OBD_PIDS: ObdPidDef[] = [
   PD('oilp', 'Давление масла', 'бар', null, 0, null, 6.5, 2, { fast: true }),
   PD('rt', 'Время работы двигателя', 'мин', '1F', 2, (b) => (b[0] * 256 + b[1]) / 60, 60, 0, { slow: true }),
   PD('odo', 'Пробег по ЭБУ', 'км', 'A6', 4, (b) => (((b[0] * 256 + b[1]) * 256 + b[2]) * 256 + b[3]) / 10, 999999, 0, { slow: true }),
+  PD('fuelRate','Расход по ЭБУ','L/h','5E',2,b=>(256*b[0]+b[1])*.05,100,2,{slow:true}),
+  PD('boost', 'Наддув', 'kPa', null, 0, null, 1000, 2, { calc: true }),
+  PD('boostPeak', 'Пиковый наддув', 'kPa', null, 0, null, 1000, 2, { calc: true }),
+  PD('underboost', 'Низкий наддув (оценка)', '', null, 0, null, 1000, 0, { calc: true }),
+  PD('gear', 'Передача (оценка)', '', null, 0, null, 1000, 0, { calc: true }),
+  PD('estimatedRate', 'Расход в час', 'L/h', null, 0, null, 1000, 2, { calc: true }),
+  PD('idleL', 'Холостой ход (сумма)', 'L', null, 0, null, 1000, 2, { calc: true }),
+  PD('costKm', 'Стоимость километра', '¤/km', null, 0, null, 1000, 2, { calc: true }),
+  PD('recentCons', 'Расход за последние поездки', 'L/100km', null, 0, null, 1000, 2, { calc: true }),
+  PD('soot', 'Заполнение DPF', '%', null, 0, null, 1000, 2, { calc: true }),
+  PD('regen', 'Регенерация DPF', '', null, 0, null, 1000, 0, { calc: true }),
+  PD('dpfDelta', 'Перепад давления DPF', 'kPa', null, 0, null, 1000, 2, { calc: true }),
+  PD('egt', 'Температура выхлопа', '°C', null, 0, null, 1000, 2, { calc: true, isTemp: true }),
   PD('cons', 'Мгновенный расход', 'л/100км', null, 0, null, 25, 1, { calc: true }),
 ];
 
@@ -490,6 +503,7 @@ const ALLOWED_OBD_AT_REGEX = /^AT[A-Z0-9@]{1,14}$/;
 const ALLOWED_OBD_HEADER_AT_REGEX = /^AT(?:FC)?SH(?:[0-9A-F]{3}|[0-9A-F]{6}|[0-9A-F]{8})$/;
 
 const ALLOWED_OBD_RAW_PATTERNS = [
+  /^06[0-9A-F]{2}$/,
   /^01[0-9A-F]{2}$/,
   /^02[0-9A-F]{2,4}$/,
   /^03$/,
@@ -863,5 +877,6 @@ export function exportObdReport(
       `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())} [${x.kind}] ${x.msg}`,
     );
   });
+  if(obd.engineReport&&!obd.demo)lines.push(obd.engineReport());
   return lines.join('\n');
 }

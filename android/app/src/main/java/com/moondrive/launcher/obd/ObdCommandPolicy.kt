@@ -14,6 +14,7 @@ object ObdCommandPolicy {
         Regex("^02[0-9A-F]{2,4}$"),
         Regex("^03$"),
         Regex("^04$"),
+        Regex("^06[0-9A-F]{2}$"),
         Regex("^07$"),
         Regex("^09[0-9A-F]{2}$"),
         Regex("^0A$"),

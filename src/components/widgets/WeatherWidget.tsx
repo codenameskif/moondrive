@@ -269,7 +269,7 @@ export const WeatherWidget = React.memo<WeatherWidgetProps>(({
  }}
  title={t('Обновить погоду')}
  aria-label={t('Обновить погоду')}
- className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white car-transition cursor-pointer"
+ className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-900/[0.06] dark:hover:bg-white/[0.08] car-transition cursor-pointer"
  >
  <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
  </button>
@@ -316,7 +316,7 @@ export const WeatherWidget = React.memo<WeatherWidgetProps>(({
  <div className="flex items-center gap-3.5 min-w-0">
  <div
  className={`font-mono-tabular font-bold leading-none tracking-tight text-zinc-900 dark:text-white shrink-0 ${
- isExpandedStyle ? 'text-[68px]' : 'text-[60px]'
+ isExpandedStyle ? 'text-[54px] lg:text-[62px]' : 'text-[48px] lg:text-[56px]'
  }`}
  >
  {tempDisplay}
@@ -391,7 +391,7 @@ export const WeatherWidget = React.memo<WeatherWidgetProps>(({
  </span>
  <div className="relative flex-1 h-2 rounded-full weather-spectrum-bar min-w-[40px]">
  <span
- className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.45)] transition-all duration-300"
+ className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white border border-black/15 dark:border-transparent shadow-[0_1px_4px_rgba(0,0,0,0.4)] transition-all duration-300"
  style={{ left: `${markerPct}%` }}
  />
  </div>

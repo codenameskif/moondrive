@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach,describe,it,expect } from 'vitest';
 import { estimateVisualPoint, measuredVisualAnchor, mayRefreshTraffic,trafficRefreshUsable } from '../navigation/precisionDrive';
-import { buildRouteCumulativeDistances, interpolatePointOnRoute, snapPositionToRoute, computeActiveGuidance } from './mapNavigation';
+import { buildRouteCumulativeDistances, snapPositionToRoute, computeActiveGuidance } from './mapNavigation';
 import type { MapRouteResult } from './mapRouting';
 import { haversineDistanceMeters } from './osmRoadData';
 import { createInitialObdState } from './obdDiagnostics';

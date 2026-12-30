@@ -71,6 +71,21 @@ const VALID_BACKGROUND_STYLES: BackgroundStyle[] = [
 ];
 const VALID_DOCK_POSITIONS: DockPosition[] = ['bottom', 'left', 'right'];
 const VALID_AUTOMATION_TRIGGERS: AutomationTriggerType[] = [
+  'bt_named',
+  'bt_left',
+  'wifi_named',
+  'usb_storage',
+  'engine_on',
+  'engine_off',
+  'acc_on',
+  'acc_off',
+  'route_on',
+  'route_off',
+  'zone_in',
+  'zone_out',
+  'fuel_low',
+  'dtc_new',
+  'external_in',
   'bt_connected',
   'bt_disconnected',
   'headlights_on',
@@ -83,6 +98,14 @@ const VALID_AUTOMATION_TRIGGERS: AutomationTriggerType[] = [
   'wifi_connected',
 ];
 const VALID_AUTOMATION_ACTIONS: AutomationActionType[] = [
+  'launch_pkg',
+  'audio_source',
+  'route_home',
+  'park_save',
+  'park_time',
+  'obd_report',
+  'backup_now',
+  'external_out',
   'play_media',
   'pause_media',
   'set_theme_dark',
@@ -1242,13 +1265,14 @@ export function sanitizeLauncherSettings(
                   if (a.type === 'set_volume') {
                     return { type: a.type, value: clampInt(a.value, 0, 100, 40) };
                   }
-                  return { type: a.type };
+                  return { type: a.type, ...(typeof a.parameter==='string'?{parameter:a.parameter.slice(0,160)}:{}) };
                 });
               return {
                 id: safeString(item.id, 48, `rule-${idx}-${Date.now()}`),
                 name: safeString(item.name, 64, t('Сценарий')),
                 enabled: Boolean(item.enabled),
                 trigger: item.trigger,
+                ...(typeof item.parameter==='string'?{parameter:item.parameter.slice(0,160)}:{}),
                 triggerValue:
                   item.trigger === 'speed_above' || item.trigger === 'speed_below'
                     ? clampInt(item.triggerValue, 5, 220, 15)

@@ -1,3 +1,6 @@
+import { sensorKey } from '../utils/engineIntel';
+import { extractCustomPidBytes,evalPidFormula } from '../utils/obdDiagnostics';
+import {isHostForeground} from './useHostForeground';
 import { freezeFrameBytes, freezeFrameCode } from '../utils/freezeFrame';
 import { useCallback, useEffect, useRef } from 'react';
 import { EMPTY_TELEMETRY, INITIAL_TPMS_STATUS } from '../data/defaults';
@@ -383,10 +386,35 @@ export function useObdTransport({
     } finally {if(dtcRequest.current===epoch)dtcRequest.current=null;}
   }, [appendLog, demoActiveRef, execObdCommand, readDtc, setObdState]);
 
+  // Only explicitly configured diagnostic reads, on the adapter's current header.
+  useEffect(()=>{
+    if(!state.canStatus?.connected || !optionsRef.current.customPids?.some(c=>c.enabled&&sensorKey(c.name)))return;
+    let busy=false,stopped=false,index=0;
+    const timer=window.setInterval(async()=>{
+      if(stopped||busy||demoActiveRef.current||transportRef.current||!isHostForeground()||!getNativeBridge()?.sendObdRawAsync)return;
+      const list=optionsRef.current.customPids?.filter(c=>c.enabled&&!c.header&&sensorKey(c.name)&&/^(?:01[0-9A-F]{2}|21[0-9A-F]{2}|22[0-9A-F]{4})$/i.test(c.cmd))??[];
+      if(!list.length)return;
+      const cp=list[index++%list.length],cmd=cp.cmd.toUpperCase();
+      busy=true;
+      try{
+        const raw=await execObdCommand(cmd,'poll');
+        const bytes=extractCustomPidBytes(raw,cmd);
+        if(!stopped&&bytes?.length)recordSamples({['custom:'+cp.id]:evalPidFormula(cp.formula,bytes)});
+      }finally{busy=false}
+    },4000);
+    return ()=>{stopped=true;window.clearInterval(timer)};
+  },[state.canStatus.connected,optionsRef.current.customPids,execObdCommand,recordSamples]);
+
   const sendRawObdCommand = useCallback(
     async (cmd: string): Promise<string> => {
       const trimmed = cmd.trim();
       if (!trimmed) return '';
+      if(/^(?:ENGINE|FILL|MD)\b/i.test(trimmed)){
+        if(demoActiveRef.current)return 'REJECTED';
+        const message=state.engine.command(trimmed);
+        appendLog('mark',message);
+        return message;
+      }
       const clean = normalizeObdRawCommand(trimmed);
       if (!clean || !isAllowedObdRawCommand(clean)) {
         appendLog('tx', trimmed.replace(/[\r\n]+/g, ' ').toUpperCase(), 'app');
@@ -398,6 +426,10 @@ export function useObdTransport({
         return 'REJECTED';
       }
       const res = await execObdCommand(clean, 'app');
+      if(clean.startsWith('06')&&!demoActiveRef.current){
+        for(const row of state.engine.record(res,clean.slice(2)))appendLog('mark',row);
+        setObdState(prev=>({...prev,engineReport:()=>state.engine.report()}));
+      }
       if (clean === '04') {
         if(obMsgs(res).some(msg=>msg.startsWith('44'))) await readDtc();
       } else if (clean === '0902') {
@@ -409,7 +441,7 @@ export function useObdTransport({
       }
       return res;
     },
-    [appendLog, execObdCommand, readDtc, setObdState],
+    [appendLog, execObdCommand, readDtc, setObdState,state.engine],
   );
 
   const nativeTransport = useObdNativeTransport({

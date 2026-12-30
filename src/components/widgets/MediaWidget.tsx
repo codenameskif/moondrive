@@ -600,13 +600,13 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
 
   const renderCompactPlayer = () => (
     <div className="vision-compact-player">
-      <div className="flex items-center justify-between gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-2 min-w-0 shrink-0 min-h-[24px]">
         <button
           type="button"
           onClick={handleOpenSourceApp}
           title={audioAppTitle}
           aria-label={audioAppTitle}
-          className="flex items-center gap-2 min-w-0 text-left text-zinc-700 dark:text-zinc-300 cursor-pointer car-transition"
+          className="flex items-center gap-2 min-w-0 text-left text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white cursor-pointer car-transition"
         >
           {nativeMediaApp?.iconDataUrl ? (
             <img
@@ -615,11 +615,11 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               className="w-5 h-5 rounded-full object-contain shrink-0 bg-white/90 p-0.5"
             />
           ) : (
-            <span className="w-5.5 h-5.5 rounded-full bg-zinc-100 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0">
-              <SourceAppIcon className="w-3.5 h-3.5" />
+            <span className="w-5 h-5 rounded-full bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0">
+              <SourceAppIcon className="w-3 h-3" />
             </span>
           )}
-          <span className="text-xs sm:text-[13px] font-semibold truncate">
+          <span className="text-xs font-semibold truncate">
             {t('Мультимедиа')}
           </span>
         </button>
@@ -680,7 +680,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               disabled={!canSkipTracks || isFm}
               onClick={onPrev}
               aria-label={t('Предыдущий трек')}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-900/[0.08] dark:hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
             >
               <SkipBack className="w-5 h-5 fill-current" />
             </button>
@@ -690,12 +690,12 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               disabled={!canTogglePlayback}
               onClick={onTogglePlay}
               aria-label={isPlaying ? t('Пауза') : t('Воспроизвести')}
-              className="vision-play w-10 h-10 rounded-full flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer shrink-0"
+              className="vision-play w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-40 car-transition cursor-pointer shrink-0"
             >
               {isPlaying ? (
-                <Pause className="w-7 h-7 fill-current" />
+                <Pause className="w-6 h-6 fill-current" />
               ) : (
-                <Play className="w-7 h-7 fill-current ml-0.5" />
+                <Play className="w-6 h-6 fill-current ml-0.5" />
               )}
             </button>
 
@@ -704,7 +704,7 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               disabled={!canSkipTracks || isFm}
               onClick={onNext}
               aria-label={t('Следующий трек')}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-900 dark:text-zinc-100 hover:bg-zinc-900/[0.08] dark:hover:bg-white/15 disabled:opacity-40 car-transition cursor-pointer"
             >
               <SkipForward className="w-5 h-5 fill-current" />
             </button>
@@ -716,9 +716,9 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
               onClick={handlePickFiles}
               title={t('Выбрать аудиофайлы')}
               aria-label={t('Выбрать аудиофайлы')}
-              className="w-9 h-9 -mr-1 rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:text-zinc-100 hover:bg-white/15 active:scale-[0.95] car-transition cursor-pointer shrink-0"
+              className="absolute right-0 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-900/[0.08] dark:hover:bg-white/15 active:scale-[0.95] car-transition cursor-pointer shrink-0"
             >
-              <CirclePlus className="w-5.5 h-5.5" />
+              <CirclePlus className="w-5 h-5" />
             </button>
           )}
         </div>
@@ -743,16 +743,16 @@ export const MediaWidget = React.memo<MediaWidgetProps>(({
       data-vision-media={size}
       className={`md-card relative flex flex-col justify-between h-full min-h-0 overflow-hidden ${
         size !== 'full' ? 'border-transparent!' : ''
-      } ${isExpandedStyle ? 'gap-2.5' : 'gap-2'} ${
+      } ${isExpandedStyle ? 'gap-2' : 'gap-1.5'} ${
         size === 'full'
           ? 'p-3 sm:p-4'
           : size === 'compact'
             ? isExpandedStyle
-              ? 'p-3.5'
-              : 'p-3'
+              ? 'p-3.5 lg:p-4'
+              : 'p-3 lg:p-3.5'
             : isExpandedStyle
               ? 'p-4'
-              : 'p-3.5'
+              : 'p-3.5 sm:p-4'
       }`}
     >
       {size === 'column' && (

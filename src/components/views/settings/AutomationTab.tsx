@@ -1,3 +1,4 @@
+import {getNativeBridge} from '../../../utils/nativeBridge';
 import React, { useState } from 'react';
 import {
   ArrowRight,
@@ -38,6 +39,21 @@ import { ToggleCard } from './secondary/ToggleCard';
 
 function getTriggerOptions(): Array<{ value: AutomationTriggerType; label: string }> {
   return [
+    { value: 'bt_named', label: t('Подключилось выбранное устройство') },
+    { value: 'bt_left', label: t('Отключилось выбранное устройство') },
+    { value: 'wifi_named', label: t('Подключение к выбранной сети') },
+    { value: 'usb_storage', label: t('Подключён USB-накопитель') },
+    { value: 'engine_on', label: t('Двигатель запущен') },
+    { value: 'engine_off', label: t('Двигатель остановлен') },
+    { value: 'acc_on', label: t('Включение ACC') },
+    { value: 'acc_off', label: t('Выключение ACC') },
+    { value: 'route_on', label: t('Начато ведение по маршруту') },
+    { value: 'route_off', label: t('Завершено ведение по маршруту') },
+    { value: 'zone_in', label: t('Въезд в геозону') },
+    { value: 'zone_out', label: t('Выезд из геозоны') },
+    { value: 'fuel_low', label: t('Топливо ниже порога') },
+    { value: 'dtc_new', label: t('Новый код ошибки ЭБУ') },
+    { value: 'external_in', label: t('Внешнее событие Android') },
     { value: 'bt_connected', label: t('Подключился Bluetooth') },
     { value: 'bt_disconnected', label: t('Отключился Bluetooth') },
     { value: 'headlights_on', label: t('Включились фары') },
@@ -53,6 +69,14 @@ function getTriggerOptions(): Array<{ value: AutomationTriggerType; label: strin
 
 function getActionOptions(): Array<{ value: AutomationActionType; label: string }> {
   return [
+    { value: 'launch_pkg', label: t('Запустить приложение по пакету') },
+    { value: 'audio_source', label: t('Выбрать источник музыки') },
+    { value: 'route_home', label: t('Построить маршрут домой') },
+    { value: 'park_save', label: t('Сохранить место стоянки') },
+    { value: 'park_time', label: t('Запустить таймер стоянки') },
+    { value: 'obd_report', label: t('Сохранить отчёт ЭБУ') },
+    { value: 'backup_now', label: t('Сохранить локальную копию') },
+    { value: 'external_out', label: t('Отправить событие Android') },
     { value: 'play_media', label: t('Включить музыку') },
     { value: 'pause_media', label: t('Пауза музыки') },
     { value: 'set_theme_dark', label: t('Ночная тема') },
@@ -84,6 +108,8 @@ function renderTriggerIcon(trigger: AutomationTriggerType) {
     case 'day_time':
       return <SunSolid className="w-4 h-4 shrink-0" />;
     case 'obd_connected':
+      return <CarSolid className="w-4 h-4 shrink-0" />;
+    default:
       return <CarSolid className="w-4 h-4 shrink-0" />;
     case 'wifi_connected':
       return <WifiSolid className="w-4 h-4 shrink-0" />;
@@ -328,10 +354,11 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
                       <select
                         value={rule.trigger}
                         onChange={(e) => {
+                          if(e.target.value==='usb_config'){getNativeBridge()?.configurePeripherals?.();return}
                           const nextTrigger = e.target.value as AutomationTriggerType;
                           updateRule(rule.id, (r) => ({
                             ...r,
-                            trigger: nextTrigger,
+                            trigger: nextTrigger, parameter:undefined,
                             triggerValue:
                               nextTrigger === 'speed_above' || nextTrigger === 'speed_below'
                                 ? r.triggerValue ?? 15
@@ -345,7 +372,12 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
                             {opt.label}
                           </option>
                         ))}
+                        {getNativeBridge()?.configurePeripherals && <option value="usb_config">{t('Устройства USB и автоматизация Android')}…</option>}
                       </select>
+                      {['bt_named','bt_left','wifi_named','zone_in','zone_out','fuel_low','external_in'].includes(rule.trigger)&&
+                        <input className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#141416] text-sm text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-white/10 focus:outline-none focus:border-[var(--accent-color)]" maxLength={160} value={rule.parameter??''}
+                          placeholder={rule.trigger.startsWith('bt_')?t('Имя или адрес Bluetooth'):rule.trigger.startsWith('zone_')?t('Широта, долгота, радиус в метрах'):rule.trigger==='wifi_named'?'SSID':rule.trigger==='fuel_low'?'15 %':t('Имя события')}
+                          onChange={e=>{const parameter=e.target.value;updateRule(rule.id,r=>({...r,parameter}))}}/>}
 
                       {isSpeedTrigger && (
                         <div className="pt-1 space-y-1.5">
@@ -433,6 +465,10 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
                               )}
                             </div>
 
+                            {['launch_pkg','audio_source','park_time','external_out'].includes(action.type)&&
+                              <input className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#141416] text-sm text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-white/10 focus:outline-none focus:border-[var(--accent-color)]" maxLength={160} value={action.parameter??''}
+                                placeholder={action.type==='launch_pkg'?'com.google.android.apps.maps':action.type==='audio_source'?'bluetooth / usb / local / fm':action.type==='park_time'?'30 min':'tasker / macrodroid / automate → tasker:park'}
+                                onChange={e=>{const parameter=e.target.value;updateRule(rule.id,r=>({...r,actions:r.actions.map((a,i)=>idx===i?{...a,parameter}:a)}))}}/>}
                             {action.type === 'set_brightness' && (
                               <div className="flex items-center gap-3 px-0.5">
                                 <span className="text-xs text-zinc-500 dark:text-zinc-400 shrink-0">

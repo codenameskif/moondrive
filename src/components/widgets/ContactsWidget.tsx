@@ -549,8 +549,8 @@ export const ContactsWidget = React.memo<ContactsWidgetProps>(({
  ? 'p-4 gap-3'
  : 'p-3.5 gap-2.5'
  : isExpandedStyle
- ? 'p-3.5 gap-2'
- : 'px-3 pt-2.5 pb-2.5 gap-1.5'
+ ? 'p-3.5 lg:p-4 gap-2'
+ : 'p-3 lg:p-3.5 gap-1.5'
  }`}
  >
  {/* Header */}

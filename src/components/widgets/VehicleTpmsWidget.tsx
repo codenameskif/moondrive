@@ -565,8 +565,8 @@ export const VehicleTpmsWidget = React.memo<VehicleTpmsWidgetProps>(({
  ? 'p-4 sm:p-6 gap-2 min-h-0'
  : size === 'compact'
  ? isExpandedStyle
- ? 'px-3 pt-2.5 pb-2.5 gap-1 min-h-[172px] md:min-h-0'
- : 'px-2.5 pt-1.5 pb-1.5 gap-0 min-h-[144px] md:min-h-0'
+ ? 'p-3.5 lg:p-4 gap-1.5 min-h-[172px] md:min-h-0'
+ : 'p-3 lg:p-3.5 gap-1 min-h-[144px] md:min-h-0'
  : isExpandedStyle
  ? 'p-4 gap-2 min-h-0'
  : 'p-3.5 sm:p-4 gap-1.5 min-h-0'
