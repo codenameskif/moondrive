@@ -110,6 +110,21 @@ const mapCacheKv = createKvStore({
 });
 
 let fallbackTelemetrySeq = 0;
+// A failed IndexedDB write must remain visible to subsequent reads in this session.
+// The next write attempts to persist the entire accumulated snapshot again.
+let volatileTelemetryRows: TelemetryLogEntry[] | null = null;
+async function readFallbackTelemetry(): Promise<TelemetryLogEntry[]> {
+  return volatileTelemetryRows ?? (await telemetryKv.get<TelemetryLogEntry[]>(TELEMETRY_BLOB_KEY)) ?? [];
+}
+async function writeFallbackTelemetry(rows: TelemetryLogEntry[]): Promise<void> {
+  volatileTelemetryRows = await telemetryKv.set(TELEMETRY_BLOB_KEY, rows) ? null : rows;
+}
+let telemetryQueue: Promise<unknown> = Promise.resolve();
+function queueTelemetry<T>(operation: () => Promise<T>): Promise<T> {
+  const result = telemetryQueue.then(operation);
+  telemetryQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
 
 function estimateBytes(text: string): number {
   return text.length * 2;
@@ -151,6 +166,7 @@ export function hasNativeSqliteBridge(): boolean {
 
 /**
  * Appends a single telemetry snapshot to native Android SQLite (or IndexedDB/memory fallback).
+ * True means the row is available to the current session; getLocalDbStats reports durability.
  */
 export async function appendTelemetryLog(entry: TelemetryLogEntry): Promise<boolean> {
   const clean = sanitizeTelemetryEntry(entry);
@@ -164,9 +180,10 @@ export async function appendTelemetryLog(entry: TelemetryLogEntry): Promise<bool
     return Boolean(res?.ok);
   }
 
+  return queueTelemetry(async () => {
   try {
-    const existing = (await telemetryKv.get<TelemetryLogEntry[]>(TELEMETRY_BLOB_KEY)) ?? [];
-    fallbackTelemetrySeq += 1;
+    const existing = await readFallbackTelemetry();
+    fallbackTelemetrySeq = existing.reduce((max, row) => Math.max(max, row.id ?? 0), fallbackTelemetrySeq) + 1;
     const next: TelemetryLogEntry[] = [
       ...existing,
       { ...clean, id: fallbackTelemetrySeq },
@@ -175,11 +192,12 @@ export async function appendTelemetryLog(entry: TelemetryLogEntry): Promise<bool
       next.length > MAX_FALLBACK_TELEMETRY_ROWS
         ? next.slice(next.length - MAX_FALLBACK_TELEMETRY_ROWS)
         : next;
-    await telemetryKv.set(TELEMETRY_BLOB_KEY, trimmed);
+    await writeFallbackTelemetry(trimmed);
     return true;
   } catch {
     return false;
   }
+  });
 }
 
 /**
@@ -211,7 +229,8 @@ export async function queryTelemetryLogs(
   }
 
   try {
-    const existing = (await telemetryKv.get<TelemetryLogEntry[]>(TELEMETRY_BLOB_KEY)) ?? [];
+    await telemetryQueue;
+    const existing = await readFallbackTelemetry();
     const filtered = existing.filter((row) => {
       if (sinceMs > 0 && row.ts < sinceMs) return false;
       if (untilMs > 0 && row.ts > untilMs) return false;
@@ -231,12 +250,14 @@ export async function clearTelemetryLogs(): Promise<boolean> {
     return Boolean(res?.ok);
   }
 
-  try {
-    await telemetryKv.delete(TELEMETRY_BLOB_KEY);
-    return true;
-  } catch {
-    return false;
-  }
+  return queueTelemetry(async () => {
+    try {
+      volatileTelemetryRows = await telemetryKv.delete(TELEMETRY_BLOB_KEY) ? null : [];
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 /**
@@ -349,9 +370,11 @@ export async function getLocalDbStats(): Promise<LocalDbStats> {
     }
   }
 
-  const [rows, cacheKeys] = await Promise.all([
-    telemetryKv.get<TelemetryLogEntry[]>(TELEMETRY_BLOB_KEY),
+  await telemetryQueue;
+  const [rows, cacheKeys, telemetryStats] = await Promise.all([
+    readFallbackTelemetry(),
     mapCacheKv.keys(),
+    telemetryKv.getStats(),
   ]);
 
   let mapCacheBytes = 0;
@@ -363,7 +386,7 @@ export async function getLocalDbStats(): Promise<LocalDbStats> {
   }
 
   return {
-    engine: isIndexedDbAvailable() ? 'indexeddb' : 'memory',
+    engine: volatileTelemetryRows !== null ? 'memory' : telemetryStats.backend,
     telemetryCount: Array.isArray(rows) ? rows.length : 0,
     mapCacheCount: cacheKeys.length,
     mapCacheBytes,
@@ -453,17 +476,19 @@ export async function optimizeLocalDb(opts?: {
       }
     }
 
-    const existingRows = (await telemetryKv.get<TelemetryLogEntry[]>(TELEMETRY_BLOB_KEY)) ?? [];
+    await queueTelemetry(async () => {
+    const existingRows = await readFallbackTelemetry();
     const rowsJsonBefore = estimateBytes(JSON.stringify(existingRows));
     bytesBefore += rowsJsonBefore;
     if (existingRows.length > MAX_FALLBACK_TELEMETRY_ROWS) {
       const trimmed = existingRows.slice(existingRows.length - MAX_FALLBACK_TELEMETRY_ROWS);
       deletedTelemetry = existingRows.length - trimmed.length;
-      await telemetryKv.set(TELEMETRY_BLOB_KEY, trimmed);
+      await writeFallbackTelemetry(trimmed);
       bytesAfter += estimateBytes(JSON.stringify(trimmed));
     } else {
       bytesAfter += rowsJsonBefore;
     }
+    });
 
     return {
       ok: true,

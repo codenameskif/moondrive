@@ -138,7 +138,7 @@ export const VEHICLE_KEYS: { readonly [K in VehicleKeyId]: VehicleKeyDef<K> } = 
   oilPressure: { id: 'oilPressure', kind: 'measurement', domain: 'powertrain', criticality: 'warning', unit: 'bar', ttlMs: 10_000, maxHz: 2 },
   intakeTemp: { id: 'intakeTemp', kind: 'measurement', domain: 'powertrain', criticality: 'display', unit: '°C', ttlMs: 60_000, maxHz: 1 },
   gear: { id: 'gear', kind: 'state', domain: 'powertrain', criticality: 'display' },
-  engineRunning: { id: 'engineRunning', kind: 'state', domain: 'powertrain', criticality: 'display' },
+  engineRunning: { id: 'engineRunning', kind: 'state', domain: 'powertrain', criticality: 'display', ttlMs: 3_000 },
   ignition: { id: 'ignition', kind: 'state', domain: 'powertrain', criticality: 'warning' },
 
   // Energy
@@ -347,7 +347,7 @@ export class VehicleBus {
 
     const quality: VehicleQuality = options?.quality ?? 'good';
     const expiresAt =
-      def.kind === 'measurement' && typeof def.ttlMs === 'number' ? nowMs + def.ttlMs : null;
+      typeof def.ttlMs === 'number' ? nowMs + def.ttlMs : null;
 
     const nextReading: StoredReading = {
       source,
@@ -365,7 +365,7 @@ export class VehicleBus {
   publishMany(
     source: VehicleSource,
     entries: Partial<{ [K in VehicleKeyId]: VehicleBusKeyMap[K] | null | undefined }>,
-    options?: { quality?: VehicleQuality; nowMs?: number; allowCounterReset?: boolean },
+    options?: { quality?: VehicleQuality; nowMs?: number; allowCounterReset?: boolean; measuredAt?: Partial<Record<VehicleKeyId, number>> },
   ): void {
     const nowMs = options?.nowMs ?? Date.now();
     this.sources.set(source.id, source);
@@ -376,7 +376,9 @@ export class VehicleBus {
       const def = VEHICLE_KEYS[key];
       if (!def || def.bestOf) continue;
 
-      if (!isValidValue(rawValue)) {
+      const measuredAt = options?.measuredAt?.[key] ?? nowMs;
+      if (!isValidValue(rawValue) || !Number.isFinite(measuredAt) || measuredAt > nowMs ||
+        (def.ttlMs !== undefined && measuredAt + def.ttlMs <= nowMs)) {
         const sourceMap = this.readings.get(key);
         if (sourceMap && sourceMap.delete(source.id)) {
           if (sourceMap.size === 0) this.readings.delete(key);
@@ -405,13 +407,13 @@ export class VehicleBus {
 
       const quality: VehicleQuality = options?.quality ?? 'good';
       const expiresAt =
-        def.kind === 'measurement' && typeof def.ttlMs === 'number' ? nowMs + def.ttlMs : null;
+        typeof def.ttlMs === 'number' ? measuredAt + def.ttlMs : null;
 
       sourceMap.set(source.id, {
         source,
         value: rawValue,
         quality,
-        updatedAt: nowMs,
+        updatedAt: measuredAt,
         expiresAt,
       });
       affected.push(key);

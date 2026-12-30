@@ -33,7 +33,7 @@ import {
 } from '../utils/backup';
 import { safeLocalStorageSet } from '../utils/errorLog';
 import { t, useLang } from '../utils/i18n';
-import { hasValidGpsCoordinates, updateGpsFreshness, type GpsFreshness } from '../utils/gpsFreshness';
+import { hasValidGpsCoordinates, updateGpsFreshness, GPS_MOTION_MAX_AGE_MS, GPS_POSITION_MAX_AGE_MS, type GpsFreshness } from '../utils/gpsFreshness';
 
 const SAVED_BT_STORAGE_KEY = 'moondrive_saved_bt_v1';
 const LEGACY_SAVED_BT_STORAGE_KEY = 'monodrive_saved_bt_v1';
@@ -171,6 +171,10 @@ export function normalizeNativeGpsPatch(
       typeof patch.satellites === 'number' && Number.isFinite(patch.satellites)
         ? Math.max(0, Math.round(patch.satellites))
         : prev.satellites ?? null,
+    fixAgeMs: !available ? undefined : hasCoords
+      ? patch.fixAgeMs === undefined ? undefined
+        : Number.isFinite(patch.fixAgeMs) && patch.fixAgeMs >= 0 ? patch.fixAgeMs : GPS_POSITION_MAX_AGE_MS + 1
+      : prev.fixAgeMs,
     error: patch.error !== undefined ? patch.error : null,
   };
 }
@@ -545,7 +549,7 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       a.speedKmh === b.speedKmh &&
       a.accuracyM === b.accuracyM &&
       a.satellites === b.satellites &&
-      a.error === b.error;
+      a.error === b.error && a.fixAgeMs === b.fixAgeMs;
 
     let freshness: GpsFreshness | null = null;
     let expiryTimer: number | undefined;
@@ -563,24 +567,30 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
         freshness = null;
         setGpsErrorCode('waiting');
         setGps(prev => prev.available || prev.speedKmh !== null || prev.headingDeg !== null
-          ? { ...prev, available: false, latitude: null, longitude: null, speedKmh: null, headingDeg: null, altitudeM: null, accuracyM: null, error: null }
+          ? { ...prev, available: false, latitude: null, longitude: null, speedKmh: null, headingDeg: null, altitudeM: null, accuracyM: null, fixAgeMs: undefined, error: null }
           : prev);
         return;
       }
       if (now >= freshness.motionUntil) {
-        setGps(prev => prev.speedKmh !== null || prev.headingDeg !== null
-          ? { ...prev, speedKmh: null, headingDeg: null } : prev);
+        const expiredAge = now - (freshness.motionUntil - GPS_MOTION_MAX_AGE_MS);
+        setGps(prev => prev.speedKmh !== null || prev.headingDeg !== null ||
+          (prev.fixAgeMs ?? 0) < GPS_MOTION_MAX_AGE_MS
+          ? { ...prev, speedKmh: null, headingDeg: null, fixAgeMs: Math.max(prev.fixAgeMs ?? 0, expiredAge) } : prev);
       }
       const next = now < freshness.motionUntil ? freshness.motionUntil : freshness.positionUntil;
       expiryTimer = window.setTimeout(checkExpiry, Math.max(1, next - now));
     };
     const applyReading = (patch: Partial<GpsReading>) => {
       if (disposed) return;
-      freshness = updateGpsFreshness(freshness, patch, Date.now());
+      const now = Date.now();
+      freshness = updateGpsFreshness(freshness, patch, now);
+      const age = freshness ? Math.max(0, now - (freshness.motionUntil - GPS_MOTION_MAX_AGE_MS)) : undefined;
       setGpsErrorCode(null);
       setGps(prev => {
         const next = normalizeNativeGpsPatch(prev, patch);
-        return isSameGpsReading(prev, next) ? prev : next;
+        if (next.available && age !== undefined) next.fixAgeMs = age;
+        // Even unchanged coordinates may be a new physical fix.
+        return !hasValidGpsCoordinates(patch) && isSameGpsReading(prev, next) ? prev : next;
       });
       checkExpiry();
     };

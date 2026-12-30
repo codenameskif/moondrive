@@ -12,7 +12,7 @@ export interface RecordedTrip {
   distanceKm:number; maxSpeedKmh:number; fuelLiters:number|null; fuelPrice:number; currency:string;
   route:[number,number][];
 }
-export interface ActiveTrip extends RecordedTrip { last:TripObservation; lastMovingAt:number; }
+export interface ActiveTrip extends RecordedTrip { last:TripObservation; lastMovingAt:number; lastAccepted?: {point:[number,number];at:number}; }
 export interface TripJournal { completed:RecordedTrip[]; active:ActiveTrip|null; }
 export const emptyTripJournal=():TripJournal=>({completed:[],active:null});
 const validNum=(v:unknown,min:number,max:number):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
@@ -37,7 +37,7 @@ function validTrip(x:unknown,now:number):x is RecordedTrip {
 export function finishTrip(state:TripJournal):TripJournal {
   const active=state.active;
   if(!active)return state;
-  const {last:_,lastMovingAt:__,...candidate}=active;
+  const {last:_,lastMovingAt:__,lastAccepted:___,...candidate}=active;
   // Ignore false starts and parked GPS noise.
   return {active:null,completed:candidate.distanceKm>=0.1
     ? [candidate,...state.completed.filter(x=>x.id!==candidate.id)].slice(0,MAX_TRIPS) : state.completed};
@@ -53,7 +53,7 @@ export function observeTrip(state:TripJournal,s:TripObservation):TripJournal {
     if(s.speedKmh<5)return state;
     return {...state,active:{id:`trip-${s.at}`,startedAt:s.at,endedAt:s.at,movingMs:0,observedMs:0,
       distanceKm:0,maxSpeedKmh:s.speedKmh,fuelLiters:null,fuelPrice:s.fuelPrice,currency:s.currency,
-      route:s.point?[s.point]:[],last:s,lastMovingAt:s.at}};
+      route:s.point?[s.point]:[],last:s,lastMovingAt:s.at,lastAccepted:s.point?{point:s.point,at:s.at}:undefined}};
   }
   const dt=s.at-active.last.at;
   const continuous=dt<=15_000;
@@ -61,11 +61,15 @@ export function observeTrip(state:TripJournal,s:TripObservation):TripJournal {
   const speedDistance=(s.speedKmh+active.last.speedKmh)/2*dt/3_600_000;
   let distance=continuous&&moving?speedDistance:0;
   let acceptPoint=Boolean(s.point);
-  if(continuous&&s.point&&active.last.point){
-    const measured=haversineDistanceMeters(...active.last.point,...s.point)/1000;
-    const maxM=Math.max(35, speedDistance*1000*2.5+25);
+  // Retain the last verified coordinate even after rejecting a sample. A second
+  // point from the same spurious jump must not establish a new route anchor.
+  const anchor=active.lastAccepted??(active.last.point?{point:active.last.point,at:active.last.at}:undefined);
+  if(s.point&&anchor){
+    const measured=haversineDistanceMeters(...anchor.point,...s.point)/1000;
+    const elapsed=s.at-anchor.at;
+    const maxM=Math.max(35, (s.speedKmh+active.last.speedKmh)/2*elapsed/3600*2.5+25);
     if(measured*1000>maxM){distance=0;acceptPoint=false;}
-    else distance=moving?measured:0;
+    else if(continuous&&active.last.point&&anchor.at===active.last.at) distance=moving?measured:0;
   }
   let fuel=active.fuelLiters;
   if(continuous&&s.fuelCounterL!==null&&active.last.fuelCounterL!==null){
@@ -83,6 +87,7 @@ export function observeTrip(state:TripJournal,s:TripObservation):TripJournal {
   return {...state,active:{...active,endedAt:s.at,observedMs:active.observedMs+(continuous?dt:0),
     movingMs:active.movingMs+(continuous&&moving?dt:0),distanceKm:active.distanceKm+distance,
     maxSpeedKmh:Math.max(active.maxSpeedKmh,s.speedKmh),fuelLiters:fuel,route,
+    lastAccepted:acceptPoint&&s.point?{point:s.point,at:s.at}:anchor,
     last:{...s,point:acceptPoint?s.point:null},lastMovingAt:s.speedKmh>=3?s.at:active.lastMovingAt}};
 }
 export function loadTripJournal(now=Date.now()):TripJournal {
@@ -92,6 +97,7 @@ export function loadTripJournal(now=Date.now()):TripJournal {
     const completed=raw.completed.filter((x:unknown)=>validTrip(x,now)).slice(0,MAX_TRIPS);
     const a=raw.active;
     const active=validTrip(a,now)&&validObservation((a as ActiveTrip).last)&&validNum((a as ActiveTrip).lastMovingAt,a.startedAt,a.endedAt)?a as ActiveTrip:null;
+    if(active?.lastAccepted&&(!validPoint(active.lastAccepted.point)||!validNum(active.lastAccepted.at,active.startedAt,active.endedAt)))delete active.lastAccepted;
     const state={completed,active};
     return active&&now-active.last.at>SESSION_GAP?finishTrip(state):state;
   }catch{return emptyTripJournal();}

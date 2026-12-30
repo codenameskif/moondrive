@@ -9,14 +9,36 @@ export const PROFILE_KEY = 'moondrive_launcher_profile_v1';
 export const PROFILE_RECOVERY_KEY = 'moondrive_launcher_profile_recovery_v1';
 export const PROFILE_INTEGRITY_KEY='moondrive:profile-integrity:v2';
 const digestProfile=storageDigest;
+// A complete profile written explicitly by an older importer/another page is
+// supported. Unlike a truncated record, it must include all persisted defaults.
+function isCompleteProfile(raw:string|null):boolean {
+  if (!raw) return false;
+  try {
+    const value=JSON.parse(raw);
+    const hasShape=(actual:unknown,expected:unknown):boolean=>{
+      if (expected===null || typeof expected!=='object' || Array.isArray(expected))
+        return expected===null || (Array.isArray(expected)?Array.isArray(actual):typeof actual===typeof expected);
+      if (!actual || typeof actual!=='object' || Array.isArray(actual)) return false;
+      const record=actual as Record<string,unknown>;
+      return Object.entries(expected).every(([key,child])=>child===undefined ||
+        (Object.prototype.hasOwnProperty.call(record,key)&&hasShape(record[key],child)));
+    };
+    return hasShape(value,DEFAULT_SETTINGS);
+  } catch { return false; }
+}
 function trustedCopy(storage:Pick<Storage,'getItem'>):'primary'|'journal'|null{
   try{
     const meta=JSON.parse(storage.getItem(PROFILE_INTEGRITY_KEY)||'null');
     const primary=storage.getItem(PROFILE_KEY),journal=storage.getItem(PROFILE_RECOVERY_KEY);
-    if(meta?.schema!==2||meta.pending!==true||typeof meta.digest!=='string'||primary===journal)return null;
-    // A valid directly imported primary must not be rolled back by an old checksum.
-    if(primary&&(digestProfile(primary)===meta.digest||digestProfile(primary)===meta.next))return 'primary';
-    if(journal&&digestProfile(journal)===meta.digest)return 'journal';
+    if(meta?.schema!==2||typeof meta.digest!=='string'||primary===journal)return null;
+    // Accept the proposed new record only during an interrupted transaction.
+    if(primary&&(digestProfile(primary)===meta.digest||(meta.pending===true&&digestProfile(primary)===meta.next)))return 'primary';
+    if(journal&&digestProfile(journal)===meta.digest){
+      // An interrupted transaction is strict. A committed manifest must also
+      // preserve the existing complete-profile import/reload contract.
+      if(meta.pending!==true&&isCompleteProfile(primary))return 'primary';
+      return 'journal';
+    }
   }catch{/* compatibility with legacy records */}
   return null;
 }
@@ -37,8 +59,8 @@ function parseProfile(raw: string | null): LauncherSettings | null {
 export function recoverProfile(storage: Pick<Storage, 'getItem'>): {
   settings: LauncherSettings; source: 'primary' | 'journal' | 'legacy' | 'auto-backup' | 'pre-update' | 'default';
 } {
-  // A pending write is an interrupted transaction; otherwise a valid newer
-  // primary can be an intentional import from an older version.
+  // Both committed and interrupted transactions use the manifest when available.
+  // Legacy profiles without a matching checksum retain the original fallback order.
   const read=(key:string)=>{try{return storage.getItem(key);}catch{return null;}};
   const primary=[PROFILE_KEY,'primary'] as const,journal=[PROFILE_RECOVERY_KEY,'journal'] as const;
   const candidates = [...(trustedCopy(storage)==='journal'?[journal,primary]:[primary,journal]),[LEGACY_PROFILE_KEY,'legacy'] as const];

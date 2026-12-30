@@ -75,7 +75,7 @@ export function applyTelemetryPatchWithTrip(
     const distDelta = patch.speedKmh > 0 && dtHours > 0 ? patch.speedKmh * dtHours : 0;
 
     if (tracker.lastTickMs !== null && patch.speedKmh > 0) {
-      next.tripKm = Number(((prev.tripKm ?? 0) + distDelta).toFixed(2));
+      next.tripKm = (prev.tripKm ?? 0) + distDelta;
     } else if (prev.tripKm === null) {
       next.tripKm = 0;
     }
@@ -97,7 +97,7 @@ export function applyTelemetryPatchWithTrip(
         }
       }
       if (fuelDeltaL > 0) {
-        next.tripFuelLiters = Number(((prev.tripFuelLiters ?? 0) + fuelDeltaL).toFixed(4));
+        next.tripFuelLiters = (prev.tripFuelLiters ?? 0) + fuelDeltaL;
       } else if (prev.tripFuelLiters === null) {
         next.tripFuelLiters = 0;
       }
@@ -271,14 +271,15 @@ export function useObdState({
       obdValuesRef.current = nextValues;
       obdHistoryRef.current = nextHistory;
       obdDriftHistoryRef.current = nextDriftHistory;
-      freshSamplesRef.current=mergeFreshSamples(freshSamplesRef.current,samples,nowMs);
+      const lastSamples=mergeFreshSamples(freshSamplesRef.current,samples,nowMs);
+      freshSamplesRef.current=lastSamples;
 
       setObdState((prev) => ({
         ...prev,
         values: nextValues,
         history: nextHistory,
         driftHistory: nextDriftHistory,
-        lastSamples:freshSamplesRef.current,
+        lastSamples,
         minMax: mergeObdMinMax(prev.minMax, samples),
       }));
 

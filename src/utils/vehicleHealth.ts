@@ -1,3 +1,4 @@
+import { isDtcReadIncomplete } from './dtcVerification';
 import { DEFAULT_OBD_THRESHOLDS } from '../data/defaults';
 import type {
   CarTelemetry,
@@ -169,6 +170,8 @@ export function computeVehicleHealth(input: {
       detail: t('Ожидающие / постоянные коды'),
       sourceLabel: dtcSource,
     };
+  } else if (isDtcReadIncomplete(obdState?.dtc)) {
+    dtcCheck = { id: 'dtc', label: t('Ошибки ЭБУ'), status: 'no_data', score: null, valueText: '—', detail: t('Коды не прочитаны') };
   } else {
     dtcCheck = {
       id: 'dtc',

@@ -6,7 +6,8 @@ import type {
   TpmsBridgeStatus,
 } from '../types/launcher';
 import type { NativeMcuSnapshot } from '../types/nativeBridge';
-import type { VehicleBus, VehicleSource } from './vehicleBus';
+import { VEHICLE_KEYS, type VehicleBus, type VehicleSource, type VehicleKeyId } from './vehicleBus';
+import { isDtcReadIncomplete } from './dtcVerification';
 
 export const BUS_SOURCES = {
   demo: { id: 'demo-emu', kind: 'demo', label: 'DEMO' },
@@ -87,29 +88,42 @@ export function publishTelemetryToBus(
 
   if (activeSource) {
     const v = obdState?.values ?? {};
-    const rpm = finiteOrUndefined(telemetry.rpm ?? v.rpm);
-    const coolantTemp = finiteOrUndefined(telemetry.coolantTempC ?? v.tmp);
-    const outsideTemp = finiteOrUndefined(telemetry.outsideTempC ?? v.out);
-    const batteryVolts = finiteOrUndefined(telemetry.voltage12v ?? v.volt);
-    const fuelLevel = finiteOrUndefined(telemetry.fuelLevelPct ?? v.fuel);
-    const totalDtc = obdState?.dtc
+    const measuredAt: Partial<Record<VehicleKeyId, number>> = {};
+    const samples = activeSource.kind === 'obd' ? obdState?.lastSamples : undefined;
+    const pid = (key: VehicleKeyId, name: string, legacyValue: unknown): number | undefined => {
+      if (!samples) return finiteOrUndefined(legacyValue);
+      const sample = samples[name];
+      const ttl = VEHICLE_KEYS[key].ttlMs;
+      if (!sample || !Number.isFinite(sample.t) || sample.t > nowMs ||
+          (ttl !== undefined && sample.t + ttl <= nowMs)) return undefined;
+      const value = finiteOrUndefined(sample.v);
+      if (value !== undefined) measuredAt[key] = sample.t;
+      return value;
+    };
+    const rpm = pid('rpm', 'rpm', telemetry.rpm ?? v.rpm);
+    const coolantTemp = pid('coolantTemp', 'tmp', telemetry.coolantTempC ?? v.tmp);
+    const outsideTemp = pid('outsideTemp', 'out', telemetry.outsideTempC ?? v.out);
+    const batteryVolts = pid('batteryVolts', 'volt', telemetry.voltage12v ?? v.volt);
+    const fuelLevel = pid('fuelLevel', 'fuel', telemetry.fuelLevelPct ?? v.fuel);
+    const knownDtc = obdState?.dtc
       ? obdState.dtc.st.length + obdState.dtc.pe.length + obdState.dtc.pm.length
       : canStatus.dtcCount;
+    const totalDtc = isDtcReadIncomplete(obdState?.dtc) && !knownDtc ? undefined : knownDtc;
 
     bus.publishMany(
       activeSource,
       {
-        vehicleSpeed: finiteOrUndefined(telemetry.speedKmh ?? v.spd),
+        vehicleSpeed: pid('vehicleSpeed', 'spd', telemetry.speedKmh ?? v.spd),
         rpm,
-        throttle: finiteOrUndefined(v.thr),
-        engineLoad: finiteOrUndefined(v.load),
+        throttle: pid('throttle', 'thr', v.thr),
+        engineLoad: pid('engineLoad', 'load', v.load),
         coolantTemp,
-        oilTemp: finiteOrUndefined(v.oil),
-        oilPressure: finiteOrUndefined(v.oilp),
-        intakeTemp: finiteOrUndefined(v.iat),
+        oilTemp: pid('oilTemp', 'oil', v.oil),
+        oilPressure: pid('oilPressure', 'oilp', v.oilp),
+        intakeTemp: pid('intakeTemp', 'iat', v.iat),
         gear: telemetry.gear ?? undefined,
         fuelLevel,
-        fuelConsumption: finiteOrUndefined(v.cons),
+        fuelConsumption: pid('fuelConsumption', 'cons', v.cons),
         batterySoc: finiteOrUndefined(telemetry.batterySoc),
         batteryVolts,
         outsideTemp,
@@ -130,13 +144,12 @@ export function publishTelemetryToBus(
         milOn: obdState?.mil ? obdState.mil.on : undefined,
         dtcCount: typeof totalDtc === 'number' && Number.isFinite(totalDtc) ? totalDtc : undefined,
       },
-      { nowMs, quality: 'good' },
+      { nowMs, quality: 'good', measuredAt },
     );
 
     if (typeof rpm === 'number') {
-      bus.publish(BUS_SOURCES.computed, 'engineRunning', rpm > 200, {
-        quality: 'estimated',
-        nowMs,
+      bus.publishMany(BUS_SOURCES.computed, {engineRunning: rpm > 200}, {
+        quality: 'estimated', nowMs, measuredAt: {engineRunning: measuredAt.rpm ?? nowMs},
       });
     } else {
       bus.clearSourceKey(BUS_SOURCES.computed.id, 'engineRunning', nowMs);
@@ -174,6 +187,12 @@ export function publishGpsToBus(
     return;
   }
 
+  const age = gps.fixAgeMs;
+  if (age !== undefined && (!Number.isFinite(age) || age < 0)) {
+    bus.clearSource(BUS_SOURCES.gps.id, nowMs);
+    return;
+  }
+  const measuredAt = nowMs - (age ?? 0);
   bus.publishMany(
     BUS_SOURCES.gps,
     {
@@ -181,7 +200,7 @@ export function publishGpsToBus(
       headingDeg: finiteOrUndefined(gps.headingDeg),
       altitudeM: finiteOrUndefined(gps.altitudeM),
     },
-    { nowMs, quality: 'good' },
+    { nowMs, quality: 'good', measuredAt: { gpsSpeed: measuredAt, headingDeg: measuredAt, altitudeM: measuredAt } },
   );
 }
 

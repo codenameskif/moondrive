@@ -22,8 +22,8 @@ export function updateGpsFreshness(
 ): GpsFreshness | null {
   if (patch.available === false) return null;
   if (!hasValidGpsCoordinates(patch)) return previous;
-  const age = typeof patch.fixAgeMs === 'number' && Number.isFinite(patch.fixAgeMs)
-    ? Math.max(0, patch.fixAgeMs) : 0;
+  const age = patch.fixAgeMs === undefined ? 0 :
+    Number.isFinite(patch.fixAgeMs) && patch.fixAgeMs >= 0 ? patch.fixAgeMs : GPS_POSITION_MAX_AGE_MS + 1;
   return {
     motionUntil: now - age + GPS_MOTION_MAX_AGE_MS,
     positionUntil: now - age + GPS_POSITION_MAX_AGE_MS,

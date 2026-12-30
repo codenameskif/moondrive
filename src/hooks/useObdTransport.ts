@@ -318,10 +318,6 @@ export function useObdTransport({
       const transportKey=JSON.stringify([canStatusRef.current.source,canStatusRef.current.adapterName,canStatusRef.current.protocol,demoActiveRef.current]);
       if(dtcTransportKeyRef.current!==transportKey){lastVerifiedDtcRef.current=null;dtcTransportKeyRef.current=transportKey;}
       const prev=lastVerifiedDtcRef.current;
-      if(!verified.some(Boolean)){
-        setObdState(state=>({...state,mil:parsedMil?.mil??state.mil,readiness:parsedMil?.readiness??state.readiness,dtcBusy:false}));
-        return;
-      }
       const st=verified[0]?parseDtcService(raw03,'43',isCan):prev?.st??[];
       const pe=verified[1]?parseDtcService(raw07,'47',isCan):prev?.pe??[];
       const pm=verified[2]?parseDtcService(raw0A,'4A',isCan):prev?.pm??[];
@@ -340,7 +336,7 @@ export function useObdTransport({
       setCanStatus((prev) => ({
         ...prev,
         dtcCodes: allCodes,
-        dtcCount: allCodes.length,
+        dtcCount: allCodes.length > 0 || verified.every(Boolean) ? allCodes.length : null,
         lastFrameAt: Date.now(),
       }));
 
@@ -352,7 +348,13 @@ export function useObdTransport({
         setObdState((prev) => ({ ...prev, ff: { none: true } }));
       }
     } catch {
-      if(valid())setObdState((prev) => ({ ...prev, dtcBusy: false }));
+      if(valid()){
+        setObdState((prev) => ({ ...prev, dtcBusy: false, dtc: {
+          st: prev.dtc?.st ?? [], pe: prev.dtc?.pe ?? [], pm: prev.dtc?.pm ?? [],
+          at: Date.now(), verified: {st:false,pe:false,pm:false},
+        } }));
+        setCanStatus(prev => ({...prev, dtcCount: prev.dtcCount ? prev.dtcCount : null}));
+      }
     } finally { if(dtcRequest.current===epoch)dtcRequest.current=null; }
   }, [canStatusRef, demoActiveRef, execObdCommand, notifyDtcCodes, readFreezeFrame, setCanStatus, setObdState]);
   readDtcRef.current = readDtc;

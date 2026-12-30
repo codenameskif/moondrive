@@ -7,7 +7,7 @@ export function validCoordinate(lat: unknown, lng: unknown): boolean {
 }
 export function usableFix(gps: GpsReading): boolean {
   return gps.available && validCoordinate(gps.latitude, gps.longitude) &&
-    (gps.fixAgeMs === undefined || (Number.isFinite(gps.fixAgeMs) && gps.fixAgeMs <= 15_000)) &&
+    (gps.fixAgeMs === undefined || (Number.isFinite(gps.fixAgeMs) && gps.fixAgeMs >= 0 && gps.fixAgeMs < 15_000)) &&
     (gps.accuracyM === null || (gps.accuracyM >= 0 && gps.accuracyM <= 65));
 }
 export interface PositionFilter {

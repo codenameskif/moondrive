@@ -1,3 +1,4 @@
+import { isDtcReadIncomplete } from './dtcVerification';
 import { DEFAULT_OBD_THRESHOLDS } from '../data/defaults';
 import type { HourlyRoadWeatherItem, WeatherData } from '../hooks/useWeather';
 import type {
@@ -644,6 +645,10 @@ export function buildSystemsCheckSlide(input: {
     };
   }
 
+  if (isDtcReadIncomplete(obdState?.dtc)) {
+    return { id: 'systems', categoryLabel: t('Проверка систем'), level: 'info', icon: 'list-todo',
+      title: t('Ошибки ЭБУ'), subtitle: t('Коды не прочитаны') };
+  }
   const okParts: string[] = [t('Ошибок ЭБУ нет')];
   if (coolant !== null && Number.isFinite(coolant)) {
     okParts.push(

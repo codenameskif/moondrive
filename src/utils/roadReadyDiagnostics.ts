@@ -1,5 +1,5 @@
 import type { ObdDriftSample } from '../types/launcher';
-const ranges:Record<string,[number,number]>={spd:[0,350],rpm:[0,15000],tmp:[-50,180],volt:[5,20],stft:[-100,100],ltft:[-100,100],maf:[0,1000],fuelRate:[0,300],cons:[0,200],fuel:[0,100],oil:[-50,200]};
+const ranges:Record<string,[number,number]>={spd:[0,350],rpm:[0,15000],tmp:[-50,180],volt:[5,20],stft:[-100,100],ltft:[-100,100],maf:[0,1000],fuelRate:[0,300],cons:[0,200],fuel:[0,100],oil:[-50,200],oilp:[0,100],thr:[0,100],load:[0,100],iat:[-40,215],out:[-40,215]};
 export function mergeFreshSamples(previous:Record<string,ObdDriftSample>,samples:Record<string,number|null>,at:number){
   const next={...previous};
   for(const [key,value] of Object.entries(samples)){

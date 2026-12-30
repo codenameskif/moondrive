@@ -1,3 +1,4 @@
+import { isDtcReadIncomplete } from '../utils/dtcVerification';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -254,6 +255,8 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
     return canStatus.dtcCount ?? canStatus.dtcCodes.length;
   }, [canStatus.dtcCodes.length, canStatus.dtcCount, obdState.dtc]);
 
+  const dtcIncomplete = isDtcReadIncomplete(obdState.dtc);
+  const dtcCountLabel = dtcIncomplete && totalDtcCount === 0 ? '—' : totalDtcCount;
   const busSnapshot = useVehicleBusSnapshot();
 
   const healthReport = useMemo(
@@ -598,7 +601,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 className="min-h-[44px] px-3 rounded-xl bg-zinc-100 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${obdState.dtcBusy ? 'animate-spin' : ''}`} />
-                DTC ({totalDtcCount})
+                DTC ({dtcCountLabel})
               </button>
               <button
                 type="button"
@@ -649,7 +652,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
               { id: 'bus', label: t('Шина данных'), icon: <CpuSolid className="w-4 h-4 shrink-0" /> },
               {
                 id: 'dtc',
-                label: isConnected ? t('Ошибки DTC ({})', totalDtcCount) : t('Ошибки DTC'),
+                label: isConnected ? t('Ошибки DTC ({})', dtcCountLabel) : t('Ошибки DTC'),
                 icon: <ShieldAlert className="w-4 h-4 shrink-0" />,
               },
               {
@@ -1146,7 +1149,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                 </div>
 
                 {/* DTC Results */}
-                {obdState.dtc && totalDtcCount === 0 && (
+                {obdState.dtc && !dtcIncomplete && !obdState.mil?.on && totalDtcCount === 0 && (
                   <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-3 text-xs text-emerald-700 dark:text-emerald-300">
                     <CheckCircle2 className="w-5 h-5 shrink-0" />
                     <div>
@@ -1223,6 +1226,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
 
                 {obdState.dtc && (
                   <div className="space-y-4">
+                    {dtcIncomplete && <div className="text-xs text-zinc-500 dark:text-zinc-400">{t('Коды не прочитаны')}</div>}
                     {renderDtcGroup(t('Подтверждённые ошибки'), 'Mode 03', obdState.dtc.st)}
                     {renderDtcGroup(t('Ожидающие (Pending)'), 'Mode 07', obdState.dtc.pe)}
                     {renderDtcGroup(t('Постоянные (Permanent)'), 'Mode 0A', obdState.dtc.pm)}
