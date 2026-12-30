@@ -679,6 +679,9 @@ export type CarBrandLogoId =
   | 'haval';
 
 export interface LauncherSettings {
+  region?: TireCountryCode;
+  recorder?: boolean;
+  wheel?: Record<string,string>;
   vehicleName: string;
   driverName: string;
   carBrandLogo?: CarBrandLogoId;

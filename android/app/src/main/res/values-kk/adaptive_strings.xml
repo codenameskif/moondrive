@@ -10,4 +10,5 @@
     <string name="adaptive_recovery_apps">Орнатылған қолданбалар</string>
     <string name="adaptive_recovery_unavailable">Функция немесе қолданба қолжетімсіз</string>
     <string name="music_picker_unavailable">Музыка файлдарын таңдау қолжетімсіз</string>
+    <string name="erase_app_data">MoonDrive баптаулары, кілттері, жергілікті көшірмелері мен сапарлары толық жойылсын ба? Бұл әрекет қайтарылмайды.</string>
 </resources>

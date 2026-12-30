@@ -6,6 +6,7 @@ import {
   TIRE_COUNTRY_RULES,
 } from '../../../../data/settingsCatalog';
 import type {
+  DistanceUnitMode,SpeedUnitMode,
   CurrencyCode,
   LanguageCode,
   LauncherSettings,
@@ -36,6 +37,7 @@ export interface SystemTabProps {
 }
 
 export const SystemTab: React.FC<SystemTabProps> = ({
+  settings,
   maint,
   sys,
   launcherStatus,
@@ -45,14 +47,15 @@ export const SystemTab: React.FC<SystemTabProps> = ({
   demoTripActive = false,
   onToggleDemoTrip,
 }) => {
+    const vSet=settings.vehicleSettings
     return (
       <div className="space-y-5">
         <div>
           <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-            {t('Основное')}
+            {t('Общие')}
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            {t('Регион, язык, масштаб интерфейса и главный экран')}
+            {t('Страна, валюта, язык, звук нажатий и запуск')}
           </p>
         </div>
 
@@ -64,12 +67,12 @@ export const SystemTab: React.FC<SystemTabProps> = ({
                   htmlFor="sys-country-select"
                   className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
                 >
-                  {t('Страна')}
+                  <span data-setting="country">{t('Страна')}</span>
                 </label>
                 <div className="min-w-[210px] sm:min-w-[240px]">
                   <CustomSelect<TireCountryCode>
                     id="sys-country-select"
-                    value={maint.tireCountry}
+                    value={settings.region??maint.tireCountry}
                     ariaLabel={t('Страна')}
                     minMenuWidth={270}
                     options={TIRE_COUNTRY_RULES.map((rule) => ({
@@ -78,15 +81,9 @@ export const SystemTab: React.FC<SystemTabProps> = ({
                       meta: rule.defaultCurrency,
                     }))}
                     onChange={(tireCountry) => {
-                      const matchedRule = TIRE_COUNTRY_RULES.find((r) => r.code === tireCountry);
-                      onUpdateSettings((p) => ({
-                        ...p,
-                        maintenanceSettings: {
-                          ...p.maintenanceSettings,
-                          tireCountry,
-                          ...(matchedRule ? { currency: matchedRule.defaultCurrency } : {}),
-                        },
-                      }));
+                      onUpdateSettings(p=>({...p,region:tireCountry,
+                        maintenanceSettings:{...p.maintenanceSettings,
+                          tireCountry:p.maintenanceSettings.tireCountry===(p.region??p.maintenanceSettings.tireCountry)?tireCountry:p.maintenanceSettings.tireCountry}}))
                     }}
                   />
                 </div>
@@ -97,7 +94,7 @@ export const SystemTab: React.FC<SystemTabProps> = ({
                   htmlFor="sys-currency-select"
                   className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
                 >
-                  {t('Валюта расчётов')}
+                  <span data-setting="money">{t('Валюта расчётов')}</span>
                 </label>
                 <div className="min-w-[210px] sm:min-w-[240px]">
                   <CustomSelect<CurrencyCode>
@@ -129,7 +126,7 @@ export const SystemTab: React.FC<SystemTabProps> = ({
                   htmlFor="sys-language-select"
                   className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
                 >
-                  {t('Язык')}
+                  <span data-setting="lang">{t('Язык')}</span>
                 </label>
                 <div className="min-w-[210px] sm:min-w-[240px]">
                   <CustomSelect<LanguageCode>
@@ -157,6 +154,91 @@ export const SystemTab: React.FC<SystemTabProps> = ({
                 </div>
               </div>
 
+        {/* Единицы измерения */}
+        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
+          <div data-setting="maint-units" className="text-sm font-semibold">{t('Единицы измерения')}</div>
+
+          <div className="rounded-xl bg-zinc-50 dark:bg-[#333742] divide-y divide-zinc-200 dark:divide-zinc-700/80 overflow-hidden">
+            {/* Скорость */}
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{t('Скорость')}</div>
+              </div>
+              <SegmentedSwitch<SpeedUnitMode>
+                value={vSet.speedUnit}
+                options={[
+                  { value: 'auto', label: t('Авто') },
+                  { value: 'kmh', label: 'km/h' },
+                  { value: 'mph', label: 'mph' },
+                ]}
+                onChange={(speedUnit) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    vehicleSettings: { ...p.vehicleSettings, speedUnit },
+                  }))
+                }
+                size="sm"
+                className="font-mono-tabular"
+                ariaLabel={t('Единицы скорости')}
+              />
+            </div>
+
+            {/* Обслуживание */}
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  {t('Обслуживание')}
+                </div>
+              </div>
+              <SegmentedSwitch<DistanceUnitMode>
+                value={vSet.distanceUnit}
+                options={[
+                  { value: 'same', label: t('Как у скорости') },
+                  { value: 'km', label: 'km' },
+                  { value: 'mi', label: 'mi' },
+                ]}
+                onChange={(distanceUnit) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    vehicleSettings: { ...p.vehicleSettings, distanceUnit },
+                  }))
+                }
+                size="sm"
+                className="font-mono-tabular"
+                ariaLabel={t('Единицы пробега и обслуживания')}
+              />
+            </div>
+
+            {/* Единицы давления в шинах (TPMS) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  {t('Единицы давления в шинах (TPMS)')}
+                </div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  {t('Давление в шинах на виджете и в диагностике')}
+                </div>
+              </div>
+              <SegmentedSwitch<'bar' | 'psi'>
+                value={vSet.tpmsUnit}
+                options={[
+                  { value: 'bar', label: 'BAR' },
+                  { value: 'psi', label: 'PSI' },
+                ]}
+                onChange={(tpmsUnit) =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    vehicleSettings: { ...p.vehicleSettings, tpmsUnit },
+                  }))
+                }
+                size="sm"
+                className="font-mono-tabular"
+                ariaLabel={t('Единицы давления в шинах')}
+              />
+            </div>
+
+          </div>
+        </div>
               <div data-no-global-click-sound="true">
                 <ToggleCard
                   grouped
@@ -246,7 +328,7 @@ export const SystemTab: React.FC<SystemTabProps> = ({
                 className="w-full min-h-[56px] px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#222222] flex items-center justify-between gap-3 text-left cursor-pointer"
               >
                 <div>
-                  <div className="text-sm font-medium">{t('Лаунчер по умолчанию (HOME)')}</div>
+                  <div className="text-sm font-medium"><span data-setting="homeapp">{t('Лаунчер по умолчанию (HOME)')}</span></div>
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     {launcherStatus?.isDefaultLauncher
                       ? t('MoonDrive сейчас назначен главным экраном устройства')

@@ -764,9 +764,8 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
     );
   }
 
-  if (activeTab === 'about') {
-    return (
-      <AboutTab
+  const about=(
+      <AboutTab updatesOnly={activeTab==="apk"}
         lang={lang}
         platformVendorBadge={platformVendorBadge}
         settings={settings}
@@ -788,10 +787,9 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
         onOpenFirstRunWizard={onOpenFirstRunWizard}
         onUpdateSettings={onUpdateSettings}
       />
-    );
-  }
-
-  return (
+  );
+  if(activeTab==="about") return about;
+  return (<>
     <AboutApkTab
       platformVendorBadge={platformVendorBadge}
       settings={settings}
@@ -839,5 +837,6 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
       onOpenPermissionSettings={onOpenPermissionSettings}
       onUpdateSettings={onUpdateSettings}
     />
+    {about}</>
   );
 });

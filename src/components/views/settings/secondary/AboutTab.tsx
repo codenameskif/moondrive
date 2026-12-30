@@ -35,6 +35,7 @@ import { getNativeBridge } from '../../../../utils/nativeBridge';
 import { ToggleTrack } from '../../../ToggleSwitch';
 
 export interface AboutTabProps {
+  updatesOnly?:boolean;
   lang: SupportedLang;
   platformVendorBadge: string;
   settings: LauncherSettings;
@@ -188,7 +189,7 @@ const LICENSE_GROUPS: LicenseGroup[] = [
 ];
 
 export const AboutTab: React.FC<AboutTabProps> = ({
-  lang,
+  updatesOnly,lang,
   platformVendorBadge,
   settings,
   deviceFeatures,
@@ -259,219 +260,7 @@ export const AboutTab: React.FC<AboutTabProps> = ({
     }
   };
 
-  return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="font-display text-xl font-semibold text-zinc-900 dark:text-zinc-100">
-          {t('О программе')}
-        </h2>
-      </div>
-
-      {/* Head Unit Readiness Summary Card */}
-      <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Cpu className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                {deviceFeatures
-                  ? `${deviceFeatures.manufacturer} ${deviceFeatures.model} · Android ${deviceFeatures.androidRelease}`
-                  : t('Головное устройство')}
-              </div>
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate font-mono-tabular">
-                {platformVendorBadge}
-                {headUnitPlatform?.platformChip ? ` · ${headUnitPlatform.platformChip}` : ''}
-                {isNativeAndroid && (
-                  <>
-                    {' · '}
-                    <span
-                      className={
-                        launcherStatus?.isDefaultLauncher
-                          ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
-                          : 'text-amber-600 dark:text-amber-400 font-semibold'
-                      }
-                    >
-                      {launcherStatus?.isDefaultLauncher ? t('HOME активен') : t('HOME не назначен')}
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {isNativeAndroid && permSummary && (
-          <div className="space-y-1.5 pt-1 border-t border-zinc-200/70 dark:border-zinc-700/70">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="text-zinc-600 dark:text-zinc-300 font-medium">
-                {t('Готовность разрешений: {} из {}', permSummary.granted, permSummary.total)}
-              </span>
-              {permSummary.granted < permSummary.total ? (
-                <button
-                  type="button"
-                  onClick={onOpenSystemPermissions}
-                  className="font-semibold text-[var(--accent-color)] hover:underline cursor-pointer"
-                >
-                  {t('Настроить права')}
-                </button>
-              ) : (
-                <span className="font-mono-tabular text-zinc-500 dark:text-zinc-400">
-                  {permPercent}%
-                </span>
-              )}
-            </div>
-            <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  permSummary.granted >= permSummary.total
-                    ? 'bg-emerald-500'
-                    : 'bg-amber-500'
-                }`}
-                style={{ width: `${permPercent}%` }}
-              />
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Section: MOONDRIVE */}
-      <div className="space-y-2">
-        <div className="px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-          MOONDRIVE
-        </div>
-
-        <div className="rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] divide-y divide-zinc-200/80 dark:divide-zinc-700/70 overflow-hidden">
-          {/* App Identity Row */}
-          <div className="px-4 py-4 flex items-center gap-4">
-            <MoonDriveAppIcon />
-            <div className="min-w-0 flex-1">
-              <div className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                MoonDrive · Auto Head Unit UI
-              </div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 leading-snug">
-                {t('Бесплатно и с открытым кодом. Вторая жизнь для Android-устройств в автомобиле.')}
-              </div>
-            </div>
-          </div>
-
-          {/* Version */}
-          <div className="min-h-[54px] px-4 py-3 flex items-center justify-between gap-4">
-            <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              {t('Версия')}
-            </span>
-            <span className="text-sm font-mono-tabular text-zinc-500 dark:text-zinc-400 shrink-0">
-              {currentVersion}
-            </span>
-          </div>
-
-          {/* Android Head Unit */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setAndroidDetailsOpen((prev) => !prev)}
-              aria-expanded={androidDetailsOpen}
-              className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-4 text-left hover:bg-zinc-100/80 dark:hover:bg-white/[0.04] car-transition cursor-pointer"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  {t('Android головного устройства')}
-                </div>
-                <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
-                  {androidSubtitle}
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-sm font-mono-tabular text-zinc-500 dark:text-zinc-400">
-                  {androidShortLabel}
-                </span>
-                {androidDetailsOpen ? (
-                  <ChevronDown className="w-4 h-4 text-zinc-400 dark:text-zinc-500" />
-                ) : (
-                  <ChevronRight className="w-4 h-4 text-zinc-400 dark:text-zinc-500" />
-                )}
-              </div>
-            </button>
-
-            {androidDetailsOpen && (
-              <div className="px-4 pb-3.5 pt-2 bg-zinc-100/60 dark:bg-black/15 border-t border-zinc-200/70 dark:border-zinc-700/60 space-y-2.5 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-zinc-600 dark:text-zinc-300">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-zinc-500 dark:text-zinc-400">{t('Платформа')}</span>
-                    <span className="font-mono-tabular font-medium text-right">{platformVendorBadge}</span>
-                  </div>
-                  {headUnitPlatform?.platformChip && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-zinc-500 dark:text-zinc-400">{t('Чипсет')}</span>
-                      <span className="font-mono-tabular font-medium text-right truncate">
-                        {headUnitPlatform.platformChip}
-                      </span>
-                    </div>
-                  )}
-                  {deviceFeatures && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-zinc-500 dark:text-zinc-400">{t('Устройство')}</span>
-                      <span className="font-mono-tabular font-medium text-right truncate">
-                        {deviceFeatures.manufacturer} {deviceFeatures.model}
-                      </span>
-                    </div>
-                  )}
-                  {isNativeAndroid && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-zinc-500 dark:text-zinc-400">{t('Главный экран')}</span>
-                      <span
-                        className={`font-semibold ${
-                          launcherStatus?.isDefaultLauncher
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-amber-600 dark:text-amber-400'
-                        }`}
-                      >
-                        {launcherStatus?.isDefaultLauncher
-                          ? t('HOME активен')
-                          : t('HOME не назначен')}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={onOpenSystemPermissions}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-color)] hover:underline cursor-pointer"
-                >
-                  <span>{t('Открыть права и настройки системы')}</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Crash Log */}
-          <button
-            type="button"
-            onClick={onOpenCrashLogs}
-            className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-4 text-left hover:bg-zinc-100/80 dark:hover:bg-white/[0.04] car-transition cursor-pointer"
-          >
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {t('Журнал сбоев')}
-              </div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                {t('Неожиданные закрытия или зависания MoonDrive на этом устройстве')}
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {totalIssueCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[11px] font-mono-tabular font-semibold">
-                  {totalIssueCount}
-                </span>
-              )}
-              <span className="text-sm text-zinc-500 dark:text-zinc-400">{t('Смотреть')}</span>
-              <ChevronRight className="w-4 h-4 text-zinc-400 dark:text-zinc-500" />
-            </div>
-          </button>
-        </div>
-      </div>
-
+  if(updatesOnly)return <div data-setting="updates">
       {/* Section: ОБНОВЛЕНИЯ */}
       <div className="space-y-2">
         <div className="px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -725,6 +514,220 @@ export const AboutTab: React.FC<AboutTabProps> = ({
             </div>
           </div>
         )}
+      </div>
+
+  </div>
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="font-display text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+          {t('О программе')}
+        </h2>
+      </div>
+
+      {/* Head Unit Readiness Summary Card */}
+      <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Cpu className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                {deviceFeatures
+                  ? `${deviceFeatures.manufacturer} ${deviceFeatures.model} · Android ${deviceFeatures.androidRelease}`
+                  : t('Головное устройство')}
+              </div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate font-mono-tabular">
+                {platformVendorBadge}
+                {headUnitPlatform?.platformChip ? ` · ${headUnitPlatform.platformChip}` : ''}
+                {isNativeAndroid && (
+                  <>
+                    {' · '}
+                    <span
+                      className={
+                        launcherStatus?.isDefaultLauncher
+                          ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                          : 'text-amber-600 dark:text-amber-400 font-semibold'
+                      }
+                    >
+                      {launcherStatus?.isDefaultLauncher ? t('HOME активен') : t('HOME не назначен')}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {isNativeAndroid && permSummary && (
+          <div className="space-y-1.5 pt-1 border-t border-zinc-200/70 dark:border-zinc-700/70">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="text-zinc-600 dark:text-zinc-300 font-medium">
+                {t('Готовность разрешений: {} из {}', permSummary.granted, permSummary.total)}
+              </span>
+              {permSummary.granted < permSummary.total ? (
+                <button
+                  type="button"
+                  onClick={onOpenSystemPermissions}
+                  className="font-semibold text-[var(--accent-color)] hover:underline cursor-pointer"
+                >
+                  {t('Настроить права')}
+                </button>
+              ) : (
+                <span className="font-mono-tabular text-zinc-500 dark:text-zinc-400">
+                  {permPercent}%
+                </span>
+              )}
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  permSummary.granted >= permSummary.total
+                    ? 'bg-emerald-500'
+                    : 'bg-amber-500'
+                }`}
+                style={{ width: `${permPercent}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Section: MOONDRIVE */}
+      <div className="space-y-2">
+        <div className="px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          MOONDRIVE
+        </div>
+
+        <div className="rounded-2xl bg-zinc-50 dark:bg-[#2A2D36] divide-y divide-zinc-200/80 dark:divide-zinc-700/70 overflow-hidden">
+          {/* App Identity Row */}
+          <div className="px-4 py-4 flex items-center gap-4">
+            <MoonDriveAppIcon />
+            <div className="min-w-0 flex-1">
+              <div className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                MoonDrive · Auto Head Unit UI
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 leading-snug">
+                {t('Бесплатно и с открытым кодом. Вторая жизнь для Android-устройств в автомобиле.')}
+              </div>
+            </div>
+          </div>
+
+          {/* Version */}
+          <div className="min-h-[54px] px-4 py-3 flex items-center justify-between gap-4">
+            <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              {t('Версия')}
+            </span>
+            <span className="text-sm font-mono-tabular text-zinc-500 dark:text-zinc-400 shrink-0">
+              {currentVersion}
+            </span>
+          </div>
+
+          {/* Android Head Unit */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setAndroidDetailsOpen((prev) => !prev)}
+              aria-expanded={androidDetailsOpen}
+              className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-4 text-left hover:bg-zinc-100/80 dark:hover:bg-white/[0.04] car-transition cursor-pointer"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  {t('Android головного устройства')}
+                </div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+                  {androidSubtitle}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-sm font-mono-tabular text-zinc-500 dark:text-zinc-400">
+                  {androidShortLabel}
+                </span>
+                {androidDetailsOpen ? (
+                  <ChevronDown className="w-4 h-4 text-zinc-400 dark:text-zinc-500" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-zinc-400 dark:text-zinc-500" />
+                )}
+              </div>
+            </button>
+
+            {androidDetailsOpen && (
+              <div className="px-4 pb-3.5 pt-2 bg-zinc-100/60 dark:bg-black/15 border-t border-zinc-200/70 dark:border-zinc-700/60 space-y-2.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-zinc-600 dark:text-zinc-300">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-zinc-500 dark:text-zinc-400">{t('Платформа')}</span>
+                    <span className="font-mono-tabular font-medium text-right">{platformVendorBadge}</span>
+                  </div>
+                  {headUnitPlatform?.platformChip && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-zinc-500 dark:text-zinc-400">{t('Чипсет')}</span>
+                      <span className="font-mono-tabular font-medium text-right truncate">
+                        {headUnitPlatform.platformChip}
+                      </span>
+                    </div>
+                  )}
+                  {deviceFeatures && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-zinc-500 dark:text-zinc-400">{t('Устройство')}</span>
+                      <span className="font-mono-tabular font-medium text-right truncate">
+                        {deviceFeatures.manufacturer} {deviceFeatures.model}
+                      </span>
+                    </div>
+                  )}
+                  {isNativeAndroid && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-zinc-500 dark:text-zinc-400">{t('Главный экран')}</span>
+                      <span
+                        className={`font-semibold ${
+                          launcherStatus?.isDefaultLauncher
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        {launcherStatus?.isDefaultLauncher
+                          ? t('HOME активен')
+                          : t('HOME не назначен')}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onOpenSystemPermissions}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-color)] hover:underline cursor-pointer"
+                >
+                  <span>{t('Открыть права и настройки системы')}</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Crash Log */}
+          <button
+            type="button"
+            onClick={onOpenCrashLogs}
+            className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-4 text-left hover:bg-zinc-100/80 dark:hover:bg-white/[0.04] car-transition cursor-pointer"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                {t('Журнал сбоев')}
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                {t('Неожиданные закрытия или зависания MoonDrive на этом устройстве')}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {totalIssueCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[11px] font-mono-tabular font-semibold">
+                  {totalIssueCount}
+                </span>
+              )}
+              <span className="text-sm text-zinc-500 dark:text-zinc-400">{t('Смотреть')}</span>
+              <ChevronRight className="w-4 h-4 text-zinc-400 dark:text-zinc-500" />
+            </div>
+          </button>
+        </div>
       </div>
 
       {/* Section: СИСТЕМА */}

@@ -306,7 +306,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
             <div className="space-y-3 pt-4 border-t border-zinc-200/80 dark:border-zinc-700/80">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="text-sm font-semibold">{t('Логи и отчёт об ошибках')}</div>
+                  <div className="text-sm font-semibold"><span data-setting="logs">{t('Логи и отчёт об ошибках')}</span></div>
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     {t('Сохраните файл диагностики (ошибки JS/React, Android Core и OBD-II), чтобы приложить в чат для разбора.')}
                   </div>
@@ -369,7 +369,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
               {confirmAction === 'reset-defaults' ? (
                 <div className="p-3.5 rounded-xl bg-red-500/10 flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                    {t('Сбросить все локальные настройки лаунчера, ТО и интерфейса к заводским?')}
+                    {t('Сбросить настройки? Данные автомобиля, ТО, аптечка, ключи и журналы сохранятся.')}
                   </div>
                   <div className="flex items-center gap-2 ml-auto">
                     <button
@@ -387,7 +387,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
                       }}
                       className="min-h-[42px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
                     >
-                      {t('Сбросить всё')}
+                      {t('Сбросить настройки лаунчера')}
                     </button>
                   </div>
                 </div>

@@ -1,3 +1,4 @@
+import {resetPreferences} from '../utils/settingsReset'
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_SETTINGS } from '../data/defaults';
 import type { LauncherSettings } from '../types/launcher';
@@ -134,7 +135,7 @@ export function useLocalSettings() {
   );
 
   const resetDefaults = useCallback(() => {
-    setSettings(DEFAULT_SETTINGS);
+    setSettings(resetPreferences);
   }, []);
 
   return {

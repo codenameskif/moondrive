@@ -10,4 +10,5 @@
     <string name="adaptive_recovery_apps">Установленные приложения</string>
     <string name="adaptive_recovery_unavailable">Функция или приложение недоступны</string>
     <string name="music_picker_unavailable">Выбор музыкальных файлов недоступен</string>
+    <string name="erase_app_data">Удалить все данные MoonDrive, включая настройки, ключи, локальные копии и поездки? Отменить это действие нельзя.</string>
 </resources>

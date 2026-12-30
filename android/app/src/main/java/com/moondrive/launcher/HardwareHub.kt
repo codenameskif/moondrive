@@ -144,6 +144,19 @@ class HardwareHub(private val host: Activity, private val events: NativeEventDis
             reader.stop=true;workers.remove(id)
             events.dispatch("moondrive:usb",JSONObject().put("mode",reader.mode).put("lost",true))
         }
+        val devices = JSONObject()
+        for ((id,d) in all) {
+            val mode = prefs.getString(key(d),null)?.substringBefore(":") ?: continue
+            val state = when {
+                !manager.hasPermission(d) -> "permission"
+                all.values.count { key(it)==key(d) } != 1 -> "conflict"
+                dataPort(d)==null -> "protocol"
+                workers[id]?.portReady==true -> "waiting"
+                else -> "connecting"
+            }
+            devices.put(mode,state)
+        }
+        events.dispatch("md-ports",devices)
         for((id,d) in all){
             val mode=prefs.getString(key(d),null)?:continue
             if(workers.size>=4 || workers.containsKey(id) || all.values.count{key(it)==key(d)}!=1)continue
@@ -162,6 +175,7 @@ class HardwareHub(private val host: Activity, private val events: NativeEventDis
     }
     private inner class Reader(val device:UsbDevice,val mode:String):Runnable {
         @Volatile var stop=false
+        @Volatile var portReady=false
         override fun run(){
             try{
                 if(stop)return
@@ -169,6 +183,7 @@ class HardwareHub(private val host: Activity, private val events: NativeEventDis
                 val c=usb?.openDevice(device)?:return
                 try {
                     if(!c.claimInterface(port,false))return
+                    portReady=true
                     if((mode.startsWith("NMEA") || mode.startsWith("55AA")) && port.interfaceClass==UsbConstants.USB_CLASS_CDC_DATA){
                         val control=(0 until device.interfaceCount).map{device.getInterface(it)}.firstOrNull{it.interfaceClass==UsbConstants.USB_CLASS_COMM}
                         if(control!=null){

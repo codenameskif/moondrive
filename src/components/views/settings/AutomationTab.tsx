@@ -1,4 +1,7 @@
-import {getNativeBridge} from '../../../utils/nativeBridge';
+import {ruleIssue} from '../../../utils/ruleIssue'
+import {loadMapShortcuts} from '../../../utils/mapRouting'
+import {useNavigation} from '../../../navigation/NavigationCore'
+import {speedUnitLabel,convertSpeedValue} from '../../../utils/units'
 import React, { useState } from 'react';
 import {
   ArrowRight,
@@ -137,6 +140,10 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
 
   const automation = settings.automationSettings ?? DEFAULT_SETTINGS.automationSettings!;
   const rules = automation.rules;
+  const nav=useNavigation()
+  const places=React.useMemo(()=>loadMapShortcuts().filter(p=>p.lat!=null&&p.lng!=null),[])
+  const showSpeed=(v:number)=>convertSpeedValue(v,settings.vehicleSettings.speedUnit,settings.systemSettings.language)+' '+speedUnitLabel(settings.vehicleSettings.speedUnit,settings.systemSettings.language)
+
 
   const updateAutomation = (
     updater: (prev: NonNullable<LauncherSettings['automationSettings']>) => NonNullable<LauncherSettings['automationSettings']>,
@@ -220,7 +227,7 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
         </p>
       </div>
 
-      <ToggleCard
+      <div data-setting="rules"><ToggleCard
         label={t('Автоматические сценарии')}
         hint={
           driveFocusActive
@@ -231,8 +238,9 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
         onChange={(next) =>
           updateAutomation((prev) => ({ ...prev, enabled: next }))
         }
-      />
+      /></div>
 
+      {!automation.enabled&&<p className="text-xs">{t('Автозапуск приостановлен. Правила можно редактировать.')}</p>}
       <div className={`space-y-3 ${automation.enabled ? '' : 'opacity-60'}`}>
         {rules.length === 0 ? (
           <div className="p-6 rounded-2xl bg-zinc-50 dark:bg-[#1E1E1E] text-center text-sm text-zinc-500 dark:text-zinc-400">
@@ -241,6 +249,7 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
         ) : (
           rules.map((rule) => {
             const expanded = expandedRuleId === rule.id;
+            const issue=ruleIssue(rule,expanded)
             const lastAt = lastTriggeredMap[rule.id];
             const isSpeedTrigger = rule.trigger === 'speed_above' || rule.trigger === 'speed_below';
             return (
@@ -269,7 +278,7 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400">
                       <span className="truncate max-w-full">
-                        {describeAutomationTrigger(rule)}
+                        {issue||(isSpeedTrigger?((rule.trigger==='speed_above'?'> ':'< ')+showSpeed(rule.triggerValue??15)):describeAutomationTrigger(rule))}
                       </span>
                       <ArrowRight className="w-3 h-3 shrink-0 opacity-60" />
                       <span className="truncate max-w-full font-medium text-zinc-800 dark:text-zinc-200">
@@ -293,7 +302,7 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
                     {onRunRuleNow && (
                       <button
                         type="button"
-                        onClick={() => onRunRuleNow(rule.id)}
+                        disabled={!!issue} onClick={() => onRunRuleNow(rule.id)}
                         aria-label={t('Проверить сценарий')}
                         title={t('Проверить сценарий')}
                         className="w-9 h-9 rounded-xl flex items-center justify-center bg-zinc-200/70 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-300/80 dark:hover:bg-white/[0.12] car-transition cursor-pointer"
@@ -325,7 +334,7 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
                       }
                       className="p-1 cursor-pointer shrink-0"
                     >
-                      <ToggleTrack checked={rule.enabled} disabled={!automation.enabled} />
+                      <ToggleTrack checked={rule.enabled} disabled={false} />
                     </button>
                   </div>
                 </div>
@@ -354,7 +363,6 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
                       <select
                         value={rule.trigger}
                         onChange={(e) => {
-                          if(e.target.value==='usb_config'){getNativeBridge()?.configurePeripherals?.();return}
                           const nextTrigger = e.target.value as AutomationTriggerType;
                           updateRule(rule.id, (r) => ({
                             ...r,
@@ -372,19 +380,27 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
                             {opt.label}
                           </option>
                         ))}
-                        {getNativeBridge()?.configurePeripherals && <option value="usb_config">{t('Устройства USB и автоматизация Android')}…</option>}
                       </select>
                       {['bt_named','bt_left','wifi_named','zone_in','zone_out','fuel_low','external_in'].includes(rule.trigger)&&
                         <input className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#141416] text-sm text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-white/10 focus:outline-none focus:border-[var(--accent-color)]" maxLength={160} value={rule.parameter??''}
                           placeholder={rule.trigger.startsWith('bt_')?t('Имя или адрес Bluetooth'):rule.trigger.startsWith('zone_')?t('Широта, долгота, радиус в метрах'):rule.trigger==='wifi_named'?'SSID':rule.trigger==='fuel_low'?'15 %':t('Имя события')}
                           onChange={e=>{const parameter=e.target.value;updateRule(rule.id,r=>({...r,parameter}))}}/>}
 
+                      {rule.trigger.startsWith('zone_')&&<select className="w-full rounded-xl px-3 py-2 bg-zinc-100 dark:bg-white/10" value="" onChange={e=>{
+                        const parameter=e.target.value
+                        updateRule(rule.id,r=>({...r,parameter}))
+                      }}>
+                        <option disabled value="">{t('Выбрать место')}</option>
+                        {nav?.hasFix&&<option value={[nav.fix.latitude,nav.fix.longitude,300].join(',')}>{t('Текущие координаты GPS')}</option>}
+                        {places.map(p=><option key={p.id} value={[p.lat,p.lng,300].join(',')}>{p.label}</option>)}
+                      </select>}
+                      {issue&&<p className="text-xs text-amber-600 dark:text-amber-400" role="alert">{issue}</p>}
                       {isSpeedTrigger && (
                         <div className="pt-1 space-y-1.5">
                           <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-300">
                             <span>{t('Порог скорости')}</span>
                             <span className="font-mono-tabular font-semibold">
-                              {t('{} км/ч', rule.triggerValue ?? 15)}
+                              {showSpeed(rule.triggerValue??15)}
                             </span>
                           </div>
                           <ToggleSlider

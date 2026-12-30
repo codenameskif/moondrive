@@ -89,7 +89,7 @@ export function AdaptivePanel({
         <div className="md-adaptive-row">
           <Gauge size={22}/>
           <div className="md-adaptive-row-label">
-            <strong>{t('Профиль')}</strong>
+            <strong data-setting="profile">{t('Профиль')}</strong>
             <small>{t('Активный профиль')}: {runtime?MODE_LABELS[runtime.effective]:MODE_LABELS[mode]}</small>
           </div>
           <select aria-label={t('Профиль')} className="md-adaptive-select" value={mode} onChange={e=>handleSelectMode(e.currentTarget.value as PerformanceMode)}>

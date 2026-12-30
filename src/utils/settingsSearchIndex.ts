@@ -10,6 +10,24 @@ export interface SettingsSearchItem {
 }
 
 export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
+  {id:'wheel',category:'gestures',categoryLabelKey:'Жесты и кнопки',titleKey:'Кнопки руля',keywords:'steering wheel key обучение пульт руль кнопки на руле'},
+  {id:'track',category:'wx',categoryLabelKey:'Карта и погода',titleKey:'Обратный след',keywords:'GPX TrackBack трек след обратный маршрут импорт экспорт запись'},
+  {id:'box',category:'maint',categoryLabelKey:'Автомобиль',titleKey:'Автомобильный чёрный ящик',keywords:'black box черный ящик событие телеметрия запись авария csv json'},
+  {id:'usb',category:'connections',categoryLabelKey:'Подключения',titleKey:'Устройства USB и автоматизация Android',keywords:'USB GPS TPMS CANable SLCAN NMEA Intent Tasker MacroDroid Automate'},
+  {id:'clean',category:'backup',categoryLabelKey:'Копия и сброс',titleKey:'Очистить временный кэш карты',keywords:'очистка кэш данные журналы полный сброс'},
+  {id:'updates',category:'apk',categoryLabelKey:'Система и обновления',titleKey:'Проверить обновления',keywords:'обновление apk update ota'},
+  {id:'profile',category:'view',categoryLabelKey:'Экран',titleKey:'Профиль',keywords:'adaptive performance lite balanced ultra производительность адаптивный профиль быстродействие'},
+  {id:'speedvol',category:'media',categoryLabelKey:'Звук и музыка',titleKey:'Компенсация громкости от скорости',keywords:'громкость по скорости speed volume'},
+  {id:'tpms',category:'connections',categoryLabelKey:'Подключения',titleKey:'Bluetooth TPMS (датчики шин)',keywords:'давление датчики колес TPMS шины pressure tyres'},
+  {id:'rules',category:'automation',categoryLabelKey:'Сценарии',titleKey:'Автоматические сценарии',keywords:'геозона автозапуск двигатель зажигание acc запуск события правила зона маршрут'},
+  {id:'logs',category:'backup',categoryLabelKey:'Копия и сброс',titleKey:'Логи и отчёт об ошибках',keywords:'отчет отчёт лог ошибки crash logs'},
+  {id:'speed',category:'safe',categoryLabelKey:'Безопасность',titleKey:'Оповещение о превышении скорости',keywords:'скорость лимит ограничение порог speed'},
+  {id:'country',category:'system',categoryLabelKey:'Общие',titleKey:'Страна',keywords:'страна регион country'},
+  {id:'money',category:'system',categoryLabelKey:'Общие',titleKey:'Валюта расчётов',keywords:'валюта деньги тенге'},
+  {id:'lang',category:'system',categoryLabelKey:'Общие',titleKey:'Язык',keywords:'язык language'},
+  {id:'tank',category:'maint',categoryLabelKey:'Автомобиль',titleKey:'Объём бака (литры)',keywords:'бак объем топливо цена'},
+  {id:'tyreregion',category:'maint',categoryLabelKey:'Автомобиль',titleKey:'Настройка дат смены резины',keywords:'шины сезон регион зимняя летняя'},
+  {id:'homeapp',category:'system',categoryLabelKey:'Общие',titleKey:'Лаунчер по умолчанию (HOME)',keywords:'домой запуск launcher home'},
   // Экран (view)
   {
     id: 'view-brightness',
@@ -58,7 +76,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     category: 'view',
     categoryLabelKey: 'Экран',
     titleKey: 'Имя водителя в приветствии',
-    keywords: 'driver name greeting профиль имя водитель приветствие',
+    keywords: 'driver name greeting имя водитель приветствие',
   },
   {
     id: 'view-car-brand-logo',
@@ -100,7 +118,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     category: 'view',
     categoryLabelKey: 'Экран',
     titleKey: 'Эффекты',
-    keywords: 'animations blur fps performance reduce motion эффекты производительность анимация плавность размытие',
+    keywords: 'animations blur fps performance reduce motion эффекты анимация плавность размытие',
   },
 
   // Строка состояния (bar)
@@ -138,7 +156,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     id: 'wx-city',
     category: 'wx',
     categoryLabelKey: 'Карта и погода',
-    titleKey: 'Погода',
+    titleKey: 'Город для прогноза',
     keywords: 'weather city gps forecast celsius fahrenheit погода город температура прогноз цельсий фаренгейт',
   },
 
@@ -146,28 +164,28 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
   {
     id: 'media-quick-app',
     category: 'media',
-    categoryLabelKey: 'Музыка',
-    titleKey: 'Музыка',
+    categoryLabelKey: 'Звук и музыка',
+    titleKey: 'Звук и музыка',
     keywords: 'music player spotify yandex vk eq equalizer volume speed fm radio звука эквалайзер плеер обложки радио',
   },
   {
     id: 'media-source-volumes',
     category: 'media',
-    categoryLabelKey: 'Музыка',
+    categoryLabelKey: 'Звук и музыка',
     titleKey: 'Раздельная громкость источников',
     keywords: 'volume mixer channels media navigation call system громкость каналы медиа навигация звонки системные микшер',
   },
   {
     id: 'media-ducking',
     category: 'media',
-    categoryLabelKey: 'Музыка',
+    categoryLabelKey: 'Звук и музыка',
     titleKey: 'Приглушение музыки (ducking)',
     keywords: 'ducking mute lower navigation reverse gear приглушение музыка подсказки задний ход',
   },
   {
     id: 'media-parking-alert',
     category: 'media',
-    categoryLabelKey: 'Музыка',
+    categoryLabelKey: 'Звук и музыка',
     titleKey: 'Оповещение парковки',
     keywords: 'parking timer alert sound bell chime парковка таймер сигнал мелодия колокольчик',
   },
@@ -176,21 +194,21 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
   {
     id: 'gestures-main',
     category: 'gestures',
-    categoryLabelKey: 'Жесты',
+    categoryLabelKey: 'Жесты и кнопки',
     titleKey: 'Жесты свайпа по экрану',
-    keywords: 'gestures swipe brightness volume zones sensitivity invert жесты свайп яркость громкость зоны чувствительность инверсия',
+    keywords: 'gestures swipe brightness volume zones sensitivity invert жесты свайп яркость громкость зоны чувствительность инвертировать',
   },
   {
     id: 'gestures-zones',
     category: 'gestures',
-    categoryLabelKey: 'Жесты',
+    categoryLabelKey: 'Жесты и кнопки',
     titleKey: 'Карта зон и проверка жеста',
     keywords: 'left right zone левая правая зона жесты тест',
   },
   {
     id: 'gestures-sensitivity',
     category: 'gestures',
-    categoryLabelKey: 'Жесты',
+    categoryLabelKey: 'Жесты и кнопки',
     titleKey: 'Чувствительность свайпа',
     keywords: 'sensitivity low medium high скорость точность чувствительность свайпа',
   },
@@ -221,17 +239,17 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
   },
   {
     id: 'maint-units',
-    category: 'maint',
-    categoryLabelKey: 'Обслуживание',
+    category: 'system',
+    categoryLabelKey: 'Общие',
     titleKey: 'Единицы измерения',
-    keywords: 'units kmh mph km mi bar psi fuel tank price топливо бак расход цена валюта единицы км мили',
+    keywords: 'units kmh mph km mi bar psi скорость единицы давления единицы км мили',
   },
   {
     id: 'maint-tires',
     category: 'maint',
     categoryLabelKey: 'Обслуживание',
     titleKey: 'Сезонная резина',
-    keywords: 'tires tpms winter summer pressure шины резина давление зима лето шиномонтаж',
+    keywords: 'tires winter summer шины резина зима лето шиномонтаж',
   },
 
   // Безопасность (safe)
@@ -263,21 +281,21 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
   {
     id: 'sys-general',
     category: 'system',
-    categoryLabelKey: 'Основное',
-    titleKey: 'Основное',
+    categoryLabelKey: 'Общие',
+    titleKey: 'Общие',
     keywords: 'country currency language region launcher home страна валюта язык регион лаунчер по умолчанию',
   },
   {
     id: 'sys-touch-sounds',
     category: 'system',
-    categoryLabelKey: 'Основное',
+    categoryLabelKey: 'Общие',
     titleKey: 'Звук нажатия кнопок',
     keywords: 'sound click button touch tap feedback ios soft wood glass mechanical звук нажатие кнопки клик отклик вариант стиль мягкий механика стекло дерево',
   },
   {
     id: 'sys-demo-trip',
     category: 'system',
-    categoryLabelKey: 'Основное',
+    categoryLabelKey: 'Общие',
     titleKey: 'Демо-поездка (без OBD-адаптера)',
     keywords: 'demo trip gps obd simulation emulator демо поездка симуляция без адаптера эмулятор',
   },
@@ -286,14 +304,14 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
   {
     id: 'sys-connections',
     category: 'connections',
-    categoryLabelKey: 'Связь и авто',
-    titleKey: 'Связь и авто',
-    keywords: 'wifi bluetooth bt obd can tpms elm327 ble serial usb mcu sleep вайфай блютуз обд эбу связи подключения сон',
+    categoryLabelKey: 'Подключения',
+    titleKey: 'Подключения',
+    keywords: 'wifi bluetooth bt obd can tpms elm327 ble serial mcu sleep вайфай блютуз обд эбу связи подключения сон',
   },
   {
     id: 'sys-headunit-shortcuts',
     category: 'connections',
-    categoryLabelKey: 'Связь и авто',
+    categoryLabelKey: 'Подключения',
     titleKey: 'Ярлыки CarPlay / Android Auto / DVR / 360°',
     keywords: 'carplay android auto dvr 360 avm camera zlink carlink ярлык регистратор камера круговой обзор',
   },
@@ -313,7 +331,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     category: 'apk',
     categoryLabelKey: 'Система и обновления',
     titleKey: 'Система и обновления',
-    keywords: 'language update ota apk permissions diagnostics logs anr язык обновление разрешения диагностика сбои',
+    keywords: 'permissions diagnostics logs anr разрешения диагностика сбои',
   },
 
   // О программе (about)
@@ -322,7 +340,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     category: 'about',
     categoryLabelKey: 'О программе',
     titleKey: 'О программе',
-    keywords: 'about version moondrive github update crash log android о программе версия обновления журнал сбоев гитхаб',
+    keywords: 'about version moondrive github crash log android о программе версия журнал сбоев гитхаб',
   },
 ];
 

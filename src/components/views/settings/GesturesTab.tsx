@@ -232,7 +232,7 @@ export const GesturesTab: React.FC<GesturesTabProps> = ({ settings, onUpdateSett
     <div className="space-y-5">
       <div>
         <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-          {t('Жесты')}
+          {t('Жесты и кнопки')}
         </h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
           {t('Настройка зон экрана, направления и чувствительности свайпов для яркости и громкости')}

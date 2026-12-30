@@ -121,8 +121,8 @@ describe('SettingsView separate top-level categories', () => {
     const viewBtn = screen.getByRole('button', { name: 'Экран' });
     const barBtn = screen.getByRole('button', { name: 'Строка состояния' });
     const wxBtn = screen.getByRole('button', { name: 'Карта и погода' });
-    const mediaBtn = screen.getByRole('button', { name: 'Музыка' });
-    const maintBtn = screen.getByRole('button', { name: 'Авто и безопасность' });
+    const mediaBtn = screen.getByRole('button', { name: 'Звук и музыка' });
+    const maintBtn = screen.getByRole('button', { name: 'Автомобиль' });
 
     expect(viewBtn).toBeTruthy();
     expect(barBtn).toBeTruthy();
@@ -156,15 +156,15 @@ describe('SettingsView separate top-level categories', () => {
     // Click Музыка directly from sidebar
     fireEvent.click(mediaBtn);
     expect(screen.queryByRole('radiogroup', { name: 'Разделы навигации и медиа' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Музыка' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Звук и музыка' })).toBeTruthy();
 
     // Авто и безопасность retains its sub-section switcher
     fireEvent.click(maintBtn);
     expect(screen.getByRole('radiogroup', { name: 'Разделы авто и безопасности' })).toBeTruthy();
 
     // Основное, Связь и авто, and Копия и сброс are separate sidebar tabs without nested switch
-    const systemBtn = screen.getByRole('button', { name: 'Основное' });
-    const connectionsBtn = screen.getByRole('button', { name: 'Связь и авто' });
+    const systemBtn = screen.getByRole('button', { name: 'Общие' });
+    const connectionsBtn = screen.getByRole('button', { name: 'Подключения' });
     const backupBtn = screen.getByRole('button', { name: 'Копия и сброс' });
 
     expect(systemBtn).toBeTruthy();
@@ -174,11 +174,11 @@ describe('SettingsView separate top-level categories', () => {
 
     fireEvent.click(systemBtn);
     expect(screen.queryByRole('radiogroup', { name: 'Разделы системы' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Основное' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Общие' })).toBeTruthy();
 
     fireEvent.click(connectionsBtn);
     expect(screen.queryByRole('radiogroup', { name: 'Разделы системы' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Связь и авто' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Подключения' })).toBeTruthy();
 
     fireEvent.click(backupBtn);
     expect(screen.queryByRole('radiogroup', { name: 'Разделы системы' })).toBeNull();
@@ -367,6 +367,7 @@ describe('SettingsView separate top-level categories', () => {
     expect(screen.getByText('Версия')).toBeInTheDocument();
     expect(screen.getByText('Android головного устройства')).toBeInTheDocument();
     expect(screen.getByText('Журнал сбоев')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Система и обновления'}));
     expect(screen.getByText('ОБНОВЛЕНИЯ')).toBeInTheDocument();
     expect(screen.queryByText('Канал обновлений')).toBeNull();
     expect(screen.getByText('Проверить обновления')).toBeInTheDocument();
@@ -380,6 +381,7 @@ describe('SettingsView separate top-level categories', () => {
     ) => typeof DEFAULT_SETTINGS;
     expect(updater(DEFAULT_SETTINGS).systemSettings.autoCheckUpdates).toBe(false);
 
+    fireEvent.click(aboutTabBtn);
     // Clicking crash logs jumps to Система и обновления -> Диагностика
     fireEvent.click(screen.getByRole('button', { name: /Журнал сбоев/i }));
     expect(screen.getByRole('radio', { name: 'Диагностика' })).toHaveAttribute('aria-checked', 'true');
@@ -438,8 +440,8 @@ describe('SettingsView separate top-level categories', () => {
 
     render(<InteractiveGesturesHarness />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Жесты' }));
-    expect(screen.getByRole('heading', { name: 'Жесты' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Жесты и кнопки' }));
+    expect(screen.getByRole('heading', { name: 'Жесты и кнопки' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Поменять местами' })).not.toBeInTheDocument();
     expect(screen.queryByText('Разделение экрана')).not.toBeInTheDocument();
     expect(screen.getAllByText('50%')).toHaveLength(2);
@@ -475,7 +477,7 @@ describe('SettingsView separate top-level categories', () => {
     expect(screen.queryByText('Профиль разрешения (масштаб сетки)')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Профиль разрешения' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Музыка' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Звук и музыка' }));
     expect(screen.queryByText('Жестовое управление свайпами')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Экран' }));
@@ -498,7 +500,7 @@ describe('SettingsView separate top-level categories', () => {
       expect(sw.className).toContain('py-4');
     }
 
-    fireEvent.click(screen.getByRole('button', { name: 'Авто и безопасность' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Автомобиль' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Безопасность' }));
     const safeSwitches = Array.from(container.querySelectorAll('button[role="switch"]')).filter(
       (btn) => btn.className.includes('w-full') && btn.className.includes('rounded-xl'),

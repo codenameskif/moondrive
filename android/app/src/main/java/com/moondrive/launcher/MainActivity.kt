@@ -823,7 +823,72 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val consumedMusicKeys=mutableSetOf<Int>()
+    private var wheelBindings = emptySet<String>()
+    private var learnUntil = 0L
+    private val wheelDown = mutableMapOf<Int, Long>()
+    private val pendingTap = mutableMapOf<Int, Runnable>()
+
+    fun bindWheel(raw: String, learn: Boolean) {
+        clearWheelEvents()
+        wheelBindings = runCatching {
+            JSONObject(raw).keys().asSequence().filter { it.matches(Regex("[0-9]{1,3}:(tap|double|hold)")) }.take(96).toSet()
+        }.getOrDefault(emptySet())
+        learnUntil = if (learn) android.os.SystemClock.uptimeMillis() + 12000L else 0L
+    }
+
+    private fun clearWheelEvents() {
+        for (callback in pendingTap.values) mainUiHandler.removeCallbacks(callback)
+        pendingTap.clear()
+        wheelDown.clear()
+        learnUntil = 0L
+    }
+
+    private fun sendWheel(name: String, value: String) {
+        if (isTrustedOriginLoaded && uiReady && !webViewDestroyed && hasWindowFocus()) {
+            webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('$name',{detail:'$value'}))", null)
+        }
+    }
+
+    private fun wheelEvent(e: KeyEvent): Boolean {
+        val key = e.keyCode
+        // System, volume, emergency, phone and text keys always keep their platform behavior.
+        if (key !in 85..90 && key !in 126..130 && key !in 131..142 &&
+            key !in 188..203 && key !in 96..110 && key != KeyEvent.KEYCODE_HEADSETHOOK &&
+            key != KeyEvent.KEYCODE_VOICE_ASSIST && key != KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK) return false
+        if (!uiReady || webViewDestroyed || !isTrustedOriginLoaded || recoveryView != null) return false
+        if (e.action == KeyEvent.ACTION_DOWN) {
+            if (key in wheelDown) return true
+            if (e.repeatCount > 0) return false
+            val learning = android.os.SystemClock.uptimeMillis() < learnUntil
+            if (!learning && "$key:tap" !in wheelBindings) return false
+            wheelDown[key] = if (learning) -1L else e.eventTime
+            return true
+        }
+        if (e.action != KeyEvent.ACTION_UP) return false
+        val start = wheelDown.remove(key) ?: return false
+        if (e.isCanceled) return true
+        if (start < 0) {
+            learnUntil = 0
+            sendWheel("md-learn", key.toString())
+            return true
+        }
+        if (e.eventTime - start >= 600 && "$key:hold" in wheelBindings) {
+            sendWheel("md-wheel", "$key:hold")
+        } else if ("$key:double" in wheelBindings) {
+            val old = pendingTap.remove(key)
+            if (old != null) {
+                mainUiHandler.removeCallbacks(old)
+                sendWheel("md-wheel", "$key:double")
+            } else {
+                val callback = Runnable { pendingTap.remove(key); sendWheel("md-wheel", "$key:tap") }
+                pendingTap[key] = callback
+                mainUiHandler.postDelayed(callback, 330)
+            }
+        } else sendWheel("md-wheel", "$key:tap")
+        return true
+    }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (wheelEvent(event)) return true
         val key=event.keyCode
         val music=key in setOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,KeyEvent.KEYCODE_MEDIA_PLAY,KeyEvent.KEYCODE_MEDIA_PAUSE,KeyEvent.KEYCODE_MEDIA_NEXT,KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         if(music&&event.action==KeyEvent.ACTION_UP&&consumedMusicKeys.remove(key))return true
@@ -960,6 +1025,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        clearWheelEvents()
         hostResumed = false
         mainUiHandler.removeCallbacks(startupTimeout)
         if (coreReady) reconcileAutomotiveState("android_pause")
@@ -1859,6 +1925,8 @@ class MainActivity : AppCompatActivity() {
                 message: String?,
                 result: JsResult?,
             ): Boolean {
+                if (isTrustedOriginLoaded && eventDispatcher.isTrustedUrl(url) &&
+                    message?.startsWith("MoonDrive · ") == true) return false
                 result?.cancel()
                 return true
             }
@@ -1869,6 +1937,8 @@ class MainActivity : AppCompatActivity() {
                 message: String?,
                 result: JsResult?,
             ): Boolean {
+                if (isTrustedOriginLoaded && eventDispatcher.isTrustedUrl(url) &&
+                    message?.startsWith("MoonDrive · ") == true) return false
                 result?.cancel()
                 return true
             }

@@ -46,6 +46,34 @@ const source={id:'usb-rx',kind:'mcu' as const,label:'USB'};
 export function useHardwareHub(base:CarTelemetry,gps:GpsReading,enabled:boolean,location:boolean,log:(k:ObdLogEntry['kind'],s:string)=>void){
   const bus=useVehicleBus(),foreground=useHostForeground();
   const [storage,setStorage]=useState<boolean|null>(null);
+  const [ports,setPorts]=useState<Record<string,string>>({})
+  useEffect(()=>{
+    if(!enabled||!foreground){setPorts({});return}
+    const samples=new Map<string,{at:number,valid:boolean}>()
+    const accept=(e:Event)=>{
+      const {mode,line,at,lost}=(e as CustomEvent).detail
+      const key=mode.startsWith('55AA')?'TPMS ASCII':mode
+      if(lost){samples.delete(key);return}
+      const last=samples.get(key)
+      if(last&&at-last.at<500)return
+      const valid=mode==='SLCAN RX'?!!slcan(line):mode.startsWith('NMEA')?!!nmea(line):!!readSensor(line)
+      samples.set(key,{at,valid})
+    }
+    const update=(e:Event)=>{
+      const next={...(e as CustomEvent<Record<string,string>>).detail}
+      for(const mode in next){
+        const sample=samples.get(mode.startsWith('55AA')?'TPMS ASCII':mode)
+        if(sample&&next[mode]==='waiting'){
+          const limit=mode.startsWith('NMEA')?4500:mode.includes('TPMS')||mode.startsWith('55AA')?90000:15000
+          next[mode]=Date.now()-sample.at>limit?'stale':sample.valid?'live':'protocol'
+        }
+      }
+      setPorts(p=>JSON.stringify(p)===JSON.stringify(next)?p:next)
+    }
+    window.addEventListener('md-ports',update)
+    window.addEventListener('moondrive:usb',accept)
+    return ()=>{window.removeEventListener('md-ports',update);window.removeEventListener('moondrive:usb',accept)}
+  },[enabled,foreground])
   const [data,set]=useState<Hub>({tyres:{}});
   useEffect(()=>{
     if(!foreground)return;
@@ -124,5 +152,5 @@ export function useHardwareHub(base:CarTelemetry,gps:GpsReading,enabled:boolean,
   },[bus,data,telemetry.tiresBar]);
   useEffect(()=>()=>bus.clearSource(source.id,Date.now()),[bus]);
   const selected=useMemo(()=>data.fix&&location&&enabled&&foreground?{...data.fix.value,fixAgeMs:Math.max(0,Date.now()-data.fix.at)}:gps,[data,gps,location,enabled,foreground]);
-  return {telemetry,gps:selected,storage};
+  return {telemetry,gps:selected,storage,ports,usbTyres:Object.keys(data.tyres).length,usbGps:selected!==gps};
 }

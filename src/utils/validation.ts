@@ -487,6 +487,9 @@ export function sanitizeLauncherSettings(
   );
 
   return {
+    region: input.region && VALID_TIRE_COUNTRIES.includes(input.region) ? input.region : input.maintenanceSettings?.tireCountry && VALID_TIRE_COUNTRIES.includes(input.maintenanceSettings.tireCountry) ? input.maintenanceSettings.tireCountry : defaults.maintenanceSettings.tireCountry,
+    recorder: input.recorder === true,
+    wheel: Object.fromEntries(Object.entries(input.wheel ?? {}).filter(([k,v])=>/^\d{1,3}:(tap|hold|double)$/.test(k) && typeof v==="string" && /^(home|map|media|phone|mute|play|next|prev|record|rule:[a-zA-Z0-9_-]{1,100})$/.test(v)).slice(0,96)),
     vehicleName: safeEditableString(input.vehicleName, 64, defaults.vehicleName),
     driverName: safeEditableString(input.driverName, 32, defaults.driverName),
     carBrandLogo:

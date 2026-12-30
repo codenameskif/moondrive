@@ -1,3 +1,4 @@
+import {KM_PER_MILE,speedUnitLabel} from '../../../../utils/units'
 import React from 'react';
 import {
   ChevronRight,
@@ -77,6 +78,10 @@ export const MaintTab: React.FC<MaintTabProps> = ({
       TIRE_COUNTRY_RULES.find((r) => r.code === maint.tireCountry) ?? TIRE_COUNTRY_RULES[0];
     const vSet = settings.vehicleSettings;
     const lang = settings.systemSettings.language;
+    const speedLabel=speedUnitLabel(vSet.speedUnit,lang)
+    const factor=speedLabel==='mph'?KM_PER_MILE:1
+    const offset=Math.round(vSet.gpsSpeedOffsetKmh/factor)
+    const offsetKmh=(n:number)=>Math.max(-30,Math.min(30,Math.round(n*factor)))
     const distLabel = distanceUnitLabel(vSet.distanceUnit, vSet.speedUnit, lang);
     const displayOdo = Math.round(
       convertDistanceValue(maint.currentOdoKm, vSet.distanceUnit, vSet.speedUnit, lang) ?? 0,
@@ -412,7 +417,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
           </label>
 
           <label className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] block">
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">{t('Объём бака (литры)')}</span>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 block"><span data-setting="tank">{t('Объём бака (литры)')}</span></span>
             <NumericInput
               min={10}
               max={200}
@@ -455,89 +460,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
           </label>
         </div>
 
-        {/* Единицы измерения */}
-        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
-          <div className="text-sm font-semibold">{t('Единицы измерения')}</div>
-
-          <div className="rounded-xl bg-zinc-50 dark:bg-[#333742] divide-y divide-zinc-200 dark:divide-zinc-700/80 overflow-hidden">
-            {/* Скорость */}
-            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{t('Скорость')}</div>
-              </div>
-              <SegmentedSwitch<SpeedUnitMode>
-                value={vSet.speedUnit}
-                options={[
-                  { value: 'auto', label: t('Авто') },
-                  { value: 'kmh', label: 'km/h' },
-                  { value: 'mph', label: 'mph' },
-                ]}
-                onChange={(speedUnit) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    vehicleSettings: { ...p.vehicleSettings, speedUnit },
-                  }))
-                }
-                size="sm"
-                className="font-mono-tabular"
-                ariaLabel={t('Единицы скорости')}
-              />
-            </div>
-
-            {/* Обслуживание */}
-            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                  {t('Обслуживание')}
-                </div>
-              </div>
-              <SegmentedSwitch<DistanceUnitMode>
-                value={vSet.distanceUnit}
-                options={[
-                  { value: 'same', label: t('Как у скорости') },
-                  { value: 'km', label: 'km' },
-                  { value: 'mi', label: 'mi' },
-                ]}
-                onChange={(distanceUnit) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    vehicleSettings: { ...p.vehicleSettings, distanceUnit },
-                  }))
-                }
-                size="sm"
-                className="font-mono-tabular"
-                ariaLabel={t('Единицы пробега и обслуживания')}
-              />
-            </div>
-
-            {/* Единицы давления в шинах (TPMS) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                  {t('Единицы давления в шинах (TPMS)')}
-                </div>
-                <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  {t('Давление в шинах на виджете и в диагностике')}
-                </div>
-              </div>
-              <SegmentedSwitch<'bar' | 'psi'>
-                value={vSet.tpmsUnit}
-                options={[
-                  { value: 'bar', label: 'BAR' },
-                  { value: 'psi', label: 'PSI' },
-                ]}
-                onChange={(tpmsUnit) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    vehicleSettings: { ...p.vehicleSettings, tpmsUnit },
-                  }))
-                }
-                size="sm"
-                className="font-mono-tabular"
-                ariaLabel={t('Единицы давления в шинах')}
-              />
-            </div>
-
+        <div className="space-y-3"><div className="rounded-xl bg-zinc-50 dark:bg-[#333742]">
             {/* Корректировка спидометра */}
             <div className="p-3.5 space-y-3">
               <button
@@ -556,14 +479,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="text-xs font-mono-tabular font-semibold text-zinc-500 dark:text-zinc-300">
-                    {vSet.gpsSpeedOffsetKmh === 0
-                      ? t('Нет')
-                      : t(
-                          '{} км/ч',
-                          vSet.gpsSpeedOffsetKmh > 0
-                            ? `+${vSet.gpsSpeedOffsetKmh}`
-                            : vSet.gpsSpeedOffsetKmh,
-                        )}
+                    {offset===0?t('Нет'):(offset>0?'+':'')+offset+' '+speedLabel}
                   </span>
                   <ChevronRight
                     className={`w-4 h-4 text-zinc-400 car-transition ${
@@ -584,7 +500,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                           ...p,
                           vehicleSettings: {
                             ...p.vehicleSettings,
-                            gpsSpeedOffsetKmh: Math.max(-30, p.vehicleSettings.gpsSpeedOffsetKmh - 1),
+                            gpsSpeedOffsetKmh: offsetKmh(offset-1),
                           },
                         }))
                       }
@@ -593,17 +509,17 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                       <Minus className="w-3.5 h-3.5" />
                     </button>
                     <NumericInput
-                      min={-30}
-                      max={30}
+                      min={Math.round(-30/factor)}
+                      max={Math.round(30/factor)}
                       fallback={0}
                       integer
-                      value={vSet.gpsSpeedOffsetKmh}
+                      value={offset}
                       onChange={(nextVal) =>
                         onUpdateSettings((p) => ({
                           ...p,
                           vehicleSettings: {
                             ...p.vehicleSettings,
-                            gpsSpeedOffsetKmh: nextVal,
+                            gpsSpeedOffsetKmh: offsetKmh(nextVal),
                           },
                         }))
                       }
@@ -617,7 +533,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                           ...p,
                           vehicleSettings: {
                             ...p.vehicleSettings,
-                            gpsSpeedOffsetKmh: Math.min(30, p.vehicleSettings.gpsSpeedOffsetKmh + 1),
+                            gpsSpeedOffsetKmh: offsetKmh(offset+1),
                           },
                         }))
                       }
@@ -625,12 +541,12 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400 ml-1">{t('км/ч')}</span>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400 ml-1">{speedLabel}</span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
                     {([-5, -2, 0, 2, 5, 10] as const).map((preset) => {
-                      const active = vSet.gpsSpeedOffsetKmh === preset;
+                      const active = offset === preset;
                       return (
                         <button
                           key={preset}
@@ -640,7 +556,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
                               ...p,
                               vehicleSettings: {
                                 ...p.vehicleSettings,
-                                gpsSpeedOffsetKmh: preset,
+                                gpsSpeedOffsetKmh: offsetKmh(preset),
                               },
                             }))
                           }
@@ -690,7 +606,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
           <div className="px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-sm font-medium">{t('Настройка дат смены резины')}</div>
+                <div className="text-sm font-medium"><span data-setting="tyreregion">{t('Настройка дат смены резины')}</span></div>
                 {maint.tireRuleMode === 'country' && (
                   <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                     {t('По закону страны: {}', t(activeRule.name))}
@@ -714,6 +630,11 @@ export const MaintTab: React.FC<MaintTabProps> = ({
               />
             </div>
 
+            {maint.tireRuleMode==='country'&&<label className="flex flex-wrap items-center gap-2">{t('Регион сезонной резины')}
+              <select className="rounded-xl px-3 py-2 bg-zinc-100 dark:bg-white/10" value={maint.tireCountry} onChange={e=>{
+                const tireCountry=e.target.value as typeof maint.tireCountry
+                onUpdateSettings(p=>({...p,maintenanceSettings:{...p.maintenanceSettings,tireCountry}}))
+              }}>{TIRE_COUNTRY_RULES.map(r=><option value={r.code} key={r.code}>{t(r.name)}</option>)}</select></label>}
             {maint.tireRuleMode === 'custom' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
                 <div className="p-3 rounded-xl bg-white/70 dark:bg-[#22252D]/60 space-y-2">

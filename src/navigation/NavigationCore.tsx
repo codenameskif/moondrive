@@ -69,6 +69,11 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
   const measuredFix=useRef<GpsReading|null>(null);
   const requested = useRef(false);
   const lastTrack = useRef(gpsTrack);
+  useEffect(()=>{
+    const clear=()=>{lastTrack.current=[];unsaved.current=0;setGpsTrack([])};
+    window.addEventListener("md-discard-track",clear);
+    return ()=>window.removeEventListener("md-discard-track",clear);
+  },[]);
   const unsaved = useRef(0);
   const setDestination = useCallback((action: SetStateAction<VectorRouteTarget | null>) => {
     const prev = targetRef.current;
@@ -306,7 +311,7 @@ function useController(gps: GpsReading, speedKmh: number | null, online: boolean
 }
 const NavigationContext = createContext<ReturnType<typeof useController> | null>(null);
 export const useNavigation = () => useContext(NavigationContext);
-export function NavigationProvider({ gps, speedKmh, online = true, road, roadEnabled=true, roadSound=true, prefetchEnabled=false, children }: { gps: GpsReading; speedKmh: number | null; online?: boolean; road?: OsmRoadMatch; roadEnabled?:boolean; roadSound?:boolean; prefetchEnabled?:boolean; children: ReactNode }) {
+export function NavigationProvider({ returnPath,gps, speedKmh, online = true, road, roadEnabled=true, roadSound=true, prefetchEnabled=false, children }: { returnPath?:ReturnType<typeof loadGpsTrack>; gps: GpsReading; speedKmh: number | null; online?: boolean; road?: OsmRoadMatch; roadEnabled?:boolean; roadSound?:boolean; prefetchEnabled?:boolean; children: ReactNode }) {
   const session = useController(gps, speedKmh, online, road, roadEnabled, roadSound, prefetchEnabled);
-  return <NavigationContext.Provider value={session}>{children}</NavigationContext.Provider>;
+  return <NavigationContext.Provider value={returnPath&&!session.destination?{...session,gpsTrack:returnPath}:session}>{children}</NavigationContext.Provider>;
 }

@@ -1,3 +1,4 @@
+import {getNativeBridge} from '../../../../utils/nativeBridge'
 import React, { useState } from "react";
 import { Bell, CheckCircle2, Navigation, Phone } from "lucide-react";
 import { QUICK_MUSIC_OPTIONS } from "../../../../data/settingsCatalog";
@@ -45,13 +46,14 @@ export const MusicTab = React.memo<MusicTabProps>(({
   duckingTestReason,
 }) => {
   useLang();
+  const [actualCall,setActualCall]=useState(()=>getNativeBridge()?.callLevel?.(-1)??-1);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
 
   return (
     <div className="space-y-6">
       <div>
         <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-          {t('Музыка')}
+          {t('Звук и музыка')}
         </h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           {t('Перехват внешнего аудио, выбор плеера и параметры громкости')}
@@ -171,7 +173,7 @@ export const MusicTab = React.memo<MusicTabProps>(({
         <div>
           <div className="text-sm font-semibold">{t('Раздельная громкость источников')}</div>
           <div className="text-xs text-zinc-500 dark:text-zinc-400">
-            {t('Независимые уровни для музыки, голосовых подсказок, звонков и системных сигналов')}
+            {t('Доступные каналы зависят от магнитолы. Сигналы относятся к MoonDrive.')}
           </div>
         </div>
 
@@ -187,24 +189,24 @@ export const MusicTab = React.memo<MusicTabProps>(({
             {
               key: 'navVolume' as const,
               label: t('Подсказки навигации'),
-              hint: t('Голосовые манёвры и камеры'),
-              value: settings.audioSettings.navVolume ?? 75,
+              hint: t('Камеры и дорожные предупреждения MoonDrive'),
+              value: settings.audioSettings.navVolume ?? 75, testAction:playHazardAlertBeep,
               icon: <Navigation className="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-400" fill="currentColor" />,
             },
             {
               key: 'callVolume' as const,
-              label: t('Звонки (Bluetooth)'),
-              hint: t('Громкая связь HFP во время вызова'),
-              value: settings.audioSettings.callVolume ?? 80,
+              label: t('Звонки Android'),
+              hint: t('Канал вызовов Android, если поддерживается'),
+              value: actualCall,
               icon: <Phone className="w-4 h-4 shrink-0 text-emerald-500 dark:text-emerald-400" fill="currentColor" />,
             },
             {
               key: 'systemVolume' as const,
               label: t('Системные звуки'),
-              hint: t('Клики, предупреждения OBD и скорости'),
+              hint: t('Звук нажатия кнопок'),
               value: settings.audioSettings.systemVolume ?? 50,
               icon: <Bell className="w-4 h-4 shrink-0 text-amber-500 dark:text-amber-400" fill="currentColor" />,
-              testAction: playHazardAlertBeep,
+
             },
           ].map((ch, idx) => (
             <div
@@ -227,16 +229,23 @@ export const MusicTab = React.memo<MusicTabProps>(({
                 </div>
               </div>
               <div className="flex items-center gap-2.5 w-full sm:w-60 shrink-0">
+                {ch.key==='callVolume'&&actualCall<0?<span className="text-xs">{t('Нет доступа к каналу Android')}</span>:<>
                 <ToggleSlider
                   min={0}
                   max={100}
                   value={ch.value}
-                  onChange={(next) =>
+                  onChange={(next) => {
+                    if(ch.key==='callVolume'){
+                      next=getNativeBridge()?.callLevel?.(next)??-1
+                      setActualCall(next)
+                      if(next<0)return
+                    }
+
                     onUpdateSettings((p) => ({
                       ...p,
                       audioSettings: { ...p.audioSettings, [ch.key]: next },
                     }))
-                  }
+                  }}
                   ariaLabel={ch.label}
                   size="md"
                   className="flex-1"
@@ -244,6 +253,7 @@ export const MusicTab = React.memo<MusicTabProps>(({
                 <span className="font-mono-tabular text-xs font-semibold w-10 text-right">
                   {ch.value}%
                 </span>
+                </>}
                 {ch.testAction && (
                   <button
                     type="button"
@@ -457,7 +467,7 @@ export const MusicTab = React.memo<MusicTabProps>(({
         <div>
           <div className="text-sm font-semibold">{t('Компенсация громкости от скорости')}</div>
         </div>
-        <ToggleCard
+        <div data-setting="speedvol"><ToggleCard
           label={t('Компенсация громкости от скорости')}
           hint={t('Плавная автоподстройка громкости на скорости по данным CAN, OBD или GPS')}
           checked={settings.audioSettings.speedVolumeComp}
@@ -467,7 +477,7 @@ export const MusicTab = React.memo<MusicTabProps>(({
               audioSettings: { ...p.audioSettings, speedVolumeComp: v },
             }))
           }
-        />
+        /></div>
 
         {settings.audioSettings.speedVolumeComp && (() => {
           const svSource: SpeedVolumeSourceMode =

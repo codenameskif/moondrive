@@ -1,3 +1,4 @@
+import {ruleIssue} from "../utils/ruleIssue"
 import { haversineDistanceMeters } from '../utils/osmRoadData';
 import type {GpsReading} from '../types/launcher';
 import {usableFix} from '../navigation/position';
@@ -223,6 +224,7 @@ export function useAutomationEngine({
 
   const executeRule = useCallback(
     (rule: AutomationRule, source: 'auto' | 'manual') => {
+      if(ruleIssue(rule,true))return;
       const currentSensors = sensorsRef.current;
       if(source==='auto'){
         const now=performance.now();

@@ -1,3 +1,5 @@
+import {RoadContext} from '../../../../hooks/useRoad'
+import {useContext as useRoadContext} from 'react'
 import React from 'react';
 import {
   Bluetooth,
@@ -137,11 +139,12 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
   androidApps = [],
   onUpdateSettings,
 }) => {
+    const {usbTyres}=useRoadContext(RoadContext)
     return (
       <div className="space-y-5">
         <div>
           <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-            {t('Связь и авто')}
+            {t('Подключения')}
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
             {t('Wi-Fi, Bluetooth, OBD-II, TPMS и параметры ГУ')}
@@ -621,7 +624,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                   <div className="min-w-0">
                     <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
                       <Gauge className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
-                      <span>{t('Bluetooth TPMS (датчики шин)')}</span>
+                      <span><span data-setting="tpms">{t('Bluetooth TPMS (датчики шин)')}</span></span>
                     </div>
                     <div
                       className={`text-[11px] ${
@@ -630,6 +633,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                           : 'text-zinc-500 dark:text-zinc-400'
                       }`}
                     >
+                      {usbTyres>0&&<div>USB TPMS · {usbTyres}/4</div>}
                       {tpmsStatus?.error
                         ? tpmsStatus.error
                         : tpmsStatus?.connected

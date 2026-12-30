@@ -1,4 +1,6 @@
-# MoonDrive 2.6.0 Hardware & Automation
+# MoonDrive 2.7.0 Road Control
+
+- [Чёрный ящик, TrackBack, GPX, кнопки руля и настройки](ROAD_CONTROL_2.7.md)
 
 - [Настройка USB, датчиков, сценариев и внешней автоматизации](HARDWARE_AUTOMATION_2.6.md)
 - [Навигационные ссылки, уведомления, диагностика и топливо](CONNECTED_INTELLIGENCE_2.5.md)

@@ -1,3 +1,5 @@
+import {resetSection} from '../../utils/settingsReset'
+import {RoadPanels} from "./settings/RoadPanels"
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { RotateCcw, Search, X } from 'lucide-react';
 import {
@@ -129,12 +131,12 @@ export function getSettingsTopCats(): {
     { id: 'view', group: 'interface', label: t('Экран'), icon: <PaletteSolid className="w-4 h-4 shrink-0" /> },
     { id: 'bar', group: 'interface', label: t('Строка состояния'), icon: <PanelTopSolid className="w-4 h-4 shrink-0" /> },
     { id: 'wx', group: 'interface', label: t('Карта и погода'), icon: <CloudSunSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'media', group: 'interface', label: t('Музыка'), icon: <MusicNoteSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'gestures', group: 'control', label: t('Жесты'), icon: <HandSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'media', group: 'interface', label: t('Звук и музыка'), icon: <MusicNoteSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'gestures', group: 'control', label: t('Жесты и кнопки'), icon: <HandSolid className="w-4 h-4 shrink-0" /> },
     { id: 'automation', group: 'control', label: t('Сценарии'), icon: <ZapSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'maint', group: 'control', label: t('Авто и безопасность'), icon: <CarSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'system', group: 'system', label: t('Основное'), icon: <SlidersSolid className="w-4 h-4 shrink-0" /> },
-    { id: 'connections', group: 'system', label: t('Связь и авто'), icon: <WifiSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'maint', group: 'control', label: t('Автомобиль'), icon: <CarSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'system', group: 'system', label: t('Общие'), icon: <SlidersSolid className="w-4 h-4 shrink-0" /> },
+    { id: 'connections', group: 'system', label: t('Подключения'), icon: <WifiSolid className="w-4 h-4 shrink-0" /> },
     { id: 'backup', group: 'system', label: t('Копия и сброс'), icon: <ArchiveSolid className="w-4 h-4 shrink-0" /> },
     { id: 'apk', group: 'system', label: t('Система и обновления'), icon: <CpuSolid className="w-4 h-4 shrink-0" /> },
     { id: 'about', group: 'system', label: t('О программе'), icon: <InfoSolid className="w-4 h-4 shrink-0" /> },
@@ -341,103 +343,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
     }
     setConfirmResetSection(null);
     onUpdateSettings((p) => {
-      switch (activeTab) {
-        case 'view':
-          return {
-            ...p,
-            carBrandLogo: DEFAULT_SETTINGS.carBrandLogo,
-            themeSettings: { ...DEFAULT_SETTINGS.themeSettings },
-            launcherLayout: {
-              ...p.launcherLayout,
-              homePreset: DEFAULT_SETTINGS.launcherLayout.homePreset,
-              homeWidgetStyle: DEFAULT_SETTINGS.launcherLayout.homeWidgetStyle,
-              resolutionPreset: DEFAULT_SETTINGS.launcherLayout.resolutionPreset,
-            },
-          };
-        case 'bar':
-          return {
-            ...p,
-            statusBarSettings: {
-              ...DEFAULT_SETTINGS.statusBarSettings,
-              iconOrder: [...DEFAULT_SETTINGS.statusBarSettings.iconOrder],
-              hiddenIcons: [...DEFAULT_SETTINGS.statusBarSettings.hiddenIcons],
-            },
-          };
-        case 'wx':
-          return {
-            ...p,
-            mapWeatherSettings: { ...DEFAULT_SETTINGS.mapWeatherSettings },
-          };
-        case 'media':
-          return {
-            ...p,
-            audioSettings: {
-              ...DEFAULT_SETTINGS.audioSettings,
-              eqBands: [...DEFAULT_SETTINGS.audioSettings.eqBands] as [number, number, number, number, number],
-            },
-            mediaSettings: { ...DEFAULT_SETTINGS.mediaSettings },
-          };
-        case 'gestures':
-          return {
-            ...p,
-            swipeGestures: DEFAULT_SETTINGS.swipeGestures
-              ? { ...DEFAULT_SETTINGS.swipeGestures }
-              : undefined,
-            audioSettings: {
-              ...p.audioSettings,
-              swipeGesturesEnabled: DEFAULT_SETTINGS.swipeGestures?.enabled ?? true,
-            },
-          };
-        case 'safe':
-          return {
-            ...p,
-            safetySettings: {
-              ...DEFAULT_SETTINGS.safetySettings,
-              obdThresholds: { ...DEFAULT_SETTINGS.safetySettings.obdThresholds },
-            },
-          };
-        case 'automation':
-          return {
-            ...p,
-            automationSettings: {
-              enabled: true,
-              rules: (DEFAULT_SETTINGS.automationSettings?.rules ?? []).map((r) => ({
-                ...r,
-                actions: r.actions.map((a) => ({ ...a })),
-              })),
-            },
-          };
-        case 'maint':
-          return {
-            ...p,
-            maintenanceSettings: {
-              ...DEFAULT_SETTINGS.maintenanceSettings,
-              currentOdoKm: p.maintenanceSettings.currentOdoKm,
-              customItems: [...p.maintenanceSettings.customItems],
-              log: [...p.maintenanceSettings.log],
-            },
-          };
-        case 'kit':
-          return {
-            ...p,
-            firstAidSettings: {
-              ...DEFAULT_SETTINGS.firstAidSettings,
-              kitItems: [...p.firstAidSettings.kitItems],
-              gearItems: [...p.firstAidSettings.gearItems],
-            },
-          };
-        case 'system':
-          return {
-            ...p,
-            systemSettings: { ...DEFAULT_SETTINGS.systemSettings },
-            launcherLayout: {
-              ...p.launcherLayout,
-              resolutionPreset: DEFAULT_SETTINGS.launcherLayout.resolutionPreset,
-            },
-          };
-        default:
-          return p;
-      }
+      return resetSection(p,activeTab)
     });
   }, [activeTab, confirmResetSection, onUpdateSettings, setConfirmResetSection]);
 
@@ -486,18 +392,21 @@ export const SettingsView = React.memo<SettingsViewProps>(({
   }, []);
 
   React.useEffect(() => {
-    if (!pendingScrollText) {
-      scrollDetailToTop();
-      return;
-    }
+    scrollDetailToTop()
+  },[activeTab,scrollDetailToTop])
+  React.useEffect(() => {
+    if (!pendingScrollText) return;
     const raf = window.requestAnimationFrame(() => {
       const container = detailScrollRef.current;
       if (!container) return;
-      const needle = pendingScrollText.toLowerCase();
-      const candidates = container.querySelectorAll('h2, h3, label, div, span');
+      const [id,needle]=pendingScrollText.toLowerCase().split('|')
+      const anchor=container.querySelector('[data-setting="'+id+'"]')
+
+      const candidates = anchor?[anchor]:Array.from(container.querySelectorAll('h2, h3, label, div, span'))
+        .sort((a,b)=>(a.textContent?.length??0)-(b.textContent?.length??0));
       for (const el of Array.from(candidates)) {
         const text = el.textContent?.trim().toLowerCase() ?? '';
-        if (text && (text === needle || text.startsWith(needle))) {
+        if (anchor || (text && (text === needle || text.startsWith(needle)))) {
           const htmlEl = el as HTMLElement;
           if (typeof htmlEl.scrollIntoView === 'function') {
             htmlEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -610,7 +519,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
     (item: SettingsSearchItem) => {
       setSearchQuery('');
       setActiveSearchIdx(0);
-      setPendingScrollText(t(item.titleKey));
+      setPendingScrollText(item.id+"|"+t(item.titleKey));
       setActiveTab(item.category);
     },
     [setActiveTab],
@@ -883,6 +792,7 @@ export const SettingsView = React.memo<SettingsViewProps>(({
               androidApps={androidApps}
             />
           )}
+          <RoadPanels tab={activeTab} settings={settings} update={onUpdateSettings}/>
           {canResetActiveSection && (
             <div className="pt-4 border-t border-zinc-200/70 dark:border-zinc-700/60 flex items-center justify-between gap-3 flex-wrap">
               <span className="text-xs text-zinc-500 dark:text-zinc-400">

@@ -2,6 +2,11 @@ import type { ParkingAlertSound, TouchSoundStyle } from '../types/launcher';
 import { emitNavPromptEvent } from './audioDucking';
 
 let sharedAlertAudioCtx: AudioContext | null = null;
+let navigationGain=0.75;
+export function setNavigationGain(percent:number){
+  navigationGain=Number.isFinite(percent)?Math.min(100,Math.max(0,percent))/100:0.75
+}
+export function getNavigationGain(){return navigationGain}
 let systemSoundGainScale = 0.5;
 
 export function setSystemSoundVolumePct(volumePct: number | undefined): void {
@@ -55,7 +60,7 @@ export function primeAlertAudio(): void {
 }
 
 export function playSpeedLimitBeep(): void {
-  if (systemSoundGainScale <= 0) return;
+  if (navigationGain <= 0) return;
   emitNavPromptEvent(true, 1800);
   withResumedAlertAudioContext((ctx) => {
     const now = ctx.currentTime;
@@ -69,7 +74,7 @@ export function playSpeedLimitBeep(): void {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(t.freq, now + t.start);
       gain.gain.setValueAtTime(0.0001, now + t.start);
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.24 * systemSoundGainScale), now + t.start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.24 * navigationGain), now + t.start + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + t.start + t.dur);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -109,7 +114,7 @@ export function playObdAlertBeep(severity: 'warn' | 'crit'): void {
 }
 
 export function playHazardAlertBeep(): void {
-  if (systemSoundGainScale <= 0) return;
+  if (navigationGain <= 0) return;
   emitNavPromptEvent(true, 1800);
   withResumedAlertAudioContext((ctx) => {
     const now = ctx.currentTime;
@@ -123,7 +128,7 @@ export function playHazardAlertBeep(): void {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(n.freq, now + n.offset);
       gain.gain.setValueAtTime(0.001, now + n.offset);
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.0011, 0.14 * systemSoundGainScale), now + n.offset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0011, 0.14 * navigationGain), now + n.offset + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.001, now + n.offset + n.dur);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -365,7 +370,7 @@ export function playUiClickSound(style: TouchSoundStyle = 'ios', forcePreview = 
 // One cooldown per road hazard across the HUD, mini-map and system Road Assist.
 const lastRoadHazardAt = new Map<string,number>();
 export function playRoadHazardOnce(id:string,cooldownMs=90_000): boolean {
-  if (systemSoundGainScale<=0) return false;
+  if (navigationGain<=0) return false;
   const now=Date.now();
   if(now-(lastRoadHazardAt.get(id)??-Infinity)<cooldownMs)return false;
   lastRoadHazardAt.set(id,now);

@@ -1,3 +1,4 @@
+import {setNavigationGain} from '../utils/soundAlert'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AudioSettings } from '../types/launcher';
 import {
@@ -31,6 +32,7 @@ export function useAudioDucking({
   const navTimerRef = useRef<number | null>(null);
   const testTimerRef = useRef<number | null>(null);
 
+  useEffect(()=>{setNavigationGain(audioSettings.navVolume??75)},[audioSettings.navVolume])
   // Keep global UI/alert sound volume synchronized with the dedicated systemVolume channel
   useEffect(() => {
     setSystemSoundVolumePct(audioSettings.systemVolume ?? 50);

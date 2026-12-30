@@ -547,6 +547,9 @@ export interface NativeAppUpdateState {
 
 export interface MoonDriveNativeBridge {
   configurePeripherals?:()=>boolean;
+  requestErase?:()=>boolean;
+  wheelKeys?:(bindings:string, learn:boolean)=>boolean;
+  callLevel?:(percent:number)=>number;
   sendAutomationEvent?:(pkg:string,name:string)=>boolean;
   takeNavigation?:()=>string;
   externalGuidance?:()=>string;

@@ -75,6 +75,7 @@ import { formatSignedTemp } from './utils/weatherInsights';
 import { ENGINE_WARMUP_TARGET_C, collectDetectedProblems } from './utils/driverBriefing';
 import { hasTpmsReadings } from './utils/tpms';
 import { applyGpsSpeedCorrection } from './utils/units';
+import {useRoad,RoadContext} from './hooks/useRoad';
 import { useLang } from './utils/i18n';
 import { getNativeBridge } from './utils/nativeBridge';
 import { computeAudioDucking } from './utils/audioDucking';
@@ -279,7 +280,7 @@ function MoonDriveAppShell() {
     now,
   );
 
-  const {gps,telemetry,storage:usbStorage}=useHardwareHub(baseTelemetry,builtInGps,!obdState.demo,profile.hardwareModules.gpsEnabled,usbLog);
+  const {gps,telemetry,storage:usbStorage,ports,usbTyres,usbGps}=useHardwareHub(baseTelemetry,builtInGps,!obdState.demo,profile.hardwareModules.gpsEnabled,usbLog);
   const { demoTripActive, demoGps, toggleDemoTrip } = useDemoTrip({
     canStatus,
     telemetrySpeedKmh: telemetry.speedKmh,
@@ -531,6 +532,18 @@ function MoonDriveAppShell() {
     onNavigateScreen: setActiveScreen,
   });
 
+  useEffect(()=>{if(routeRunning||demoTripActive||obdState.demo)window.dispatchEvent(new CustomEvent("md-road",{detail:routeRunning&&!demoTripActive&&!obdState.demo?"end-guidance":"stop"}))},[routeRunning,demoTripActive,obdState.demo])
+  const road=useRoad({profile,gps:correctedGps,car:telemetry,speed:liveSpeedKmh,values:canStatus.connected?obdState.values:{},
+    codes:automationSensors.codes,simulate:demoTripActive||obdState.demo,action:id=>{
+      if(id.startsWith('rule:')){
+        const rule=profile.automationSettings?.rules.find(r=>r.id===id.slice(5))
+        if(profile.automationSettings?.enabled&&rule?.enabled)automation.runRuleNow(rule.id)
+      }else if(id==='play')audio.togglePlay()
+      else if(id==='mute')handleToggleMute()
+      else if(id==='next')audio.nextTrack()
+      else if(id==='prev')audio.prevTrack()
+      else if(id==='home'||id==='map'||id==='media'||id==='phone'){setExpandedWidget(null);setActiveScreen(id)}
+    }});
   const {
     drivingScreenMode,
     handleTestDrivingMode,
@@ -1230,7 +1243,7 @@ function MoonDriveAppShell() {
   );
 
   return (
-    <NavigationProvider gps={correctedGps} speedKmh={liveSpeedKmh} road={osmRoadInfo} roadEnabled={(profile.safetySettings.osmRoadAssistEnabled ?? true) && (profile.safetySettings.osmHazardAlertsEnabled ?? true)} roadSound={(profile.safetySettings.osmHazardSoundEnabled ?? true) && profile.audioSettings.volume > 0} online={network.online && !profile.hardwareModules.airplaneMode} prefetchEnabled={!demoTripActive && !displayOff && !powerOff && !rebooting && runtime.effective !== 'lite' && !runtime.lowStorage && (wifiState?.connected === true || network.connectionType === 'wifi')}>
+    <RoadContext.Provider value={{recording:road.recording,progress:road.progress,blocked:routeRunning||demoTripActive||obdState.demo,ports,usbGps,usbTyres}}><NavigationProvider returnPath={road.path} gps={correctedGps} speedKmh={liveSpeedKmh} road={osmRoadInfo} roadEnabled={(profile.safetySettings.osmRoadAssistEnabled ?? true) && (profile.safetySettings.osmHazardAlertsEnabled ?? true)} roadSound={(profile.safetySettings.osmHazardSoundEnabled ?? true) && profile.audioSettings.volume > 0} online={network.online && !profile.hardwareModules.airplaneMode} prefetchEnabled={!demoTripActive && !displayOff && !powerOff && !rebooting && runtime.effective !== 'lite' && !runtime.lowStorage && (wifiState?.connected === true || network.connectionType === 'wifi')}>
     <AdaptiveContext.Provider value={runtime}>
     <LauncherOverlayContext.Provider value={overlayContextValue}>
       <div className="h-screen w-screen md-frame-backdrop flex items-center justify-center overflow-hidden">
@@ -1816,6 +1829,9 @@ function MoonDriveAppShell() {
             className="pointer-events-none absolute inset-0 z-[60]"
           />
 
+          {!shortcutToast && !automation.toast && (road.notice || (road.progress && activeScreen==='map')) && (
+            <LauncherToast title={road.notice?'MoonDrive':'TrackBack'} subtitle={road.notice||road.progress} onDismiss={()=>{if(road.notice)road.show('');else {setSettingsCategory('wx');setActiveScreen('settings')}}}/>
+          )}
           {(shortcutToast || automation.toast) && (
             <LauncherToast
               title={shortcutToast ? shortcutToast.title : (automation.toast?.ruleName ?? '')}
@@ -1861,6 +1877,6 @@ function MoonDriveAppShell() {
       </div>
     </LauncherOverlayContext.Provider>
     </AdaptiveContext.Provider>
-    </NavigationProvider>
+    </NavigationProvider></RoadContext.Provider>
   );
 }

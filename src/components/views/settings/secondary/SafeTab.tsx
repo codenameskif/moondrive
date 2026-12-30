@@ -1,3 +1,4 @@
+import {convertSpeedValue,speedUnitLabel,KM_PER_MILE} from '../../../../utils/units'
 import React from 'react';
 import { RotateCcw, Trash2, Volume2 } from 'lucide-react';
 import { DEFAULT_OBD_THRESHOLDS } from '../../../../data/defaults';
@@ -38,7 +39,7 @@ export interface SafeTabProps {
 }
 
 export const SafeTab: React.FC<SafeTabProps> = ({
-  safety,
+  settings,safety,
   obdEvents,
   editingThreshold,
   setEditingThreshold,
@@ -49,6 +50,8 @@ export const SafeTab: React.FC<SafeTabProps> = ({
   onUpdateSettings,
   onTestDrivingMode,
 }) => {
+    const mode=settings.vehicleSettings.speedUnit,language=settings.systemSettings.language
+    const unit=speedUnitLabel(mode,language),display=(n:number)=>convertSpeedValue(n,mode,language)??0
     return (
       <div className="space-y-6">
         <div>
@@ -85,7 +88,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
             value={safety.drivingSpeedThreshold}
             options={([20, 30, 40] as const).map((kmh) => ({
               value: kmh,
-              label: t('{} км/ч', kmh),
+              label: display(kmh)+' '+unit,
               disabled: !safety.autoDrivingMode,
             }))}
             onChange={(drivingSpeedThreshold) =>
@@ -121,7 +124,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
           </button>
         </div>
 
-        <ToggleCard
+        <div data-setting="speed"><ToggleCard
           label={t('Оповещение о превышении скорости')}
           checked={safety.speedLimitAlert}
           onChange={(v) =>
@@ -130,7 +133,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
               safetySettings: { ...p.safetySettings, speedLimitAlert: v },
             }))
           }
-        />
+        /></div>
 
         <div
           className={`px-5 py-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3 car-transition ${
@@ -147,34 +150,34 @@ export const SafeTab: React.FC<SafeTabProps> = ({
             </div>
             <div className="flex items-center gap-1.5">
               <NumericInput
-                min={20}
-                max={240}
-                fallback={60}
+                min={display(20)}
+                max={display(240)}
+                fallback={display(60)}
                 integer
                 disabled={!safety.speedLimitAlert}
-                value={safety.speedLimitKmh}
+                value={display(safety.speedLimitKmh)}
                 onChange={(nextVal) =>
                   onUpdateSettings((p) => ({
                     ...p,
                     safetySettings: {
                       ...p.safetySettings,
-                      speedLimitKmh: nextVal,
+                      speedLimitKmh: unit==="mph"?Math.round(nextVal*KM_PER_MILE):nextVal,
                     },
                   }))
                 }
                 className="w-20 min-h-[38px] px-2.5 rounded-xl bg-white dark:bg-[#22252D] font-mono-tabular text-xs font-semibold text-center"
               />
-              <span className="text-xs text-zinc-500">{t('км/ч')}</span>
+              <span className="text-xs text-zinc-500">{unit}</span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-zinc-500 dark:text-zinc-400">{t('Быстрый выбор порога')}</span>
             <SegmentedSwitch<number>
-              value={safety.speedLimitKmh}
+              value={display(safety.speedLimitKmh)}
               options={[50, 60, 65, 70].map((val) => ({
                 value: val,
-                label: t('{} км/ч', val),
+                label: display(val)+' '+unit,
                 disabled: !safety.speedLimitAlert,
               }))}
               onChange={(speedLimitKmh) =>
@@ -485,7 +488,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
         </div>
 
         {/* Пороги показателей OBD */}
-        <div className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
+        <div data-setting="safe-obd-thresholds" className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <ToggleCard
             label={t('Оповещать о показателях')}
             hint={t('Уведомления, цветовое выделение и запись событий при выходе параметров OBD за пороги')}

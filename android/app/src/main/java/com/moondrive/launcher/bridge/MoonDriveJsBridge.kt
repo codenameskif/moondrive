@@ -99,6 +99,37 @@ class MoonDriveJsBridge(
     private val appIconCache = AppIconLruCache(APP_ICON_CACHE_MAX_ENTRIES)
     private val localDb by lazy { LocalTelemetryDb(appContext) }
     private val tomTomCredential by lazy { TomTomCredentialStore(appContext) }
+    @JavascriptInterface
+    fun requestErase(): Boolean = runIfTrustedOnMain {
+        val host = activityProvider() ?: return@runIfTrustedOnMain
+        android.app.AlertDialog.Builder(host)
+            .setMessage(host.getString(com.moondrive.launcher.R.string.erase_app_data))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val am = appContext.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                if (!runCatching { am.clearApplicationUserData() }.getOrDefault(false)) {
+                    host.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + appContext.packageName)))
+                }
+            }.show()
+    }
+    @JavascriptInterface
+    fun wheelKeys(raw: String?, learn: Boolean): Boolean = runIfTrustedOnMain {
+        (activityProvider() as? com.moondrive.launcher.MainActivity)?.bindWheel(raw.orEmpty().take(16000), learn)
+    }
+
+    @JavascriptInterface
+    fun callLevel(percent: Int): Int {
+        if (!isCallerTrusted()) return -1
+        return runCatching {
+            val manager = appContext.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+            val stream = android.media.AudioManager.STREAM_VOICE_CALL
+            val max = manager.getStreamMaxVolume(stream)
+            if (max <= 0 || manager.isVolumeFixed) return -1
+            if (percent in 0..100) manager.setStreamVolume(stream, (percent * max + 50) / 100, 0)
+            manager.getStreamVolume(stream) * 100 / max
+        }.getOrDefault(-1)
+    }
+
 
     @JavascriptInterface
     fun configurePeripherals(): Boolean = runIfTrustedOnMain {
@@ -317,6 +348,7 @@ class MoonDriveJsBridge(
         val mimeType = when {
             safeName.endsWith(".json", ignoreCase = true) -> "application/json"
             safeName.endsWith(".csv", ignoreCase = true) -> "text/csv"
+            safeName.endsWith(".gpx", ignoreCase = true) -> "application/gpx+xml"
             else -> "text/plain"
         }
 
@@ -330,7 +362,7 @@ class MoonDriveJsBridge(
                 val resolver = appContext.contentResolver
                 val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 if (uri != null) {
-                    resolver.openOutputStream(uri)?.use { stream ->
+                    (resolver.openOutputStream(uri) ?: throw java.io.IOException()).use { stream ->
                         stream.write(payload.toByteArray(Charsets.UTF_8))
                     }
                     return BridgeResult.success(
