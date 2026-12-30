@@ -2,7 +2,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DrivingSpeedScreen } from './DrivingSpeedScreen';
+import { DrivingSpeedScreen, getDrivingInstrumentDiameter } from './DrivingSpeedScreen';
 import { setLanguage } from '../utils/i18n';
 
 vi.mock('../utils/soundAlert', () => ({
@@ -251,6 +251,48 @@ describe('DrivingSpeedScreen UI flows', () => {
     expect(gauge.querySelector('[data-rpm-tick]')).toBeNull();
     expect(gauge.querySelector('.vision-drive-rpm')).toHaveTextContent('GPS');
     expect(gauge.querySelector('.vision-drive-rpm')).not.toHaveTextContent('об/мин');
+  });
+
+  it('fits the 800×480 instrument to the measured 332px body, not the viewport', () => {
+    // CI failure: the former 344px instrument ran into the footer at y=410.
+    expect(getDrivingInstrumentDiameter(800, 480, 332, 343, true)).toBe(330);
+    expect(getDrivingInstrumentDiameter(800, 480, 296, 343, true)).toBe(294);
+    expect(getDrivingInstrumentDiameter(800, 480, 332, 280, true)).toBe(280);
+    expect(getDrivingInstrumentDiameter(800, 480, 332, 760, false)).toBe(330);
+  });
+
+  it('keeps the existing portrait and tall landscape proportions within the body', () => {
+    expect(getDrivingInstrumentDiameter(390, 820, 670, 360, true)).toBe(296);
+    expect(getDrivingInstrumentDiameter(390, 820, 200, 360, true)).toBe(198);
+    expect(getDrivingInstrumentDiameter(1280, 720, 570, 560, true)).toBe(520);
+    expect(getDrivingInstrumentDiameter(480, 320, 210, 190, true)).toBe(190);
+    expect(getDrivingInstrumentDiameter(800, 480, 0, 343, true)).toBe(0);
+  });
+
+  it('updates the physical size on resize, including WebViews without ResizeObserver', () => {
+    let availableHeight = 332;
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('[data-vision-drive]')) return 800;
+      if (this.matches('.vision-drive-gauge')) return 343;
+      return 0;
+    });
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('[data-vision-drive]')) return 480;
+      if (this.matches('.vision-drive-body')) return availableHeight;
+      return 0;
+    });
+    const { container, unmount } = render(<DrivingSpeedScreen {...baseProps} />);
+    const gauge = container.querySelector<HTMLElement>('.vision-drive-gauge')!;
+    expect(gauge.style.getPropertyValue('--drive-diameter')).toBe('330px');
+    availableHeight = 290;
+    fireEvent(window, new Event('resize'));
+    expect(gauge.style.getPropertyValue('--drive-diameter')).toBe('288px');
+    unmount();
+    availableHeight = 260;
+    fireEvent(window, new Event('resize'));
+    expect(gauge.style.getPropertyValue('--drive-diameter')).toBe('288px');
+    width.mockRestore();
+    height.mockRestore();
   });
 
   it('keeps the mute button separate from the single centered player', () => {

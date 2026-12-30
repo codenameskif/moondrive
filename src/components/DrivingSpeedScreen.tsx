@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -92,6 +92,20 @@ interface DrivingSpeedScreenProps {
 
 const UNLOCK_HOLD_MS = 1500;
 
+// Keep the existing visual proportions, but constrain the whole instrument to the
+// measured flex body and actual grid column, after header/footer layout.
+export function getDrivingInstrumentDiameter(
+  width: number, height: number, bodyHeight: number, gaugeWidth: number, hasDetail: boolean,
+): number {
+  const portrait = width < height;
+  const compact = !portrait && width <= 650;
+  const preferred = portrait
+    ? Math.min(width * (hasDetail ? .76 : .88), height * (hasDetail ? .45 : .62), hasDetail ? 440 : 520)
+    : Math.min(width * (hasDetail ? (compact ? .42 : .43) : .75), 520);
+  return Math.max(0, Math.floor(Math.min(preferred, bodyHeight - 2, gaugeWidth)));
+}
+
+
 function renderWeatherIcon(code: number | undefined, isDay: boolean, className: string) {
   if (code === undefined) return <Cloud className={className} fill="currentColor" />;
   if (code === 0) return isDay ? <Sun className={className} fill="currentColor" /> : <Moon className={className} fill="currentColor" />;
@@ -150,7 +164,9 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   onExitTest,
   onUnlock,
 }) => {
-  useLang();
+  const activeLanguage = useLang();
+  const driveBodyRef = useRef<HTMLDivElement>(null);
+  const driveGaugeRef = useRef<HTMLDivElement>(null);
   const [holdProgress, setHoldProgress] = useState<number>(0);
   const [isHolding, setIsHolding] = useState<boolean>(false);
   const [artworkError, setArtworkError] = useState<boolean>(false);
@@ -240,6 +256,41 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
   const gaugeTickCount = Math.floor(maxGaugeRpm / gaugeTickStep);
   const hasRoadInfo = displayRoadLimit !== null || Boolean(streetName);
   const hasAlerts = Boolean(isOverspeed || upcomingHazard || inTunnel || fatigueStatus?.due);
+  const hasDriveDetail = hasRoadInfo || hasAlerts || hasTripStats;
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const body = driveBodyRef.current;
+    const gauge = driveGaugeRef.current;
+    const root = body?.parentElement;
+    if (!body || !gauge || !root) return;
+    let disposed = false;
+    const measure = () => {
+      if (disposed) return;
+      const diameter = getDrivingInstrumentDiameter(
+        root.clientWidth, root.clientHeight, body.clientHeight, gauge.clientWidth, hasDriveDetail,
+      );
+      if (diameter <= 0) return; // hidden or not laid out yet
+      const value = diameter + 'px';
+      if (gauge.style.getPropertyValue('--drive-diameter') !== value) {
+        gauge.style.setProperty('--drive-diameter', value);
+      }
+    };
+    measure(); // first paint, including older WebViews
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    // Observe the allocated body, not the instrument we resize; this avoids
+    // self-triggered ResizeObserver notifications.
+    observer?.observe(body);
+    // Resize remains available on older WebViews without ResizeObserver.
+    window.addEventListener('resize', measure);
+    document.fonts?.ready.then(measure, () => {});
+    return () => {
+      disposed = true;
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [open, hasDriveDetail, activeLanguage, language, isTestMode, timeFormat, showSeconds]);
+
 
   const isFm = activeSource === 'fm' && !usingExternalMedia;
   const artworkUrl =
@@ -474,8 +525,8 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
       </header>
 
       {/* Center: Left Alerts Wing + Central Speedometer Gauge + Right Trip Stats Wing */}
-      <div className="vision-drive-body relative z-10 flex-1 min-h-0">
-        <div className="vision-drive-grid" data-vision-drive-detail={hasRoadInfo || hasAlerts || hasTripStats}>
+      <div ref={driveBodyRef} className="vision-drive-body relative z-10 flex-1 min-h-0">
+        <div className="vision-drive-grid" data-vision-drive-detail={hasDriveDetail}>
           {/* Left Wing: Overspeed / Hazard / Fatigue alerts */}
           <div className="vision-drive-alerts min-w-0" data-drive-wing="road" hidden={!hasRoadInfo && !hasAlerts}>
             {displayRoadLimit !== null && (
@@ -568,7 +619,7 @@ export const DrivingSpeedScreen: React.FC<DrivingSpeedScreenProps> = ({
           </div>
 
           {/* Center: live RPM arc around the primary digital speed readout. */}
-          <div className="vision-drive-gauge" data-drive-rpm={hasLiveRpm}>
+          <div ref={driveGaugeRef} className="vision-drive-gauge" data-drive-rpm={hasLiveRpm}>
             <div className="vision-drive-instrument">
               {hasLiveRpm && (
                 <svg

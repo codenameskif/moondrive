@@ -1803,6 +1803,18 @@ html.theme-switching *::after {
   .vision-drive-player{max-width:min(440px,calc(100vw - 126px));}
   .vision-drive-player > div:first-child{width:38px;height:38px;}
 }
+/* The landscape row cannot grow beyond the real body between the header
+ * and the pinned media footer. Oversized road/trip content remains scrollable;
+ * the instrument is sized to this row by DrivingSpeedScreen. */
+@media (min-aspect-ratio:1/1){
+  .vision-drive-grid{height:100%;grid-template-rows:minmax(0,1fr);}
+  .vision-drive-gauge{min-height:0;max-height:100%;}
+  .vision-drive-alerts,.vision-drive-trip{min-height:0;max-height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;}
+  .vision-drive-alerts{justify-content:flex-start;}
+  .vision-drive-alerts > *{flex-shrink:0;}
+  .vision-drive-alerts > :first-child{margin-top:auto;}
+  .vision-drive-alerts > :last-child{margin-bottom:auto;}
+}
 /* Portrait: keep the speed/limit in the first visible area, with both wings
  * below; only the middle section can scroll. Header and centered player stay put. */
 @media (max-aspect-ratio:999/1000){
@@ -1828,7 +1840,7 @@ html.theme-switching *::after {
 @supports not (width:min(1vw,1px)){
   .vision-drive-grid{--drive-diameter:40vw;gap:8px;}
   .vision-drive-grid[data-vision-drive-detail="false"]{--drive-diameter:60vh;}
-  .vision-drive-instrument{max-width:100%;max-height:calc(100vh - 112px);}
+  .vision-drive-instrument{max-width:100%;}
   .vision-drive-reading{gap:4px;}
   .vision-drive-speed{font-size:calc(var(--drive-diameter)*.35);}
   .vision-drive-gauge[data-drive-rpm="false"] .vision-drive-speed{font-size:calc(var(--drive-diameter)*.43);}

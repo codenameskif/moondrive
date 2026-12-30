@@ -18,7 +18,7 @@
   "src/assets/images/dragon_final_dark_1798461033448.jpg": "661cc4d16494b7a937eed7f8ba4ce99bb8a049bcbdf412b244d41f0870ed5dab",
   "src/assets/images/dragon_light_final_1798461036000.jpg": "f4a5608bfbebb2302fecb0581248ffb3aa8203c85a27c4e3076fe91680ffdf40",
   "src/assets/images/kitsune_bg.webp": "d0a0be07643ecb74e5db12ff97b5309389fb72808199a49ede11ad9dee317485",
-  "src/components/DrivingSpeedScreen.tsx": "1f2eda7d80cf007dc9bac21d3f38fc7a21fe5b01c3f098736eea26f916a82c9e",
+  "src/components/DrivingSpeedScreen.tsx": "058a0bd93b0e519b908a26efeee95b5be3c66404006334a8ef03f3d79962a44a",
   "src/components/LauncherBackground.tsx": "bc218a2961b526c129f5b2b864eb5b58e37ace39cdc527546389bdda02f2444a",
   "src/components/map/MapSearchCard.tsx": "9c8b505ad6f0594e6f1f080a7618057176716a6f86e12afaff04d9654af558be",
   "src/components/map/OpenFreeVectorMap.tsx": "281c66ef27933ed2a9c63f0883f743eb582ee024bb52823c96f6340a0ce45341",
@@ -31,6 +31,6 @@
   "src/components/widgets/TaxiParkingTimerCard.tsx": "16308f1c655df01a1720cea593e7c3bf9ba4f045f6d4d9f3bc77312b22aa244f",
   "src/components/widgets/WidgetSizeButton.tsx": "8da72ec56ac6f4763281da8159a55508ebc333f7025dbc64741bc45a53204b6b",
   "src/hooks/useLauncherLayoutActions.ts": "245e0c06de212e92c07ba70640576d15e1a0e84573a661fcb1d085571ada74f7",
-  "src/index.css": "3e15cfd6d47f7018d5b197d3af276de3ce0baf94d2380b0dac3013fdae562aec",
+  "src/index.css": "7e3c70772285e2676ed1e2d7dcade7ab87dbe52977251364f666b6428db18fc5",
   "src/utils/gridLayout.ts": "de0108397683df7773da13512e6383ce8635c3e6e834a726b7c700d4e8ae58df"
 }

@@ -395,6 +395,8 @@ def run_case(page, tr, width, height, full, lang):
         player=media.locator(".vision-drive-player")
         mute=media.locator("button").first
         speed=driving.locator("[data-drive-speed]")
+        body=driving.locator(".vision-drive-body")
+        inside(rect(gauge),rect(body),"driving instrument inside available body")
         inside(rect(gauge),rect(driving),"driving instrument")
         inside(rect(speed),rect(gauge),"speed readout")
         inside(rect(player),rect(media),"driving player")
@@ -409,6 +411,31 @@ def run_case(page, tr, width, height, full, lang):
             inside(rect(wing),rect(driving),"driving wing",axes="x")
             separate(rect(wing),rect(gauge),"wing/instrument")
         no_horizontal_overflow(media,"driving media")
+
+        if (width,height)==(800,480):
+            # Stress the exact failing resolution in every locale. Growing the
+            # header and media must shrink the gauge even without a window resize.
+            header=driving.locator("header")
+            old_diameter=rect(gauge)["height"]
+            old_header=rect(header)["height"]
+            old_media=rect(media)["height"]
+            header.evaluate("(e,h)=>e.style.minHeight=h+'px'",old_header+24)
+            media.evaluate("(e,h)=>e.style.minHeight=h+'px'",old_media+16)
+            page.wait_for_function("""old => {
+              const g=document.querySelector('.vision-drive-instrument').getBoundingClientRect();
+              const b=document.querySelector('.vision-drive-body').getBoundingClientRect();
+              return g.height < old - 2 && g.top >= b.top - 1 && g.bottom <= b.bottom + 1;
+            }""",arg=old_diameter)
+            inside(rect(gauge),rect(body),"instrument after header/footer grow")
+            separate(rect(gauge),rect(media),"instrument/player after header/footer grow")
+            inside(rect(speed),rect(gauge),"speed after header/footer grow")
+            header.evaluate("e=>e.style.removeProperty('min-height')")
+            media.evaluate("e=>e.style.removeProperty('min-height')")
+            page.wait_for_function("""old => {
+              const g=document.querySelector('.vision-drive-instrument').getBoundingClientRect();
+              const b=document.querySelector('.vision-drive-body').getBoundingClientRect();
+              return Math.abs(g.height-old)<=2 && g.bottom<=b.bottom+1;
+            }""",arg=old_diameter)
 
         click(exit_test)
         expect(driving).to_have_count(0)
