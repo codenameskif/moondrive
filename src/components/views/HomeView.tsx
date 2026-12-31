@@ -1,3 +1,5 @@
+import {AdaptiveWall} from '../AdaptiveWall';
+import {raster} from '../../utils/wallpaper';
 import { computeCockpitPlan, type CockpitPlacement } from '../../utils/cockpit';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -1487,9 +1489,7 @@ export const HomeView = React.memo<HomeViewProps>(({
                 />
               )}
             </div>
-            {backgroundStyle !== 'dragon' &&
-              backgroundStyle !== 'crane' &&
-              backgroundStyle !== 'kitsune' && (
+            {raster(backgroundStyle) ? <AdaptiveWall hero kind={backgroundStyle}/> : (
                 <div
                   aria-hidden="true"
                   className="absolute inset-0 z-0 pointer-events-none overflow-hidden text-zinc-900 dark:text-zinc-100"

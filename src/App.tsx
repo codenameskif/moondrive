@@ -1,3 +1,5 @@
+import {resolveWall} from './utils/wallpaper';
+import {WallContext} from './components/AdaptiveWall';
 import {useFuelComparison} from './hooks/useFuelComparison'
 import {performAutomation} from './utils/automationActions';
 import {loadActiveRouteDestination as storedNavigation} from './utils/mapNavigation';
@@ -138,7 +140,7 @@ function MoonDriveAppShell() {
   const cockpitSettings = profile.cockpitSettings;
   const activeDesktop = cockpitSettings.desktops.find(d=>d.id===cockpitSettings.activeDesktopId) ?? cockpitSettings.desktops[0];
   const isClassic = activeDesktop.id==='classic';
-  const desktopBackground = activeDesktop.background ?? profile.themeSettings.backgroundStyle ?? 'orbit';
+
   const homeLayout = useMemo(()=>isClassic ? profile.launcherLayout : {
     ...profile.launcherLayout, homePreset: 'three-columns' as const, homeWidgetStyle:activeDesktop.style,
     homeWidgets:activeDesktop.placements.map(p=>p.widget),
@@ -281,6 +283,10 @@ function MoonDriveAppShell() {
     now,
   );
 
+  const desktopBackground = resolveWall(profile.themeSettings,isDark,activeDesktop.background);
+  const wallContext=useMemo(()=>({dark:isDark,options:profile.themeSettings.wallpaper,
+    low:!!(runtime.device.lowRam||runtime.device.lowMemory||runtime.effective==='lite'||(runtime.device.totalRamMb??4096)<=2048)
+  }),[isDark,profile.themeSettings.wallpaper,runtime.device,runtime.effective]);
   const {gps,telemetry,storage:usbStorage,ports,usbTyres,usbGps}=useHardwareHub(baseTelemetry,builtInGps,!obdState.demo,profile.hardwareModules.gpsEnabled,usbLog);
   const { demoTripActive, demoGps, toggleDemoTrip } = useDemoTrip({
     canStatus,
@@ -1247,6 +1253,7 @@ function MoonDriveAppShell() {
   return (
     <RoadContext.Provider value={{recording:road.recording,progress:road.progress,blocked:routeRunning||demoTripActive||obdState.demo,ports,usbGps,usbTyres}}><NavigationProvider returnPath={road.path} gps={correctedGps} speedKmh={liveSpeedKmh} road={osmRoadInfo} roadEnabled={(profile.safetySettings.osmRoadAssistEnabled ?? true) && (profile.safetySettings.osmHazardAlertsEnabled ?? true)} roadSound={(profile.safetySettings.osmHazardSoundEnabled ?? true) && profile.audioSettings.volume > 0} online={network.online && !profile.hardwareModules.airplaneMode} prefetchEnabled={!demoTripActive && !displayOff && !powerOff && !rebooting && runtime.effective !== 'lite' && !runtime.lowStorage && (wifiState?.connected === true || network.connectionType === 'wifi')}>
     <AdaptiveContext.Provider value={runtime}>
+    <WallContext.Provider value={wallContext}>
     <LauncherOverlayContext.Provider value={overlayContextValue}>
       <div className="h-screen w-screen md-frame-backdrop flex items-center justify-center overflow-hidden">
         <div
@@ -1269,7 +1276,7 @@ function MoonDriveAppShell() {
                 isReducedMotion ? '' : 'md-screen-bg-layer'
               } ${activeScreen === 'home' ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.018]'}`}
             >
-              {!(isClassic && homeLayout.homePreset === 'bottom-row' && !expandedWidget && homeLayout.homeWidgets.length <= 3 && homeLayout.homeWidgets.every(id => homeLayout.widgetSizes[id] !== 'column')) && <LauncherBackground
+              {activeScreen === 'home' && !(isClassic && homeLayout.homePreset === 'bottom-row' && !expandedWidget && homeLayout.homeWidgets.length <= 3 && homeLayout.homeWidgets.every(id => homeLayout.widgetSizes[id] !== 'column')) && <LauncherBackground
                 style={desktopBackground}
                 variant="home"
               />}
@@ -1692,7 +1699,7 @@ function MoonDriveAppShell() {
               rpm={telemetry.rpm ?? obdState?.values.rpm ?? null}
               rpmWarn={profile.safetySettings.obdThresholds.rpm.warn}
               rpmCrit={profile.safetySettings.obdThresholds.rpm.crit}
-              backgroundStyle={profile.themeSettings.backgroundStyle ?? 'orbit'}
+              backgroundStyle={resolveWall(profile.themeSettings,isDark)}
               reduceMotion={isReducedMotion}
               volume={profile.audioSettings.volume}
               isPlaying={audio.isPlaying}
@@ -1878,6 +1885,7 @@ function MoonDriveAppShell() {
         </div>
       </div>
     </LauncherOverlayContext.Provider>
+    </WallContext.Provider>
     </AdaptiveContext.Provider>
     </NavigationProvider></RoadContext.Provider>
   );

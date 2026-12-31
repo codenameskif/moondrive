@@ -1510,37 +1510,23 @@ html.theme-switching *::after {
 }
 .dark .vision-hero { background:#121212; }
 .dark.amoled .vision-hero { background:#000000; }
-.vision-hero[data-vision-wall="dragon"] {
-  background:linear-gradient(90deg,rgba(255,255,255,.94),rgba(255,255,255,.70) 39%,rgba(255,255,255,.04) 85%),url("./assets/images/dragon_light_final_1798461036000.jpg") center/cover;
+.wall-gradient[data-art="dragon"] {
+  background:linear-gradient(90deg,rgba(255,255,255,.94),rgba(255,255,255,.70) 39%,rgba(255,255,255,.04) 85%);
 }
-.dark .vision-hero[data-vision-wall="dragon"] {
-  background:linear-gradient(90deg,rgba(0,0,0,.83),rgba(0,0,0,.58) 40%,rgba(0,0,0,.08) 85%),url("./assets/images/dragon_final_dark_1798461033448.jpg") center/cover;
+.dark .wall-gradient[data-art="dragon"] {
+  background:linear-gradient(90deg,rgba(0,0,0,.83),rgba(0,0,0,.58) 40%,rgba(0,0,0,.08) 85%);
 }
-.vision-hero[data-vision-wall="crane"] {
-  background:linear-gradient(90deg,rgba(247,246,242,.95),rgba(247,246,242,.78) 44%,rgba(247,246,242,.22) 88%),url("./assets/images/crane_bg.webp") 54% 46%/cover;
-}
-.dark .vision-hero[data-vision-wall="crane"] {
-  background:linear-gradient(90deg,rgba(0,0,0,.83),rgba(0,0,0,.56) 42%,rgba(0,0,0,.08) 86%),url("./assets/images/crane_bg.webp") 54% 46%/cover;
-}
-.vision-hero[data-vision-wall="kitsune"] {
-  background:#f2f2f0;
-}
-.dark .vision-hero[data-vision-wall="kitsune"] {
-  background:#0b1116;
-}
-.vision-hero[data-vision-wall="kitsune"]::before,
-.vision-hero[data-vision-wall="kitsune"]::after {
-  content:""; position:absolute; inset:0; pointer-events:none; z-index:0;
-}
-.vision-hero[data-vision-wall="kitsune"]::before {
-  background:url("./assets/images/kitsune_bg.webp") 50% 24%/cover no-repeat;
-  transform:scaleX(-1);
-}
-.vision-hero[data-vision-wall="kitsune"]::after {
+.wall-gradient[data-art="crane"], .wall-gradient[data-art="kitsune"] {
   background:linear-gradient(90deg,rgba(247,246,242,.95),rgba(247,246,242,.78) 44%,rgba(247,246,242,.22) 88%);
 }
-.dark .vision-hero[data-vision-wall="kitsune"]::after {
+.dark .wall-gradient[data-art="crane"], .dark .wall-gradient[data-art="kitsune"] {
   background:linear-gradient(90deg,rgba(0,0,0,.83),rgba(0,0,0,.56) 42%,rgba(0,0,0,.08) 86%);
+}
+.wall-gradient[data-art="redmoon"], .wall-gradient[data-art="sakura"], .wall-gradient[data-art="photo1"], .wall-gradient[data-art="photo2"] {
+  background:linear-gradient(90deg,rgba(247,246,242,.95),rgba(247,246,242,.76) 36%,rgba(247,246,242,.08) 70%);
+}
+.dark .wall-gradient[data-art="redmoon"], .dark .wall-gradient[data-art="sakura"], .dark .wall-gradient[data-art="photo1"], .dark .wall-gradient[data-art="photo2"] {
+  background:linear-gradient(90deg,rgba(0,0,0,.83),rgba(0,0,0,.58) 36%,rgba(0,0,0,.08) 70%);
 }
 .vision-hero-clock{position:relative;z-index:1;min-width:0;flex:1;}
 .vision-hero-place{display:flex;align-items:center;gap:5px;color:var(--vision-muted);font-size:13px;margin-bottom:4px}

@@ -1,8 +1,6 @@
 import React from 'react';
-import dragonDarkBgUrl from '../assets/images/dragon_final_dark_1798461033448.jpg';
-import dragonLightBgUrl from '../assets/images/dragon_light_final_1798461036000.jpg';
-import craneBgUrl from '../assets/images/crane_bg.webp';
-import kitsuneBgUrl from '../assets/images/kitsune_bg.webp';
+import {AdaptiveWall} from './AdaptiveWall';
+import {raster,type Frame} from '../utils/wallpaper';
 import type { BackgroundStyle } from '../types/launcher';
 
 interface LauncherBackgroundProps {
@@ -503,7 +501,14 @@ const DragonJapaneseOverlay: React.FC<DragonJapaneseOverlayProps> = ({
   );
 };
 
-export const LauncherBackground: React.FC<LauncherBackgroundProps> = React.memo(({
+export const LauncherBackground: React.FC<LauncherBackgroundProps> = React.memo(props => (
+  <AdaptiveWall kind={props.style} preview={props.preview} driving={props.variant==='driving'}>
+    {(url,dark,frame)=><WallArt {...props} url={url} dark={dark} frame={frame}/>}
+  </AdaptiveWall>
+));
+
+const WallArt: React.FC<LauncherBackgroundProps & {url:string;dark:boolean;frame:Frame}> = React.memo(({
+  url,dark,frame,
   style,
   variant = 'home',
   idPrefix,
@@ -532,7 +537,7 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = React.memo(
       >
         {/* Light Theme Sumi-e Dragon */}
         <img
-          src={dragonLightBgUrl}
+          src={dark||isDriving?undefined:url} style={{objectPosition:frame.x+'% '+frame.y+'%'}}
           alt=""
           referrerPolicy="no-referrer"
           className={`block dark:hidden w-full h-full object-cover object-[52%_44%] select-none pointer-events-none brightness-[0.91] ${
@@ -562,7 +567,7 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = React.memo(
 
         {/* Dark Theme Ink-Wave Dragon */}
         <img
-          src={dragonDarkBgUrl}
+          src={dark||isDriving?url:undefined} style={{objectPosition:frame.x+'% '+frame.y+'%'}}
           alt=""
           referrerPolicy="no-referrer"
           className={`hidden dark:block w-full h-full object-cover object-[52%_44%] select-none pointer-events-none ${
@@ -588,9 +593,7 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = React.memo(
     );
   }
 
-  if (style === 'crane' || style === 'kitsune') {
-    const imgSrc = style === 'crane' ? craneBgUrl : kitsuneBgUrl;
-    const objectPos = style === 'crane' ? 'object-[54%_46%]' : 'object-[50%_24%]';
+  if (raster(style)) {
     const flipClass = style === 'kitsune' ? '-scale-x-100' : '';
 
     return (
@@ -599,10 +602,10 @@ export const LauncherBackground: React.FC<LauncherBackgroundProps> = React.memo(
         className="relative w-full h-full overflow-hidden bg-[#f2f2f0] dark:bg-[#0b1116]"
       >
         <img
-          src={imgSrc}
+          src={url} style={{objectPosition:(flipClass?100-frame.x:frame.x)+'% '+frame.y+'%'}}
           alt=""
           referrerPolicy="no-referrer"
-          className={`w-full h-full object-cover ${objectPos} ${flipClass} select-none pointer-events-none ${
+          className={`w-full h-full object-cover ${flipClass} select-none pointer-events-none ${
             preview
               ? 'opacity-92 dark:opacity-90'
               : isDriving

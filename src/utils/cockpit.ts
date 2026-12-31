@@ -6,7 +6,7 @@ export const COCKPIT_ACTIONS = ['navi','media','phone','apps','radio','vehicle',
 export type CockpitAction = typeof COCKPIT_ACTIONS[number];
 export const CONTROL_TILES = ['wifi','bluetooth','gps','hotspot','theme','connectivity','navi','media','radio','obd','carplay','android_auto','dvr','cam360','settings'] as const;
 export type ControlTile = typeof CONTROL_TILES[number];
-export const COCKPIT_BACKGROUNDS: BackgroundStyle[] = ['aero','wave','circuit','topo','hex','radar','horizon','orbit','dragon','crane','kitsune'];
+export const COCKPIT_BACKGROUNDS: BackgroundStyle[] = ['aero','wave','circuit','topo','hex','radar','horizon','orbit','dragon','crane','kitsune','redmoon','sakura','photo1','photo2'];
 export interface CockpitPlacement { widget: WidgetId; x: number; y: number; w: number; h: number }
 export interface CockpitDesktop {
   id: string;

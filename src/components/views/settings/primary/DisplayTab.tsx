@@ -1,3 +1,4 @@
+import {WallpaperPanel} from './WallpaperPanel'
 import { AdaptivePanel } from './AdaptivePanel';
 import React, { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, ChevronRight, Minus, Play, Plus } from "lucide-react";
@@ -289,6 +290,16 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                 desc: t('Сакура, Фудзи и красное солнце'),
               },
               {
+                id: 'redmoon' as BackgroundStyle,
+                title: t('Красная луна'),
+                desc: t('Горные вершины над облаками'),
+              },
+              {
+                id: 'sakura' as BackgroundStyle,
+                title: t('Сакура'),
+                desc: t('Цветущие ветви и пагода в тумане'),
+              },
+              {
                 id: 'orbit' as BackgroundStyle,
                 title: t('Орбита'),
                 desc: t('Сферические орбиты и спутники'),
@@ -333,6 +344,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
             const currentBg = settings.themeSettings.backgroundStyle ?? 'orbit';
 
             return (
+              <><WallpaperPanel settings={settings} onUpdateSettings={onUpdateSettings} isDark={isDark} items={bgOptions}/>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {bgOptions.map((bgItem) => {
                   const selected = currentBg === bgItem.id;
@@ -387,7 +399,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
                     </button>
                   );
                 })}
-              </div>
+              </div></>
             );
           })()}
         </div>

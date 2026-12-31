@@ -512,6 +512,7 @@ class MainActivity : AppCompatActivity() {
         val wantsAudio = acceptTypes.any { it.startsWith("audio/") || it == "audio/*" }
         val primaryType = when {
             wantsAudio -> "audio/*"
+            acceptTypes.isNotEmpty() && acceptTypes.all { it.startsWith("image/") } -> "image/*"
             else -> "*/*"
         }
         return Intent(Intent.ACTION_GET_CONTENT).apply {

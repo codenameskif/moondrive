@@ -1,3 +1,4 @@
+import { cleanWallpaper } from './wallpaper';
 import { sanitizePerformanceMode } from './adaptive';
 import { sanitizeCockpitSettings } from './cockpit';
 import { t } from './i18n';
@@ -68,6 +69,9 @@ const VALID_BACKGROUND_STYLES: BackgroundStyle[] = [
   'dragon',
   'crane',
   'kitsune',
+  'redmoon',
+  'sakura',
+  'photo1','photo2',
 ];
 const VALID_DOCK_POSITIONS: DockPosition[] = ['bottom', 'left', 'right'];
 const VALID_AUTOMATION_TRIGGERS: AutomationTriggerType[] = [
@@ -499,6 +503,7 @@ export function sanitizeLauncherSettings(
     canWsUrl: safeBoundedString(input.canWsUrl, 128, defaults.canWsUrl),
     obdWifiAddress: safeString(input.obdWifiAddress, 64, defaults.obdWifiAddress ?? '192.168.0.10:35000'),
     themeSettings: {
+      wallpaper: cleanWallpaper(input.themeSettings?.wallpaper),
       backgroundStyle:
         input.themeSettings?.backgroundStyle &&
         VALID_BACKGROUND_STYLES.includes(input.themeSettings.backgroundStyle)

@@ -56,7 +56,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     category: 'view',
     categoryLabelKey: 'Экран',
     titleKey: 'Фон главного экрана',
-    keywords: 'wallpaper background theme обои аэродинамика матовый фон',
+    keywords: 'wallpaper photo night background theme фото затемнение сакура луна обои аэродинамика матовый фон',
   },
   {
     id: 'view-dock-pos',

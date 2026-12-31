@@ -12,7 +12,11 @@ export type BackgroundStyle =
   | 'orbit'
   | 'dragon'
   | 'crane'
-  | 'kitsune';
+  | 'kitsune'
+  | 'redmoon'
+  | 'sakura'
+  | 'photo1'
+  | 'photo2';
 export type DockStyle = 'm3-expressive';
 export type DockPosition = 'bottom' | 'left' | 'right';
 export type AccentColor =
@@ -448,6 +452,7 @@ export interface SystemSettings {
 }
 
 export interface ThemeSettings {
+  wallpaper?: import('../utils/wallpaper').Wallpaper;
   backgroundStyle?: BackgroundStyle;
   dockStyle?: DockStyle;
   dockPosition?: DockPosition;
