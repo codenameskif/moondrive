@@ -1,3 +1,4 @@
+import { resolveMonitorStatus } from '../utils/vehicleStability';
 import { sensorKey } from '../utils/engineIntel';
 import { extractCustomPidBytes,evalPidFormula } from '../utils/obdDiagnostics';
 import {isHostForeground} from './useHostForeground';
@@ -167,7 +168,7 @@ export function useObdTransport({
           raw =
             opRes.status === 'success' && typeof opRes.response === 'string'
               ? opRes.response
-              : opRes.code === 'OBD_TIMEOUT'
+              : opRes.code === 'OBD_TIMEOUT' || opRes.code === 'ASYNC_TIMEOUT'
                 ? 'TIMEOUT'
                 : opRes.status === 'rejected'
                   ? 'REJECTED'
@@ -183,7 +184,7 @@ export function useObdTransport({
         }
 
         const formatted = raw.replace(/>/g, '').trim() || 'OK';
-        if (/TIMEOUT|ERROR|REJECTED/i.test(formatted)) {
+        if (/TIMEOUT|ERROR|REJECTED|NOT_CONNECTED/i.test(formatted)) {
           appendLog('err', formatted, src);
         } else {
           appendLog('rx', formatted, src);
@@ -315,7 +316,10 @@ export function useObdTransport({
       const raw0A = await execObdCommand('0A', 'app');
       if(!valid())return;
 
-      const parsedMil = parseMilAndReadiness(raw0101);
+      const parsedMil = await resolveMonitorStatus(
+        raw0101, () => valid() && isHostForeground(), () => execObdCommand('0101', 'app'),
+      );
+      if (!valid()) return;
       const isCan = demoActiveRef.current || /CAN|15765/i.test(canStatusRef.current.protocol ?? '') ? true : null;
       const verified = [raw03,raw07,raw0A].map((raw,i)=>obMsgs(raw).some(msg=>msg.startsWith(['43','47','4A'][i])));
       const transportKey=JSON.stringify([canStatusRef.current.source,canStatusRef.current.adapterName,canStatusRef.current.protocol,demoActiveRef.current]);
@@ -330,8 +334,8 @@ export function useObdTransport({
 
       setObdState((prev) => ({
         ...prev,
-        mil: parsedMil?.mil ?? prev.mil,
-        readiness: parsedMil?.readiness ?? prev.readiness,
+        mil: parsedMil?.mil ?? null,
+        readiness: parsedMil?.readiness ?? null,
         dtc: { st, pe, pm, at: Date.now(), verified:verification },
         dtcBusy: false,
       }));

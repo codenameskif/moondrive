@@ -1,3 +1,4 @@
+import { isDiagnosticAdapter } from './utils/vehicleStability';
 import {resolveWall} from './utils/wallpaper';
 import {WallContext} from './components/AdaptiveWall';
 import {useFuelComparison} from './hooks/useFuelComparison'
@@ -584,9 +585,18 @@ function MoonDriveAppShell() {
 
   const handleConnectBtDevice = useCallback(
     (idOrAddress: string, connect: boolean) => {
+      if (connect && isNativeAndroid && idOrAddress) {
+        const device = [...androidPairedDevices, ...savedBtDevices, ...connectedBtDevices].find(
+          d => d.id === idOrAddress || d.address === idOrAddress,
+        );
+        if (isDiagnosticAdapter(device)) {
+          openDevicePairingModal('obd');
+          return { status: 'success' as const, message: 'OBD-II BT / BLE (ELM327)' };
+        }
+      }
       return connectOrDisconnectNativeBt(idOrAddress, connect);
     },
-    [connectOrDisconnectNativeBt],
+    [connectOrDisconnectNativeBt, isNativeAndroid, androidPairedDevices, savedBtDevices, connectedBtDevices, openDevicePairingModal],
   );
 
   const handleOpenDevicePairing = useCallback(

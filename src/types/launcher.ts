@@ -168,6 +168,8 @@ export type CanBusSource =
   | 'demo-emu';
 
 export interface CanBusStatus {
+  pollTier?: string;
+  pollIntervalMs?: number;
   connected: boolean;
   source: CanBusSource;
   adapterName: string | null;
@@ -903,6 +905,8 @@ export interface ObdDiagnosticsState {
     tx: number;
     rx: number;
     timeouts: number;
+    canErrors?: number;
+    otherErrors?: number;
   };
 }
 

@@ -194,6 +194,8 @@ export function useObdNativeTransport({
           reconnecting: Boolean(activeModule.reconnecting),
           reconnectAttempt: activeModule.reconnectAttempt ?? 0,
           autoReconnect: activeModule.autoReconnect ?? true,
+          pollTier: activeModule.pollTier,
+          pollIntervalMs: activeModule.pollIntervalMs,
           lastAddress: activeModule.lastAddress ?? null,
         });
         if (activeModule.vin) {
@@ -320,7 +322,12 @@ export function useObdNativeTransport({
       if (detail.tx) appendLog('tx', detail.tx, 'poll');
       if (detail.rx) appendLog('rx', detail.rx, 'poll');
       if (detail.err) appendLog('err', detail.err, 'app');
-      if (detail.vin) setObdState((prev) => ({ ...prev, demo: false, vin: detail.vin! }));
+      if (Array.isArray(detail.pollErrors)) {
+        for (const error of detail.pollErrors) if (typeof error === 'string') appendLog('err', error, 'poll');
+      }
+      if (detail.vinChecked || detail.vin || detail.connected === false) {
+        setObdState(prev => ({ ...prev, demo: false, vin: detail.vin || '' }));
+      }
 
       if (detail.pids && Object.keys(detail.pids).length > 0) {
         recordSamples(detail.pids);
@@ -372,6 +379,8 @@ export function useObdNativeTransport({
                 : prev.reconnectAttempt ?? 0,
           autoReconnect:
             typeof detail.autoReconnect === 'boolean' ? detail.autoReconnect : prev.autoReconnect ?? true,
+          pollTier: nextConnected ? detail.pollTier ?? prev.pollTier : undefined,
+          pollIntervalMs: nextConnected ? detail.pollIntervalMs ?? prev.pollIntervalMs : undefined,
           lastAddress: detail.lastAddress !== undefined ? detail.lastAddress : prev.lastAddress ?? null,
         };
       });

@@ -53,6 +53,10 @@ class ObdProtocolParserTest {
             "1HGCM82633A004352",
             ObdProtocolParser.parseVin("49 02 01 $hexVin\r\n>"),
         )
+        val numbered = "014\r0:490201575657\r1:5A5A5A314B5A41\r2:4D363933393133>"
+        assertEquals("WVWZZZ1KZAM693913", ObdProtocolParser.parseVin(numbered))
+        assertEquals("", ObdProtocolParser.parseVin(numbered.replace("1:", "2:")))
+        assertEquals("", ObdProtocolParser.parseVin(numbered.dropLast(3)))
         assertEquals("", ObdProtocolParser.parseVin("49 02"))
         assertEquals("", ObdProtocolParser.parseVin("49 02 01 41 42"))
         assertEquals("", ObdProtocolParser.parseVin("NO DATA"))

@@ -99,12 +99,16 @@ export function collect(
     return changed;
   const idle = speed <= 2 && rpm <= 1100;
   if (!idle && (speed < 30 || rpm < 1100 || load == null || load < 10 || load > 85)) return changed;
+  if (Math.abs(s.rpm.t - s.spd.t) > 2000) return changed;
+  if (!idle && Math.abs(s.rpm.t - s.load.t) > 10000) return changed;
   const point: Point = {
     at: now,
     bin: idle ? 'idle' : [Math.floor(speed / 10), Math.floor(rpm / 400), Math.floor(load! / 15)].join('/'),
   };
   for (const k of metrics) {
-    const v = val(k, idle ? 12000 : 5000);
+    // Do not reuse a reading from another engine regime.
+    const v = val(k, 5000);
+    if (v != null && Math.abs(s[k].t - s.rpm.t) > 4500) continue;
     if (v == null || s[k].t <= (c.seen[k] || 0)) continue;
     c.seen[k] = s[k].t;
     if (k === 'rpm' && !idle) continue;

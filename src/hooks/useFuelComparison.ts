@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ObdDiagnosticsState } from '../types/launcher';
 import { collect, prefix, readCheck, saveCheck } from '../utils/fuelComparison';
-import { isHostForeground } from './useHostForeground';
+import { isHostForeground, subscribeHostForeground } from './useHostForeground';
 export function useFuelComparison(vehicle: string, state: ObdDiagnosticsState, active: boolean) {
   const latest = useRef(state);
   latest.current = state;
@@ -13,6 +13,7 @@ export function useFuelComparison(vehicle: string, state: ObdDiagnosticsState, a
       window.dispatchEvent(new Event('md-fuel-check'));
     }
     window.addEventListener('md-discard-track', clear);
+    const unsubscribe = subscribeHostForeground(() => { start = Date.now(); });
     const id = active
       ? window.setInterval(() => {
           if (!isHostForeground()) {
@@ -25,6 +26,7 @@ export function useFuelComparison(vehicle: string, state: ObdDiagnosticsState, a
         }, 5000)
       : undefined;
     return () => {
+      unsubscribe();
       clearInterval(id);
       window.removeEventListener('md-discard-track', clear);
     };

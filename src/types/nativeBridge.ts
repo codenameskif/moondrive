@@ -60,6 +60,10 @@ export interface InstalledAndroidApp {
 }
 
 export interface NativeObdEventPayload {
+  pollTier?: string;
+  pollIntervalMs?: number;
+  vinChecked?: boolean;
+  pollErrors?: string[];
   connected?: boolean;
   source?: CanBusSource;
   adapterName?: string;
@@ -130,6 +134,8 @@ export interface NativeTpmsScanState {
 }
 
 export interface NativeModuleStatus {
+  pollTier?: string;
+  pollIntervalMs?: number;
   available: boolean;
   connected: boolean;
   source?: CanBusSource;

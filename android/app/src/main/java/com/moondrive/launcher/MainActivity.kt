@@ -950,7 +950,10 @@ class MainActivity : AppCompatActivity() {
     ) {
         if (!coreReady) return
         val changed = automotiveLifecycle.update(hostResumed, screen, sleeping, reason)
-        if (!changed && !force) return
+        if (!changed && !force) {
+            if (!screen || sleeping) obdManager.finishBlePause()
+            return
+        }
         val active = automotiveLifecycle.active && recoveryView == null && !webViewDestroyed
         hardwareHub?.setActive(active)
         if (uiReady && !webViewDestroyed) {
@@ -990,7 +993,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             mainUiHandler.removeCallbacks(startupTimeout)
             if (!webViewDestroyed) webView.onPause()
-            obdManager.onHostPause()
+            obdManager.onHostPause(allowBleGrace = reason == "android_pause" && screen && !sleeping && !isFinishing)
             bleTpmsManager.onHostPause()
             bluetoothController.stopDiscovery()
             locationController.stop()
@@ -1035,6 +1038,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         if (!coreReady) { super.onStop(); return }
+        obdManager.finishBlePause()
         anrWatchdog.setForegroundActive(false)
         wakeLockController.releaseOnPauseOrStop(window, isFinishing)
         audioController.unregister()

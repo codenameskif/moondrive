@@ -1,5 +1,5 @@
 import type { ObdDriftSample } from '../types/launcher';
-const ranges:Record<string,[number,number]>={adv:[-64,64],knockRetard:[0,90],spd:[0,350],rpm:[0,15000],tmp:[-50,180],volt:[5,20],stft:[-100,100],ltft:[-100,100],maf:[0,1000],fuelRate:[0,300],cons:[0,200],fuel:[0,100],oil:[-50,200],oilp:[0,100],thr:[0,100],load:[0,100],iat:[-40,215],out:[-40,215]};
+const ranges:Record<string,[number,number]>={map:[0,255],baro:[0,255],adv:[-64,64],knockRetard:[0,90],spd:[0,350],rpm:[0,15000],tmp:[-50,180],volt:[5,20],stft:[-100,100],ltft:[-100,100],maf:[0,1000],fuelRate:[0,300],cons:[0,200],fuel:[0,100],oil:[-50,200],oilp:[0,100],thr:[0,100],load:[0,100],iat:[-40,215],out:[-40,215]};
 export function mergeFreshSamples(previous:Record<string,ObdDriftSample>,samples:Record<string,number|null>,at:number){
   const next={...previous};
   for(const [key,value] of Object.entries(samples)){
@@ -34,4 +34,4 @@ export function readWarmups(now=Date.now()):WarmupRecord[]{
 export function saveWarmup(row:WarmupRecord){
   try{const old=readWarmups();if(!old.some(r=>r.vehicle===row.vehicle&&r.startedAt===row.startedAt))localStorage.setItem(KEY,JSON.stringify([row,...old].slice(0,LIMIT)));}catch{/* restricted storage */}
 }
-export function warmupReport():string{return readWarmups().map(r=>`${new Date(r.startedAt).toISOString()} | ${r.vehicle} | observed coolant ${r.startC.toFixed(1)} -> ${r.endC.toFixed(1)} C | ${((r.reachedAt-r.startedAt)/60000).toFixed(1)} min`).join('\n');}
+export function warmupReport():string{return readWarmups().map(r=>`${new Date(r.startedAt).toISOString()} | observed coolant ${r.startC.toFixed(1)} -> ${r.endC.toFixed(1)} C | ${((r.reachedAt-r.startedAt)/60000).toFixed(1)} min`).join('\n');}

@@ -1,3 +1,4 @@
+import { fitVisibleBounds } from './fitVisibleBounds';
 import { isHostForeground, subscribeHostForeground } from '../../hooks/useHostForeground';
 import type { NavigationRouteOptions } from '../../utils/mapRouting';
 import React, { useEffect, useRef, useState } from 'react';
@@ -2213,7 +2214,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
       return;
     }
     const bounds = new LngLatBounds([minLon, minLat], [maxLon, maxLat]);
-    map.fitBounds(bounds, {
+    fitVisibleBounds(map, bounds, {
       padding: 64,
       pitch: view3DRef.current ? 20 : 0,
       bearing: 0,
@@ -2240,7 +2241,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     if (activeRoute && activeRoute.coords.length >= 2) {
       for (const [la, lo] of activeRoute.coords) bounds.extend([lo, la]);
     }
-    map.fitBounds(bounds, {
+    fitVisibleBounds(map, bounds, {
       padding: 88,
       pitch: view3DRef.current ? 28 : 0,
       bearing: 0,
@@ -2359,7 +2360,7 @@ export const OpenFreeVectorMap: React.FC<OpenFreeVectorMapProps> = ({
     searchPinMarkersRef.current = nextMarkers;
 
     if (nextMarkers.length > 0 && !destination) {
-      map.fitBounds(bounds, {
+      fitVisibleBounds(map, bounds, {
         padding: { top: 68, bottom: 92, left: 420, right: 64 },
         maxZoom: 15.2,
         pitch: view3DRef.current ? 24 : 0,

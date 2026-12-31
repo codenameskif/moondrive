@@ -143,6 +143,7 @@ class ObdConnectionManager(
 
     @Volatile
     private var vinCode: String? = null
+    @Volatile private var vinRetryFor: ElmTransport? = null
 
     @Volatile
     private var lastError: String? = null
@@ -321,12 +322,31 @@ class ObdConnectionManager(
         }
     }
 
+    // Main-thread lifecycle only. Never keep polling while the Activity is paused.
+    private var heldBle: ElmTransport? = null
+    private val closeHeldBle = Runnable { finishBlePause() }
+
+    fun finishBlePause() {
+        val held = heldBle ?: return
+        heldBle = null
+        mainHandler.removeCallbacks(closeHeldBle)
+        if (paused && transport === held) closePausedTransport()
+    }
+
     fun onHostResume() {
+        mainHandler.removeCallbacks(closeHeldBle)
+        val held = heldBle
+        heldBle = null
         val shouldReconnect: Boolean
         synchronized(executorLock) {
             if (released) return
             paused = false
             ensureExecutorsLocked()
+            if (held != null && transport === held && connected && !manualDisconnect) {
+                wasConnectedBeforePause = false
+                if (!pollInFlight.get() && pollFuture == null) scheduleNextPollLocked(250L)
+                return
+            }
             shouldReconnect = !pauseClosing && !reconnecting && !connected && autoReconnect && !manualDisconnect &&
                 (wasConnectedBeforePause || !lastTargetTransport.isNullOrBlank())
         }
@@ -345,12 +365,11 @@ class ObdConnectionManager(
         }
     }
 
-    /**
-     * Обязательное закрытие активного OBD-транспорта и остановка опроса при onPause(),
-     * чтобы BLE/USB/Wi-Fi адаптер не держал wakelock и не разряжал батарею в фоне.
-     * Не блокирует главный UI-поток ожиданием ioLock.
-     */
-    fun onHostPause() {
+    fun onHostPause(allowBleGrace: Boolean = false) {
+        mainHandler.removeCallbacks(closeHeldBle)
+        heldBle = null
+        val retain = allowBleGrace && connected && !manualDisconnect && !reconnecting &&
+            activeSource == "obd-ble" && protocolName != null && !released && !pauseClosing
         connectionEpoch.incrementAndGet()
         paused = true
         pendingUsbRequest = null
@@ -360,13 +379,24 @@ class ObdConnectionManager(
             wasConnectedBeforePause = true
         }
         synchronized(executorLock) {
-            pollFuture?.cancel(true)
+            pollFuture?.cancel(!retain)
             pollFuture = null
             reconnectFuture?.cancel(true)
             reconnectFuture = null
         }
         reconnecting = false
+        if (retain && transport != null) {
+            heldBle = transport
+            if (mainHandler.postDelayed(closeHeldBle, 1800L)) return
+            heldBle = null
+        }
+        closePausedTransport()
+    }
+
+    private fun closePausedTransport() {
         val transportToClose = transport
+        vinCode = null
+        vinRetryFor = null
         connected = false
         activeSource = "disconnected"
         activeAddress = null
@@ -388,7 +418,7 @@ class ObdConnectionManager(
                 onStateChanged()
             } finally {
                 pauseClosing = false
-                if (!paused && !released) onHostResume()
+                mainHandler.post { if (!paused && !released) onHostResume() }
             }
         }, "moondrive-obd-pause-close").apply { isDaemon = true }
         try {
@@ -404,6 +434,8 @@ class ObdConnectionManager(
     }
 
     fun release() {
+        mainHandler.removeCallbacks(closeHeldBle)
+        heldBle = null
         connectionEpoch.incrementAndGet()
         stopObdBleScanInternal(emitEvent = false)
         val ioToStop: ExecutorService?
@@ -1545,6 +1577,9 @@ class ObdConnectionManager(
                 newTransport.close()
                 throw TransportDisconnectedException("OBD session superseded")
             }
+            vinCode = null
+            vinRetryFor = null
+            protocolName = null
             transport = newTransport
             connected = true
             activeSource = source
@@ -1634,6 +1669,7 @@ class ObdConnectionManager(
             cancelReconnect()
             protocolName = cleanProto
             vinCode = parsedVin.ifEmpty { null }
+            if (parsedVin.isEmpty()) vinRetryFor = newTransport
 
             val atzRx = (atzOutcome as? ElmCommandOutcome.Success)?.raw
                 ?.replace(">", "")
@@ -1648,7 +1684,15 @@ class ObdConnectionManager(
                 put("protocol", cleanProto)
                 if (baud != null) put("baudRate", baud)
                 if (parsedVin.isNotEmpty()) put("vin", parsedVin)
-                put("tx", "ATZ / ATE0 / ATSP0 / 0100 / ATDP")
+                put("tx", "ATZ / ATE0 / ATL0 / ATS0 / ATSP0 / 0100 / ATDP / 0902")
+                put("vinChecked", true)
+                val vinError = when (vinOutcome) {
+                    is ElmCommandOutcome.Timeout -> "0902 TIMEOUT"
+                    is ElmCommandOutcome.Error -> "0902 ERROR"
+                    is ElmCommandOutcome.Success -> if (vinOutcome.raw.contains("CAN ERROR", ignoreCase = true)) "0902 CAN ERROR" else null
+                    is ElmCommandOutcome.Disconnected -> null
+                }
+                if (vinError != null) put("pollErrors", org.json.JSONArray().put(vinError))
                 put("rx", atzRx)
             }
             eventDispatcher.dispatch("moondrive:obd", initSummary)
@@ -1761,6 +1805,11 @@ class ObdConnectionManager(
             val rxParts = mutableListOf<String>()
             var transportLost = false
             var failedCommands = 0
+            val pollErrors = mutableListOf<String>()
+            fun failure(cmd: String, reason: String) {
+                pollErrors.add("$cmd $reason")
+                failedCommands++
+            }
 
             fun queryPid(cmd: String, key: String, prefix: String, decoder: (List<Int>) -> Double?) {
                 if (released || paused || !connected || transportLost || transport !== pollingTransport) return
@@ -1768,6 +1817,7 @@ class ObdConnectionManager(
                 txParts.add(cmd)
                 when (val outcome = sendCommandOutcome(cmd)) {
                     is ElmCommandOutcome.Success -> {
+                        if (outcome.raw.contains("CAN ERROR", ignoreCase = true)) failure(cmd, "CAN ERROR")
                         val bytes = parseHexBytes(outcome.raw, prefix)
                         linkPacing.observePid(cmd,bytes!=null,key !in setOf("spd","rpm","tmp","thr") && Regex("NO\\s*DATA",RegexOption.IGNORE_CASE).containsMatchIn(outcome.raw),SystemClock.elapsedRealtime())
                         if (bytes != null) {
@@ -1801,7 +1851,8 @@ class ObdConnectionManager(
                     is ElmCommandOutcome.Disconnected -> {
                         transportLost = true
                     }
-                    is ElmCommandOutcome.Timeout, is ElmCommandOutcome.Error -> { failedCommands++ }
+                    is ElmCommandOutcome.Timeout -> failure(cmd, "TIMEOUT")
+                    is ElmCommandOutcome.Error -> failure(cmd, "ERROR")
                 }
             }
 
@@ -1837,7 +1888,8 @@ class ObdConnectionManager(
                     is ElmCommandOutcome.Disconnected -> {
                         transportLost = true
                     }
-                    is ElmCommandOutcome.Timeout, is ElmCommandOutcome.Error -> { failedCommands++ }
+                    is ElmCommandOutcome.Timeout -> failure("ATRV", "TIMEOUT")
+                    is ElmCommandOutcome.Error -> failure("ATRV", "ERROR")
                 }
             }
 
@@ -1863,6 +1915,26 @@ class ObdConnectionManager(
             }
 
             if (transportLost || released || paused || !connected) return
+            // Retry once after initial polling, only at rest. Do not delay driving telemetry.
+            var vinRetried = false
+            if (pollCycle >= 1 && vinRetryFor === pollingTransport && transport === pollingTransport &&
+                failedCommands == 0 && pids.optDouble("spd", Double.NaN) == 0.0 && pids.has("rpm")) {
+                vinRetryFor = null
+                vinRetried = true
+                txParts.add("0902")
+                val retry = sendCommandOutcome("0902", INIT_VIN_TIMEOUT_MS)
+                if (paused || released || !connected || transport !== pollingTransport) return
+                when (retry) {
+                    is ElmCommandOutcome.Success -> {
+                        if (retry.raw.contains("CAN ERROR", ignoreCase = true)) failure("0902", "CAN ERROR")
+                        vinCode = parseVin(retry.raw).ifEmpty { null }
+                    }
+                    is ElmCommandOutcome.Timeout -> failure("0902", "TIMEOUT")
+                    is ElmCommandOutcome.Error -> failure("0902", "ERROR")
+                    is ElmCommandOutcome.Disconnected -> return
+                }
+                rxParts.add(if (vinCode == null) "vin=unavailable" else "vin=received")
+            }
             pollCycle++
 
             // Обновляем длительность неподвижности на основе свежих значений
@@ -1924,7 +1996,7 @@ class ObdConnectionManager(
                 lastTelemetry = merged
             }
 
-            if (pids.length() > 0 || telemetry.length() > 0) {
+            if (pids.length() > 0 || telemetry.length() > 0 || pollErrors.isNotEmpty()) {
                 val payload = JSONObject().apply {
                     put("connected", true)
                     put("source", activeSource)
@@ -1932,6 +2004,8 @@ class ObdConnectionManager(
                     if (protocolName != null) put("protocol", protocolName)
                     if (baudRate != null) put("baudRate", baudRate)
                     if (vinCode != null) put("vin", vinCode)
+                    if (vinRetried) put("vinChecked", true)
+                    if (pollErrors.isNotEmpty()) put("pollErrors", org.json.JSONArray(pollErrors))
                     put("pollTier", nextPlan.tier.name.lowercase())
                     put("pollIntervalMs", nextDelayMs)
                     put("pids", pids)
@@ -1954,8 +2028,8 @@ class ObdConnectionManager(
             )
             disconnectInternal(emitEvent = true, allowReconnect = !manualDisconnect, expectedTransport = pollingTransport)
         } finally {
-            pollInFlight.set(false)
             synchronized(executorLock) {
+                pollInFlight.set(false)
                 if (!released && !paused && connected && transport != null) {
                     scheduleNextPollLocked(if (transport === pollingTransport) nextDelayMs else 250L)
                 }
@@ -2024,6 +2098,8 @@ class ObdConnectionManager(
             } catch (_: Exception) {
             }
             transport = null
+            vinCode = null
+            vinRetryFor = null
             supportedPidPages = emptyMap()
             connected = false
             activeSource = "disconnected"

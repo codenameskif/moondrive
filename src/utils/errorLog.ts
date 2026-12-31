@@ -1,3 +1,5 @@
+import { reportBusLog, reportCopy, reportString } from './diagnosticPrivacy';
+import { reportSamples } from './vehicleStability';
 import { collectAutomotiveProfile } from './automotiveCore';
 import { useEffect, useState } from 'react';
 import { idbGet, idbSet } from './idbStore';
@@ -567,34 +569,20 @@ export function evaluateHeadUnitCompatibility(input: DiagnosticReportInput = {})
 
 function sanitizeSettingsForReport(settings?: LauncherSettings): unknown {
   if (!settings) return null;
-  const pinnedRaw = settings.launcherLayout?.pinnedAndroidApps ?? {};
-  const pinnedSanitized: Record<string, unknown> = {};
-  for (const [pkg, meta] of Object.entries(pinnedRaw)) {
-    pinnedSanitized[pkg] = {
-      packageName: meta.packageName,
-      label: meta.label,
-      category: meta.category,
-      hasIcon: Boolean(meta.iconDataUrl),
-    };
-  }
+  // Allow only technical toggles. Future profile fields stay private by default.
+  const flags = (group: object | undefined) =>
+    Object.fromEntries(Object.entries(group ?? {}).filter(([, v]) => typeof v === 'boolean'));
+  const endpoint = settings.systemSettings?.anrTelemetryEndpoint;
+  const query = endpoint?.match(/[?&](token|key|access_token|api_key)=/gi) ?? [];
+  const hiddenEndpoint = query.map(key => key.slice(1) + '[REDACTED]').join('&');
   return {
-    ...settings,
     systemSettings: {
-      ...settings.systemSettings,
-      anrTelemetryEndpoint: settings.systemSettings.anrTelemetryEndpoint
-        ? redactSensitiveText(settings.systemSettings.anrTelemetryEndpoint)
-        : '',
+      ...flags(settings.systemSettings),
+      anrTelemetryEndpoint: endpoint ? hiddenEndpoint || '[REDACTED]' : '',
     },
-    mapWeatherSettings: {
-      ...settings.mapWeatherSettings,
-      tileApiKey: settings.mapWeatherSettings.tileApiKey ? '[REDACTED]' : '',
-      orsApiKey: settings.mapWeatherSettings.orsApiKey ? '[REDACTED]' : '',
-      gmapsApiKey: settings.mapWeatherSettings.gmapsApiKey ? '[REDACTED]' : '',
-    },
-    launcherLayout: {
-      ...settings.launcherLayout,
-      pinnedAndroidApps: pinnedSanitized,
-    },
+    mapWeatherSettings: flags(settings.mapWeatherSettings),
+    hardwareModules: flags(settings.hardwareModules),
+    pinnedAppsCount: Object.keys(settings.launcherLayout?.pinnedAndroidApps ?? {}).length,
   };
 }
 
@@ -757,10 +745,12 @@ function tryReadFallbackProfileSettings(): LauncherSettings | undefined {
   }
 }
 
-export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): string {
-  const appLogs = input.appLogs ?? getAppErrorLog();
+export function buildDiagnosticReportText(source: DiagnosticReportInput = {}): string {
+  const { settings, obdState, ...rest } = source;
+  const input = { ...reportCopy(rest), obdState };
+  const appLogs = input.appLogs ?? reportCopy(getAppErrorLog());
   const systemEvents = input.systemEvents ?? [];
-  const effectiveSettings = input.settings ?? tryReadFallbackProfileSettings();
+  const effectiveSettings = settings ?? tryReadFallbackProfileSettings();
   const bridgePresent = Boolean(getNativeBridge());
   const issueCount =
     appLogs.filter((e) => e.level === 'error' || e.level === 'warn').length +
@@ -785,11 +775,11 @@ export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): st
     lines.push(
       `Viewport:        ${window.innerWidth}x${window.innerHeight} (dpr=${window.devicePixelRatio ?? 1})`,
     );
-    lines.push(`Location URL:    ${redactSensitiveText(window.location.href)}`);
+    lines.push(`Location URL:    ${reportString(window.location.href)}`);
   }
   lines.push('');
   lines.push('Automotive Core:');
-  lines.push(JSON.stringify(collectAutomotiveProfile(), null, 2));
+  lines.push(JSON.stringify(reportCopy(collectAutomotiveProfile()), null, 2));
   lines.push('');
 
   lines.push(`=== [1] APP RUNTIME ERRORS & LOGS (${appLogs.length}) ===`);
@@ -831,7 +821,7 @@ export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): st
       lines.push(
         `[${ts}] [${ev.level.toUpperCase()}] [${ev.status}] ${ev.category}/${ev.operation} (${ev.code}): ${msg}`,
       );
-      if (ev.details) {
+      if (ev.details && typeof ev.details === 'object') {
         try {
           const safeDetails = sanitizeDetailsObject(ev.details, ev.category === 'phone');
           lines.push(`  details: ${JSON.stringify(safeDetails)}`);
@@ -902,12 +892,14 @@ export function buildDiagnosticReportText(input: DiagnosticReportInput = {}): st
     }
     if (input.obdState) {
       lines.push(
-        `obdSummary: demo=${input.obdState.demo}, vin=${input.obdState.vin || '-'}, mil=${JSON.stringify(input.obdState.mil)}, dtc=${JSON.stringify(input.obdState.dtc)}, counters=${JSON.stringify(input.obdState.counters)}`,
+        `obdSummary: demo=${input.obdState.demo}, vinPresent=${Boolean(input.obdState.vin)}, mil=${JSON.stringify(input.obdState.mil)}, dtc=${JSON.stringify(input.obdState.dtc)}, counters=${JSON.stringify(input.obdState.counters)}`,
       );
       if (input.obdEvents && input.obdEvents.length > 0) {
         lines.push(`obdAlerts: ${JSON.stringify(input.obdEvents.slice(0, 20))}`);
       }
-      const recentObdLog = input.obdState.log.slice(-60);
+      const samples = reportSamples(input.obdState, Boolean(input.canStatus?.connected));
+      lines.push('pidSamples: ' + JSON.stringify(samples, null, 2));
+      const recentObdLog = reportBusLog(input.obdState.log);
       lines.push(`obdBusLog (last ${recentObdLog.length}):`);
       for (const entry of recentObdLog) {
         const ts = new Date(entry.t).toISOString();
@@ -1122,7 +1114,7 @@ export function buildAnrReportBundle(input: AnrExportInput = {}) {
             stack: typeof ev.details?.stack === 'string' ? ev.details.stack : undefined,
           }));
 
-  return {
+  return reportCopy({
     format: 'moondrive-anr-telemetry',
     schemaVersion: 1,
     generatedAt: Date.now(),
@@ -1153,7 +1145,7 @@ export function buildAnrReportBundle(input: AnrExportInput = {}) {
       message: redactSensitiveText(e.message),
       location: e.location ? redactSensitiveText(e.location) : undefined,
     })),
-  };
+  });
 }
 
 export function buildAnrReportText(input: AnrExportInput = {}): string {
@@ -1501,14 +1493,15 @@ export function collectLiveHeadUnitDiagnosticBundle(
       summary: mergedInput.obdState
         ? {
             demo: mergedInput.obdState.demo,
-            vin: mergedInput.obdState.vin || null,
+            vinPresent: Boolean(mergedInput.obdState.vin),
+            pidSamples: reportSamples(mergedInput.obdState, Boolean(mergedInput.canStatus?.connected)),
             mil: mergedInput.obdState.mil,
             dtc: mergedInput.obdState.dtc,
             counters: mergedInput.obdState.counters,
           }
         : null,
       alerts: mergedInput.obdEvents?.slice(0, 20) ?? [],
-      recentLog: mergedInput.obdState?.log.slice(-60) ?? [],
+      recentLog: reportBusLog(mergedInput.obdState?.log ?? []),
     },
     storage: collectStorageDiagnosticsSnapshot(mergedInput.settings),
     settings: sanitizeSettingsForReport(mergedInput.settings),
@@ -1516,8 +1509,8 @@ export function collectLiveHeadUnitDiagnosticBundle(
 
   return {
     reportText,
-    bundleJson,
-    compatChecks,
+    bundleJson: reportCopy(bundleJson),
+    compatChecks: reportCopy(compatChecks),
     issueCount,
     systemEventsCount: liveSystemEvents.length,
     anrStallsCount: liveAnr?.persistedCount ?? liveAnr?.totalStalls ?? 0,

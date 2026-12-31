@@ -5,8 +5,8 @@ import kotlin.math.abs
 /**
  * Адаптивная политика опроса OBD-II:
  * - при движении / разгоне / перегазовке опрашивает быстро (~650-850 мс);
- * - при простое на светофоре (хол. ход) снижает частоту до ~4-5 с;
- * - при длительной стоянке или заглушенном двигателе уходит в режим 7.5-9 с
+ * - при простое на светофоре (хол. ход) снижает частоту до ~3 с;
+ * - при заглушенном двигателе уходит в режим 7.5-9 с
  *   и минимизирует число PID'ов, чтобы не разряжать BLE-адаптер и не держать CPU/wakelock.
  */
 object ObdPollingPolicy {
@@ -40,18 +40,27 @@ object ObdPollingPolicy {
 
     private val ALL_SLOW_PID_KEYS = listOf("load", "iat", "fuel", "out", "maf", "oil", "ltft", "stft", "map", "fuelRate", "baro", "adv")
 
+    // Load anchors the comparison bins. Keep one slow request per BLE cycle at most.
+    private val BLE_ROTATION = listOf(
+        "load", "stft", "ltft", "adv", "fuelRate", "load", "maf", "map", "iat", "fuel",
+        "load", "stft", "ltft", "adv", "fuelRate", "load", "baro", "oil", "out", "maf",
+    )
+    private val IDLE_ROTATION = listOf(
+        "load", "stft", "ltft", "adv", "fuelRate", "maf", "fuel", "iat",
+        "load", "stft", "ltft", "adv", "fuelRate", "map", "out", "oil", "baro",
+    )
+
     const val SPEED_MOVING_THRESHOLD_KMH = 3.0
     const val RPM_ACTIVE_THRESHOLD = 1350.0
     const val RPM_RUNNING_MIN = 400.0
     const val THROTTLE_ACTIVE_PCT = 18.0
     const val RPM_JUMP_DELTA = 220.0
     const val SPEED_JUMP_DELTA = 2.0
-    const val PARKED_IDLE_AFTER_MS = 20_000L
 
     const val ACTIVE_DELAY_SERIAL_MS = 650L
     const val ACTIVE_DELAY_BLE_MS = 850L
-    const val IDLE_DELAY_SERIAL_MS = 4_000L
-    const val IDLE_DELAY_BLE_MS = 5_000L
+    const val IDLE_DELAY_SERIAL_MS = 3_000L
+    const val IDLE_DELAY_BLE_MS = 3_000L
     const val PARKED_DELAY_SERIAL_MS = 7_500L
     const val PARKED_DELAY_BLE_MS = 9_000L
 
@@ -69,7 +78,7 @@ object ObdPollingPolicy {
         }
 
         val engineRunning = input.rpm != null && input.rpm >= RPM_RUNNING_MIN
-        if (engineRunning && input.stationaryDurationMs < PARKED_IDLE_AFTER_MS) {
+        if (engineRunning) {
             return ActivityTier.IDLE
         }
 
@@ -123,21 +132,14 @@ object ObdPollingPolicy {
 
         val slowPidKeys: List<String> = when (tier) {
             ActivityTier.ACTIVE -> if (input.isBleTransport) {
-                if (cycle % 4 == 0) {
-                    listOf(ALL_SLOW_PID_KEYS[(cycle / 4) % ALL_SLOW_PID_KEYS.size])
-                } else {
-                    emptyList()
-                }
+                if (coolantHot || voltageLow) emptyList()
+                else listOf(BLE_ROTATION[cycle % BLE_ROTATION.size])
             } else {
-                if (cycle % 6 == 0) List(5) { offset -> ALL_SLOW_PID_KEYS[(cycle / 6 * 5 + offset) % ALL_SLOW_PID_KEYS.size] } else emptyList()
+                if (cycle % 3 == 0) List(4) { offset ->
+                    ALL_SLOW_PID_KEYS[(cycle / 3 * 4 + offset) % ALL_SLOW_PID_KEYS.size]
+                } else emptyList()
             }
-            ActivityTier.IDLE -> {
-                if (cycle % 4 == 0) {
-                    listOf(ALL_SLOW_PID_KEYS[(cycle / 4) % ALL_SLOW_PID_KEYS.size])
-                } else {
-                    emptyList()
-                }
-            }
+            ActivityTier.IDLE -> listOf(IDLE_ROTATION[cycle % IDLE_ROTATION.size])
             ActivityTier.PARKED -> {
                 // При длительной стоянке только топливо/уличная температура раз в 4 цикла (~30-36 с)
                 if (cycle % 4 == 0) {

@@ -1,3 +1,4 @@
+import { errorCounter } from '../utils/vehicleStability';
 import {EngineIntel} from '../utils/engineIntel';
 import type {UseVehicleBridgeOptions} from './useObdAlerts';
 import {useEffect,useMemo} from 'react';
@@ -249,7 +250,10 @@ export function useObdState({
       const counters = { ...prev.counters };
       if (kind === 'tx') counters.tx += 1;
       else if (kind === 'rx') counters.rx += 1;
-      else if (kind === 'err') counters.timeouts += 1;
+      else if (kind === 'err') {
+        const category = errorCounter(msg);
+        counters[category] = (counters[category] ?? 0) + 1;
+      }
       return {
         ...prev,
         log: nextLog,
@@ -456,7 +460,7 @@ export function useObdState({
     setObdState((prev) => ({
       ...prev,
       log: [],
-      counters: { tx: 0, rx: 0, timeouts: 0 },
+      counters: { tx: 0, rx: 0, timeouts: 0, canErrors: 0, otherErrors: 0 },
     }));
   }, []);
 

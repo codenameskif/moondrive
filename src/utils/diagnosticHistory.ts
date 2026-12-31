@@ -19,7 +19,7 @@ export function recordDtcHistory(vehicle:string,dtc:ObdDtcGroups):void{
 }
 export function buildDtcHistoryReport():string{
   return loadDtcHistory().map(row=>[
-    new Date(row.at).toISOString(),row.vehicle,
+    new Date(row.at).toISOString(),
     ...(['stored','pending','permanent'] as const).map((key,i)=>key+': '+(row[key].join(', ')||'—')+(row.verified&&!row.verified[(['st','pe','pm'] as const)[i]]?' (not verified at this read)':'')),
     ...[...new Set([...row.stored,...row.pending,...row.permanent])].map(c=>{
       const d=getDtcDetailedGuide(c);
@@ -46,7 +46,7 @@ export function recordParkedVoltage(vehicle:string,voltage:number,rpm:number,spe
 }
 export function parkedVoltageReport():string{
   const observations=readVoltages();
-  return observations.map(x=>`${x.day} | ${x.vehicle} | ${x.voltage.toFixed(2)} V`).join('\n');
+  return observations.map(x=>`${x.day} | ${x.voltage.toFixed(2)} V`).join('\n');
 }
 
 const FREEZE_KEY='moondrive:freeze-history:v1';
@@ -65,5 +65,5 @@ export function recordFreezeHistory(vehicle:string,frame:import('../types/launch
   try{localStorage.setItem(FREEZE_KEY,JSON.stringify([{vehicle:name,at:frame.at,code:frame.code,vals:frame.vals.slice(0,20)},...rows].slice(0,60)));}catch{/* full storage */}
 }
 export function freezeHistoryReport():string{
-  return readFreezeHistory().map(r=>[new Date(r.at).toISOString(),r.vehicle,r.code,...r.vals.map(v=>v.join(': '))].join('\n')).join('\n\n');
+  return readFreezeHistory().map(r=>[new Date(r.at).toISOString(),r.code,...r.vals.map(v=>v.join(': '))].join('\n')).join('\n\n');
 }

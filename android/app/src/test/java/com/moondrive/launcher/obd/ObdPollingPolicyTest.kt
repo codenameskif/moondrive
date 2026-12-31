@@ -47,7 +47,7 @@ class ObdPollingPolicyTest {
     }
 
     @Test
-    fun `backs off to 5-9s when stationary idle or parked`() {
+    fun `keeps long running idle distinct from engine off`() {
         val bleIdle = ObdPollingPolicy.computePlan(
             ObdPollingPolicy.PollInput(
                 speedKmh = 0.0,
@@ -59,10 +59,10 @@ class ObdPollingPolicyTest {
             ),
         )
         assertEquals(ObdPollingPolicy.ActivityTier.IDLE, bleIdle.tier)
-        assertEquals(5_000L, bleIdle.nextDelayMs)
+        assertEquals(3_000L, bleIdle.nextDelayMs)
         assertFalse(bleIdle.queryThrottle)
 
-        val bleParked = ObdPollingPolicy.computePlan(
+        val longIdle = ObdPollingPolicy.computePlan(
             ObdPollingPolicy.PollInput(
                 speedKmh = 0.0,
                 rpm = 720.0,
@@ -72,9 +72,18 @@ class ObdPollingPolicyTest {
                 cycle = 1,
             ),
         )
-        assertEquals(ObdPollingPolicy.ActivityTier.PARKED, bleParked.tier)
-        assertEquals(9_000L, bleParked.nextDelayMs)
-        assertTrue(bleParked.slowPidKeys.isEmpty())
+        assertEquals(ObdPollingPolicy.ActivityTier.IDLE, longIdle.tier)
+        assertEquals(3_000L, longIdle.nextDelayMs)
+        assertEquals(listOf("stft"), longIdle.slowPidKeys)
+        val keys = (0..19).flatMap { cycle ->
+            val plan = ObdPollingPolicy.computePlan(ObdPollingPolicy.PollInput(
+                rpm = 942.0, speedKmh = 0.0, stationaryDurationMs = 180_000L,
+                cycle = cycle, isBleTransport = true,
+            ))
+            assertTrue(plan.slowPidKeys.size <= 1)
+            plan.slowPidKeys
+        }
+        assertTrue(keys.containsAll(listOf("stft", "ltft", "adv", "load", "fuelRate", "maf")))
 
         val engineOff = ObdPollingPolicy.computePlan(
             ObdPollingPolicy.PollInput(

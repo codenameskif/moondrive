@@ -55,20 +55,29 @@ internal object ObdProtocolParser {
     }
 
     fun parseVin(raw: String): String {
-        val clean = raw.replace(WHITESPACE_AND_PROMPT, "").uppercase()
-        val idx = clean.indexOf("4902")
-        if (idx == -1) return ""
-        if (idx + 6 > clean.length) return ""
-        val payload = clean.substring(idx + 6)
-        val sb = StringBuilder()
-        var i = 0
-        while (i + 1 < payload.length) {
-            val ch = payload.substring(i, i + 2).toIntOrNull(16) ?: break
-            if (ch in 32..126) sb.append(ch.toChar())
-            i += 2
+        // ELM with headers off can prepend a length and numbered ISO-TP fragments.
+        // Reject missing / reordered fragments and never concatenate two ECU responses.
+        val lines = raw.uppercase().lineSequence().map { it.replace(WHITESPACE_AND_PROMPT, "") }
+        val payload = StringBuilder()
+        var frame = 0
+        for (line in lines) {
+            if (line.isBlank()) continue
+            val fragment = if (line.getOrNull(1) == ':') {
+                if (line[0].digitToIntOrNull(16) != frame++) return ""
+                line.drop(2)
+            } else {
+                if (!line.startsWith("490201")) continue
+                if (payload.isNotEmpty()) return ""
+                line
+            }
+            payload.append(fragment)
+            if (payload.length >= 40) break
         }
-        val vin = sb.toString().trim()
-        return if (vin.length >= 10) vin.take(17) else ""
+        if (!payload.startsWith("490201") || payload.length < 40) return ""
+        val vin = payload.substring(6, 40).chunked(2).map {
+            (it.toIntOrNull(16) ?: return "").toChar()
+        }.joinToString("")
+        return vin.takeIf { Regex("[A-HJ-NPR-Z0-9]{17}").matches(it) } ?: ""
     }
 
     fun isObdBtName(name: String): Boolean {

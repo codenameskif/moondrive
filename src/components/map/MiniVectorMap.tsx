@@ -1,3 +1,4 @@
+import { fitVisibleBounds } from './fitVisibleBounds';
 import React, { useEffect, useRef, useState } from 'react';
 import { LngLatBounds, Map as MapLibreMap, Marker, type GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -466,7 +467,7 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
       const bounds = new LngLatBounds([lon, lat], [lon, lat]);
       if (destination) bounds.extend([destination.lng, destination.lat]);
       for (const [la, lo] of routeCoords) bounds.extend([lo, la]);
-      map.fitBounds(bounds, {
+      fitVisibleBounds(map, bounds, {
         padding: { top: 44, bottom: 44, left: 26, right: 26 },
         maxZoom: 14.5,
         bearing: 0,

@@ -464,17 +464,13 @@ export function parseObdHexBytes(raw: string, pidPrefix: string): number[] | nul
 }
 
 export function parseVinFromRaw(raw: string): string {
+  const frames = raw.split(/[\r\n]+/).map(line => line.trim().match(/^([0-9A-F]):/i)).filter(Boolean);
+  if (frames.some((frame, index) => Number.parseInt(frame![1], 16) !== index)) return '';
   const msgs = obMsgs(raw);
   for (const m of msgs) {
-    if (m.startsWith('4902')) {
-      const hex = m.slice(6);
-      const bytes = obBytes(hex);
-      const chars = bytes
-        .filter((b) => b >= 32 && b <= 126)
-        .map((b) => String.fromCharCode(b))
-        .join('')
-        .trim();
-      if (chars.length >= 10) return chars.slice(0, 17);
+    if (m.startsWith('490201') && m.length >= 40) {
+      const chars = String.fromCharCode(...obBytes(m.slice(6, 40)));
+      if (/^[A-HJ-NPR-Z0-9]{17}$/.test(chars)) return chars;
     }
   }
   return '';
@@ -821,7 +817,7 @@ export function createInitialObdState(): ObdDiagnosticsState {
     counters: {
       tx: 0,
       rx: 0,
-      timeouts: 0,
+      timeouts: 0, canErrors: 0, otherErrors: 0,
     },
   };
 }

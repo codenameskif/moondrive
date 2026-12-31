@@ -48,7 +48,7 @@ export function recordPrecisionDiagnostic(id:string,vehicle:string,obd:ObdDiagno
 }
 export function precisionDiagnosticReport():string{
   const precision=rows().map(r=>[
-    new Date(r.at).toISOString()+' | '+r.vehicle+' | '+r.id,
+    new Date(r.at).toISOString(),
     ...Object.entries(r.samples).map(([k,s])=>k+': n='+s.n+' min='+s.min.toFixed(2)+' max='+s.max.toFixed(2)+' mean='+(s.sum/s.n).toFixed(2)+' first='+s.first.toFixed(2)+' last='+s.last.toFixed(2)),
     ...(r.startVoltage?['Observed voltage around RPM rise (V, not cranking minimum): '+r.startVoltage.before.toFixed(2)+' -> '+r.startVoltage.after.toFixed(2)]:[])
   ].join('\n')).join('\n\n');
