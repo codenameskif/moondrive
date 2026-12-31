@@ -314,7 +314,23 @@ def check_workspace(page, width, height):
     """Exercise the production home before running the legacy Vision matrix."""
     root=page.locator("[data-workspace]")
     expect(root.locator(".ws-row")).to_be_visible(timeout=15000)
+    def settle():
+        # Reduced motion keeps 0.01ms transitions on every element, so right after a
+        # preset switch some boxes still report the previous layout for a frame.
+        root.evaluate("""async root => {
+          const frame = () => new Promise(requestAnimationFrame);
+          const snap = () => JSON.stringify([...root.querySelectorAll('.ws-stage,[data-vision-dock],.ws-row,.ws-row > *')]
+            .map(e => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; }));
+          let last = snap(), same = 0;
+          for (let i = 0; i < 120 && same < 3; i++) {
+            await frame();
+            const next = snap();
+            same = next === last ? same + 1 : 0;
+            last = next;
+          }
+        }""")
     def bounds():
+        settle()
         box=rect(root)
         dock=rect(root.locator("[data-vision-dock]"))
         inside(dock,box,"workspace dock")
