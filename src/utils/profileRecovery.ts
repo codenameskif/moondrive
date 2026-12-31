@@ -23,7 +23,7 @@ function isCompleteProfile(raw:string|null):boolean {
       return Object.entries(expected).every(([key,child])=>child===undefined ||
         (Object.prototype.hasOwnProperty.call(record,key)&&hasShape(record[key],child)));
     };
-    return hasShape(value,DEFAULT_SETTINGS);
+    return hasShape(value, 'workspace' in value ? DEFAULT_SETTINGS : {...DEFAULT_SETTINGS,workspace:undefined});
   } catch { return false; }
 }
 function trustedCopy(storage:Pick<Storage,'getItem'>):'primary'|'journal'|null{

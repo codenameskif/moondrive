@@ -23,9 +23,9 @@
   "src/components/map/MapSearchCard.tsx": "9c8b505ad6f0594e6f1f080a7618057176716a6f86e12afaff04d9654af558be",
   "src/components/map/OpenFreeVectorMap.tsx": "7a9ee03bea5f1d510074726571bf83ca258e7e2a32213b2054fa76629e16c9ba",
   "src/components/map/premiumMap.css": "6e36b138cf8a597b0e75c9a9178971d85e358d142c5196971733b6770645d00c",
-  "src/components/views/HomeView.tsx": "bd5204b5ed8c7e258c8bec30df836da5274966a3ad1ca9bc093ce23e02b34e0f",
+  "src/components/views/HomeView.tsx": "d46ba44e01b79741d5abd1580af39293d3b7499806491eb85dfac90b5e9c0252",
   "src/components/views/MapView.tsx": "48708ee8686529006c4047a72e04bd93d55bb950e998dd29b5d114c40edce276",
-  "src/components/views/settings/primary/DisplayTab.tsx": "a593da59f75ed2aa59d5c901cca93667f0a576f5b03c80b1a4401091a98716c1",
+  "src/components/views/settings/primary/DisplayTab.tsx": "a2182c2353f946c727124111a596ba12d89effc2375b701d9f5ebac3f31c899f",
   "src/components/widgets/ClockWeatherWidget.tsx": "88fd5c58fc01aafe631931a9bd9e6fec145c2f27c985fd208d6f73737ef58478",
   "src/components/widgets/SpeedTripWidget.tsx": "790470a9d89c5783e17c6f67aeee07b60672e848c034e8538de0143c02941c9d",
   "src/components/widgets/TaxiParkingTimerCard.tsx": "16308f1c655df01a1720cea593e7c3bf9ba4f045f6d4d9f3bc77312b22aa244f",
@@ -49,5 +49,9 @@
   "src/assets/walls/kitsune-tiny.webp": "c8e31c188105b06341e86a6bf5eff1a239f28a684025a54e9c54c4924baf4f1e",
   "src/assets/walls/redmoon-small.webp": "f57ee9cc6fcccf3b94a20ed3f012cdc13b677f59ccbb64207e2c2e8bd76e56a3",
   "src/assets/walls/sakura-small.webp": "a80981bfbb971900d9f88538b72455dbd34deed5b392ccafa2b9b47b2b94e8c2",
-  "src/components/FeatureHelp.tsx": "11eca92f9d3aa994f74d4ef7f30bedfbb54a036a1d5caa5dc4b3d10c3f150068"
+  "src/components/FeatureHelp.tsx": "11eca92f9d3aa994f74d4ef7f30bedfbb54a036a1d5caa5dc4b3d10c3f150068",
+  "src/components/workspace/Editor.tsx": "519fc7b831e710e52c561c84334f35433ef6b3ed9796912c01b839483c491e1c",
+  "src/components/workspace/Widgets.tsx": "ac9ad8429479a6a79a2ee1eeb79a5fdfe3bd4611e0744c49534d04e15dd0863d",
+  "src/components/workspace/Workspace.tsx": "cf5ffe819f5923aa11263a0776edd85477a92663cfa0054c3dc7f4027314ccf1",
+  "src/components/workspace/workspace.css": "e945ae5bd3dd6fe62c9fb817ff51381215d2e5d085259ff8ae80f19b169a988f"
 }

@@ -687,6 +687,7 @@ export type CarBrandLogoId =
   | 'haval';
 
 export interface LauncherSettings {
+  workspace?: import("../utils/workspace").WorkspaceSettings;
   region?: TireCountryCode;
   recorder?: boolean;
   wheel?: Record<string,string>;

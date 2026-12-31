@@ -1,3 +1,4 @@
+import {Workspace,type WorkspaceProps} from '../workspace/Workspace';
 import {useContext as useBodyContext} from 'react';
 import {BodyAlerts} from '../../hooks/useBody';
 import {AdaptiveWall} from '../AdaptiveWall';
@@ -85,7 +86,8 @@ import {
 import { getAppLocale, t } from '../../utils/i18n';
 import type { MaintenanceModalTarget } from '../modals/NearestMaintenanceModal';
 
-interface HomeViewProps {
+export interface HomeViewProps {
+  workspace?: WorkspaceProps;
   now: Date;
   layout: LauncherLayout;
   cockpitPlacements?: CockpitPlacement[];
@@ -209,7 +211,8 @@ const ROW_SPAN_CLASS: Record<1 | 2, string> = {
   2: 'md:row-span-2',
 };
 
-export const HomeView = React.memo<HomeViewProps>(({
+export const HomeView = React.memo<HomeViewProps>((props) => {
+ const {
   now,
   layout,
   cockpitPlacements,
@@ -307,7 +310,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   onUpdateAppsWidgetApps,
   onUpdateVehicleWidgetMetrics,
   onUpdateTaxiBannerText,
-}) => {
+}=props;
   const [animateLaunchOnMount] = useState<boolean>(() => {
     if (!playLaunchAnimation || reduceMotion) return false;
     if (
@@ -1342,6 +1345,7 @@ export const HomeView = React.memo<HomeViewProps>(({
   const showWidgetEditControls = Boolean(isEditingWidgets && !hasFullWidget && canEditWidgets);
   const hasScrollableWeather = !showWidgetEditControls && plan.placed.some(item => item.id === 'clock_weather' && item.size === 'column');
 
+  if(props.workspace) return <Workspace home={props} ctx={props.workspace} renderWidget={renderWidget} alerts={detectedProblems} />;
   const editControlSurfaceClass =
     'bg-white/92 text-zinc-900 shadow-[0_8px_24px_rgba(0,0,0,0.2)] dark:bg-zinc-900/90 dark:text-white dark:shadow-[0_8px_24px_rgba(0,0,0,0.48)] backdrop-blur-md hover:scale-105 active:scale-95 transition-all duration-150';
 

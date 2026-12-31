@@ -144,7 +144,7 @@ interface HorizontalCarTpmsProps {
  scale: 'compact' | 'expanded' | 'column' | 'full';
 }
 
-const HorizontalCarTpms: React.FC<HorizontalCarTpmsProps> = ({
+export const HorizontalCarTpms: React.FC<HorizontalCarTpmsProps> = ({
  telemetry,
  tpmsUnit,
  tempUnit,

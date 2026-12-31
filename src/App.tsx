@@ -448,6 +448,7 @@ function MoonDriveAppShell() {
   );
 
   const handleNativeHomePressed = useCallback(() => {
+    window.dispatchEvent(new Event('md:workspace-home'));
     closeAllModals();
     setExpandedWidget(null);
     setActiveScreen('home');
@@ -833,6 +834,7 @@ function MoonDriveAppShell() {
     setActiveScreen('home');
   }, []);
 
+  const workspaceVisible = activeScreen === 'home' && !expandedWidget && profile.workspace?.enabled && isClassic && !demoTripActive && !obdState.demo;
   const isPillStatusBar =
     profile.statusBarSettings.enabled !== false &&
     profile.statusBarSettings.style === 'pill';
@@ -908,6 +910,7 @@ function MoonDriveAppShell() {
   const handleOpenFullMedia = useCallback(() => setActiveScreen('media'), []);
   const handleOpenFullWeather = useCallback(() => setActiveScreen('weather'), []);
   const handleBackHome = useCallback(() => {
+    window.dispatchEvent(new Event('md:workspace-home'));
     setExpandedWidget(null);
     setActiveScreen('home');
   }, []);
@@ -1178,7 +1181,7 @@ function MoonDriveAppShell() {
   );
 
   const statusBarEnabled = profile.statusBarSettings.enabled !== false;
-  const showStatusBar = activeScreen === 'home' && !expandedWidget;
+  const showStatusBar = activeScreen === 'home' && !expandedWidget && !workspaceVisible;
   const openCalendarHandler = profile.statusBarSettings.openCalendarOnClockClick
     ? handleToggleCalendarModal
     : undefined;
@@ -1293,12 +1296,12 @@ function MoonDriveAppShell() {
                 isReducedMotion ? '' : 'md-screen-bg-layer'
               } ${activeScreen === 'home' ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.018]'}`}
             >
-              {activeScreen === 'home' && !(isClassic && homeLayout.homePreset === 'bottom-row' && !expandedWidget && homeLayout.homeWidgets.length <= 3 && homeLayout.homeWidgets.every(id => homeLayout.widgetSizes[id] !== 'column')) && <LauncherBackground
+              {activeScreen === 'home' && !workspaceVisible && !(isClassic && homeLayout.homePreset === 'bottom-row' && !expandedWidget && homeLayout.homeWidgets.length <= 3 && homeLayout.homeWidgets.every(id => homeLayout.widgetSizes[id] !== 'column')) && <LauncherBackground
                 style={desktopBackground}
                 variant="home"
               />}
             </div>
-            {dockPosition === 'left' && renderedDockNode}
+            {!workspaceVisible && dockPosition === 'left' && renderedDockNode}
 
             <div className="relative z-10 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
               {isPillStatusBar && showStatusBar && statusBarNode}
@@ -1313,6 +1316,34 @@ function MoonDriveAppShell() {
                 <div className="flex flex-col h-full w-full min-h-0 overflow-hidden">
                   <div className="flex-1 min-h-0 overflow-hidden">
                     <HomeView
+                  workspace={
+                    workspaceVisible
+                      ? {
+                          settings: profile.workspace!,
+                          save: (next) => updateProfile((p) => ({ ...p, workspace: next })),
+                          dock: renderedDockNode,
+                          dockPosition,
+                          network,
+                          wifi: wifiState?.connected,
+                          shuffle: audio.shuffle,
+                          toggleShuffle: handleToggleShuffle,
+                          speed: liveSpeedKmh,
+                          city: weatherState.savedCityName,
+                          status: statusBarEnabled,
+                          demoBlocked: hasBlockingModal || dropdownsBlocked,
+                          action: handleDockAction,
+                          userWall:
+                            profile.themeSettings.wallpaper?.all ||
+                            profile.themeSettings.wallpaper?.day ||
+                            profile.themeSettings.wallpaper?.night ||
+                            profile.themeSettings.backgroundStyle !== 'orbit'
+                              ? desktopBackground
+                              : undefined,
+                          briefing: briefingPillNode,
+                          started: startupBriefingDone || !briefingPillNode,
+                        }
+                      : undefined
+                  }
                   now={now}
                   layout={homeLayout}
                   cockpitPlacements={isClassic?undefined:activeDesktop.placements}
@@ -1670,7 +1701,7 @@ function MoonDriveAppShell() {
               </ScreenTransition>
               </main>
             </div>
-            {dockPosition !== 'left' && renderedDockNode}
+            {!workspaceVisible && dockPosition !== 'left' && renderedDockNode}
           </div>
 
           {drivingScreenMode !== 'closed' && (

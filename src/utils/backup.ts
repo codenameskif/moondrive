@@ -99,6 +99,7 @@ const VALID_CHECKLIST_IDS = new Set(['fuel', 'fluids', 'tires', 'docs', 'safety'
 
 const KNOWN_LAUNCHER_KEYS: ReadonlyArray<keyof LauncherSettings> = [
   'cockpitSettings',
+  'workspace', 'bodyControl',
   'vehicleName',
   'driverName',
   'carBrandLogo',

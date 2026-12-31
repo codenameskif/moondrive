@@ -1,3 +1,4 @@
+import {cleanWorkspace} from "./workspace";
 import {sanitizeBody} from "./bodySignals";
 import { cleanWallpaper } from './wallpaper';
 import { sanitizePerformanceMode } from './adaptive';
@@ -1313,6 +1314,7 @@ export function sanitizeLauncherSettings(
         cam360: sanitizeTarget(input.headUnitShortcuts?.cam360),
       };
     })(),
+    workspace: cleanWorkspace(input.workspace, !!input.launcherLayout),
     bodyControl: sanitizeBody(input.bodyControl),
     customPids: Array.isArray(input.customPids)
       ? input.customPids

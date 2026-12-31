@@ -1,0 +1,553 @@
+import React, { useState, useRef } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  Undo2,
+  Redo2,
+  Plus,
+  Minus,
+  Search,
+  Grid3X3,
+  Palette,
+  Image,
+  GalleryHorizontal,
+  LayoutGrid,
+  PanelsTopLeft,
+  Move,
+  SlidersHorizontal,
+  MapPinned,
+  Car,
+  AppWindow,
+  Timer,
+  HeartPulse,
+  Smartphone,
+} from 'lucide-react';
+import { t } from '../../utils/i18n';
+import { COCKPIT_BACKGROUNDS, COCKPIT_WIDGETS } from '../../utils/cockpit';
+import { WIDGET_CATALOG } from '../../data/defaults';
+import {
+  gridDefault,
+  gridFor,
+  move,
+  pageFor,
+  papers,
+  resizeGrid,
+  sizes,
+  starter,
+  themes,
+  labels,
+  vacant,
+  type Grid,
+  type Cell,
+  type Page,
+  type Shape,
+  type WorkspaceSettings,
+} from '../../utils/workspace';
+import { HorizontalCarTpms } from '../widgets/VehicleTpmsWidget';
+import { MapWidget } from '../widgets/MapWidget';
+import { CloudSun, Phone, Layers, ContactRound, Video, Play, SkipForward, SkipBack } from 'lucide-react';
+import { formatSignedTemp } from '../../utils/weatherInsights';
+import { Board } from './Workspace';
+import { Time, Cover, Paper, type Props } from './Widgets';
+import type { WidgetId } from '../../types/launcher';
+type Snapshot = { settings: WorkspaceSettings; page: Page; grid: Grid };
+const uid = () => 'desk-' + Date.now().toString(36);
+function begin(settings: WorkspaceSettings, shape: Shape, w: number, h: number): Snapshot {
+  const source = pageFor(settings, shape);
+  let name = t('Мой стол'),
+    n = 1;
+  while (settings.pages.some((a) => a.name === name)) name = t('Мой стол') + ' ' + ++n;
+  const page = source.grids ? source : { ...source, id: uid(), name };
+  const [cols, rows] = gridDefault(shape, w, h);
+  return { settings, page, grid: gridFor(page, shape, w, h) ?? starter(page.theme, cols, rows) };
+}
+const catalog: WidgetId[] = ['media', 'map', 'weather', 'vehicle_tpms', 'clock', 'apps'];
+const list = Array.from(new Set([...catalog, ...COCKPIT_WIDGETS]));
+export function Editor({
+  p,
+  shape,
+  w,
+  h,
+  render,
+  close,
+}: Props & {
+  shape: Shape;
+  w: number;
+  h: number;
+  render: React.ComponentProps<typeof Board>['render'];
+  close: () => void;
+}) {
+  const ctx = p.workspace!,
+    vertical = h > w;
+  const [history, set] = useState(() => [begin(ctx.settings, shape, w, h)]),
+    [cursor, go] = useState(0);
+  const { settings: s, page, grid } = history[cursor];
+  const [tab, panel] = useState(0),
+    [android, tabOS] = useState(false),
+    [search, query] = useState<string | null>(null),
+    [notice, say] = useState('');
+  const [id, select] = useState<WidgetId>('media'),
+    [point, aim] = useState([-1, -1]);
+  const selected = grid.cells.find((c) => c.widget === id);
+  const [pendingDelete, confirmDelete] = useState<string>();
+  const [ghost, hint] = useState<Cell | null>(null);
+  const drag = useRef<{ x: number; y: number; dx: number; dy: number; origin: Cell; corner: string } | null>(null);
+  const tabs = [t('Виджеты'), t('Рабочие столы'), t('Пресеты'), t('Сетка'), t('Стиль'), t('Обои')];
+  const icons = [LayoutGrid, PanelsTopLeft, GalleryHorizontal, Grid3X3, Palette, Image];
+  const commit = (diff: Partial<Snapshot>) => {
+    const stack = [...history.slice(0, cursor + 1), { ...history[cursor], ...diff }].slice(-60);
+    set(stack);
+    go(stack.length - 1);
+    say('');
+  };
+  const saveGrid = (next: Grid | null) => {
+    if (next) commit({ grid: next });
+    else say(t('Нет места на сетке'));
+  };
+  const change = (values: Partial<Cell>) => {
+    if (selected) saveGrid(move(grid, { ...selected, ...values }));
+  };
+  const put = (widget: WidgetId) => {
+    select(widget);
+    if (grid.cells.some((c) => c.widget === widget)) {
+      panel(4);
+      return;
+    }
+    const [x, y] = point;
+    const options = [
+      [widget === 'media' || widget === 'map' ? 3 : 2, widget === 'weather' ? 1 : 2],
+      [2, 2],
+      [2, 1],
+      [1, 1],
+    ];
+    for (const [w, h] of options) {
+      const c = vacant(grid, { x, y, w, h, widget });
+      if (c) {
+        saveGrid({ ...grid, cells: [...grid.cells, c] });
+        aim([-1, -1]);
+        return;
+      }
+    }
+    say(t('Нет места на сетке'));
+  };
+  const done = () => {
+    const pages = s.pages.filter((a) => a.id !== page.id);
+    if (pages.length >= 12) {
+      say(t('Достигнут лимит рабочих столов'));
+      panel(1);
+      return;
+    }
+    const entry = {
+      ...page,
+      name: page.name.trim() || labels[page.theme],
+      grids: { ...page.grids, [shape]: grid },
+    };
+    const index = s.pages.findIndex((a) => a.id === page.id);
+    pages.splice(index < 0 ? pages.length : index, 0, entry);
+    ctx.save({ ...s, pages, selected: { ...s.selected, [shape]: page.id } });
+    close();
+  };
+  function pointerStart(e: React.PointerEvent, c: Cell) {
+    const rect = e.currentTarget.closest('.ws-board')!.getBoundingClientRect();
+    drag.current = {
+      origin: c,
+      x: e.clientX,
+      y: e.clientY,
+      dx: rect.width / grid.cols,
+      dy: rect.height / grid.rows,
+      corner: (e.target as HTMLElement).dataset.corner || '',
+    };
+    select(c.widget);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function target(e: React.PointerEvent) {
+    const d = drag.current;
+    if (!d) return null;
+    const x = Math.round((e.clientX - d.x) / d.dx),
+      y = Math.round((e.clientY - d.y) / d.dy),
+      c = d.origin;
+    if (!x && !y) return null;
+    if (!d.corner) return { ...c, x: c.x + x, y: c.y + y };
+    const left = d.corner === 'l',
+      top = d.corner === 't';
+    const dx = left || d.corner === 'r' ? x : 0,
+      dy = top || d.corner === 'b' ? y : 0;
+    return {
+      ...c,
+      x: c.x + (left ? dx : 0),
+      y: c.y + (top ? dy : 0),
+      w: c.w + (left ? -dx : dx),
+      h: c.h + (top ? -dy : dy),
+    };
+  }
+  const remove = (widget: WidgetId) => saveGrid({ ...grid, cells: grid.cells.filter((c) => c.widget !== widget) });
+  const overlay = (c: Cell) => (
+    <div
+      className="ws-frame"
+      data-selected={id === c.widget}
+      onPointerDown={(e) => pointerStart(e, c)}
+      onPointerMove={(e) => hint(target(e))}
+      onPointerUp={(e) => {
+        const end = target(e);
+        if (end) saveGrid(move(grid, end));
+        drag.current = null;
+        hint(null);
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+        hint(null);
+      }}
+    >
+      {id === c.widget && (
+        <>
+          <span>
+            <Move size={15} />
+            {c.w} × {c.h}
+          </span>
+          <button
+            aria-label={t('Удалить')}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => remove(c.widget)}
+          >
+            <Minus />
+          </button>
+          {['t', 'r', 'b', 'l'].map((corner) => (
+            <i key={corner} data-corner={corner} />
+          ))}
+        </>
+      )}
+    </div>
+  );
+  const scale = vertical ? Math.min(w / 720, h / 1100) : Math.min(w / 1280, h / 700);
+  const group = tabs[tab];
+  return (
+    <div
+      className={'ws-editor ' + (vertical ? 'ws-vertical' : '')}
+      role="dialog"
+      aria-label={t('Редактор')}
+      data-gesture-ignore="true"
+      style={{ width: w / scale, height: h / scale, transform: 'scale(' + scale + ')' }}
+    >
+      <div className="ws-toolbar">
+        <button aria-label={t('Назад')} onClick={close}>
+          <ArrowLeft />
+        </button>
+        <button onClick={() => panel(1)}>
+          {page.name}
+          <ChevronDown size={18} />
+        </button>
+        <small>
+          {t('Сетка')} {grid.cols} × {grid.rows}
+        </small>
+        <button aria-label={t('Отменить')} disabled={!cursor} onClick={() => go(cursor - 1)}>
+          <Undo2 />
+        </button>
+        <button
+          aria-label={t('Повторить')}
+          disabled={cursor + 1 === history.length}
+          onClick={() => go(cursor + 1)}
+        >
+          <Redo2 />
+        </button>
+        <button className="ws-done" onClick={done}>
+          <Check />
+          {t('Готово')}
+        </button>
+      </div>
+      <div className="ws-canvas">
+        <Paper kind={page.wall || ctx.userWall || papers[page.theme]} />
+        <Board p={p} grid={grid} preview render={render} overlay={overlay}>
+          {Array.from({ length: grid.cols * grid.rows }, (_, n) => {
+            const x = n % grid.cols,
+              y = Math.floor(n / grid.cols);
+            if (grid.cells.some((c) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h)) return null;
+            return (
+              <button
+                key={n}
+                aria-label={t('Добавить') + ' ' + (n + 1)}
+                aria-pressed={x === point[0] && y === point[1]}
+                className="ws-add"
+                style={{ gridArea: [y + 1, x + 1].join(' / ') }}
+                onClick={() => {
+                  aim([x, y]);
+                  panel(0);
+                }}
+              >
+                <Plus />
+              </button>
+            );
+          })}
+          {ghost &&
+            ghost.x >= 0 &&
+            ghost.y >= 0 &&
+            ghost.w > 0 &&
+            ghost.h > 0 &&
+            ghost.x + ghost.w <= grid.cols &&
+            ghost.y + ghost.h <= grid.rows && (
+              <div
+                className="ws-ghost"
+                style={{ gridArea: [ghost.y + 1, ghost.x + 1, 'span ' + ghost.h, 'span ' + ghost.w].join(' / ') }}
+              />
+            )}
+        </Board>
+      </div>
+      <div className="ws-tabs">
+        {tabs.map((name, n) => {
+          const Icon = icons[n];
+          return (
+            <button
+              key={n}
+              aria-pressed={tab === n}
+              onClick={() => {
+                panel(n);
+                say('');
+              }}
+            >
+              <Icon />
+              {name}
+            </button>
+          );
+        })}
+      </div>
+      <div className="ws-panel">
+        <div>
+          <b>{group}</b>
+          {!tab && (
+            <button aria-label={t('Поиск')} onClick={() => query(search === null ? '' : null)}>
+              <Search size={20} />
+            </button>
+          )}
+        </div>
+        {!tab && (
+          <>
+            <div className="ws-select">
+              {['MoonDrive', 'Android'].map((os, i) => (
+                <button key={i} aria-pressed={android === !!i} onClick={() => tabOS(!!i)}>
+                  {os}
+                </button>
+              ))}
+            </div>
+            {search !== null && (
+              <input autoFocus placeholder={t('Поиск')} value={search} onChange={(e) => query(e.target.value)} />
+            )}
+          </>
+        )}
+        <section key={tab + '-' + android}>
+          {!tab && (
+            <div className="ws-library">
+              {list
+                .filter(
+                  (a) =>
+                    a.startsWith('android_') === android &&
+                    t(WIDGET_CATALOG[a].title)
+                      .toLowerCase()
+                      .includes(search?.toLowerCase() || ''),
+                )
+                .map((a) => {
+                  const Icon =
+                    a === 'map'
+                      ? MapPinned
+                      : a === 'vehicle_tpms'
+                        ? Car
+                        : a === 'apps'
+                          ? AppWindow
+                          : android
+                            ? Smartphone
+                            : a === 'parking'
+                              ? Timer
+                              : HeartPulse;
+                  return (
+                    <button data-add={a} key={a} aria-pressed={a === id} onClick={() => put(a)}>
+                      <span>
+                        {a === 'media' ? (
+                          <span className="ws-sample">
+                            <Cover p={p} />
+                            <SkipBack />
+                            <Play />
+                            <SkipForward />
+                          </span>
+                        ) : a === 'clock' ? (
+                          <Time p={p} />
+                        ) : a === 'weather' ? (
+                          <span className="ws-sample">
+                            <CloudSun />
+                            {p.weather ? formatSignedTemp(p.weather.temperatureC, p.tempUnit ?? 'c') : '—°'}
+                          </span>
+                        ) : a === 'vehicle_tpms' ? (
+                          <div className="ws-auto">
+                            <HorizontalCarTpms
+                              telemetry={p.telemetry}
+                              tpmsUnit={p.vehicleSettings.tpmsUnit}
+                              tempUnit={p.tempUnit ?? 'c'}
+                              scale="column"
+                            />
+                          </div>
+                        ) : a === 'apps' ? (
+                          <span className="ws-sample-apps">
+                            {[CloudSun, Phone, Layers, ContactRound, Video, LayoutGrid].map((I, i) => (
+                              <I key={i} />
+                            ))}
+                          </span>
+                        ) : a === 'map' && !grid.cells.some((c) => c.widget === 'map') ? (
+                          <MapSample p={p} />
+                        ) : (
+                          <Icon />
+                        )}
+                      </span>
+                      <small>
+                        {a === 'vehicle_tpms'
+                          ? t('Автомобиль')
+                          : a === 'media'
+                            ? t('Музыка')
+                            : t(WIDGET_CATALOG[a].title)}
+                        <em>
+                          {grid.cells.some((c) => c.widget === a)
+                            ? grid.cells.filter((c) => c.widget === a).map((c) => c.w + ' × ' + c.h)
+                            : a === 'media' || a === 'map'
+                              ? '3 × 2'
+                              : a === 'weather'
+                                ? '2 × 1'
+                                : '2 × 2'}
+                        </em>
+                      </small>
+                    </button>
+                  );
+                })}
+            </div>
+          )}
+          {tab === 1 && (
+            <>
+              <input
+                aria-label={t('Название')}
+                maxLength={32}
+                value={page.name}
+                onChange={(e) => commit({ page: { ...page, name: e.target.value } })}
+              />
+              <button
+                onClick={() =>
+                  commit({ settings: { ...s, primary: s.primary === page.id ? undefined : page.id } })
+                }
+                aria-pressed={s.primary === page.id}
+              >
+                {t('Основной стол')}
+              </button>
+              <button onClick={() => commit({ settings: { ...s, locked: !s.locked } })} aria-pressed={s.locked}>
+                {t('Заблокировать сетку')}
+              </button>
+              <button
+                onClick={() => commit({ page: { ...page, id: uid(), name: page.name.slice(0, 28) + ' +' } })}
+              >
+                {t('Создать копию')}
+              </button>
+              {s.pages
+                .filter((a) => a.grids)
+                .map((a) => (
+                  <button
+                    key={a.id}
+                    onClick={() => {
+                      if (pendingDelete !== a.id) {
+                        confirmDelete(a.id);
+                        return;
+                      }
+                      confirmDelete(undefined);
+                      const next = {
+                        ...s,
+                        primary: s.primary === a.id ? undefined : s.primary,
+                        pages: s.pages.filter((q) => q.id !== a.id),
+                      };
+                      if (page.id === a.id) {
+                        ctx.save(next);
+                        close();
+                      } else commit({ settings: next });
+                    }}
+                  >
+                    {pendingDelete === a.id ? t('Подтвердить') : t('Удалить')} · {a.name}
+                  </button>
+                ))}
+            </>
+          )}
+          {tab === 2 &&
+            themes.map((theme) => (
+              <button
+                key={theme}
+                aria-pressed={theme === page.theme}
+                onClick={() =>
+                  commit({
+                    page: { ...page, theme, wall: papers[theme] },
+                    grid: starter(theme, grid.cols, grid.rows),
+                  })
+                }
+              >
+                {labels[theme]}
+              </button>
+            ))}
+          {tab === 3 &&
+            sizes.map(([x, y]) => (
+              <button
+                key={x + 'x' + y}
+                aria-pressed={x === grid.cols && y === grid.rows}
+                onClick={() => saveGrid(resizeGrid(grid, x, y))}
+              >
+                {x} × {y}
+              </button>
+            ))}
+          {tab === 4 &&
+            (selected ? (
+              <>
+                <b>{t(WIDGET_CATALOG[id].title)}</b>
+                {(['w', 'h', 'opacity', 'radius'] as const).map((k, i) => (
+                  <label key={k}>
+                    {[t('Ширина'), t('Высота'), t('Непрозрачность'), t('Скругление')][i]} ·{' '}
+                    {selected[k] ?? (i === 2 ? 100 : 20)}
+                    <input
+                      type="range"
+                      min={[1, 1, 30, 0][i]}
+                      max={[grid.cols - selected.x, grid.rows - selected.y, 100, 36][i]}
+                      value={selected[k] ?? (i === 2 ? 100 : 20)}
+                      onChange={(e) => change({ [k]: +e.target.value })}
+                    />
+                  </label>
+                ))}
+                <button onClick={() => remove(id)}>{t('Удалить')}</button>
+              </>
+            ) : (
+              t('Выберите виджет')
+            ))}
+          {tab === 5 && (
+            <div className="ws-library">
+              {COCKPIT_BACKGROUNDS.map((wall) => (
+                <button
+                  key={wall}
+                  aria-pressed={wall === (page.wall || ctx.userWall || papers[page.theme])}
+                  onClick={() => commit({ page: { ...page, wall } })}
+                >
+                  <span>
+                    <Paper kind={wall} preview />
+                  </span>
+                  <small>{wall}</small>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+        {notice && <span role="status">{notice}</span>}
+        {!tab && (
+          <button className="ws-config" onClick={() => panel(4)}>
+            <SlidersHorizontal size={20} />
+            {t('Настроить виджет')}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MapSample({ p }: Props) {
+  // A live, non-interactive thumbnail. Do not mount a second map when one is on the board.
+  return (
+    <div className="ws-sample-map" aria-hidden="true" inert>
+      <MapWidget workspace thumbnail size="compact" isDark={p.isDark} gps={p.gps} />
+    </div>
+  );
+}

@@ -23,6 +23,8 @@ export interface MiniVectorMapProps {
   lat: number;
   lon: number;
   zoom: number;
+  forward?: boolean;
+  workspace?:boolean;
   heading: number | null;
   isDark: boolean;
   hasFix?: boolean;
@@ -36,6 +38,7 @@ export interface MiniVectorMapProps {
 export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
   lat,
   lon,
+  forward=false, workspace=false,
   zoom,
   heading,
   isDark,
@@ -198,7 +201,7 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         source: 'ofm-mini-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': dark ? '#60a5fa' : '#2563eb',
+          'line-color': workspace?'#26dafa':dark ? '#60a5fa' : '#2563eb',
           'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 8.8, 12, 13.5, 16, 18.5],
           'line-blur': 4.5,
           'line-opacity': isDashed ? 0.14 : dark ? 0.46 : 0.24,
@@ -210,7 +213,7 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         source: 'ofm-mini-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': dark ? '#0a2159' : '#1e3a8a',
+          'line-color': workspace?'#04c0e6':dark ? '#0a2159' : '#1e3a8a',
           'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 6.4, 12, 9.6, 16, 13.2],
           'line-opacity': isDashed ? 0.48 : 0.96,
         },
@@ -221,8 +224,8 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         source: 'ofm-mini-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': dark ? '#3b82f6' : '#2563eb',
-          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 4.0, 12, 6.2, 16, 8.8],
+          'line-color': workspace?'#ecffff':dark ? '#3b82f6' : '#2563eb',
+          'line-width': workspace ? 3.5 : ['interpolate', ['exponential', 1.3], ['zoom'], 8, 4.0, 12, 6.2, 16, 8.8],
           ...(isDashed ? { 'line-dasharray': [2, 1.5] } : {}),
         },
       });
@@ -237,7 +240,7 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         map.setPaintProperty('ofm-mini-route-shadow', 'line-opacity', isDashed ? 0.16 : dark ? 0.5 : 0.28);
       }
       if (map.getLayer('ofm-mini-route-glow')) {
-        map.setPaintProperty('ofm-mini-route-glow', 'line-color', dark ? '#60a5fa' : '#2563eb');
+        map.setPaintProperty('ofm-mini-route-glow', 'line-color', workspace?'#26dafa':dark ? '#60a5fa' : '#2563eb');
         map.setPaintProperty(
           'ofm-mini-route-glow',
           'line-opacity',
@@ -245,11 +248,11 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         );
       }
       if (map.getLayer('ofm-mini-route-casing')) {
-        map.setPaintProperty('ofm-mini-route-casing', 'line-color', dark ? '#0a2159' : '#1e3a8a');
+        map.setPaintProperty('ofm-mini-route-casing', 'line-color', workspace?'#04c0e6':dark ? '#0a2159' : '#1e3a8a');
         map.setPaintProperty('ofm-mini-route-casing', 'line-opacity', isDashed ? 0.48 : 0.96);
       }
       if (map.getLayer('ofm-mini-route-core')) {
-        map.setPaintProperty('ofm-mini-route-core', 'line-color', dark ? '#3b82f6' : '#2563eb');
+        map.setPaintProperty('ofm-mini-route-core', 'line-color', workspace?'#ecffff':dark ? '#3b82f6' : '#2563eb');
         map.setPaintProperty('ofm-mini-route-core', 'line-dasharray', isDashed ? [2, 1.5] : undefined);
       }
     }
@@ -478,12 +481,14 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
 
     map.easeTo({
       center: [effectiveLon, effectiveLat],
+      offset:[0,forward?map.getContainer().clientHeight*.17:0],
       zoom,
       bearing: heading ?? 0,
       duration: 350,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    forward,
     effectiveLat,
     effectiveLon,
     lat,

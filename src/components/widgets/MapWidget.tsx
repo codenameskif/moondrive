@@ -1,3 +1,5 @@
+import {buildCarMarkerMarkup} from '../../utils/mapPreferences';
+import {LocateFixed,Layers,Plus,Minus,X,ArrowUp,CornerUpLeft,CornerUpRight,ArrowUpLeft,ArrowUpRight,Undo2,Redo2} from 'lucide-react';
 import { useExternalTurn } from "../../navigation/connected";
 import { getNativeBridge as navBridge } from "../../utils/nativeBridge";
 import { useNavigation } from '../../navigation/NavigationCore';
@@ -62,6 +64,8 @@ export interface MapWidgetProps {
   onOpenMaps?: () => void;
   onCycleSize?: () => void;
   schematicOnly?: boolean;
+  workspace?: boolean;
+  thumbnail?: boolean;
 }
 
 const TILE_SIZE = 256;
@@ -197,12 +201,14 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
   onOpenMaps,
   onCycleSize,
   schematicOnly = false,
+  workspace = false,
+  thumbnail = false,
 }) => {
   const lang = useLang();
   const adaptive=useAdaptive();
   const [miniUnavailable, setMiniUnavailable] = useState(false);
   const onMiniUnavailable = useCallback(() => setMiniUnavailable(true), []);
-  const useSchematic = schematicOnly || miniUnavailable || adaptive?.vectorMiniMap === false;
+  const baseSchematic = schematicOnly || miniUnavailable || adaptive?.vectorMiniMap === false;
 
   const navigation = useNavigation();
   const [storedRouteState, setRouteState] = useState<PersistedRouteTarget | null>(() =>
@@ -262,7 +268,11 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
       ? routeCoords[0][1]
       : fallbackCenter.lng;
 
-  const zoom = size === 'full' ? 14 : size === 'column' ? 14 : 15;
+  const [level,setLevel]=useState(15)
+  const [north,setNorth]=useState(false)
+  const [lines,setLines]=useState(false)
+  const useSchematic=baseSchematic||lines;
+  const zoom = workspace?level:size === 'full' ? 14 : size === 'column' ? 14 : 15;
   const heading =
     typeof gps.headingDeg === 'number' && Number.isFinite(gps.headingDeg)
       ? normalizeBearingDeg(gps.headingDeg)
@@ -438,7 +448,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
         </g>
       </svg>}
 
-      {(fallbackTrack.segments.length > 0 || fallbackRoute.pointsAttr) && (
+      {(!workspace || useSchematic) && (fallbackTrack.segments.length > 0 || fallbackRoute.pointsAttr) && (
         <div
           aria-hidden="true"
           className="absolute left-1/2 top-1/2 pointer-events-none select-none"
@@ -507,11 +517,12 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
       {!useSchematic && <Suspense fallback={null}>
         <MiniVectorMap
           onUnavailable={onMiniUnavailable}
+          workspace={workspace} forward={workspace&&hasFix}
           pixelRatioCap={adaptive?.effective === 'balanced' ? 1.25 : 2}
           lat={activeLat}
           lon={activeLon}
           zoom={zoom}
-          heading={heading}
+          heading={workspace&&north?0:heading}
           isDark={isDark}
           hasFix={hasFix}
           trackPoints={trackPoints}
@@ -532,6 +543,8 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
         />
       )}
 
+      {workspace?<>{hasFix&&<div aria-hidden="true" style={{top:useSchematic?'50%':'67%',left:'50%',transform:'translate(-50%,-50%) rotate('+((north||useSchematic)?heading??0:0)+'deg)'}} className="absolute z-10 pointer-events-none" dangerouslySetInnerHTML={{__html:buildCarMarkerMarkup('prism',82,true,true,isDark)}}/>}
+      </>:<>
       {/* Centered current position / heading marker (hidden during full-route overview when no GPS fix) */}
       {(hasFix || (!useSchematic && !hasActiveRoute)) && (
         <div
@@ -705,8 +718,123 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
           </div>
         </div>
       )}
+    </>}
     </div>
   );
+
+  if (thumbnail) return <div className="ws-map">{renderMapViewport('h-full w-full')}</div>;
+  if (workspace) {
+    const turn = external ? null : routeGuidance?.distanceToNextTurnM;
+    const lanes = activeManeuver?.lanes ?? [];
+    const showLanes = lanes.some((l) => l.valid) && lanes.length <= 8;
+    const road = external?.street || activeManeuver?.streetName || activeManeuver?.label;
+    return (
+      <div className="ws-map">
+        {renderMapViewport('h-full w-full')}
+        {activeManeuver && (
+          <button className="ws-turn" onClick={handleOpenMap}>
+            <ManeuverGlyph maneuver={activeManeuver} className="ws-glyph" />
+            <span>
+              <b>{turn != null ? formatRouteDistance(turn) : external?.cue || t('Маршрут')}</b>
+              <small>{road}</small>
+            </span>
+          </button>
+        )}
+        {showLanes && (
+          <div className="ws-lanes" aria-label={t('Полосы движения')}>
+            {lanes.map((lane, i) => {
+              const way = lane.validIndication || lane.indications[0] || '';
+              const Icon =
+                way === 'straight'
+                  ? ArrowUp
+                  : way.includes('uturn')
+                    ? way.includes('right')
+                      ? Redo2
+                      : Undo2
+                    : way.includes('right')
+                      ? way.includes('slight')
+                        ? ArrowUpRight
+                        : CornerUpRight
+                      : way.includes('left')
+                        ? way.includes('slight')
+                          ? ArrowUpLeft
+                          : CornerUpLeft
+                        : null;
+              return (
+                <span key={i} style={{ opacity: lane.valid ? 1 : 0.38 }}>
+                  {Icon ? <Icon /> : '–'}
+                </span>
+              );
+            })}
+          </div>
+        )}
+        <div className="ws-tools">
+          <button
+            aria-label={t('Север сверху')}
+            aria-pressed={north}
+            onClick={() => setNorth(!north)}
+            disabled={useSchematic}
+          >
+            <Compass style={{ transform: 'rotate(' + (north ? 0 : -(heading ?? 0)) + 'deg)' }} />
+          </button>
+          <button
+            aria-label={t('Моё местоположение')}
+            onClick={() => {
+              setLevel(15);
+              setNorth(false);
+              setLines(false);
+            }}
+          >
+            <LocateFixed />
+          </button>
+          <button
+            aria-label={t('Схема маршрута')}
+            aria-pressed={useSchematic}
+            disabled={baseSchematic}
+            onClick={() => setLines(!lines)}
+          >
+            <Layers />
+          </button>
+          <button
+            aria-label={t('Приблизить')}
+            disabled={level >= 19 || (!hasFix && hasActiveRoute && !useSchematic)}
+            onClick={() => setLevel(level + 1)}
+          >
+            <Plus />
+          </button>
+          <button
+            aria-label={t('Отдалить')}
+            disabled={level <= 4 || (!hasFix && hasActiveRoute && !useSchematic)}
+            onClick={() => setLevel(level - 1)}
+          >
+            <Minus />
+          </button>
+        </div>
+        <div className="ws-eta">
+          <button onClick={handleOpenMap}>
+            <span>
+              <b>{external?.eta || routeEtaMetrics?.etaTimeText || ''}</b>{' '}
+              {routeMetricsLabel || t('Открыть карты')}
+            </span>
+            <small>{streetLabel || routeState?.destination.name || primaryLocationLabel}</small>
+          </button>
+          <button onClick={handleOpenMap} aria-label={t('Маршрут')}>
+            <Route />
+          </button>
+          {routeState && navigation && !external && (
+            <button onClick={() => navigation.setDestination(null)} aria-label={t('Завершить маршрут')}>
+              <X />
+            </button>
+          )}
+          {routeGuidance && !external && <progress max="100" value={routeGuidance.progressPct} />}
+        </div>
+        <small className="ws-credit">
+          {useSchematic ? t('Схема маршрута') : '© OpenFreeMap · OSM'}
+          {routeState?.route?.provider === 'tomtom' ? ' · © TomTom' : ''}
+        </small>
+      </div>
+    );
+  }
 
   if (size === 'compact') {
     return (

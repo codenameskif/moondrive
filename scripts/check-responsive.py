@@ -27,9 +27,9 @@ APPS = [{"packageName": f"test.app{i}", "label": name} for i, name in enumerate(
     ["2ГИС", "70mai", "Безопасность", "Галерея", "Диктофон", "Диск", "Документы"] +
     [f"Приложение {i} — тестовый длинный заголовок" for i in range(69)])]
 ROUTE = {
-    "destination":{"name":"Пункт назначения","lat":55.7525,"lng":37.65},
+    "destination":{"name":"Пункт назначения","lat":55.7475,"lng":37.65},
     "selectedRouteIndex":0,
-    "route":{"coords":[[55.75,37.618],[55.75,37.627],[55.7525,37.627],[55.7525,37.65]],
+    "route":{"coords":[[55.75,37.618],[55.75,37.627],[55.7475,37.627],[55.7475,37.65]],
              "distanceMeters":2260,"durationMillis":420000,
              "steps":[{"type":"depart","label":"Старт","distanceMeters":570,"cumDistanceM":0,"streetName":"улица Тестовая"},
                       {"type":"turn","modifier":"right","label":"Поверните направо · улица Курмангазы","distanceMeters":275,"cumDistanceM":570,"streetName":"улица Курмангазы","lanes":[{"indications":["left"],"valid":False},{"indications":["straight","right"],"valid":True,"validIndication":"right"},{"indications":["right"],"valid":True}]},
@@ -310,6 +310,48 @@ def check_demo_alerts(page, tr):
     expect(dialog).to_have_count(0)
     click(stop)
 
+def check_workspace(page, width, height):
+    """Exercise the production home before running the legacy Vision matrix."""
+    root=page.locator("[data-workspace]")
+    expect(root.locator(".ws-row")).to_be_visible(timeout=15000)
+    def bounds():
+        box=rect(root)
+        dock=rect(root.locator("[data-vision-dock]"))
+        inside(dock,box,"workspace dock")
+        row=rect(root.locator(".ws-row"))
+        inside(row,box,"workspace cards")
+        separate(row,dock,"workspace/dock")
+        cards=[rect(x) for x in root.locator(".ws-row > *").all()]
+        for i,card in enumerate(cards):
+            inside(card,row,"workspace card")
+            for other in cards[:i]: separate(card,other,"workspace cards")
+    bounds()
+    if (width,height)!=(800,480): return
+    for preset in ("panorama","wide","portrait","cockpit","original"):
+        root.locator(".ws-pages").click()
+        root.locator(f'[data-page="{preset}"]').click()
+        expect(root).to_have_attribute("data-workspace",preset)
+        bounds()
+        if preset in ("wide","panorama","portrait"):
+            expect(root.locator(".ws-map")).to_be_visible()
+            separate(rect(root.locator(".ws-tools")),rect(root.locator(".ws-eta")),"route/tools")
+    page.evaluate("window.__responsiveGpsSpeedMps=0")
+    root.locator(".ws-pages").click()
+    expect(root.locator(".ws-edit")).to_be_enabled(timeout=12000)
+    root.locator(".ws-edit").click()
+    canvas=root.locator(".ws-canvas")
+    expect(canvas).to_be_visible()
+    separate(rect(canvas),rect(root.locator(".ws-panel")),"editor panel")
+    separate(rect(canvas),rect(root.locator(".ws-tabs")),"editor tabs")
+    root.locator('[data-add="weather"]').click()
+    expect(canvas.locator('[data-widget="weather"]')).to_be_visible()
+    root.locator(".ws-done").click()
+    expect(root).to_have_attribute("data-workspace","custom")
+    page.reload(wait_until="networkidle")
+    expect(root.locator('[data-widget="weather"]')).to_be_visible()
+    assert root.locator(".ws-tile").count()==4
+    print("PASS Workspace presets + editor + reload",flush=True)
+
 def profile_context(browser, base, language, theme, width, height):
     ctx = browser.new_context(viewport={"width":width,"height":height}, locale=language,
                               has_touch=True, reduced_motion="reduce", service_workers="block")
@@ -329,8 +371,10 @@ def profile_context(browser, base, language, theme, width, height):
     errors=[]
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(base,wait_until="networkidle")
-    expect(page.locator(".vision-hero")).to_be_visible(timeout=15000)
+    expect(page.locator("[data-workspace]")).to_be_visible(timeout=15000)
     profile=page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",PROFILE_KEY)
+    check_workspace(page,width,height)
+    profile["workspace"]["enabled"]=False
     profile["themeSettings"].update(mode=theme,backgroundStyle="kitsune",reduceMotion=True)
     profile["systemSettings"].update(language=language,autoCheckUpdates=False)
     profile["safetySettings"]["autoDrivingMode"]=False

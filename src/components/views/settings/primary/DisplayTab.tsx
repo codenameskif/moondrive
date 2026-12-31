@@ -1,3 +1,4 @@
+import { initialWorkspace } from '../../../../utils/workspace';
 import { FeatureHelp } from '../../../FeatureHelp';
 import {WallpaperPanel} from './WallpaperPanel'
 import { AdaptivePanel } from './AdaptivePanel';
@@ -78,6 +79,33 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
           <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
             {t('Экран')}
           </h2>
+        </div>
+
+        <div className="flex items-center flex-wrap gap-2">
+          <strong>Vision Workspace</strong>
+          <FeatureHelp topic="workspace" />
+          {[true, false].map((on) => (
+            <button
+              type="button"
+              key={String(on)}
+              className="px-4 py-3 rounded-2xl bg-zinc-100 dark:bg-zinc-800"
+              style={
+                !!settings.workspace?.enabled === on ? { background: 'var(--accent-color)', color: 'white' } : {}
+              }
+              aria-pressed={!!settings.workspace?.enabled === on}
+              onClick={() =>
+                onUpdateSettings((p) => ({
+                  ...p,
+                  workspace: { ...(p.workspace ?? initialWorkspace()), enabled: on },
+                  cockpitSettings: on
+                    ? { ...p.cockpitSettings, activeDesktopId: 'classic', autoSwitch: false }
+                    : p.cockpitSettings,
+                }))
+              }
+            >
+              {on ? 'Workspace' : 'Vision 2.10'}
+            </button>
+          ))}
         </div>
 
         {/* Яркость экрана */}

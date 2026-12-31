@@ -1,3 +1,4 @@
+import {initialWorkspace} from "../utils/workspace";
 import type {
   BuiltinDockItemId,
   CanBusStatus,
@@ -80,6 +81,7 @@ export const DEFAULT_OBD_THRESHOLDS: Record<
 };
 
 export const DEFAULT_SETTINGS: LauncherSettings = {
+  workspace: initialWorkspace(),
   cockpitSettings: defaultCockpitSettings(),
   vehicleName: 'Автомобиль',
   driverName: '',

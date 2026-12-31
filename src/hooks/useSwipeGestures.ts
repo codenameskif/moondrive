@@ -138,7 +138,8 @@ export function useSwipeGestures({
       const rect = containerEl.getBoundingClientRect();
       const verticalAction = resolveVerticalSwipeAction(e.clientX, rect, cfg);
       const canHorizontal =
-        cfg.horizontalAction === 'track' && !hasScrollableAncestor(e.target, 'x', containerEl);
+        cfg.horizontalAction === 'track' && !hasScrollableAncestor(e.target, 'x', containerEl) &&
+        !(e.target instanceof Element && e.target.closest('[data-workspace]') && !e.target.closest('button,.ws-map,.ws-tile,.ws-player'));
       const canVertical =
         verticalAction !== 'none' && !hasScrollableAncestor(e.target, 'y', containerEl);
       if (!canHorizontal && !canVertical) return;
