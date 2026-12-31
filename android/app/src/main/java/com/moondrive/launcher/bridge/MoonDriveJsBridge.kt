@@ -218,7 +218,7 @@ class MoonDriveJsBridge(
         if (!isCallerTrusted()) return false
         return runIfTrustedOnMain {
             try {
-                appContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://docs.tomtom.com/platform/documentation/my-tomtom/how-to-get-a-tomtom-api-key")).apply {
+                appContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://my.tomtom.com/")).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 })
             } catch (_: Exception) { /* The inline instructions are still available. */ }

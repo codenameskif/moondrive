@@ -214,7 +214,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
           </div>
 
           <ToggleCard
-            label={t('Лимиты скорости, улицы и камеры по GPS')}
+            help="speed" label={t('Лимиты скорости, улицы и камеры по GPS')}
             hint={t('В фоне загружает компактные дорожные тайлы OpenStreetMap с локальным кэшем')}
             checked={safety.osmRoadAssistEnabled ?? true}
             onChange={(v) =>
@@ -378,7 +378,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
           </div>
 
           <ToggleCard
-            label={t('Оценка плавности вождения (Eco-score)')}
+            help="eco" label={t('Оценка плавности вождения (Eco-score)')}
             hint={t('Анализирует ускорения, торможения и обороты (OBD или только GPS)')}
             checked={safety.ecoScoreEnabled ?? true}
             onChange={(v) =>
@@ -490,7 +490,7 @@ export const SafeTab: React.FC<SafeTabProps> = ({
         {/* Пороги показателей OBD */}
         <div data-setting="safe-obd-thresholds" className="space-y-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
           <ToggleCard
-            label={t('Оповещать о показателях')}
+            help="limits" label={t('Оповещать о показателях')}
             hint={t('Уведомления, цветовое выделение и запись событий при выходе параметров OBD за пороги')}
             checked={safety.obdAlertsEnabled}
             onChange={(v) => {

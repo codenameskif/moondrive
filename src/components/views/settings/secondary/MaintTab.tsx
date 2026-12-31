@@ -142,7 +142,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
           />
           <ToggleCard
             grouped
-            label={t('Автопробег и напоминания по ТО')}
+            help="odo" label={t('Автопробег и напоминания по ТО')}
             hint={t('Автоматически обновляет одометр по данным OBD-II или пройденной дистанции и отслеживает сроки по пробегу')}
             checked={maint.autoSyncOdometer ?? false}
             onChange={(v) =>

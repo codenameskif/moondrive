@@ -43,3 +43,39 @@ describe('TomTom key settings',()=>{
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each(['ru','kk','en'] as const)('links the account site in the first step in %s',async lang=>{
+  await setLanguage(lang);
+  const openTomTomKeyGuide=vi.fn(()=>true);
+  window.MoonDriveBridge={openTomTomKeyGuide} as NonNullable<typeof window.MoonDriveBridge>;
+  try{
+    const {container}=render(<TomTomRoutingSettings/>);
+    const link=screen.getByRole('link',{name:'my.tomtom.com'});
+    expect(link.getAttribute('href')).toBe('https://my.tomtom.com/');
+    expect(container.querySelector('ol li:first-child a')).toBe(link);
+    expect(container.querySelectorAll('a')).toHaveLength(1);
+    fireEvent.click(link);
+    expect(openTomTomKeyGuide).toHaveBeenCalledOnce();
+    expect(container.querySelector('form button:first-of-type')?.getAttribute('type')).toBe('button');
+    expect(container.querySelector('form button:nth-of-type(2)')?.getAttribute('type')).toBe('submit');
+  }finally{delete window.MoonDriveBridge;}
+});
+it('tests the draft before saving, without changing the key automatically',async()=>{
+  const fetcher=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(new Response(JSON.stringify({routes:[{
+    summary:{lengthInMeters:120,travelTimeInSeconds:17},
+    guidance:{instructions:[{routeOffsetInMeters:0,point:{latitude:52.51,longitude:13.42},maneuver:'DEPART',message:'Depart'},{routeOffsetInMeters:120,point:{latitude:52.52,longitude:13.43},maneuver:'ARRIVE',message:'Arrive'}]},
+    legs:[{points:[{latitude:52.51,longitude:13.42},{latitude:52.52,longitude:13.43}]}],
+  }]})));
+  render(<TomTomRoutingSettings/>);
+  expect(screen.queryByText('Инструкция TomTom')).toBeNull();
+  const check=screen.getByRole('button',{name:'Проверить подключение'});
+  const save=screen.getByRole('button',{name:'Сохранить'});
+  expect(check.nextElementSibling).toBe(save);
+  fireEvent.change(screen.getByLabelText('API-ключ TomTom'),{target:{value:exampleKey}});
+  fireEvent.click(check);
+  await waitFor(()=>expect(screen.getByRole('status').textContent).toContain('TomTom подключён'));
+  expect(readTomTomKey()).toBeNull();
+  expect(String(fetcher.mock.calls[0][0])).toContain(exampleKey);
+  fireEvent.click(save);
+  expect(readTomTomKey()).toBe(exampleKey);
+});

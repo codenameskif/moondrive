@@ -1,3 +1,4 @@
+import { FeatureHelp } from '../../../FeatureHelp';
 import React, { useEffect, useState } from 'react';
 import {
   Copy,
@@ -124,7 +125,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
         <div className="space-y-5">
             {/* Резервная копия */}
             <div className="space-y-3">
-              <div className="text-sm font-semibold">{t('Резервная копия')}</div>
+              <div className="text-sm font-semibold">{t('Резервная копия')}<FeatureHelp topic="backup" /></div>
               <div className="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
                 <div className="py-3.5 px-1 flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">

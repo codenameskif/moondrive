@@ -4,7 +4,7 @@ import { noteRouteProviderResult } from './navigationProviders';
 /** Separate from all profile, backup, debug reports and GitHub configuration. */
 const WEB_KEY = 'moondrive:tomtom:credential:v1';
 export const TOMTOM_PROVIDER_ID='tomtom';
-export const TOMTOM_KEY_GUIDE='https://docs.tomtom.com/platform/documentation/my-tomtom/how-to-get-a-tomtom-api-key';
+export const TOMTOM_KEY_GUIDE='https://my.tomtom.com/';
 export function normalizeTomTomKey(input: unknown): string | null {
   if (typeof input !== 'string') return null;
   const key=input.trim();

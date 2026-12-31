@@ -64,7 +64,7 @@ export const MusicTab = React.memo<MusicTabProps>(({
       <div className="space-y-3">
         <div className="text-sm font-semibold">{t('Перехват любой музыки и радио')}</div>
         <ToggleCard
-          label={t('Встроить внешний звук в плеер')}
+          help="media" label={t('Встроить внешний звук в плеер')}
           hint={t('Автоматически отображает обложку, название, артиста и управление из Яндекс Музыки, Spotify, VK, YouTube Music, Poweramp, AIMP и радио')}
           checked={settings.mediaSettings.interceptExternalMedia}
           onChange={(v) =>
@@ -86,7 +86,7 @@ export const MusicTab = React.memo<MusicTabProps>(({
           }
         />
         <ToggleCard
-          label={t('Пауза медиа при засыпании ГУ (MCU)')}
+          help="sleep" label={t('Пауза медиа при засыпании ГУ (MCU)')}
           hint={t('Автоматически ставит воспроизведение на паузу при отключении ACC или уходе магнитолы в сон')}
           checked={settings.mediaSettings.autoPauseOnSleep !== false}
           onChange={(v) =>
@@ -275,7 +275,7 @@ export const MusicTab = React.memo<MusicTabProps>(({
           <div className="text-sm font-semibold">{t('Приглушение музыки (ducking)')}</div>
         </div>
         <ToggleCard
-          label={t('Приглушение музыки (ducking)')}
+          help="duck" label={t('Приглушение музыки (ducking)')}
           hint={t('Плавно убавляет музыку во время голосовых подсказок навигации и при включении заднего хода')}
           checked={settings.audioSettings.duckingEnabled !== false}
           onChange={(v) =>
@@ -468,7 +468,7 @@ export const MusicTab = React.memo<MusicTabProps>(({
           <div className="text-sm font-semibold">{t('Компенсация громкости от скорости')}</div>
         </div>
         <div data-setting="speedvol"><ToggleCard
-          label={t('Компенсация громкости от скорости')}
+          help="volume" label={t('Компенсация громкости от скорости')}
           hint={t('Плавная автоподстройка громкости на скорости по данным CAN, OBD или GPS')}
           checked={settings.audioSettings.speedVolumeComp}
           onChange={(v) =>

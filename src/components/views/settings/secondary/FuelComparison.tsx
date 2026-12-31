@@ -1,3 +1,4 @@
+import { FeatureHelp } from '../../../FeatureHelp';
 import React, { useEffect, useState } from 'react';
 import { compare, readCheck, refuel, saveCheck } from '../../../../utils/fuelComparison';
 import { t, getAppLocale } from '../../../../utils/i18n';
@@ -32,7 +33,7 @@ export function FuelComparison({ vehicle }: { vehicle: string }) {
   return (
     <div data-setting="fuel-check" className="space-y-2 rounded-xl bg-zinc-50 dark:bg-[#333742] p-3.5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm font-medium">{t('После заправки')}</div>
+        <div className="text-sm font-medium">{t('После заправки')}<FeatureHelp topic="fuel" /></div>
         <button
           type="button"
           className="min-h-[44px] rounded-xl px-3 bg-zinc-200 dark:bg-zinc-700 font-medium"

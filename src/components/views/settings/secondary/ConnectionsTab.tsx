@@ -1,3 +1,4 @@
+import { FeatureHelp } from '../../../FeatureHelp';
 import {RoadContext} from '../../../../hooks/useRoad'
 import {useContext as useRoadContext} from 'react'
 import React from 'react';
@@ -482,7 +483,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Cable className="w-4 h-4 text-[var(--accent-color)]" />
-                  <span>{t('Подключение к OBD-II / CAN-шине')}</span>
+                  <span>{t('Подключение к OBD-II / CAN-шине')}<FeatureHelp topic="obd" /></span>
                 </div>
                 <span
                   className={`text-xs font-mono-tabular font-bold ${
@@ -624,7 +625,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                   <div className="min-w-0">
                     <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
                       <Gauge className="w-3.5 h-3.5 text-[var(--accent-color)] shrink-0" />
-                      <span><span data-setting="tpms">{t('Bluetooth TPMS (датчики шин)')}</span></span>
+                      <span><span data-setting="tpms">{t('Bluetooth TPMS (датчики шин)')}<FeatureHelp topic="tpms" /></span></span>
                     </div>
                     <div
                       className={`text-[11px] ${

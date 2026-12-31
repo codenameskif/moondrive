@@ -1,5 +1,6 @@
+import { FeatureHelp } from '../../../FeatureHelp';
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, KeyRound } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import { t } from '../../../../utils/i18n';
 import { getNativeBridge } from '../../../../utils/nativeBridge';
 import { normalizeTomTomKey, readTomTomKey, saveTomTomKey, TOMTOM_KEY_GUIDE, TOMTOM_PROVIDER_ID } from '../../../../utils/tomTomKey';
@@ -55,18 +56,14 @@ export function TomTomRoutingSettings() {
     if(result.status==='ok'&&key===readTomTomKey())noteRouteProviderResult(TOMTOM_PROVIDER_ID,true);
     setStatus(messages[result.status]);
   };
-  const openGuide=()=>{
-    const bridge=getNativeBridge();
-    if(bridge?.openTomTomKeyGuide){bridge.openTomTomKeyGuide();return;}
-    window.open(TOMTOM_KEY_GUIDE,'_blank','noopener,noreferrer');
-  };
+  const [beforeSite, afterSite] = t('Откройте my.tomtom.com и создайте аккаунт.').split('my.tomtom.com');
   return (
     <section className="p-4 rounded-xl bg-zinc-50 dark:bg-[#333742] space-y-3.5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-medium flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100">
             <KeyRound className="w-4 h-4 text-[var(--accent-color)] shrink-0" />
-            {t('Маршрутизация TomTom')}
+            {t('Маршрутизация TomTom')}<FeatureHelp topic="tom" />
           </h3>
           <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
             {t('Необязательно. Маршруты с учётом пробок; при ошибке — OSRM или локальный граф.')}
@@ -92,11 +89,11 @@ export function TomTomRoutingSettings() {
           className="block w-full min-w-0 min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#22252D] text-sm focus:outline-none"
         />
         <div className="flex flex-wrap items-center gap-2">
-          <button type="submit" disabled={!draft.trim()} className="min-h-[44px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold car-transition cursor-pointer disabled:opacity-50">
-            {t('Сохранить')}
-          </button>
           <button type="button" disabled={checking||(!saved&&!draft.trim())} onClick={()=>void check()} className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-medium car-transition cursor-pointer disabled:opacity-50">
             {checking?t('Проверка...'):t('Проверить подключение')}
+          </button>
+          <button type="submit" disabled={!draft.trim()} className="min-h-[44px] px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold car-transition cursor-pointer disabled:opacity-50">
+            {t('Сохранить')}
           </button>
           {saved&&<button type="button" onClick={remove} className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-medium text-rose-600 dark:text-rose-400 car-transition cursor-pointer">
             {t('Удалить ключ')}
@@ -107,13 +104,21 @@ export function TomTomRoutingSettings() {
       <div className="text-xs text-zinc-500 dark:text-zinc-400 space-y-1.5">
         <div className="font-medium text-zinc-700 dark:text-zinc-200">{t('Как получить API-ключ')}</div>
         <ol className="list-decimal pl-4 space-y-1">
-          <li>{t('Откройте my.tomtom.com и создайте аккаунт.')}</li>
+          <li>
+            {beforeSite}<a
+              href={TOMTOM_KEY_GUIDE}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold underline underline-offset-2 text-[var(--accent-color)]"
+              onClick={event=>{
+                const bridge=getNativeBridge();
+                if(bridge?.openTomTomKeyGuide?.())event.preventDefault();
+              }}
+            >my.tomtom.com</a>{afterSite}
+          </li>
           <li>{t('В разделе Keys → API & SDK Keys создайте ключ с доступом к Routing API.')}</li>
-          <li>{t('Скопируйте ключ в поле выше, сохраните и проверьте подключение.')}</li>
+          <li>{t('Скопируйте ключ в поле выше, проверьте подключение и сохраните ключ.')}</li>
         </ol>
-        <button type="button" onClick={openGuide} className="min-h-[40px] text-xs font-medium inline-flex items-center gap-1.5 text-[var(--accent-color)] cursor-pointer">
-          <ExternalLink className="w-3.5 h-3.5 shrink-0" /> {t('Инструкция TomTom')}
-        </button>
         <p>{t('Проверка расходует один запрос квоты. При использовании TomTom координаты маршрута передаются этому сервису по HTTPS. Проверьте тариф и разрешение на использование маршрутов с картой OSM в условиях вашего аккаунта.')}</p>
         <p>{t('Ключ хранится отдельно от резервных копий и диагностических отчётов.')}</p>
       </div>

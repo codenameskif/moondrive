@@ -25,7 +25,7 @@
   "src/components/map/premiumMap.css": "6e36b138cf8a597b0e75c9a9178971d85e358d142c5196971733b6770645d00c",
   "src/components/views/HomeView.tsx": "b09528f5cf50d5b5a1164e5a4f0e499524df40436f9d5764704f487d7c07a5bd",
   "src/components/views/MapView.tsx": "48708ee8686529006c4047a72e04bd93d55bb950e998dd29b5d114c40edce276",
-  "src/components/views/settings/primary/DisplayTab.tsx": "c495cb9ccac196c912bf31d2c2a83c56d24369025da23852bc1c0354222ed8b7",
+  "src/components/views/settings/primary/DisplayTab.tsx": "a593da59f75ed2aa59d5c901cca93667f0a576f5b03c80b1a4401091a98716c1",
   "src/components/widgets/ClockWeatherWidget.tsx": "88fd5c58fc01aafe631931a9bd9e6fec145c2f27c985fd208d6f73737ef58478",
   "src/components/widgets/SpeedTripWidget.tsx": "790470a9d89c5783e17c6f67aeee07b60672e848c034e8538de0143c02941c9d",
   "src/components/widgets/TaxiParkingTimerCard.tsx": "16308f1c655df01a1720cea593e7c3bf9ba4f045f6d4d9f3bc77312b22aa244f",
@@ -48,5 +48,6 @@
   "src/assets/walls/kitsune-small.webp": "e3a0d1ae4dfeaed638ca5bf66ca7a90b375a441963e95d0b07af06a72e2cc3ee",
   "src/assets/walls/kitsune-tiny.webp": "c8e31c188105b06341e86a6bf5eff1a239f28a684025a54e9c54c4924baf4f1e",
   "src/assets/walls/redmoon-small.webp": "f57ee9cc6fcccf3b94a20ed3f012cdc13b677f59ccbb64207e2c2e8bd76e56a3",
-  "src/assets/walls/sakura-small.webp": "a80981bfbb971900d9f88538b72455dbd34deed5b392ccafa2b9b47b2b94e8c2"
+  "src/assets/walls/sakura-small.webp": "a80981bfbb971900d9f88538b72455dbd34deed5b392ccafa2b9b47b2b94e8c2",
+  "src/components/FeatureHelp.tsx": "11eca92f9d3aa994f74d4ef7f30bedfbb54a036a1d5caa5dc4b3d10c3f150068"
 }

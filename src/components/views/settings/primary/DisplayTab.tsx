@@ -1,3 +1,4 @@
+import { FeatureHelp } from '../../../FeatureHelp';
 import {WallpaperPanel} from './WallpaperPanel'
 import { AdaptivePanel } from './AdaptivePanel';
 import React, { useEffect, useRef, useState } from "react";
@@ -269,7 +270,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
         {/* Фон главного экрана */}
         <div className="space-y-3">
           <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            {t('Фон главного экрана')}
+            {t('Фон главного экрана')}<FeatureHelp topic="wall" />
           </div>
 
           {(() => {
@@ -767,7 +768,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
               : t('Включите режим темы «Авто» или автояркость по времени суток');
           return (
             <ToggleCard
-              label={t('Ночная тема при включении фар (ILL)')}
+              help="ill" label={t('Ночная тема при включении фар (ILL)')}
               hint={headlightsHint}
               disabled={!canUseHeadlights}
               checked={canUseHeadlights && settings.themeSettings.nightOnHeadlights !== false}
@@ -865,7 +866,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
 
         {/* Wake Lock */}
         <ToggleCard
-          label={t('Не выключать экран в поездке (Wake Lock)')}
+          help="wake" label={t('Не выключать экран в поездке (Wake Lock)')}
           hint={t('Удерживает экран активным при открытом лаунчере')}
           checked={settings.themeSettings.wakeLock}
           onChange={(v) =>

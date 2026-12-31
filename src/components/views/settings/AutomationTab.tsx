@@ -228,7 +228,7 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
       </div>
 
       <div data-setting="rules"><ToggleCard
-        label={t('Автоматические сценарии')}
+        help="rules" label={t('Автоматические сценарии')}
         hint={
           driveFocusActive
             ? t('Сейчас активен тихий режим экрана')

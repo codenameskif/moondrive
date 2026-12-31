@@ -1,3 +1,4 @@
+import {FeatureHelp} from './FeatureHelp';
 import { isDtcReadIncomplete } from '../utils/dtcVerification';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1007,7 +1008,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
             {/* Extended Sensor Grid */}
             <div className="space-y-3">
               <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {t('Все параметры ЭБУ (PID Mode 01)')}
+                {t('Все параметры ЭБУ (PID Mode 01)')}<FeatureHelp topic="pid" />
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                 {OBD_PIDS.filter((p) => !HERO_OBD_PIDS.includes(p.k) && (!(p.calc || p.k==='fuelRate') || p.k==='cons' || obdState.values[p.k]!=null)).map((def) => {
@@ -1095,6 +1096,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1 max-w-full">
                     <button
                       type="button"
                       onClick={onReadDtc}
@@ -1104,6 +1106,9 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                       <RefreshCw className={`w-4 h-4 ${obdState.dtcBusy ? 'animate-spin' : ''}`} />
                       {t('Прочитать коды (03 / 07 / 0A)')}
                     </button>
+                    <FeatureHelp topic="dtc" />
+                    </div>
+                    <div className="flex items-center gap-1 max-w-full">
                     <button
                       type="button"
                       onClick={onReadFreezeFrame}
@@ -1113,6 +1118,8 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                       <RefreshCw className={`w-3.5 h-3.5 ${obdState.ffBusy ? 'animate-spin' : ''}`} />
                       {t('Стоп-кадр (Mode 02)')}
                     </button>
+                    <FeatureHelp topic="freeze" />
+                    </div>
                   </div>
 
                   {!confirmClearDtc ? (
@@ -1271,7 +1278,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
                   <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                        {t('Мониторы готовности систем (Mode 01 · PID 01)')}
+                        {t('Мониторы готовности систем (Mode 01 · PID 01)')}<FeatureHelp topic="ready" />
                       </span>
                       <span className="text-xs text-zinc-500 dark:text-zinc-400">
                         {obdState.readiness.diesel ? t('Дизель') : t('Бензин / Искровое зажигание')}
@@ -1388,7 +1395,7 @@ export const ObdTelemetryConsole: React.FC<ObdTelemetryConsoleProps> = ({
               className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#333742] border border-zinc-200 dark:border-zinc-700 space-y-3"
             >
               <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {t('Добавить свой параметр (PID + формула)')}
+                {t('Добавить свой параметр (PID + формула)')}<FeatureHelp topic="custom" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <input

@@ -60,6 +60,48 @@ describe('ObdTelemetryConsole', () => {
     await setLanguage('ru');
   });
 
+  it('opens all five reference dialogs without sending diagnostic commands', () => {
+    const command = vi.fn();
+    const { container } = render(
+      <ObdTelemetryConsole
+        canStatus={baseCan}
+        obdState={{ ...baseObd, readiness: { diesel: false, items: [{name:'EVAP',ready:false}] } }}
+        customPids={[]}
+        tempUnit="c"
+        thresholds={DEFAULT_SETTINGS.safetySettings.obdThresholds}
+        obdAlertsEnabled
+        onStartDemo={vi.fn()}
+        onToggleDemo={vi.fn()}
+        onConnectSerialObd={vi.fn()}
+        onConnectBleObd={vi.fn()}
+        onDisconnectCan={vi.fn()}
+        onReadDtc={command}
+        onClearDtc={command}
+        onReadFreezeFrame={command}
+        onSendRawCommand={vi.fn(async () => 'OK')}
+        onClearLog={vi.fn()}
+        onToggleShowPoll={vi.fn()}
+        onUpdateCustomPids={command}
+      />,
+    );
+
+    function read(topic: string) {
+      const opener = container.querySelector('[data-help="' + topic + '"]')!;
+      expect(opener.parentElement?.closest('button')).toBeNull();
+      fireEvent.click(opener);
+      expect(screen.getByRole('dialog').textContent?.length).toBeGreaterThan(80);
+      fireEvent.click(screen.getByRole('button', {name:'Понятно'}));
+    }
+    read('pid');
+    fireEvent.click(screen.getByRole('button', { name: /Ошибки DTC/ }));
+    read('dtc');
+    read('freeze');
+    read('ready');
+    fireEvent.click(screen.getByRole('button', { name: /Свои PID/ }));
+    read('custom');
+    expect(command).not.toHaveBeenCalled();
+  });
+
   it('renders readable hero KPIs, explicit min/max labels on extended sensors, and solid nav icons', () => {
     const { container } = render(
       <ObdTelemetryConsole

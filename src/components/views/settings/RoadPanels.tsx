@@ -1,3 +1,4 @@
+import { FeatureHelp } from '../../FeatureHelp';
 import { useMemo, useState, useEffect, useContext } from 'react';
 import { t } from '../../../utils/i18n';
 import { getNativeBridge } from '../../../utils/nativeBridge';
@@ -67,7 +68,7 @@ function Wheel({ settings, update }: Props) {
   );
   return (
     <div className={section} data-setting="wheel">
-      <strong>{t('Кнопки руля')}</strong>
+      <strong>{t('Кнопки руля')}<FeatureHelp topic="wheel" /></strong>
       <p>{t('Обучение на стоянке. Работают только кнопки, доступные активному лаунчеру.')}</p>
       {bridge?.wheelKeys ? (
         <button className={control} onClick={() => listen(!learn)}>
@@ -141,7 +142,7 @@ function Track() {
   }
   return (
     <div className={section} data-setting="track">
-      <strong>TrackBack · GPX</strong>
+      <strong>TrackBack · GPX<FeatureHelp topic="track" /></strong>
       <p>{t('Обратный след не учитывает запреты проезда. Азимут отсчитывается от севера.')}</p>
       <p>{progress || (recording ? t('Идёт запись') : t('Точек в треке') + ' ' + points.length)}</p>
       <div className={group}>
@@ -238,7 +239,7 @@ function Box({ settings, update }: Props) {
   );
   return (
     <div className={section} data-setting="box">
-      <strong>{t('Автомобильный чёрный ящик')}</strong>
+      <strong>{t('Автомобильный чёрный ящик')}<FeatureHelp topic="box" /></strong>
       <p>
         {t('Локально до 6 событий с GPS и телеметрией. До 60 с перед событием и 30 с после в активном лаунчере.')}
       </p>
@@ -301,7 +302,7 @@ export function RoadPanels({ tab, ...props }: Props & { tab: string }) {
   if (tab === 'connections')
     return (
       <div className={section} data-setting="usb">
-        <strong>{t('Устройства USB и автоматизация Android')}</strong>
+        <strong>{t('Устройства USB и автоматизация Android')}<FeatureHelp topic="usb" /></strong>
         {Object.entries(ports).map(([mode, state]) => (
           <p key={mode}>
             {mode} ·{' '}
@@ -333,6 +334,7 @@ export function RoadPanels({ tab, ...props }: Props & { tab: string }) {
   if (tab === 'backup')
     return (
       <div className={section} data-setting="clean">
+        <strong>{t('Что удаляет очистка')}<FeatureHelp topic="clean" /></strong>
         <div className={group}>
           <button
             className={control}
