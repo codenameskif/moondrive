@@ -1,7 +1,7 @@
 import type { BackgroundStyle, DockItemId, HomeWidgetStyle, PinnedContactItem, VehicleMetricKey, WidgetId } from '../types/launcher';
 import type { HomeGridPlan, PlacedWidget } from './gridLayout';
 
-export const COCKPIT_WIDGETS: WidgetId[] = ['media','vehicle_tpms','clock_weather','speed_trip','apps','clock','weather','contacts','eco','vehicle_metrics','calendar','engine_warmup','maintenance','vehicle_health','map','parking'];
+export const COCKPIT_WIDGETS: WidgetId[] = ['media','vehicle_tpms','clock_weather','speed_trip','apps','clock','weather','contacts','eco','vehicle_metrics','calendar','engine_warmup','maintenance','vehicle_health','map','parking','android_1','android_2','android_3'];
 export const COCKPIT_ACTIONS = ['navi','media','phone','apps','radio','vehicle','obd','connectivity','checklist','weather','kit','settings','theme','carplay','android_auto','dvr','cam360'] as const;
 export type CockpitAction = typeof COCKPIT_ACTIONS[number];
 export const CONTROL_TILES = ['wifi','bluetooth','gps','hotspot','theme','connectivity','navi','media','radio','obd','carplay','android_auto','dvr','cam360','settings'] as const;

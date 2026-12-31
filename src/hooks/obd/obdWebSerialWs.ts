@@ -1,3 +1,4 @@
+import {publishBodyPid} from '../../utils/bodyPid';
 import { discoverPidPages, pidSupported } from '../../utils/obdPidSupport';
 import { INITIAL_CAN_STATUS } from '../../data/defaults';
 import type {
@@ -356,6 +357,7 @@ export async function connectWebSerialObd(deps: {
             const cleanCmd = cp.cmd.replace(/\s+/g, '').toUpperCase();
             if (cp.header) await execObdCommand(`ATSH${cp.header}`, 'poll');
             const raw = await execObdCommand(cleanCmd, 'poll');
+            publishBodyPid(raw,cleanCmd,[cp],true);
             const bytes = extractCustomPidBytes(raw, cleanCmd);
             if (bytes && bytes.length > 0) {
               samples[`custom:${cp.id}`] = evalPidFormula(cp.formula, bytes);

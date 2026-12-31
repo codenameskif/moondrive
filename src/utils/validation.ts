@@ -1,3 +1,4 @@
+import {sanitizeBody} from "./bodySignals";
 import { cleanWallpaper } from './wallpaper';
 import { sanitizePerformanceMode } from './adaptive';
 import { sanitizeCockpitSettings } from './cockpit';
@@ -268,7 +269,7 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'video',
   'cam360',
 ];
-const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather', 'contacts', 'eco', 'vehicle_metrics', 'calendar', 'engine_warmup', 'maintenance', 'vehicle_health', 'map', 'parking'];
+const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather', 'contacts', 'eco', 'vehicle_metrics', 'calendar', 'engine_warmup', 'maintenance', 'vehicle_health', 'map', 'parking','android_1','android_2','android_3'];
 const VALID_VEHICLE_METRIC_KEYS: VehicleMetricKey[] = [
   'range',
   'fuelLiters',
@@ -1312,6 +1313,7 @@ export function sanitizeLauncherSettings(
         cam360: sanitizeTarget(input.headUnitShortcuts?.cam360),
       };
     })(),
+    bodyControl: sanitizeBody(input.bodyControl),
     customPids: Array.isArray(input.customPids)
       ? input.customPids
           .slice(0, 24)

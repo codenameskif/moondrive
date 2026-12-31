@@ -39,6 +39,7 @@ class HeadUnitMcuMonitor(
     private val onSleepStateChanged: ((Boolean) -> Unit)? = null,
     private val onAccStateChanged: ((Boolean) -> Unit)? = null,
     private val onScreenStateChanged: ((Boolean) -> Unit)? = null,
+    private val onBody: (JSONObject) -> Unit = {},
     private val onStateChanged: (JSONObject) -> Unit,
 ) {
     private val appContext = context.applicationContext
@@ -136,12 +137,40 @@ class HeadUnitMcuMonitor(
         }
     }
 
+    private val bodyExtras = mapOf(
+        "doorFL" to "door_fl_open", "doorFR" to "door_fr_open",
+        "doorRL" to "door_rl_open", "doorRR" to "door_rr_open",
+        "hood" to "hood_open", "trunk" to "trunk_open", "locked" to "central_locked",
+        "driverBelt" to "driver_belt_unfastened", "passengerBelt" to "passenger_belt_unfastened",
+        "parkBrake" to "parking_brake", "lowBeam" to "low_beam", "highBeam" to "high_beam",
+        "left" to "turn_left", "right" to "turn_right", "hazard" to "hazard_on",
+        "reverse" to "reverse_gear", "washerLow" to "washer_low"
+    )
+    private fun observeBody(intent: Intent) {
+        val extras = intent.extras ?: return
+        val body = JSONObject()
+        for ((key, alias) in bodyExtras) {
+            @Suppress("DEPRECATION")
+            val raw = extras.get(alias)
+            val active = when(raw) {
+                true, 1, 1.toByte(), "1", "true" -> true
+                false, 0, 0.toByte(), "0", "false" -> false
+                else -> continue
+            }
+            body.put(key,active)
+        }
+        if (body.length()>0) onBody(body.put("at",System.currentTimeMillis()))
+    }
+
     private val oemBroadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             val action = intent?.action ?: return
             if (action.startsWith("com.syu.") && !isFytDetected()) return
             if (action.startsWith("com.tw.") && !isTopwayDetected()) return
             if (action.startsWith("com.microntek.") && !isMtcDetected()) return
+            if (action.startsWith("com.syu.") || action.startsWith("com.tw.") || action.startsWith("com.microntek.")) {
+                runCatching { observeBody(intent) }
+            }
             var changed = false
             when (action) {
                 ACTION_FYT_ILL, ACTION_TOPWAY_ILL, ACTION_MTC_ILL -> {
@@ -162,6 +191,7 @@ class HeadUnitMcuMonitor(
                 ACTION_FYT_BACKCAR, ACTION_TOPWAY_BACKCAR, ACTION_TOPWAY_REVERSE,
                 ACTION_MTC_BACKCAR, ACTION_MTC_REVERSE -> {
                     val rev = extractBooleanExtra(intent, "backcar", "reverse", "state", "status")
+                    if (rev != null) onBody(JSONObject().put("reverse",rev).put("at",System.currentTimeMillis()))
                     if (rev != null && reverseGear != rev) {
                         reverseGear = rev
                         mcuSource = action
@@ -736,6 +766,7 @@ class HeadUnitMcuMonitor(
             }
             FYT_CODE_BACKCAR -> {
                 val rev = raw != 0
+                if (raw in 0..1) onBody(JSONObject().put("reverse",rev).put("at",System.currentTimeMillis()))
                 if (reverseGear != rev) {
                     reverseGear = rev
                     mcuSource = "fyt_main_backcar"

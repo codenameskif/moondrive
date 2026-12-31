@@ -1,3 +1,5 @@
+import {BodyAlerts,BodyContext,useBody} from './hooks/useBody';
+import {bodyWarnings} from './utils/bodySignals';
 import { isDiagnosticAdapter } from './utils/vehicleStability';
 import {resolveWall} from './utils/wallpaper';
 import {WallContext} from './components/AdaptiveWall';
@@ -745,10 +747,14 @@ function MoonDriveAppShell() {
     ? Math.floor(now.getTime() / 1000)
     : 0;
 
+  const bodyValues = useBody(profile.bodyControl,
+    runtime.foreground && !displayOff && !powerOff && !rebooting && !obdState.demo && !demoTripActive,
+    canStatus.connected,profile.vehicleName,profile.customPids);
+  const bodyProblems = useMemo(()=>bodyWarnings(bodyValues,liveSpeedKmh),[bodyValues,liveSpeedKmh,lang]);
   const detectedProblems = useMemo(
     () => {
       void lang;
-      return collectDetectedProblems({
+      return [...bodyProblems, ...collectDetectedProblems({
         now,
         telemetry,
         canStatus,
@@ -759,10 +765,11 @@ function MoonDriveAppShell() {
         safetySettings: profile.safetySettings,
         weather: weatherState.weather,
         fatigueStatus,
-      });
+      })];
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
+      bodyProblems,
       todayKey,
       tourniquetTick,
       telemetry,
@@ -1261,7 +1268,7 @@ function MoonDriveAppShell() {
   );
 
   return (
-    <RoadContext.Provider value={{recording:road.recording,progress:road.progress,blocked:routeRunning||demoTripActive||obdState.demo,ports,usbGps,usbTyres}}><NavigationProvider returnPath={road.path} gps={correctedGps} speedKmh={liveSpeedKmh} road={osmRoadInfo} roadEnabled={(profile.safetySettings.osmRoadAssistEnabled ?? true) && (profile.safetySettings.osmHazardAlertsEnabled ?? true)} roadSound={(profile.safetySettings.osmHazardSoundEnabled ?? true) && profile.audioSettings.volume > 0} online={network.online && !profile.hardwareModules.airplaneMode} prefetchEnabled={!demoTripActive && !displayOff && !powerOff && !rebooting && runtime.effective !== 'lite' && !runtime.lowStorage && (wifiState?.connected === true || network.connectionType === 'wifi')}>
+    <BodyAlerts.Provider value={bodyProblems}><BodyContext.Provider value={bodyValues}><RoadContext.Provider value={{recording:road.recording,progress:road.progress,blocked:routeRunning||demoTripActive||obdState.demo,ports,usbGps,usbTyres}}><NavigationProvider returnPath={road.path} gps={correctedGps} speedKmh={liveSpeedKmh} road={osmRoadInfo} roadEnabled={(profile.safetySettings.osmRoadAssistEnabled ?? true) && (profile.safetySettings.osmHazardAlertsEnabled ?? true)} roadSound={(profile.safetySettings.osmHazardSoundEnabled ?? true) && profile.audioSettings.volume > 0} online={network.online && !profile.hardwareModules.airplaneMode} prefetchEnabled={!demoTripActive && !displayOff && !powerOff && !rebooting && runtime.effective !== 'lite' && !runtime.lowStorage && (wifiState?.connected === true || network.connectionType === 'wifi')}>
     <AdaptiveContext.Provider value={runtime}>
     <WallContext.Provider value={wallContext}>
     <LauncherOverlayContext.Provider value={overlayContextValue}>
@@ -1897,6 +1904,6 @@ function MoonDriveAppShell() {
     </LauncherOverlayContext.Provider>
     </WallContext.Provider>
     </AdaptiveContext.Provider>
-    </NavigationProvider></RoadContext.Provider>
+    </NavigationProvider></RoadContext.Provider></BodyContext.Provider></BodyAlerts.Provider>
   );
 }

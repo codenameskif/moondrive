@@ -552,6 +552,7 @@ export interface NativeAppUpdateState {
 }
 
 export interface MoonDriveNativeBridge {
+  cockpitPanel?: (action:string, slot:number, data:string) => boolean;
   configurePeripherals?:()=>boolean;
   requestErase?:()=>boolean;
   wheelKeys?:(bindings:string, learn:boolean)=>boolean;

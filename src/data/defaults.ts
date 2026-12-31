@@ -181,6 +181,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
       maintenance: 'compact',
       vehicle_health: 'compact',
       map: 'compact',
+      android_1: 'compact', android_2: 'compact', android_3: 'compact',
       parking: 'compact',
     },
     showMapTile: false,
@@ -336,6 +337,7 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     dvr: { packageName: '' },
     cam360: { packageName: '' },
   },
+  bodyControl: {enabled:false,rules:{}},
   customPids: [],
   calendarReminders: [],
 };
@@ -423,6 +425,9 @@ export const WIDGET_CATALOG: Record<WidgetId, { title: string; subtitle: string 
   maintenance: { title: 'Ближайшее ТО', subtitle: 'Контроль масла, резины, сервиса и напоминаний по пробегу' },
   vehicle_health: { title: 'Здоровье авто', subtitle: 'Интегральная оценка систем: ЭБУ, АКБ, ОЖ, масло, шины и смесь' },
   map: { title: 'Карта', subtitle: 'Живая мини-карта, трек скорости, улица и маршрут' },
+  android_1: { title: 'Android 1', subtitle: 'Виджеты и приложения Android' },
+  android_2: { title: 'Android 2', subtitle: 'Виджеты и приложения Android' },
+  android_3: { title: 'Android 3', subtitle: 'Виджеты и приложения Android' },
   parking: { title: 'Парковка', subtitle: 'Таймер стоянки, заметка места и возврат к авто по GPS' },
 };
 

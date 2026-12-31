@@ -132,6 +132,12 @@ class MoonDriveJsBridge(
 
 
     @JavascriptInterface
+    fun cockpitPanel(action: String?, slot: Int, data: String?): Boolean = runIfTrustedOnMain {
+        (activityProvider() as? com.moondrive.launcher.MainActivity)?.panelCommand(
+            action.orEmpty().take(16), slot, data.orEmpty().take(1024))
+    }
+
+    @JavascriptInterface
     fun configurePeripherals(): Boolean = runIfTrustedOnMain {
         (activityProvider() as? com.moondrive.launcher.MainActivity)?.configurePeripherals()
     }

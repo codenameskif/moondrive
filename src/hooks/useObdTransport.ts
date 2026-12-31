@@ -1,3 +1,4 @@
+import {publishBodyPid} from '../utils/bodyPid';
 import { resolveMonitorStatus } from '../utils/vehicleStability';
 import { sensorKey } from '../utils/engineIntel';
 import { extractCustomPidBytes,evalPidFormula } from '../utils/obdDiagnostics';
@@ -188,6 +189,9 @@ export function useObdTransport({
           appendLog('err', formatted, src);
         } else {
           appendLog('rx', formatted, src);
+        }
+        if (!demoActiveRef.current && (!transportRef.current || src !== 'poll')) {
+          publishBodyPid(raw,cleanCmd,optionsRef.current.customPids);
         }
         return raw;
       } catch (err) {

@@ -1,3 +1,5 @@
+import {useContext as useBodyContext} from 'react';
+import {BodyAlerts} from '../../hooks/useBody';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
  AlertTriangle,
@@ -241,6 +243,7 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  }
  }, [startupDone, stepIndex]);
 
+ const bodyProblems = useBodyContext(BodyAlerts);
  const { slides, hasVehicleWarnings, kitOneShotCandidate } = useMemo(() => {
  const systems = buildSystemsCheckSlide({
  now,
@@ -252,7 +255,7 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  safetySettings,
  fatigueStatus,
  });
- const problems = collectDetectedProblems({
+ const problems = [...bodyProblems, ...collectDetectedProblems({
  now,
  telemetry,
  canStatus,
@@ -263,7 +266,7 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  safetySettings,
  fatigueStatus,
  weather,
- });
+ })];
  const warnings = buildWarningsBannerSlide(problems);
  const road = buildRoadSituationSlide(weather, weatherLoading, weatherError);
  const greeting = buildGreetingSlide({
@@ -340,6 +343,7 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  kitOneShotCandidate: kitCandidate,
  };
  }, [
+ bodyProblems,
  now,
  driverName,
  telemetry,

@@ -1,3 +1,4 @@
+import {BodyPanel} from "./BodyPanel";
 import { FeatureHelp } from '../../FeatureHelp';
 import { useMemo, useState, useEffect, useContext } from 'react';
 import { t } from '../../../utils/i18n';
@@ -301,6 +302,7 @@ export function RoadPanels({ tab, ...props }: Props & { tab: string }) {
   if (tab === 'maint') return <Box {...props} />;
   if (tab === 'connections')
     return (
+      <>
       <div className={section} data-setting="usb">
         <strong>{t('Устройства USB и автоматизация Android')}<FeatureHelp topic="usb" /></strong>
         {Object.entries(ports).map(([mode, state]) => (
@@ -330,6 +332,8 @@ export function RoadPanels({ tab, ...props }: Props & { tab: string }) {
           {native?.configurePeripherals ? 'USB GPS / TPMS / SLCAN · Android Intent' : t('Только Android APK')}
         </button>
       </div>
+      <BodyPanel {...props}/>
+      </>
     );
   if (tab === 'backup')
     return (

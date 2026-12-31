@@ -175,6 +175,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var webView: WebView
+    private var cockpitHost: OpenCockpit? = null
+    fun panelCommand(action: String, slot: Int, data: String) {
+        if (action == "canFilter") hardwareHub?.setBodyIds(data)
+        else cockpitHost?.command(action, slot, data)
+    }
+
+    @Deprecated("System widget configuration returns through the host activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        cockpitHost?.result(requestCode, resultCode, data)
+    }
+
     private var hardwareHub: HardwareHub? = null
     fun configurePeripherals() { hardwareHub?.configure() }
     private lateinit var eventDispatcher: NativeEventDispatcher
@@ -576,6 +588,7 @@ class MainActivity : AppCompatActivity() {
             trustedPathPrefix = TRUSTED_PATH_PREFIX,
         )
         hardwareHub = HardwareHub(this,eventDispatcher)
+        cockpitHost = runCatching { OpenCockpit(this, rootContainer, webView, eventDispatcher, savedInstanceState) }.getOrNull()
         systemEventLog = SystemEventLog(eventDispatcher).also {
             eventDispatcher.attachEventLog(it)
         }
@@ -697,6 +710,9 @@ class MainActivity : AppCompatActivity() {
 
         mcuMonitor = HeadUnitMcuMonitor(
             context = this,
+            onBody = { signals ->
+                if (isTrustedOriginLoaded && automotiveLifecycle.active) eventDispatcher.dispatch("moondrive:body-mcu", signals)
+            },
             onSleepStateChanged = { sleeping ->
                 if (coreReady && !isFinishing && !isDestroyed) {
                     val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -956,6 +972,7 @@ class MainActivity : AppCompatActivity() {
         }
         val active = automotiveLifecycle.active && recoveryView == null && !webViewDestroyed
         hardwareHub?.setActive(active)
+        cockpitHost?.setActive(active && isTrustedOriginLoaded)
         if (uiReady && !webViewDestroyed) {
             eventDispatcher.dispatch("moondrive:lifecycle", JSONObject().put("foreground", active).put("reason", reason))
         }
@@ -1097,10 +1114,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("pendingMusicSource", pendingMusicSource)
+        cockpitHost?.save(outState)
         super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
+        cockpitHost?.close()
+        cockpitHost = null
         hardwareHub?.close()
         mainUiHandler.removeCallbacks(heartbeatCheck)
         mainUiHandler.removeCallbacks(startupTimeout)
@@ -1764,6 +1784,7 @@ class MainActivity : AppCompatActivity() {
         if (webViewDestroyed || recoveryView != null) return
         val trusted = eventDispatcher.isTrustedUrl(url)
         currentMainFrameUrl = if (trusted) url else null
+        if (trusted != isTrustedOriginLoaded) cockpitHost?.setActive(trusted && automotiveLifecycle.active)
         isTrustedOriginLoaded = trusted
         if (targetWebView != null) {
             if (trusted && !bridgeAttached) {
@@ -1777,6 +1798,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun revokeBridgeTrust(targetWebView: WebView) {
+        cockpitHost?.setActive(false)
         isTrustedOriginLoaded = false
         currentMainFrameUrl = null
         if (bridgeAttached) {

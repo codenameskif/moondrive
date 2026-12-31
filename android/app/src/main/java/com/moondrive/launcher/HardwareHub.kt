@@ -18,6 +18,14 @@ import java.util.concurrent.Executors
 
 /** Receive-only peripherals. No CAN initialization, transmit, loopback or bitrate API. */
 class HardwareHub(private val host: Activity, private val events: NativeEventDispatcher) {
+    @Volatile private var bodyIds: Set<String> = emptySet()
+    fun setBodyIds(data: String) {
+        bodyIds = runCatching {
+            val ids = org.json.JSONArray(data)
+            val valid = Regex("(?:[0-7][0-9A-F]{2}|[01][0-9A-F]{7})")
+            (0 until minOf(17, ids.length())).map { ids.optString(it) }.filter { valid.matches(it) }.toSet()
+        }.getOrDefault(emptySet())
+    }
     companion object {
         private const val PREF = "connected-hardware"
         private const val INPUT = "com.moondrive.launcher.TRIGGER"
@@ -197,6 +205,7 @@ class HardwareHub(private val host: Activity, private val events: NativeEventDis
                     val line=StringBuilder()
                     var bad=false
                     var sent=0L
+                    val lastBody = mutableMapOf<String, Long>()
                     var window=0L
                     var received=0
                     var lastRead=SystemClock.elapsedRealtime()
@@ -216,6 +225,17 @@ class HardwareHub(private val host: Activity, private val events: NativeEventDis
                                 continue
                             }
                             if(b==10 || b==13){
+                                if (!bad && !stop && mode=="SLCAN RX" && bodyIds.isNotEmpty() && line.length>=5) {
+                                    val n = when(line[0]) { 't' -> 3; 'T' -> 8; else -> 0 }
+                                    if (n>0 && line.length>=n+2) {
+                                        val id=line.substring(1,n+1).uppercase()
+                                        if (id in bodyIds && lastRead-(lastBody[id] ?: -250L)>=250L) {
+                                            lastBody.keys.retainAll(bodyIds)
+                                            lastBody[id]=lastRead
+                                            events.dispatch("moondrive:body-can",JSONObject().put("line",line.toString()).put("at",System.currentTimeMillis()))
+                                        }
+                                    }
+                                }
                                 if(!bad && received<24 && line.isNotEmpty() && !stop && (mode!="SLCAN RX" || lastRead-sent>=200)){
                                     events.dispatch("moondrive:usb",JSONObject().put("mode",mode).put("line",line.toString()).put("at",System.currentTimeMillis()))
                                     received++;sent=lastRead

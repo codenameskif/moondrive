@@ -53,6 +53,7 @@ const PICKABLE_WIDGETS: readonly WidgetId[] = [
  'parking',
  'contacts',
  'eco',
+ 'android_1', 'android_2', 'android_3',
 ];
 
 interface WidgetPickerModalProps {
@@ -90,6 +91,9 @@ export const WidgetPickerModal: React.FC<WidgetPickerModalProps> = ({
  const targetSlotIdx = activeWidgets.indexOf(targetWidgetId);
 
  const renderPreview = (widgetId: WidgetId) => {
+ if (widgetId.startsWith('android_')) return <div className="rounded-xl bg-white dark:bg-[#22252D] p-2.5 h-[96px] flex flex-col gap-2 items-center justify-center text-center text-xs">
+   <LayoutGrid className="w-5 h-5 text-[var(--accent-color)]"/>{t('Виджеты и приложения Android')}
+ </div>;
  if (widgetId === 'media') {
  return (
  <div

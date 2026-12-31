@@ -51,6 +51,7 @@ export type ResolutionPreset =
 export type AndroidTarget = 'android-6' | 'android-7+';
 
 export type WidgetId =
+  | 'android_1' | 'android_2' | 'android_3'
   | 'media'
   | 'vehicle_tpms'
   | 'clock_weather'
@@ -710,6 +711,7 @@ export interface LauncherSettings {
   swipeGestures?: SwipeGesturesSettings;
   automationSettings?: AutomationSettings;
   headUnitShortcuts?: HeadUnitShortcutsSettings;
+  bodyControl?: import('../utils/bodySignals').BodyConfig;
   customPids: CustomPidDef[];
   calendarReminders: CalendarReminder[];
 }

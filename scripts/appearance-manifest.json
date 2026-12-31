@@ -23,7 +23,7 @@
   "src/components/map/MapSearchCard.tsx": "9c8b505ad6f0594e6f1f080a7618057176716a6f86e12afaff04d9654af558be",
   "src/components/map/OpenFreeVectorMap.tsx": "7a9ee03bea5f1d510074726571bf83ca258e7e2a32213b2054fa76629e16c9ba",
   "src/components/map/premiumMap.css": "6e36b138cf8a597b0e75c9a9178971d85e358d142c5196971733b6770645d00c",
-  "src/components/views/HomeView.tsx": "b09528f5cf50d5b5a1164e5a4f0e499524df40436f9d5764704f487d7c07a5bd",
+  "src/components/views/HomeView.tsx": "bd5204b5ed8c7e258c8bec30df836da5274966a3ad1ca9bc093ce23e02b34e0f",
   "src/components/views/MapView.tsx": "48708ee8686529006c4047a72e04bd93d55bb950e998dd29b5d114c40edce276",
   "src/components/views/settings/primary/DisplayTab.tsx": "a593da59f75ed2aa59d5c901cca93667f0a576f5b03c80b1a4401091a98716c1",
   "src/components/widgets/ClockWeatherWidget.tsx": "88fd5c58fc01aafe631931a9bd9e6fec145c2f27c985fd208d6f73737ef58478",

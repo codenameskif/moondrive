@@ -1,3 +1,5 @@
+import {useContext as useBodyContext} from 'react';
+import {BodyAlerts} from '../../hooks/useBody';
 import {AdaptiveWall} from '../AdaptiveWall';
 import {raster} from '../../utils/wallpaper';
 import { computeCockpitPlan, type CockpitPlacement } from '../../utils/cockpit';
@@ -72,6 +74,7 @@ import { VehicleMetricsWidget } from '../widgets/VehicleMetricsWidget';
 import { VehicleTpmsWidget } from '../widgets/VehicleTpmsWidget';
 import { WeatherWidget } from '../widgets/WeatherWidget';
 import { Check, Gauge, MapPin, Navigation, Pencil, Replace, Smile, X } from 'lucide-react';
+import { AndroidTile } from '../widgets/AndroidTile';
 import { WIDGET_CATALOG } from '../../data/defaults';
 import { collectDetectedProblems } from '../../utils/driverBriefing';
 import {
@@ -363,9 +366,10 @@ export const HomeView = React.memo<HomeViewProps>(({
   const widgetStyle: HomeWidgetStyle = layout.homeWidgetStyle ?? 'compact';
   const isExpandedStyle = widgetStyle === 'expanded';
   const activeScenarioId = detectActiveHomeScenario(layout.homePreset, baseWidgets);
+  const bodyProblems = useBodyContext(BodyAlerts);
   const detectedProblems = useMemo(
     () =>
-      collectDetectedProblems({
+      [...bodyProblems, ...collectDetectedProblems({
         now,
         telemetry,
         canStatus,
@@ -376,8 +380,9 @@ export const HomeView = React.memo<HomeViewProps>(({
         safetySettings,
         fatigueStatus,
         weather,
-      }),
+      })],
     [
+      bodyProblems,
       now,
       telemetry,
       canStatus,
@@ -775,6 +780,9 @@ export const HomeView = React.memo<HomeViewProps>(({
       maintenance: () => onToggleExpandWidget('maintenance'),
       vehicle_health: () => onToggleExpandWidget('vehicle_health'),
       map: () => onToggleExpandWidget('map'),
+      android_1: () => onToggleExpandWidget('android_1'),
+      android_2: () => onToggleExpandWidget('android_2'),
+      android_3: () => onToggleExpandWidget('android_3'),
       parking: () => onToggleExpandWidget('parking'),
     }),
     [onToggleExpandWidget],
@@ -922,6 +930,11 @@ export const HomeView = React.memo<HomeViewProps>(({
     const onCycleSize = cycleHandlers[id];
 
     switch (id) {
+      case 'android_1':
+      case 'android_2':
+      case 'android_3':
+        return <AndroidTile slot={Number(id.slice(-1))} editing={isEditingWidgets || pickerTargetId !== null}
+          full={size === 'full'} expand={onCycleSize} />;
       case 'media':
         return (
           <MediaWidget
