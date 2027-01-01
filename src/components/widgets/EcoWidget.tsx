@@ -236,13 +236,13 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  type="button"
  onClick={onOpenDetails}
  disabled={!onOpenDetails}
- className={`relative z-10 flex-1 min-h-0 w-full flex flex-col justify-between text-left ${
+ className={`eco-body relative z-10 flex-1 min-h-0 w-full flex flex-col justify-between text-left ${
  onOpenDetails ? 'cursor-pointer hover:opacity-95' : 'cursor-default'
  } ${isColumn ? 'gap-3' : 'gap-1.5'}`}
  >
  {/* Hero score row */}
  <div
- className={`flex min-w-0 ${
+ className={`eco-summary flex min-w-0 ${
  isColumn
  ? 'flex-1 flex-col items-center justify-center text-center gap-2.5'
  : 'flex-1 flex-col items-stretch justify-between gap-1.5'
@@ -251,12 +251,12 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
  {isColumn ? (
  <>
  <div
- className={`w-14 h-14 rounded-full flex items-center justify-center shrink-0 ${tone.badgeBg} ${tone.labelColor}`}
+ className={`eco-leaf w-14 h-14 rounded-full flex items-center justify-center shrink-0 ${tone.badgeBg} ${tone.labelColor}`}
  >
  <Leaf className="w-7 h-7" strokeWidth={2} />
  </div>
  <div className="flex items-baseline justify-center gap-1.5">
- <span className="font-mono-tabular font-bold text-[4.25rem] leading-none tracking-tight text-zinc-900 dark:text-white">
+ <span className="eco-score font-mono-tabular font-bold text-[4.25rem] leading-none tracking-tight text-zinc-900 dark:text-white">
  {clampedScore}
  </span>
  <span className="font-mono-tabular text-sm font-semibold text-zinc-500 dark:text-zinc-400">
@@ -336,7 +336,7 @@ export const EcoWidget = React.memo<EcoWidgetProps>(({
 
  {/* Column-only 2x2 metric tiles inspired by Eco dashboard */}
  {isColumn && (
- <div className="grid grid-cols-2 gap-2 shrink-0">
+ <div className="eco-stats grid grid-cols-2 gap-2 shrink-0">
  <div className="rounded-xl bg-black/5 dark:bg-white/5 px-2.5 py-2 min-w-0">
  <div className="flex items-baseline justify-between gap-1">
  <span className="text-[10px] leading-tight text-zinc-500 dark:text-zinc-400 truncate">

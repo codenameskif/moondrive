@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../data/defaults';
 import { createInitialObdState } from '../../utils/obdDiagnostics';
 import { setLanguage } from '../../utils/i18n';
+import { ToggleCard } from './settings/secondary/ToggleCard';
 import { SettingsView, type SettingsCategory } from './SettingsView';
 
 function makeSettingsViewProps(
@@ -470,6 +471,21 @@ describe('SettingsView separate top-level categories', () => {
     expect(screen.queryByText('Виджет «Эко-рейтинг» на главном экране')).not.toBeInTheDocument();
   });
 
+  it('keeps the help action independent from the switch', () => {
+    const change = vi.fn();
+    render(<ToggleCard label="Звук" checked help="media" onChange={change} />);
+    const toggle = screen.getByRole('switch', { name: 'Звук' });
+    const card = toggle.closest('[data-toggle-card]') as HTMLElement;
+    const help = within(card).getByRole('button', { name: /Подробнее/ });
+    fireEvent.click(help);
+    expect(help.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(change).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(toggle);
+    expect(change).toHaveBeenCalledWith(false);
+  });
+
   it('uses uniform px-5 py-4 padding on standalone settings toggle cards across tabs', () => {
     function Harness() {
       const [category, setCategory] = useState<SettingsCategory>('media');
@@ -477,24 +493,18 @@ describe('SettingsView separate top-level categories', () => {
     }
 
     const { container } = render(<Harness />);
-    const standaloneSwitches = Array.from(container.querySelectorAll('button[role="switch"]')).filter(
-      (btn) => btn.className.includes('rounded-xl'),
-    );
-    expect(standaloneSwitches.length).toBeGreaterThan(0);
-    for (const sw of standaloneSwitches) {
-      expect(sw.className).toContain('px-5');
-      expect(sw.className).toContain('py-4');
+    function verifyCards() {
+      const cards = container.querySelectorAll('[data-toggle-card="standalone"]');
+      expect(cards.length).toBeGreaterThan(0);
+      for (const card of Array.from(cards)) {
+        expect(card.querySelector('button[role="switch"]')).not.toBeNull();
+        expect(card.className).toContain('px-5');
+        expect(card.className).toContain('py-4');
+      }
     }
-
+    verifyCards();
     fireEvent.click(screen.getByRole('button', { name: 'Автомобиль' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Безопасность' }));
-    const safeSwitches = Array.from(container.querySelectorAll('button[role="switch"]')).filter(
-      (btn) => btn.className.includes('w-full') && btn.className.includes('rounded-xl'),
-    );
-    expect(safeSwitches.length).toBeGreaterThan(0);
-    for (const sw of safeSwitches) {
-      expect(sw.className).toContain('px-5');
-      expect(sw.className).toContain('py-4');
-    }
+    verifyCards();
   });
 });

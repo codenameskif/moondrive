@@ -126,7 +126,7 @@ export const EngineWarmupCardWidget = React.memo<EngineWarmupCardWidgetProps>(({
  >
  {t('Прогрев двигателя')}
  </div>
- {(isFull || isColumn) && (
+ {(isFull || (isColumn && hasTemp)) && (
  <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
  {!hasTemp
  ? t('Ожидание датчика ОЖ')
@@ -138,11 +138,11 @@ export const EngineWarmupCardWidget = React.memo<EngineWarmupCardWidgetProps>(({
  </div>
  </div>
  <div className="flex items-center gap-1.5 shrink-0">
- <span
+ {(isFull || hasTemp) && <span
  className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider ${toneIconBg}`}
  >
  {statusText}
- </span>
+ </span>}
  <WidgetSizeButton size={size} onCycle={onCycleSize} />
  </div>
  </div>
@@ -237,7 +237,13 @@ export const EngineWarmupCardWidget = React.memo<EngineWarmupCardWidgetProps>(({
         </div>
       ) : (
         <>
-          <div className="flex-1 min-h-0 flex flex-col justify-center gap-2.5">
+          {!hasTemp ? (
+            <div className="flex flex-col flex-1 min-h-0 justify-center items-center gap-1 text-center">
+              {isColumn && <Thermometer size={36} className="mb-1 text-zinc-400" />}
+              <strong className="text-2xl font-semibold">{statusText}</strong>
+              <span className="text-sm text-zinc-600 dark:text-zinc-300">{t('Ожидание датчика ОЖ')}</span>
+            </div>
+          ) : <div className="flex-1 min-h-0 flex flex-col justify-center gap-2.5">
             <div className="flex items-baseline justify-between gap-2">
               <div className="flex items-baseline gap-1 min-w-0">
                 <span
@@ -286,11 +292,11 @@ export const EngineWarmupCardWidget = React.memo<EngineWarmupCardWidgetProps>(({
                 />
               ))}
             </div>
-          </div>
+          </div>}
 
-          {isColumn && (
-            <div className="grid grid-cols-2 gap-2 shrink-0">
-              <div className="rounded-2xl bg-amber-500/[0.12] dark:bg-orange-400/[0.13] px-3 py-2 flex items-center gap-2.5 min-w-0">
+          {isColumn && (oilC !== null || outsideC !== null) && (
+            <div className={`grid gap-2 shrink-0 ${oilC !== null && outsideC !== null ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {displayOil !== null && <div className="rounded-2xl bg-amber-500/[0.12] dark:bg-orange-400/[0.13] px-3 py-2 flex items-center gap-2.5 min-w-0">
                 <Flame className="w-4 h-4 text-amber-600 dark:text-orange-400 shrink-0" fill="currentColor" />
                 <div className="min-w-0">
                   <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-600 dark:text-zinc-400 truncate">
@@ -300,9 +306,9 @@ export const EngineWarmupCardWidget = React.memo<EngineWarmupCardWidgetProps>(({
                     {displayOil !== null ? `${displayOil} ${unit}` : '—'}
                   </div>
                 </div>
-              </div>
+              </div>}
 
-              <div className="rounded-2xl bg-blue-500/[0.12] dark:bg-sky-400/[0.13] px-3 py-2 flex items-center gap-2.5 min-w-0">
+              {displayOut !== null && <div className="rounded-2xl bg-blue-500/[0.12] dark:bg-sky-400/[0.13] px-3 py-2 flex items-center gap-2.5 min-w-0">
                 <Wind className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
                 <div className="min-w-0">
                   <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-600 dark:text-zinc-400 truncate">
@@ -312,7 +318,7 @@ export const EngineWarmupCardWidget = React.memo<EngineWarmupCardWidgetProps>(({
                     {displayOut !== null ? `${displayOut} ${unit}` : '—'}
                   </div>
                 </div>
-              </div>
+              </div>}
             </div>
           )}
         </>

@@ -21,7 +21,7 @@ from playwright.sync_api import sync_playwright, expect
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = Path(os.environ.get("MOONDRIVE_RESPONSIVE_RESULTS",str(ROOT / "responsive-results")))
 VIEWPORTS = [(300,512), (320,568), (390,820), (480,800), (600,1000),
-             (480,320), (800,480), (1024,600), (1280,720), (1920,720), (1920,1080)]
+             (480,320), (800,480), (1024,600), (1280,700), (1280,720), (1280,480), (768,1024), (1080,1920), (1920,720), (1920,1080)]
 # 76 installed apps plus internal modules, mirroring a real head unit.
 APPS = [{"packageName": f"test.app{i}", "label": name} for i, name in enumerate(
     ["2ГИС", "70mai", "Безопасность", "Галерея", "Диктофон", "Диск", "Документы"] +
@@ -144,12 +144,21 @@ def check_home(page, root):
             for old in btns[:i]: separate(rect(old),rect(btn),"home shortcuts")
     bar=workspace.locator(".ws-status")
     inside(rect(bar),rect(workspace),"status group")
-    alert=workspace.locator(".ws-alert").get_by_role("button").first
-    if alert.count() and alert.is_visible():
-        inside(rect(alert),rect(workspace),"OBD alert")
-        separate(rect(bar),rect(alert),"OBD alert/status")
-        if workspace.locator(".ws-actions").count():
-            separate(rect(workspace.locator(".ws-actions")),rect(alert),"OBD alert vs shortcuts")
+    # The startup briefing expires on a timer. Capture all bounds in the same
+    # frame so its disappearance cannot mix coordinates from two different states.
+    snapshot=workspace.evaluate("""root=>{
+      const box=e=>e && e.getBoundingClientRect().toJSON();
+      const alert=root.querySelector('.ws-alert button,.ws-alert [role=button]');
+      if (!alert || !alert.getClientRects().length || getComputedStyle(alert).visibility==='hidden') return null;
+      return {alert:box(alert),stage:box(root),bar:box(root.querySelector('.ws-status')),
+              actions:box(root.querySelector('.ws-actions'))};
+    }""")
+    if snapshot:
+        alert=snapshot["alert"]
+        assert alert["width"]>0 and alert["height"]>0,alert
+        inside(alert,snapshot["stage"],"OBD alert")
+        separate(snapshot["bar"],alert,"OBD alert/status")
+        if snapshot["actions"]: separate(snapshot["actions"],alert,"OBD alert vs shortcuts")
     no_horizontal_overflow(root, "home")
 
 def check_apps(page, root, tr, narrow):
@@ -319,6 +328,11 @@ def workspace_choice(page,preset=None):
     click(root.locator(".vision-settings-nav button").first)
     picker=root.locator("[data-workspace-picker]")
     expect(picker).to_be_visible()
+    size=page.locator("[data-workspace-picker]").evaluate("el=>[innerWidth,innerHeight]")
+    w,h=size
+    expected={"portrait"} if h>w else {"wide"} if w>=2.12*h else {"original","panorama","cockpit"}
+    present=set(picker.locator("[data-page]").evaluate_all("els=>els.map(el=>el.dataset.page)"))
+    assert present & {"original","panorama","cockpit","wide","portrait"} == expected, (present,expected)
     if preset:
         option=picker.locator(f'[data-page="{preset}"]')
         click(option)
@@ -356,15 +370,17 @@ def check_workspace(page, width, height):
         for i,card in enumerate(cards):
             inside(card,row,"workspace card")
             for other in cards[:i]: separate(card,other,"workspace cards")
-    bounds()
-    if (width,height)!=(800,480): return
-    for preset in ("panorama","wide","portrait","cockpit","original"):
+    initial="portrait" if height>width else "wide" if width>=2.12*height else "original"
+    bounds(initial)
+    if (width,height) not in [(800,480),(1280,700),(1920,720),(390,820)]: return
+    for preset in (("panorama","cockpit","original") if initial=="original" else (initial,)):
         workspace_choice(page,preset)
         expect(root).to_have_attribute("data-workspace",preset)
         bounds(preset)
         if preset in ("wide","panorama","portrait"):
             expect(root.locator(".ws-map")).to_be_visible()
             separate(rect(root.locator(".ws-tools")),rect(root.locator(".ws-eta")),"route/tools")
+    if (width,height)!=(800,480): return
     # A drag never changes desks. Holding a free part of the same desk opens the editor.
     stage=rect(root.locator(".ws-stage"))
     x,y=stage["x"]+stage["width"]*.52,stage["y"]+stage["height"]*.25
@@ -381,16 +397,44 @@ def check_workspace(page, width, height):
     expect(canvas).to_be_visible()
     separate(rect(canvas),rect(root.locator(".ws-panel")),"editor panel")
     separate(rect(canvas),rect(root.locator(".ws-tabs")),"editor tabs")
+    expect(root.locator(".ws-tabs button")).to_have_count(5)
+    root.locator(".ws-tabs button").nth(2).click()
+    expect(root.locator(".ws-panel section > button")).to_have_count(3)
+    root.locator(".ws-tabs button").first.click()
     click(root.locator('.ws-select button').nth(1))
     expect(root.locator('.ws-bindings [data-add]')).to_have_count(1)
     click(root.locator('.ws-select button').first)
     root.locator('[data-add="weather"]').click()
     expect(canvas.locator('[data-widget="weather"]')).to_be_visible()
+    root.locator(".ws-tabs button").nth(3).click()
+    sliders=root.locator(".ws-panel input[type=range]")
+    expect(sliders).to_have_count(2)
+    sliders.first.fill("70")
+    sliders.last.fill("12")
+    root.locator(".ws-default").click()
+    expect(sliders.first).to_have_value("100")
+    expect(sliders.last).to_have_value("20")
+    root.locator(".ws-toolbar button").nth(2).click()
+    expect(sliders.first).to_have_value("70")
+    expect(sliders.last).to_have_value("12")
+    root.locator(".ws-default").click()
+    root.locator(".ws-tabs button").last.click()
+    thumbs=root.locator(".ws-library .ws-paper svg")
+    expect(thumbs).to_have_count(8)
+    assert thumbs.evaluate_all("""svgs => svgs.every(s=>{
+      const box=s.closest('.ws-paper')
+      return s.clientWidth===box.clientWidth && s.clientHeight===box.clientHeight &&
+        getComputedStyle(box,'::after').content==='none'
+    })""")
+    before=canvas.locator('.ws-tile').evaluate_all("els=>els.map(e=>[e.dataset.widget,e.style.gridArea])")
     root.locator(".ws-done").click()
     expect(root).to_have_attribute("data-workspace","custom")
     page.reload(wait_until="networkidle")
     expect(root.locator('[data-widget="weather"]')).to_be_visible()
     assert root.locator(".ws-tile").count()==4
+    assert before==root.locator('.ws-tile').evaluate_all("els=>els.map(e=>[e.dataset.widget,e.style.gridArea])")
+    style=root.locator('[data-widget="weather"] .ws-fit').evaluate("e=>[e.style.opacity,e.style.borderRadius]")
+    assert style==["1","20px"],style
     bounds("custom")
     # Exercise the movement lock explicitly, outside the preset switch sequence.
     workspace_choice(page)

@@ -521,27 +521,39 @@
 .ws-apps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 9px 5px;
-  grid-template-rows: repeat(2, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  padding: 5px;
 }
+.ws-apps button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px;
+}
+.ws-apps button:not(:nth-child(3n+1)) { border-left: 1px solid var(--edge); }
+.ws-apps button:nth-child(n+4) { border-top: 1px solid var(--edge); }
 .ws-apps i {
-  margin: auto;
   display: grid;
   place-items: center;
   border-radius: 17px;
   background: var(--tile);
-  height: 54px;
-  width: 54px;
+  height: 60px;
+  width: 60px;
+  flex: none;
 }
-.ws-apps i > * {
-  width: 29px;
-  height: 29px;
-  object-fit: contain;
-}
+.ws-apps i > * { width: 37px; height: 37px; object-fit: contain; }
 .ws-apps button > span {
-  margin-top: 10px;
-  font-size: 15px;
-  font-weight: 600;
+  font: 600 15.5px/1.13 var(--font-sans);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  text-align: center;
 }
 .ws-title {
   font-size: 20px;
@@ -1084,38 +1096,20 @@
   margin: 0;
 }
 .ws-player-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: center;
-  padding: 10px 75px;
-  gap: 22px;
+  padding: 8px 76px;
+  gap: 20px;
 }
-.ws-player-bar .ws-cover {
-  width: 58px;
-  height: 58px;
-}
-.ws-player-bar .ws-meta {
-  width: auto;
-  max-width: 50%;
-}
-.ws-player-bar .ws-meta b {
-  font-size: 20px;
-}
-.ws-player-bar .ws-meta small {
-  font-size: 15px;
-}
-.ws-player-bar .ws-transport {
-  position: static;
-  gap: 12px;
-}
-.ws-player-bar .ws-play {
-  height: 54px;
-  width: 54px;
-}
-.ws-player-bar .ws-like,
-.ws-volume {
-  top: 19px;
-}
+.ws-player-bar .ws-cover { width: 64px; height: 64px; }
+.ws-player-bar .ws-meta { width: 100%; min-width: 0; gap: 15px; }
+.ws-player-bar .ws-meta b { font-size: 22px; }
+.ws-player-bar .ws-meta small { font-size: 16px; }
+.ws-player-bar .ws-transport { position: static; grid-column: 2; gap: 26px; }
+.ws-player-bar .ws-transport button { width: 56px; height: 56px; }
+.ws-player-bar .ws-transport .ws-play { width: 62px; height: 62px; }
+.ws-player-bar .ws-like, .ws-volume { top: 50%; transform: translateY(-50%); }
 .ws-volume {
   left: 15px;
   background: var(--tile);
@@ -1165,9 +1159,11 @@
   font-size: 17px;
 }
 .ws-mini-clock .ws-sky span {
-  max-width: 110px;
+  max-width: 100%;
+  min-width: 0;
 }
 .ws-mini-clock .ws-sky strong {
+  white-space: nowrap;
   font-size: 25px;
 }
 .ws-mini-clock .ws-sky svg {
@@ -1246,15 +1242,17 @@
 .ws-canvas .ws-paper {
   border-radius: inherit;
 }
-.ws-canvas .ws-board {
-  gap: 10px;
+.ws-preview {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center;
 }
-.ws-canvas .ws-fit {
-  pointer-events: none;
-}
-.ws-canvas .ws-fit .ws-card {
-  background: var(--glass);
-}
+.ws-canvas .ws-fit { pointer-events: none; }
+.ws-frame button, .ws-frame span { transform: scale(var(--handle-scale)); }
+.ws-frame button { transform-origin: right center; }
+.ws-frame span { transform-origin: left center; }
+.ws-frame[data-selected=true] i { scale: var(--handle-scale); }
 .ws-frame,
 .ws-add {
   border-radius: 17px;
@@ -1354,7 +1352,8 @@
 }
 .ws-tabs button {
   border-radius: 18px;
-  width: 15%;
+  flex: 1;
+  min-width: 0;
   height: 100%;
   flex-direction: column;
   justify-content: center;
@@ -1436,7 +1435,7 @@
 .ws-library button > span {
   font-size: 36px;
 }
-.ws-library svg {
+.ws-library button[data-add] svg {
   width: 43px;
   height: 43px;
 }
@@ -1514,44 +1513,7 @@
 .ws-original .ws-intro {
   gap: 12px;
 }
-.ws .ws-editor .ws-clock {
-  align-items: flex-start;
-}
-.ws-editor .ws-canvas button:not(.ws-add) {
-  justify-content: initial;
-}
-.ws-editor .ws-canvas .ws-frame button {
-  justify-content: center;
-}
-.ws-editor .ws-canvas .ws-meta {
-  gap: 12px;
-}
-.ws-editor .ws-canvas .ws-transport button {
-  display: grid;
-  place-items: center;
-  justify-content: center;
-}
-.ws-editor .ws-canvas .ws-clock {
-  display: flex;
-  flex-direction: column;
-}
-.ws-editor .ws-canvas .ws-metrics {
-  display: flex;
-  align-items: flex-start;
-  gap: 0;
-}
-.ws-editor .ws-canvas .ws-kmh {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-.ws-editor .ws-canvas .ws-like {
-  display: grid;
-  justify-content: center;
-}
-.ws-editor .ws-canvas .ws-player {
-  background: var(--surface);
-}
+
 .ws-editor .ws-canvas .ws-add {
   background: rgba(var(--rgb), 0.13);
   border-color: var(--track);
@@ -1633,15 +1595,17 @@
 }
 
 .ws-mini-clock {
-  padding: 15px 21px;
-  gap: 9px;
+  padding: 14px 19px;
+  gap: 7px;
+  justify-content: space-evenly;
 }
 .ws-mini-clock .ws-place {
   font-size: 16px;
   max-width: 100%;
 }
 .ws-mini-clock .ws-sky {
-  margin-top: 2px;
+  margin-top: 0;
+  gap: 10px;
 }
 .ws .ws-mini-clock .ws-clock > span + span {
   font-size: 18px;
@@ -1675,7 +1639,7 @@
   overflow: hidden;
 }
 .ws .ws-mini-clock .ws-time {
-  font-size: 73px;
+  font-size: var(--clock-size, 73px);
 }
 .ws .ws-mini-clock .ws-clock > span + span {
   white-space: nowrap;
@@ -1730,9 +1694,7 @@
 .ws .ws-editor .ws-library .ws-sample .ws-cover {
   max-width: 36%;
 }
-.ws .ws-player-bar .ws-meta b {
-  max-width: 380px;
-}
+
 .ws .ws-panel button[data-add] {
   min-height: 112px;
 }
@@ -1768,3 +1730,37 @@
 .ws-map-empty > div:first-child { background:radial-gradient(ellipse at 70% 50%,var(--tile),transparent 75%),rgb(var(--rgb)); }
 .ws .ws-map-empty .ws-map-info {box-shadow:0 4px 12px #0001;max-width:68%}
 .ws .ws-alert > button { max-width:100%; }
+
+/* Only icon samples use fixed dimensions. Wallpapers keep the native SVG viewBox. */
+.ws-paper[data-preview=true]::after { content: none; }
+.ws-library .ws-paper svg { width: 100%; height: 100%; display: block; }
+.ws-library .ws-paper { background: rgb(var(--rgb)); }
+.ws-library small { overflow-wrap: anywhere; }
+.ws-weather-details { display: grid; gap: .45em; }
+.ws-weather-stats, .ws-weather-hours { gap: .45em; }
+.ws-dimensions { padding: 10px 14px; border-radius: 15px; background: var(--tile); }
+.ws-dimensions > div { display: grid; align-items: center; grid-template-columns: 1fr 44px 42px 44px; margin-top: 6px; }
+.ws-dimensions b { text-align: center; }
+.ws-panel .ws-dimensions button { width: 44px; height: 44px; }
+.ws-panel .ws-dimensions button:disabled { opacity: .3; }
+.ws-panel .ws-remove { margin-top: 8px; color: var(--hot); }
+.ws-panel .ws-default { font-weight: 600; }
+.ws-stock .eco-score { font-size: 46px; }
+.ws-stock .eco-leaf { width: 34px; height: 34px; }
+.ws-stock .eco-leaf svg { width: 20px; height: 20px; }
+.ws-stock .eco-stats { gap: 6px; }
+.ws-stock .eco-stats > div { padding: 6px; }
+.ws-stock .eco-stats .truncate { white-space: normal; overflow-wrap: anywhere; }
+
+/* Keep both driving scores readable. Secondary live metrics use the taller tile. */
+.ws-stock[data-density=square] .eco-stats > :nth-child(n+3) { display: none; }
+.ws-stock[data-density=square] .eco-summary { gap: 4px; }
+.ws-stock[data-density=square] .eco-body { gap: 7px; }
+.ws-stock[data-density=square] .eco-stats > div { padding: 7px; }
+.ws-stock[data-density=square] .eco-stats .truncate { font-size: 11px; line-height: 1.2; }
+.ws-stock[data-density=short] .eco-summary > div { gap: 8px; }
+.ws-stock[data-density=short] .eco-summary .font-bold { font-size: 38px; }
+.ws-stock[data-density=short] .eco-summary .truncate { font-size: 14px; }
+.ws-stock[data-density=short] .eco-summary p { font-size: 13px; }
+.ws-stock[data-density=short] .eco-summary > div > div:first-child { gap: 5px; }
+.ws-fit .ws-apps button > span { font-size: 15px; }

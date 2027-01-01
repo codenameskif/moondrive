@@ -1,7 +1,15 @@
 import { useLayoutEffect, useState } from 'react';
 import { CheckCircle2, Lock, Pencil } from 'lucide-react';
 import { t } from '../../utils/i18n';
-import { initialWorkspace, gridFor, pageFor, shapeOf, papers, type Theme } from '../../utils/workspace';
+import {
+  initialWorkspace,
+  pagesFor,
+  gridFor,
+  pageFor,
+  shapeOf,
+  papers,
+  type Theme,
+} from '../../utils/workspace';
 import { resolveWall } from '../../utils/wallpaper';
 import { useLauncherOverlay } from '../LauncherOverlayContext';
 import { FeatureHelp } from '../FeatureHelp';
@@ -70,7 +78,7 @@ export function WorkspacePicker({
         className="grid gap-2"
         style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,162px),1fr))' }}
       >
-        {s.pages.map((page) => {
+        {pagesFor(s, shape).map((page) => {
           const selected = active.id === page.id;
           const grid = gridFor(page, shape, w, h);
           const wall = resolveWall(theme, isDark, page.wall);
@@ -100,9 +108,7 @@ export function WorkspacePicker({
                 {grid ? (
                   <>
                     <Paper
-                      kind={
-                        wall === 'orbit' && !page.wall && !theme.wallpaper?.all ? papers[page.theme] : wall
-                      }
+                      kind={wall === 'orbit' && !page.wall && !theme.wallpaper?.all ? papers[page.theme] : wall}
                       preview
                     />
                     <div

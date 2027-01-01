@@ -51,10 +51,26 @@ export function initialWorkspace(): WorkspaceSettings {
 }
 export const shapeOf = (width: number, height: number): Shape =>
   height > width ? 'portrait' : width >= height * 2.12 ? 'wide' : 'landscape';
-export function pageFor(settings: WorkspaceSettings, shape: Shape) {
-  const id = settings.selected[shape] ?? settings.primary ?? (shape === 'landscape' ? 'original' : shape);
-  return settings.pages.find((p) => p.id === id) ?? settings.pages[0];
+const presets: Record<Shape, readonly Theme[]> = {
+  landscape: ['original', 'panorama', 'cockpit'],
+  portrait: ['portrait'],
+  wide: ['wide'],
+};
+export const themesFor = (shape: Shape) => presets[shape];
+export function pagesFor(settings: WorkspaceSettings, shape: Shape) {
+  return settings.pages.filter((p) => p.grids || themesFor(shape).includes(p.theme));
 }
+export function pageFor(settings: WorkspaceSettings, shape: Shape) {
+  const valid = pagesFor(settings, shape);
+  const fallback = themesFor(shape)[0];
+  return (
+    valid.find((p) => p.id === settings.selected[shape]) ??
+    valid.find((p) => p.id === settings.primary) ??
+    valid.find((p) => !p.grids && p.theme === fallback) ??
+    valid[0] ?? { id: fallback, name: labels[fallback], theme: fallback }
+  );
+}
+export const defaultStyle = { opacity: 100, radius: 20 } as const;
 export const sizes = [
   [4, 2],
   [6, 3],
@@ -128,7 +144,8 @@ export function resizeGrid(grid: Grid, cols: number, rows: number): Grid | null 
 }
 export function starter(theme: Theme, cols: number, rows: number): Grid {
   const cells: Cell[] = [];
-  const put = (widget: WidgetId, x: number, y: number, w: number, h: number) => cells.push({ widget, x, y, w, h });
+  const put = (widget: WidgetId, x: number, y: number, w: number, h: number) =>
+    cells.push({ widget, x, y, w, h });
   const mid = Math.floor(rows / 2),
     a = Math.floor(cols / 2),
     side = cols >= 6 ? 2 : 1;
@@ -170,7 +187,9 @@ export function cleanWorkspace(raw: unknown, _legacy = false): WorkspaceSettings
     const p: Page = {
       id: entry.id,
       name:
-        typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim().slice(0, 32) : labels[entry.theme],
+        typeof entry.name === 'string' && entry.name.trim()
+          ? entry.name.trim().slice(0, 32)
+          : labels[entry.theme],
       theme: entry.theme,
     };
     if (entry.wall && COCKPIT_BACKGROUNDS.includes(entry.wall)) p.wall = entry.wall;
@@ -193,7 +212,7 @@ export function cleanWorkspace(raw: unknown, _legacy = false): WorkspaceSettings
   }
   if (pages.length) out.pages = pages;
   for (const key of shapes)
-    if (out.pages.some((p) => p.id === s.selected?.[key])) out.selected[key] = s.selected![key];
+    if (pagesFor(out, key).some((p) => p.id === s.selected?.[key])) out.selected[key] = s.selected![key];
   if (out.pages.some((p) => p.id === s.primary)) out.primary = s.primary;
   return out;
 }
@@ -215,5 +234,13 @@ export function gridFor(page: Page, shape: Shape, width: number, height: number)
         cells: source.cells.map((c) => ({ ...c, x: c.y, y: c.x, w: c.h, h: c.w })),
       }
     : source;
-  return resizeGrid(grid, cols, rows) ?? resizeGrid(grid, grid.cols, grid.rows) ?? source;
+  const adapted = resizeGrid(grid, cols, rows);
+  if (adapted) return adapted;
+  // Only store dimensions understood by the backup validator, even on a dense rotation.
+  for (const [w, h] of sizes) {
+    if (w < h !== (shape === 'portrait') || w * h < source.cells.length) continue;
+    const larger = resizeGrid(grid, w, h);
+    if (larger) return larger;
+  }
+  return source;
 }

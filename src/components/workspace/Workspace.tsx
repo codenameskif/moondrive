@@ -29,6 +29,7 @@ import {
   type Props,
 } from './Widgets';
 import {
+  defaultStyle,
   gridFor,
   shapeOf,
   pageFor,
@@ -263,27 +264,51 @@ function Tile({ p, c, preview, render }: Props & { c: Cell; preview: boolean; re
     id = c.widget;
   const tiny = w < 1.34 * h,
     ratio = w / h;
+  const diagnostics = ['eco', 'maintenance', 'engine_warmup'].includes(id);
+  const column = id === 'eco' ? ratio <= 1.15 : tiny;
+  const tallEco = id === 'eco' && ratio < 0.76;
   const [mw, mh] =
-    id === 'map'
-      ? [660, 460]
-      : id === 'media' && ratio > 2
-        ? [660, 160]
-        : id === 'clock_weather' || id === 'clock'
-          ? [320, 220]
-          : id === 'speed_trip'
-            ? [340, 300]
-            : [390, 240];
+    id === 'eco'
+      ? column
+        ? [288, tallEco ? 396 : 298]
+        : [262, 178]
+      : id === 'engine_warmup'
+        ? column
+          ? [304, 260]
+          : [300, 152]
+        : id === 'maintenance'
+          ? column
+            ? [284, 238]
+            : [275, 150]
+          : id === 'apps'
+            ? [330, 228]
+            : id === 'map'
+              ? [660, 460]
+              : id === 'media' && ratio > 2
+                ? [660, 160]
+                : id === 'clock_weather' || id === 'clock'
+                  ? [320, 220]
+                  : id === 'speed_trip'
+                    ? [340, 300]
+                    : [390, 240];
   const tailored = ['media', 'clock', 'clock_weather', 'speed_trip', 'vehicle_tpms', 'apps', 'map'].includes(
     id,
   );
-  const scale = tailored ? Math.min(w / mw, h / mh) || 1 : 1;
+  const scale = tailored || diagnostics ? Math.min(w / mw, h / mh) || 1 : 1;
   const native = id.startsWith('android_');
   const node = () => {
     if (id === 'weather') return <WeatherCard p={p} width={w} height={h} />;
     if (id === 'media') return <Music p={p} layout={ratio > 2 ? 'strip' : tiny ? 'mini' : 'card'} />;
     if (id === 'clock' || id === 'clock_weather')
       return (
-        <div className="ws-card ws-mini-clock">
+        <div
+          className="ws-card ws-mini-clock"
+          style={
+            {
+              '--clock-size': Math.min(94, (w / scale) * 0.276, (h / scale) * 0.352) + 'px',
+            } as React.CSSProperties
+          }
+        >
           <Place p={p} />
           <Clock p={p} />
           {id !== 'clock' && <Weather p={p} />}
@@ -300,13 +325,20 @@ function Tile({ p, c, preview, render }: Props & { c: Cell; preview: boolean; re
           <span>{t('Виджеты и приложения Android')}</span>
         </div>
       );
-    return <div className="ws-card ws-stock">{render(id, tiny ? 'column' : 'compact')}</div>;
+    return (
+      <div className="ws-card ws-stock" data-density={tallEco ? 'full' : column ? 'square' : 'short'}>
+        {render(id, column ? 'column' : 'compact')}
+      </div>
+    );
   };
   return (
     <div
       className="ws-fit"
       ref={ref}
-      style={{ opacity: (c.opacity ?? 100) / 100, borderRadius: c.radius ?? 20 }}
+      style={{
+        opacity: (c.opacity ?? defaultStyle.opacity) / 100,
+        borderRadius: c.radius ?? defaultStyle.radius,
+      }}
     >
       {w > 0 && (
         <div
@@ -460,7 +492,17 @@ export function Workspace({
     >
       {w > 0 &&
         (editing ? (
-          <Editor key={shape} p={p} shape={shape} w={w} h={h} close={ctx.closeEditor} render={renderWidget} />
+          <Editor
+            boardWidth={base - (tall ? 38 : 118)}
+            boardHeight={height - 76 - (tall ? (bottom ? 125 : 20) : 18)}
+            key={shape}
+            p={p}
+            shape={shape}
+            w={w}
+            h={h}
+            close={ctx.closeEditor}
+            render={renderWidget}
+          />
         ) : (
           <>
             <Paper kind={wall} />
@@ -490,11 +532,7 @@ export function Workspace({
                   </div>
                 )}
                 {ctx.stopTrip && (
-                  <button
-                    className="ws-stop"
-                    aria-label={t('Остановить демо-поездку')}
-                    onClick={ctx.stopTrip}
-                  >
+                  <button className="ws-stop" aria-label={t('Остановить демо-поездку')} onClick={ctx.stopTrip}>
                     ■ {t('Стоп')}
                   </button>
                 )}

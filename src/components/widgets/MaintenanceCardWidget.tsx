@@ -171,7 +171,16 @@ export const MaintenanceCardWidget = React.memo<MaintenanceCardWidgetProps>(({
  <WidgetSizeButton size={size} onCycle={onCycleSize} />
  </div>
 
-      {isFull ? (
+      {!isFull && !nearest && !mileageReminders.length ? (
+        <button type="button" onClick={openDetails} data-widget-longpress-ignore="true"
+          className={`flex flex-col items-center justify-center flex-1 min-h-0 gap-1 rounded-2xl px-3 text-center ${tone.tile}`}>
+          <strong className="text-xl font-semibold">{t('Всё в норме')}</strong>
+          <span className={`text-sm font-semibold ${tone.accent}`}>{t('Срочных работ не требуется')}</span>
+          {isColumn && <span className="text-xs mt-2 text-zinc-600 dark:text-zinc-300">
+            {t('Интервалы обслуживания настроены без срочных напоминаний')}
+          </span>}
+        </button>
+      ) : isFull ? (
         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[minmax(260px,42%)_minmax(0,1fr)] gap-4 items-stretch">
           <button
             type="button"

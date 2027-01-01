@@ -11,17 +11,11 @@ export const ToggleCard: React.FC<{
   grouped?: boolean;
   disabled?: boolean;
 }> = ({ label, help, hint, checked, onChange, grouped = false, disabled = false }) => {
-  const toggle = (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-disabled={disabled}
-      disabled={disabled}
-      onClick={() => {
-        if (!disabled) onChange(!checked);
-      }}
-      className={`w-full min-h-[56px] flex items-center justify-between gap-4 text-left car-transition ${
+  const uid = React.useId();
+  return (
+    <div
+      data-toggle-card={grouped ? 'grouped' : 'standalone'}
+      className={`relative w-full min-h-[56px] flex items-center justify-between gap-4 text-left car-transition ${
         disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
       } ${
         grouped
@@ -32,18 +26,32 @@ export const ToggleCard: React.FC<{
       }`}
     >
       <div className="min-w-0">
-        <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{label}</div>
-        {hint && <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{hint}</div>}
+        <div className="flex items-center text-sm font-medium text-zinc-900 dark:text-zinc-100">
+          <span id={uid}>{label}</span>
+          {help && (
+            <span className="relative z-10 shrink-0 -my-2">
+              <FeatureHelp topic={help} />
+            </span>
+          )}
+        </div>
+        {hint && (
+          <div id={uid + '-hint'} className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            {hint}
+          </div>
+        )}
       </div>
-      <ToggleTrack checked={checked} disabled={disabled} />
-    </button>
-  );
-  return help ? (
-    <div className="flex items-center gap-1 min-w-0">
-      <div className="flex-1 min-w-0">{toggle}</div>
-      <FeatureHelp topic={help} />
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-labelledby={uid}
+        aria-describedby={hint ? uid + '-hint' : undefined}
+        disabled={disabled}
+        className="shrink-0 cursor-pointer before:absolute before:inset-0 before:rounded-xl"
+        onClick={() => onChange(!checked)}
+      >
+        <ToggleTrack checked={checked} disabled={disabled} />
+      </button>
     </div>
-  ) : (
-    toggle
   );
 };

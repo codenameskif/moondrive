@@ -42,12 +42,7 @@ import type { HomeViewProps as Home } from '../views/HomeView';
 import { t, getAppLocale } from '../../utils/i18n';
 import { formatSignedTemp } from '../../utils/weatherInsights';
 import { describeWmoCode } from '../../hooks/useWeather';
-import {
-  convertSpeedValue,
-  convertDistanceValue,
-  distanceUnitLabel,
-  speedUnitLabel,
-} from '../../utils/units';
+import { convertSpeedValue, convertDistanceValue, distanceUnitLabel, speedUnitLabel } from '../../utils/units';
 import { convTemp, tempUnitLabel } from '../../utils/obdDiagnostics';
 import { getTireSeverity, formatTpmsValue, tpmsUnitShort } from '../../utils/tpms';
 import { BodyContext } from '../../hooks/useBody';
@@ -58,8 +53,9 @@ import { raster } from '../../utils/wallpaper';
 import type { BackgroundStyle, DockItemId } from '../../types/launcher';
 export type Props = { p: Home };
 export function Paper({ kind, preview = false }: { kind: BackgroundStyle; preview?: boolean }) {
+  const prefix = 'paper-' + React.useId().replace(/[^a-z0-9_-]/gi, '');
   return (
-    <div className="ws-paper">
+    <div className="ws-paper" data-preview={preview}>
       {raster(kind) ? (
         <AdaptiveWall kind={kind} preview={preview}>
           {(url, _, frame) =>
@@ -78,7 +74,7 @@ export function Paper({ kind, preview = false }: { kind: BackgroundStyle; previe
           }
         </AdaptiveWall>
       ) : (
-        <LauncherBackground style={kind} preview={preview} />
+        <LauncherBackground style={kind} preview={preview} idPrefix={prefix} />
       )}
     </div>
   );
@@ -152,21 +148,21 @@ export function WeatherCard({ p, width, height }: Props & { width: number; heigh
   const temp = data?.temperatureC ?? p.telemetry.outsideTempC;
   const hourly = data?.hourly3h?.slice(0, 3) ?? [];
   const showDetails = !!data && height >= 180 && width >= 214;
-  const showHours = showDetails && height >= 275 && width >= 255 && hourly.length > 0;
+  const showHours = showDetails && height >= 254 && width >= 255 && hourly.length > 0;
   const wide = width > height * 1.95;
   const large = Math.min(
     width * (wide ? 0.205 : 0.31),
     height * (showHours ? 0.24 : showDetails ? 0.3 : 0.43),
     125,
   );
-  const font = Math.min(23, width / 13, height / 6);
+  const font = Math.min(23, width / 13, height / (showHours ? 16.6 : showDetails ? 10.6 : 6));
   const Icon = skyIcon(data?.weatherCode, data?.isDay);
   return (
     <button
       className={'ws-card ws-weather' + (wide ? ' is-wide' : '')}
       onClick={p.onOpenFullWeather}
       aria-label={t('Погода')}
-      style={{ fontSize: font, padding: Math.min(20, width * 0.05, height * 0.07) }}
+      style={{ fontSize: font, padding: Math.min(20, width * 0.05, height * 0.045) }}
     >
       {height >= 216 && (data || p.workspace?.city) && (
         <span className="ws-weather-place">
@@ -184,29 +180,31 @@ export function WeatherCard({ p, width, height }: Props & { width: number; heigh
         </span>
       </span>
       {showDetails && (
-        <span className="ws-weather-stats">
-          <span>
-            <Wind size="1.15em" />
-            {t('{} км/ч', Math.round(data.windKmh))}
+        <span className="ws-weather-details">
+          <span className="ws-weather-stats">
+            <span>
+              <Wind size="1.15em" />
+              {t('{} км/ч', Math.round(data.windKmh))}
+            </span>
+            <span>
+              <Droplets size="1.15em" />
+              {data.humidityPct}%
+            </span>
           </span>
-          <span>
-            <Droplets size="1.15em" />
-            {data.humidityPct}%
-          </span>
-        </span>
-      )}
-      {showHours && (
-        <span className="ws-weather-hours">
-          {hourly.map((hour, i) => {
-            const Glyph = skyIcon(hour.weatherCode, hour.isDay);
-            return (
-              <span key={i}>
-                <small>{hour.timeLabel}</small>
-                <Glyph size="1.25em" />
-                <b>{hour.temperatureC == null ? '—°' : formatSignedTemp(hour.temperatureC, unit)}</b>
-              </span>
-            );
-          })}
+          {showHours && (
+            <span className="ws-weather-hours">
+              {hourly.map((hour, i) => {
+                const Glyph = skyIcon(hour.weatherCode, hour.isDay);
+                return (
+                  <span key={i}>
+                    <small>{hour.timeLabel}</small>
+                    <Glyph size="1.25em" />
+                    <b>{hour.temperatureC == null ? '—°' : formatSignedTemp(hour.temperatureC, unit)}</b>
+                  </span>
+                );
+              })}
+            </span>
+          )}
         </span>
       )}
     </button>
@@ -291,16 +289,11 @@ export function Cover({ p }: Props) {
         : p.currentTrack?.coverArtUrl;
   return <span className="ws-cover">{url ? <img src={url} alt="" /> : <Disc3 />}</span>;
 }
-export function Music({
-  p,
-  layout = 'card',
-}: Props & { layout?: 'card' | 'strip' | 'bar' | 'mini' | 'tiny' }) {
+export function Music({ p, layout = 'card' }: Props & { layout?: 'card' | 'strip' | 'bar' | 'mini' | 'tiny' }) {
   const fm = p.activeSource === 'fm',
     ext = p.usingExternalMedia ? p.externalMedia : null;
   const title =
-    ext?.title ||
-    (fm ? 'FM ' + p.fmFrequency : ext?.appName || p.currentTrack?.title) ||
-    t('Треки не выбраны');
+    ext?.title || (fm ? 'FM ' + p.fmFrequency : ext?.appName || p.currentTrack?.title) || t('Треки не выбраны');
   const sub =
     ext?.artist ||
     ext?.appName ||
@@ -415,8 +408,7 @@ export function Apps({ p }: Props) {
   return (
     <div className="ws-card ws-apps">
       {items.map((id, i) => {
-        const meta =
-          id === 'contacts' ? null : getDockItemMeta(id, p.androidApps, p.layout.pinnedAndroidApps);
+        const meta = id === 'contacts' ? null : getDockItemMeta(id, p.androidApps, p.layout.pinnedAndroidApps);
         return (
           <button
             key={id}
@@ -455,9 +447,7 @@ export function stats(p: Home) {
       : (vals.recentCons ?? vals.cons);
   const fuel = v.fuelLevelPct ?? vals.fuel;
   const range =
-    fuel != null && cons != null && cons > 0
-      ? (fuel * (p.maintenanceSettings?.tankLiters ?? 55)) / cons
-      : null;
+    fuel != null && cons != null && cons > 0 ? (fuel * (p.maintenanceSettings?.tankLiters ?? 55)) / cons : null;
   const cool = v.coolantTempC ?? vals.ect;
   const dist = distanceUnitLabel(u.distanceUnit, u.speedUnit, l);
   return {
@@ -491,9 +481,7 @@ export function Metrics({
   layout = 'card',
 }: Props & { layout?: 'card' | 'cockpit' | 'portrait' | 'speed' }) {
   const { data, speed, unit } = stats(p);
-  const array = { card: [1, 2, 3, 4], portrait: [0, 1, 5], cockpit: [5, 3, 4, 1, 2], speed: [1, 6, 2] }[
-    layout
-  ];
+  const array = { card: [1, 2, 3, 4], portrait: [0, 1, 5], cockpit: [5, 3, 4, 1, 2], speed: [1, 6, 2] }[layout];
   return (
     <button className={'ws-card ws-metrics ws-metrics-' + layout} onClick={p.onOpenVehicleView}>
       {(layout === 'card' || layout === 'speed') && (
@@ -570,8 +558,7 @@ export function Vehicle({ p, full = false }: Props & { full?: boolean }) {
             <span key={key}>
               <i
                 style={{
-                  background:
-                    bar == null ? '#888' : getTireSeverity(bar) === 'normal' ? '#64daba' : '#fa6060',
+                  background: bar == null ? '#888' : getTireSeverity(bar) === 'normal' ? '#64daba' : '#fa6060',
                 }}
               />
               {bar == null ? '—' : formatTpmsValue(bar, u)}

@@ -1,3 +1,4 @@
+import { backgroundCatalog } from '../../data/backgrounds';
 import { useAndroidBindings } from '../widgets/AndroidTile';
 import React, { useState, useRef } from 'react';
 import {
@@ -9,7 +10,6 @@ import {
   Plus,
   Minus,
   Search,
-  Grid3X3,
   Palette,
   Image,
   GalleryHorizontal,
@@ -33,10 +33,10 @@ import {
   move,
   pageFor,
   papers,
-  resizeGrid,
-  sizes,
+  fits,
+  defaultStyle,
   starter,
-  themes,
+  themesFor,
   labels,
   vacant,
   type Grid,
@@ -49,7 +49,7 @@ import { HorizontalCarTpms } from '../widgets/VehicleTpmsWidget';
 
 import { CloudSun, Phone, Layers, ContactRound, Video, Play, SkipForward, SkipBack } from 'lucide-react';
 import { formatSignedTemp } from '../../utils/weatherInsights';
-import { Board } from './Workspace';
+import { Board, useBox } from './Workspace';
 import { Time, Cover, Paper, type Props } from './Widgets';
 import type { WidgetId } from '../../types/launcher';
 type Snapshot = { settings: WorkspaceSettings; page: Page; grid: Grid };
@@ -71,11 +71,15 @@ export function Editor({
   w,
   h,
   render,
+  boardWidth,
+  boardHeight,
   close,
 }: Props & {
   shape: Shape;
   w: number;
   h: number;
+  boardWidth: number;
+  boardHeight: number;
   render: React.ComponentProps<typeof Board>['render'];
   close: () => void;
 }) {
@@ -88,12 +92,14 @@ export function Editor({
     [android, tabOS] = useState(false),
     [search, query] = useState<string | null>(null),
     [notice, say] = useState('');
-  const bindings = useAndroidBindings(android || grid.cells.some(c => c.widget.startsWith('android_')));
+  const bindings = useAndroidBindings(android || grid.cells.some((c) => c.widget.startsWith('android_')));
   const slots = list.filter((a) => a.startsWith('android_'));
   const available = slots.find(
     (a) => !grid.cells.some((c) => c.widget === a) && !bindings[Number(a.slice(-1))]?.app,
   );
-  const [id, select] = useState<WidgetId>('media'),
+  const [id, select] = useState<WidgetId>(
+      () => grid.cells.find((c) => c.widget === 'media')?.widget ?? grid.cells[0]?.widget ?? 'media',
+    ),
     [point, aim] = useState([-1, -1]);
   const selected = grid.cells.find((c) => c.widget === id);
   const [pendingDelete, confirmDelete] = useState<string>();
@@ -101,8 +107,8 @@ export function Editor({
   const drag = useRef<{ x: number; y: number; dx: number; dy: number; origin: Cell; corner: string } | null>(
     null,
   );
-  const tabs = [t('Виджеты'), t('Рабочие столы'), t('Пресеты'), t('Сетка'), t('Стиль'), t('Обои')];
-  const icons = [LayoutGrid, PanelsTopLeft, GalleryHorizontal, Grid3X3, Palette, Image];
+  const tabs = [t('Виджеты'), t('Рабочие столы'), t('Пресеты'), t('Стиль'), t('Обои')];
+  const icons = [LayoutGrid, PanelsTopLeft, GalleryHorizontal, Palette, Image];
   const commit = (diff: Partial<Snapshot>) => {
     const stack = [...history.slice(0, cursor + 1), { ...history[cursor], ...diff }].slice(-60);
     set(stack);
@@ -114,12 +120,15 @@ export function Editor({
     else say(t('Нет места на сетке'));
   };
   const change = (values: Partial<Cell>) => {
-    if (selected) saveGrid(move(grid, { ...selected, ...values }));
+    if (!selected) return;
+    const next = { ...selected, ...values };
+    if (fits({ ...grid, cells: grid.cells.filter((c) => c !== selected) }, next))
+      saveGrid({ ...grid, cells: grid.cells.map((c) => (c === selected ? next : c)) });
   };
   const put = (widget: WidgetId) => {
     select(widget);
     if (grid.cells.some((c) => c.widget === widget)) {
-      panel(4);
+      panel(3);
       return;
     }
     const [x, y] = point;
@@ -199,7 +208,10 @@ export function Editor({
       onPointerMove={(e) => hint(target(e))}
       onPointerUp={(e) => {
         const end = target(e);
-        if (end) saveGrid(move(grid, end));
+        if (end) {
+          if (drag.current?.corner) change(end);
+          else saveGrid(move(grid, end));
+        }
         drag.current = null;
         hint(null);
       }}
@@ -229,7 +241,11 @@ export function Editor({
     </div>
   );
   const scale = vertical ? Math.min(w / 720, h / 1100) : Math.min(w / 1280, h / 700);
+  // Lay out content at home resolution before scaling the board into the editor.
+  const canvas = useBox();
+  const zoom = Math.max(0.01, Math.min((canvas.w - 32) / boardWidth, (canvas.h - 36) / boardHeight));
   const group = tabs[tab];
+  const backgrounds = tab === 4 ? backgroundCatalog() : [];
   return (
     <div
       className={'ws-editor ' + (vertical ? 'ws-vertical' : '')}
@@ -264,44 +280,56 @@ export function Editor({
           {t('Готово')}
         </button>
       </div>
-      <div className="ws-canvas">
+      <div className="ws-canvas" ref={canvas.ref}>
         <Paper kind={(!ctx.sharedWall && page.wall) || ctx.userWall || papers[page.theme]} />
-        <Board p={p} grid={grid} preview render={render} overlay={overlay}>
-          {Array.from({ length: grid.cols * grid.rows }, (_, n) => {
-            const x = n % grid.cols,
-              y = Math.floor(n / grid.cols);
-            if (grid.cells.some((c) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h)) return null;
-            return (
-              <button
-                key={n}
-                aria-label={t('Добавить') + ' ' + (n + 1)}
-                aria-pressed={x === point[0] && y === point[1]}
-                className="ws-add"
-                style={{ gridArea: [y + 1, x + 1].join(' / ') }}
-                onClick={() => {
-                  aim([x, y]);
-                  panel(0);
-                }}
-              >
-                <Plus />
-              </button>
-            );
-          })}
-          {ghost &&
-            ghost.x >= 0 &&
-            ghost.y >= 0 &&
-            ghost.w > 0 &&
-            ghost.h > 0 &&
-            ghost.x + ghost.w <= grid.cols &&
-            ghost.y + ghost.h <= grid.rows && (
-              <div
-                className="ws-ghost"
-                style={{
-                  gridArea: [ghost.y + 1, ghost.x + 1, 'span ' + ghost.h, 'span ' + ghost.w].join(' / '),
-                }}
-              />
-            )}
-        </Board>
+        <div
+          className="ws-preview"
+          style={
+            {
+              width: boardWidth,
+              height: boardHeight,
+              transform: 'translate(-50%,-50%) scale(' + zoom + ')',
+              '--handle-scale': Math.min(1.9, 1 / zoom),
+            } as React.CSSProperties
+          }
+        >
+          <Board p={p} grid={grid} preview render={render} overlay={overlay}>
+            {Array.from({ length: grid.cols * grid.rows }, (_, n) => {
+              const x = n % grid.cols,
+                y = Math.floor(n / grid.cols);
+              if (grid.cells.some((c) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h)) return null;
+              return (
+                <button
+                  key={n}
+                  aria-label={t('Добавить') + ' ' + (n + 1)}
+                  aria-pressed={x === point[0] && y === point[1]}
+                  className="ws-add"
+                  style={{ gridArea: [y + 1, x + 1].join(' / ') }}
+                  onClick={() => {
+                    aim([x, y]);
+                    panel(0);
+                  }}
+                >
+                  <Plus />
+                </button>
+              );
+            })}
+            {ghost &&
+              ghost.x >= 0 &&
+              ghost.y >= 0 &&
+              ghost.w > 0 &&
+              ghost.h > 0 &&
+              ghost.x + ghost.w <= grid.cols &&
+              ghost.y + ghost.h <= grid.rows && (
+                <div
+                  className="ws-ghost"
+                  style={{
+                    gridArea: [ghost.y + 1, ghost.x + 1, 'span ' + ghost.h, 'span ' + ghost.w].join(' / '),
+                  }}
+                />
+              )}
+          </Board>
+        </div>
       </div>
       <div className="ws-tabs">
         {tabs.map((name, n) => {
@@ -369,8 +397,7 @@ export function Editor({
                 const info = bindings[number];
                 const placed = grid.cells.some((c) => c.widget === a);
                 if (!info?.app && !placed && available !== a) return null;
-                const title =
-                  info?.label || (placed ? t('Выбрать на рабочем столе') : t('Добавить карточку'));
+                const title = info?.label || (placed ? t('Выбрать на рабочем столе') : t('Добавить карточку'));
                 const Icon = info?.app ? (info.bound ? Puzzle : AppWindow) : placed ? LayoutGrid : Plus;
                 if (search && !title.toLowerCase().includes(search.toLowerCase())) return null;
                 return (
@@ -491,10 +518,7 @@ export function Editor({
               >
                 {t('Основной стол')}
               </button>
-              <button
-                onClick={() => commit({ settings: { ...s, locked: !s.locked } })}
-                aria-pressed={s.locked}
-              >
+              <button onClick={() => commit({ settings: { ...s, locked: !s.locked } })} aria-pressed={s.locked}>
                 {t('Заблокировать сетку')}
               </button>
               <button
@@ -530,7 +554,7 @@ export function Editor({
             </>
           )}
           {tab === 2 &&
-            themes.map((theme) => (
+            themesFor(shape).map((theme) => (
               <button
                 key={theme}
                 aria-pressed={theme === page.theme}
@@ -545,51 +569,86 @@ export function Editor({
               </button>
             ))}
           {tab === 3 &&
-            sizes.map(([x, y]) => (
-              <button
-                key={x + 'x' + y}
-                aria-pressed={x === grid.cols && y === grid.rows}
-                onClick={() => saveGrid(resizeGrid(grid, x, y))}
-              >
-                {x} × {y}
-              </button>
-            ))}
-          {tab === 4 &&
             (selected ? (
               <>
-                <b>{id.startsWith('android_') ? bindings[Number(id.slice(-1))]?.label || t('Карточка {}',id.slice(-1)) : t(WIDGET_CATALOG[id].title)}</b>
-                {(['w', 'h', 'opacity', 'radius'] as const).map((k, i) => (
-                  <label key={k}>
-                    {[t('Ширина'), t('Высота'), t('Непрозрачность'), t('Скругление')][i]} ·{' '}
-                    {selected[k] ?? (i === 2 ? 100 : 20)}
-                    <input
-                      type="range"
-                      min={[1, 1, 30, 0][i]}
-                      max={[grid.cols - selected.x, grid.rows - selected.y, 100, 36][i]}
-                      value={selected[k] ?? (i === 2 ? 100 : 20)}
-                      onChange={(e) => change({ [k]: +e.target.value })}
-                    />
-                  </label>
-                ))}
-                <button onClick={() => remove(id)}>{t('Удалить')}</button>
+                <b>
+                  {id.startsWith('android_')
+                    ? bindings[Number(id.slice(-1))]?.label || t('Карточка {}', id.slice(-1))
+                    : t(WIDGET_CATALOG[id].title)}
+                </b>
+                <div className="ws-dimensions">
+                  <strong>
+                    {t('Размер')} · {selected.w} × {selected.h}
+                  </strong>
+                  {(['w', 'h'] as const).map((k) => {
+                    const label = k === 'w' ? t('Ширина') : t('Высота');
+                    const step = (delta: number) => {
+                      const value = selected[k] + delta;
+                      const valid = fits(
+                        { ...grid, cells: grid.cells.filter((c) => c !== selected) },
+                        { ...selected, [k]: value },
+                      );
+                      return (
+                        <button
+                          disabled={!valid}
+                          aria-label={label + (delta < 0 ? ' −' : ' +')}
+                          onClick={() => change({ [k]: value })}
+                        >
+                          {delta < 0 ? <Minus /> : <Plus />}
+                        </button>
+                      );
+                    };
+                    return (
+                      <div key={k}>
+                        <span>{label}</span>
+                        {step(-1)}
+                        <b>{selected[k]}</b>
+                        {step(1)}
+                      </div>
+                    );
+                  })}
+                </div>
+                {(['opacity', 'radius'] as const).map((k) => {
+                  const value = selected[k] ?? defaultStyle[k];
+                  const alpha = k === 'opacity';
+                  return (
+                    <label key={k}>
+                      {alpha ? t('Непрозрачность') : t('Скругление')} · {value}
+                      {alpha ? '%' : ' px'}
+                      <input
+                        type="range"
+                        min={alpha ? 30 : 0}
+                        max={alpha ? 100 : 36}
+                        value={value}
+                        onChange={(e) => change({ [k]: +e.target.value })}
+                      />
+                    </label>
+                  );
+                })}
+                <button className="ws-default" onClick={() => change(defaultStyle)}>
+                  {t('По умолчанию')}
+                </button>
+                <button className="ws-remove" onClick={() => remove(id)}>
+                  {t('Удалить')}
+                </button>
               </>
             ) : (
               t('Выберите виджет')
             ))}
-          {tab === 5 && (
+          {tab === 4 && (
             <div className="ws-library">
               {COCKPIT_BACKGROUNDS.map((wall) => (
                 <button
                   key={wall}
-                  aria-pressed={
-                    wall === ((!ctx.sharedWall && page.wall) || ctx.userWall || papers[page.theme])
-                  }
+                  aria-pressed={wall === ((!ctx.sharedWall && page.wall) || ctx.userWall || papers[page.theme])}
                   onClick={() => commit({ page: { ...page, wall } })}
                 >
                   <span>
                     <Paper kind={wall} preview />
                   </span>
-                  <small>{wall}</small>
+                  <small>
+                    {backgrounds.find((bg) => bg.id === wall)?.title ?? t('Моё фото') + ' ' + wall.slice(-1)}
+                  </small>
                 </button>
               ))}
             </div>
@@ -597,7 +656,7 @@ export function Editor({
         </section>
         {notice && <span role="status">{notice}</span>}
         {!tab && (
-          <button className="ws-config" onClick={() => panel(4)}>
+          <button className="ws-config" onClick={() => panel(3)}>
             <SlidersHorizontal size={20} />
             {t('Настроить виджет')}
           </button>
@@ -610,12 +669,7 @@ export function Editor({
 // A catalog symbol, independent of GPS and network. The board owns the only live map.
 function MapSample() {
   return (
-    <svg
-      aria-hidden="true"
-      className="ws-sample-map"
-      viewBox="0 0 170 90"
-      preserveAspectRatio="xMidYMid slice"
-    >
+    <svg aria-hidden="true" className="ws-sample-map" viewBox="0 0 170 90" preserveAspectRatio="xMidYMid slice">
       <path fill="#dae5ea" d="M0 0h170v90H0z" />
       <path fill="#b3debf" d="M0 0h46l-7 31L0 39zM118 64l52-8v34h-46z" />
       <path fill="none" stroke="#8bcbea" strokeWidth="14" d="M126 -6Q95 26 130 45T149 99" />
