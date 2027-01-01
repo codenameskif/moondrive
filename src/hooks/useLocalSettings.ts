@@ -1,5 +1,6 @@
 import {resetPreferences} from '../utils/settingsReset'
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getNativeBridge } from '../utils/nativeBridge';
 import { DEFAULT_SETTINGS } from '../data/defaults';
 import type { LauncherSettings } from '../types/launcher';
 import {
@@ -42,6 +43,11 @@ function loadLocalSettings(): LauncherSettings {
       REPLACE_CABIN_WITH_COOLANT_MIGRATED_KEY,
     ]) {
       if (!localStorage.getItem(key)) safeLocalStorageSet(key, '1', 'MIGRATION_FLAG_SAVE_ERROR');
+    }
+    // An untouched software dimmer must be transparent. Preserve saved levels
+    // (including 70%) and let Android own initial hardware/window brightness.
+    if (source === 'default' && typeof getNativeBridge()?.setBrightness !== 'function') {
+      return { ...settings, audioSettings: { ...settings.audioSettings, brightness: 100 } };
     }
     return settings;
   } catch (err) {

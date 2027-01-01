@@ -153,3 +153,31 @@ describe('2.4.0 appearance rollback', () => {
     if (parsed.ok) verify(parsed.settings);
   });
 });
+
+describe('initial brightness', () => {
+  it('starts without a dim layer on a fresh software-only display', () => {
+    const { result, unmount } = renderHook(useLocalSettings);
+    expect(result.current.settings.audioSettings.brightness).toBe(100);
+    unmount();
+  });
+  it.each([17, 70, 96])('preserves a saved brightness of %i', brightness => {
+    localStorage.setItem('moondrive_launcher_profile_v1', JSON.stringify({
+      ...DEFAULT_SETTINGS, audioSettings: { ...DEFAULT_SETTINGS.audioSettings, brightness },
+    }));
+    const { result, unmount } = renderHook(useLocalSettings);
+    expect(result.current.settings.audioSettings.brightness).toBe(brightness);
+    unmount();
+  });
+  it('lets a native window handle brightness without forcing maximum brightness', () => {
+    const prev = window.MoonDriveBridge;
+    try {
+      Object.defineProperty(window, 'MoonDriveBridge', { configurable: true, writable: true,
+        value: { setBrightness: () => '{}' } });
+      const { result, unmount } = renderHook(useLocalSettings);
+      expect(result.current.settings.audioSettings.brightness).toBe(DEFAULT_SETTINGS.audioSettings.brightness);
+      unmount();
+    } finally {
+      window.MoonDriveBridge = prev;
+    }
+  });
+});

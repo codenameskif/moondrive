@@ -117,13 +117,20 @@ function Dial({ p, rpm = false }: Props & { rpm?: boolean }) {
     return { x: 192 + Math.sin(a) * r, y: 192 - Math.cos(a) * r };
   };
   const path =
-    'M' + point(0, 166).x + ' ' + point(0, 166).y + ' A166 166 0 1 1 ' + point(40, 166).x + ' ' + point(40, 166).y;
+    'M' +
+    point(0, 166).x +
+    ' ' +
+    point(0, 166).y +
+    ' A166 166 0 1 1 ' +
+    point(40, 166).x +
+    ' ' +
+    point(40, 166).y;
   const tint = rpm ? 'var(--hot)' : '#63d6ff';
   const gear = p.obdState?.values.gear;
   return (
     <button className={'ws-dial ' + (rpm ? 'ws-rpm' : '')} onClick={p.onOpenVehicleView}>
       <svg viewBox="0 0 384 384" width="100%" height="100%">
-        <path d={path} stroke="var(--track)" strokeWidth="7" fill="none" />
+        <path d={path} stroke="var(--dial-track)" strokeWidth="7" fill="none" />
         {val != null && (
           <>
             <path
@@ -143,15 +150,15 @@ function Dial({ p, rpm = false }: Props & { rpm?: boolean }) {
             b = point(i, i % 5 ? 148 : 141),
             pos = point(i, 123);
           return (
-            <g key={i} fill={rpm && i >= 33 ? tint : 'var(--muted)'}>
+            <g key={i} fill={rpm && i >= 33 ? tint : 'var(--ink)'}>
               <line
                 x1={a.x}
                 y1={a.y}
                 x2={b.x}
                 y2={b.y}
-                stroke="currentColor"
-                opacity={i % 5 ? 0.48 : 0.9}
-                strokeWidth={i % 5 ? 1 : 2}
+                stroke={rpm && i >= 33 ? tint : 'currentColor'}
+                opacity={i % 5 ? 0.72 : 1}
+                strokeWidth={i % 5 ? 1.4 : 2.6}
               />
               {i % 5 === 0 && (
                 <text x={pos.x} y={pos.y + 6} textAnchor="middle">
@@ -280,14 +287,23 @@ function Tile({ p, c, preview, render }: Props & { c: Cell; preview: boolean; re
     return <div className="ws-card ws-stock">{render(id, tiny ? 'column' : 'compact')}</div>;
   };
   return (
-    <div className="ws-fit" ref={ref} style={{ opacity: (c.opacity ?? 100) / 100, borderRadius: c.radius ?? 20 }}>
+    <div
+      className="ws-fit"
+      ref={ref}
+      style={{ opacity: (c.opacity ?? 100) / 100, borderRadius: c.radius ?? 20 }}
+    >
       {w > 0 && (
         <div
           inert={preview}
           style={
             native && !preview
               ? { width: '100%', height: '100%' }
-              : { transform: 'scale(' + scale + ')', transformOrigin: '0 0', width: w / scale, height: h / scale }
+              : {
+                  transform: 'scale(' + scale + ')',
+                  transformOrigin: '0 0',
+                  width: w / scale,
+                  height: h / scale,
+                }
           }
         >
           {node()}
@@ -410,7 +426,15 @@ export function Workspace({
     <div ref={ref} data-workspace={theme} className={'ws ' + (!p.isDark ? 'ws-day' : '')}>
       {w > 0 &&
         (editing ? (
-          <Editor key={shape} p={p} shape={shape} w={w} h={h} close={() => edit(false)} render={renderWidget} />
+          <Editor
+            key={shape}
+            p={p}
+            shape={shape}
+            w={w}
+            h={h}
+            close={() => edit(false)}
+            render={renderWidget}
+          />
         ) : (
           <>
             <Paper kind={wall} />
@@ -511,7 +535,12 @@ export function Workspace({
                     </button>
                   </div>
                   {s.pages.map((a) => (
-                    <button key={a.id} data-page={a.id} aria-pressed={a === page} onClick={() => select(a.id)}>
+                    <button
+                      key={a.id}
+                      data-page={a.id}
+                      aria-pressed={a === page}
+                      onClick={() => select(a.id)}
+                    >
                       {a.name}
                     </button>
                   ))}

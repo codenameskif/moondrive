@@ -1,7 +1,7 @@
 {
   "name": "moondrive",
   "private": true,
-  "version": "3.0.0",
+  "version": "3.0.1",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
@@ -12,7 +12,8 @@
     "lint": "tsc --noEmit",
     "test": "npm run check:appearance && vitest run --testTimeout=20000",
     "check:i18n": "node scripts/i18n-check.mjs",
-    "check:responsive": "python3 scripts/check-responsive.py",
+    "check:visual": "python3 scripts/check-visual.py",
+    "check:responsive": "npm run check:visual && python3 scripts/check-responsive.py",
     "check:automotive": "python3 scripts/check-automotive.py",
     "check:appearance": "node scripts/check-appearance.mjs",
     "check:settings": "vitest run --maxWorkers=1 --testTimeout=20000 src/utils/settingsRoad.test.ts src/hooks/roadControl.test.tsx src/components/views/SettingsView.test.tsx src/components/views/settings/BackupUiFlow.test.tsx"

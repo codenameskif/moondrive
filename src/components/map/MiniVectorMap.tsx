@@ -1,3 +1,4 @@
+import { workspaceMapStyle, addWorkspaceBadges } from './workspaceMap';
 import { fitVisibleBounds } from './fitVisibleBounds';
 import React, { useEffect, useRef, useState } from 'react';
 import { LngLatBounds, Map as MapLibreMap, Marker, type GeoJSONSource } from 'maplibre-gl';
@@ -190,7 +191,7 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': '#0f172a',
-          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 9.5, 12, 14, 16, 19.5],
+          'line-width': workspace ? ['interpolate', ['exponential', 1.3], ['zoom'], 8, 11, 12, 17, 16, 23] : ['interpolate', ['exponential', 1.3], ['zoom'], 8, 9.5, 12, 14, 16, 19.5],
           'line-blur': 6,
           'line-opacity': isDashed ? 0.16 : dark ? 0.5 : 0.28,
         },
@@ -202,7 +203,7 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': workspace?'#26dafa':dark ? '#60a5fa' : '#2563eb',
-          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 8.8, 12, 13.5, 16, 18.5],
+          'line-width': workspace ? ['interpolate', ['exponential', 1.3], ['zoom'], 8, 10, 12, 16, 16, 22] : ['interpolate', ['exponential', 1.3], ['zoom'], 8, 8.8, 12, 13.5, 16, 18.5],
           'line-blur': 4.5,
           'line-opacity': isDashed ? 0.14 : dark ? 0.46 : 0.24,
         },
@@ -214,7 +215,7 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': workspace?'#04c0e6':dark ? '#0a2159' : '#1e3a8a',
-          'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 8, 6.4, 12, 9.6, 16, 13.2],
+          'line-width': workspace ? ['interpolate', ['exponential', 1.3], ['zoom'], 8, 8, 12, 12, 16, 16] : ['interpolate', ['exponential', 1.3], ['zoom'], 8, 6.4, 12, 9.6, 16, 13.2],
           'line-opacity': isDashed ? 0.48 : 0.96,
         },
       });
@@ -225,7 +226,7 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': workspace?'#ecffff':dark ? '#3b82f6' : '#2563eb',
-          'line-width': workspace ? 3.5 : ['interpolate', ['exponential', 1.3], ['zoom'], 8, 4.0, 12, 6.2, 16, 8.8],
+          'line-width': workspace ? ['interpolate', ['linear'], ['zoom'], 8, 2.5, 15, 4.5, 19, 5.5] : ['interpolate', ['exponential', 1.3], ['zoom'], 8, 4.0, 12, 6.2, 16, 8.8],
           ...(isDashed ? { 'line-dasharray': [2, 1.5] } : {}),
         },
       });
@@ -382,7 +383,7 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
       ensureOfflineMapProtocols();
       map = new MapLibreMap({
         container: el,
-        style: buildOpenFreeMapStyle(isDarkRef.current ? 'dark' : 'light'),
+        style: workspace ? workspaceMapStyle(isDarkRef.current) : buildOpenFreeMapStyle(isDarkRef.current ? 'dark' : 'light'),
         center: [lon, lat],
         zoom,
         pitch: 0,
@@ -404,7 +405,8 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
 
     const onStyleLoad = () => {
       styleReadyRef.current = true;
-      applyVectorThemeColors(map, isDarkRef.current ? 'dark' : 'light');
+      applyVectorThemeColors(map, isDarkRef.current ? 'dark' : 'light', workspace);
+      if (workspace) addWorkspaceBadges(map);
       if (map.getLayer('buildings-3d')) {
         map.setPaintProperty('buildings-3d', 'fill-extrusion-height', 0);
         map.setPaintProperty('buildings-3d', 'fill-extrusion-base', 0);
@@ -444,7 +446,7 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReadyRef.current) return;
-    applyVectorThemeColors(map, isDark ? 'dark' : 'light');
+    applyVectorThemeColors(map, isDark ? 'dark' : 'light', workspace);
     syncRouteOverlay(map);
     syncTrack(map, trackPointsRef.current, isDark);
     // eslint-disable-next-line react-hooks/exhaustive-deps

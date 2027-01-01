@@ -1912,8 +1912,8 @@ function MoonDriveAppShell() {
             suppressForPhoneScreen={activeScreen === 'phone' && drivingScreenMode === 'closed'}
           />
 
-          {/* Software Brightness Dimmer Overlay (active whenever global Settings.System brightness is unavailable) */}
-          {!capabilities.canSetBrightness && (
+          {/* The Android bridge can dim its own window even without WRITE_SETTINGS. Never dim it twice. */}
+          {!capabilities.canSetBrightness && typeof getNativeBridge()?.setBrightness !== 'function' && (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 bg-black z-[90] transition-opacity duration-500 ease-out"

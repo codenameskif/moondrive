@@ -314,30 +314,28 @@ def check_workspace(page, width, height):
     """Exercise the production home before running the legacy Vision matrix."""
     root=page.locator("[data-workspace]")
     expect(root.locator(".ws-row")).to_be_visible(timeout=15000)
-    def settle():
-        # Reduced motion keeps 0.01ms transitions on every element, so right after a
-        # preset switch some boxes still report the previous layout for a frame.
-        root.evaluate("""async root => {
-          const frame = () => new Promise(requestAnimationFrame);
-          const snap = () => JSON.stringify([...root.querySelectorAll('.ws-stage,[data-vision-dock],.ws-row,.ws-row > *')]
-            .map(e => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; }));
-          let last = snap(), same = 0;
-          for (let i = 0; i < 120 && same < 3; i++) {
-            await frame();
-            const next = snap();
-            same = next === last ? same + 1 : 0;
-            last = next;
-          }
+    def bounds(preset=None):
+        # A portrait stage and a landscape stage have different origins and scales.
+        # Read every DOMRect in one frame. Never combine two layouts or retry a failure.
+        state=root.evaluate("""async root=>{
+          await document.fonts.ready;
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          const box=e=>{
+            if (!e || getComputedStyle(e).visibility !== 'visible') throw Error("Hidden Workspace element");
+            const {x,y,width,height}=e.getBoundingClientRect();
+            if(!(width>0 && height>0)) throw Error("Empty Workspace element: "+e.className);
+            return {x,y,width,height};
+          };
+          const row=root.querySelector('.ws-row');
+          return {preset:root.dataset.workspace,box:box(root),dock:box(root.querySelector('[data-vision-dock]')),
+            row:box(row),cards:Array.from(row.children,box)};
         }""")
-    def bounds():
-        settle()
-        box=rect(root)
-        dock=rect(root.locator("[data-vision-dock]"))
+        if preset: assert state["preset"]==preset, state
+        box,dock,row,cards=(state[k] for k in ("box","dock","row","cards"))
+        assert cards, state
         inside(dock,box,"workspace dock")
-        row=rect(root.locator(".ws-row"))
         inside(row,box,"workspace cards")
-        separate(row,dock,"workspace/dock")
-        cards=[rect(x) for x in root.locator(".ws-row > *").all()]
+        separate(row,dock,"workspace/dock "+state["preset"])
         for i,card in enumerate(cards):
             inside(card,row,"workspace card")
             for other in cards[:i]: separate(card,other,"workspace cards")
@@ -347,11 +345,10 @@ def check_workspace(page, width, height):
         root.locator(".ws-pages").click()
         root.locator(f'[data-page="{preset}"]').click()
         expect(root).to_have_attribute("data-workspace",preset)
-        bounds()
+        bounds(preset)
         if preset in ("wide","panorama","portrait"):
             expect(root.locator(".ws-map")).to_be_visible()
             separate(rect(root.locator(".ws-tools")),rect(root.locator(".ws-eta")),"route/tools")
-    page.evaluate("window.__responsiveGpsSpeedMps=0")
     root.locator(".ws-pages").click()
     expect(root.locator(".ws-edit")).to_be_enabled(timeout=12000)
     root.locator(".ws-edit").click()
@@ -366,6 +363,15 @@ def check_workspace(page, width, height):
     page.reload(wait_until="networkidle")
     expect(root.locator('[data-widget="weather"]')).to_be_visible()
     assert root.locator(".ws-tile").count()==4
+    bounds("custom")
+    # Exercise the movement lock explicitly, outside the preset switch sequence.
+    root.locator(".ws-pages").click()
+    root.locator(".ws-edit").click()
+    expect(canvas).to_be_visible()
+    page.evaluate("window.__responsiveGpsSpeedMps=2")
+    expect(canvas).to_have_count(0,timeout=16000)
+    expect(root).to_have_attribute("data-workspace","custom")
+    bounds("custom")
     print("PASS Workspace presets + editor + reload",flush=True)
 
 def profile_context(browser, base, language, theme, width, height):
@@ -374,7 +380,8 @@ def profile_context(browser, base, language, theme, width, height):
     ctx.route("**/*",lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
     ctx.add_init_script("""localStorage.setItem('moondrive_first_run_setup_done_v1','1');
       window.MoonDriveBridge = {getInstalledApps:()=>JSON.stringify("""+json.dumps(APPS,ensure_ascii=False)+""")};
-      window.__responsiveGpsSpeedMps = 2;
+      // Open the editor while stationary. A first moving fix can close an open picker.
+      window.__responsiveGpsSpeedMps = sessionStorage.getItem('testDriving') ? 2 : 0;
       Object.defineProperty(navigator,'geolocation',{value:{
         watchPosition(cb){const sample=()=>cb({coords:{latitude:55.75,longitude:37.620,heading:90,speed:window.__responsiveGpsSpeedMps,accuracy:4,altitude:null},timestamp:Date.now()});setTimeout(sample,100);return setInterval(sample,4000);},
         clearWatch(id){clearInterval(id);}, getCurrentPosition(cb){cb({coords:{latitude:55.75,longitude:37.620,heading:90,speed:window.__responsiveGpsSpeedMps,accuracy:4},timestamp:Date.now()});}
@@ -390,6 +397,7 @@ def profile_context(browser, base, language, theme, width, height):
     expect(page.locator("[data-workspace]")).to_be_visible(timeout=15000)
     profile=page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",PROFILE_KEY)
     check_workspace(page,width,height)
+    page.evaluate("sessionStorage.setItem('testDriving','1')")
     profile["workspace"]["enabled"]=False
     profile["themeSettings"].update(mode=theme,backgroundStyle="kitsune",reduceMotion=True)
     profile["systemSettings"].update(language=language,autoCheckUpdates=False)

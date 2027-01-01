@@ -40,7 +40,12 @@ import type { HomeViewProps as Home } from '../views/HomeView';
 import { t, getAppLocale } from '../../utils/i18n';
 import { formatSignedTemp } from '../../utils/weatherInsights';
 import { describeWmoCode } from '../../hooks/useWeather';
-import { convertSpeedValue, convertDistanceValue, distanceUnitLabel, speedUnitLabel } from '../../utils/units';
+import {
+  convertSpeedValue,
+  convertDistanceValue,
+  distanceUnitLabel,
+  speedUnitLabel,
+} from '../../utils/units';
 import { convTemp, tempUnitLabel } from '../../utils/obdDiagnostics';
 import { getTireSeverity, formatTpmsValue, tpmsUnitShort } from '../../utils/tpms';
 import { BodyContext } from '../../hooks/useBody';
@@ -171,7 +176,11 @@ export function Clock({ p }: Props) {
     <button className="ws-clock" onClick={p.onOpenCalendar}>
       <Time p={p} />
       <span>
-        {p.now.toLocaleDateString(getAppLocale(p.language), { weekday: 'long', day: 'numeric', month: 'long' })}
+        {p.now.toLocaleDateString(getAppLocale(p.language), {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+        })}
       </span>
     </button>
   );
@@ -212,11 +221,16 @@ export function Cover({ p }: Props) {
         : p.currentTrack?.coverArtUrl;
   return <span className="ws-cover">{url ? <img src={url} alt="" /> : <Disc3 />}</span>;
 }
-export function Music({ p, layout = 'card' }: Props & { layout?: 'card' | 'strip' | 'bar' | 'mini' | 'tiny' }) {
+export function Music({
+  p,
+  layout = 'card',
+}: Props & { layout?: 'card' | 'strip' | 'bar' | 'mini' | 'tiny' }) {
   const fm = p.activeSource === 'fm',
     ext = p.usingExternalMedia ? p.externalMedia : null;
   const title =
-    ext?.title || (fm ? 'FM ' + p.fmFrequency : ext?.appName || p.currentTrack?.title) || t('Треки не выбраны');
+    ext?.title ||
+    (fm ? 'FM ' + p.fmFrequency : ext?.appName || p.currentTrack?.title) ||
+    t('Треки не выбраны');
   const sub =
     ext?.artist ||
     ext?.appName ||
@@ -260,7 +274,12 @@ export function Music({ p, layout = 'card' }: Props & { layout?: 'card' | 'strip
         </span>
       </button>
       {layout !== 'strip' && layout !== 'tiny' && (
-        <button aria-label={t('Избранное')} className="ws-like" onClick={p.onToggleLike} aria-pressed={p.isLiked}>
+        <button
+          aria-label={t('Избранное')}
+          className="ws-like"
+          onClick={p.onToggleLike}
+          aria-pressed={p.isLiked}
+        >
           <Heart fill={p.isLiked ? 'currentColor' : 'none'} />
         </button>
       )}
@@ -326,7 +345,8 @@ export function Apps({ p }: Props) {
   return (
     <div className="ws-card ws-apps">
       {items.map((id, i) => {
-        const meta = id === 'contacts' ? null : getDockItemMeta(id, p.androidApps, p.layout.pinnedAndroidApps);
+        const meta =
+          id === 'contacts' ? null : getDockItemMeta(id, p.androidApps, p.layout.pinnedAndroidApps);
         return (
           <button
             key={id}
@@ -365,7 +385,9 @@ export function stats(p: Home) {
       : (vals.recentCons ?? vals.cons);
   const fuel = v.fuelLevelPct ?? vals.fuel;
   const range =
-    fuel != null && cons != null && cons > 0 ? (fuel * (p.maintenanceSettings?.tankLiters ?? 55)) / cons : null;
+    fuel != null && cons != null && cons > 0
+      ? (fuel * (p.maintenanceSettings?.tankLiters ?? 55)) / cons
+      : null;
   const cool = v.coolantTempC ?? vals.ect;
   const dist = distanceUnitLabel(u.distanceUnit, u.speedUnit, l);
   return {
@@ -394,9 +416,14 @@ export function SpeedLimit({ p }: Props) {
   const limit = stats(p).limit;
   return limit != null && limit > 0 ? <span className="ws-limit">{limit}</span> : null;
 }
-export function Metrics({ p, layout = 'card' }: Props & { layout?: 'card' | 'cockpit' | 'portrait' | 'speed' }) {
+export function Metrics({
+  p,
+  layout = 'card',
+}: Props & { layout?: 'card' | 'cockpit' | 'portrait' | 'speed' }) {
   const { data, speed, unit } = stats(p);
-  const array = { card: [1, 2, 3, 4], portrait: [0, 1, 5], cockpit: [5, 3, 4, 1, 2], speed: [1, 6, 2] }[layout];
+  const array = { card: [1, 2, 3, 4], portrait: [0, 1, 5], cockpit: [5, 3, 4, 1, 2], speed: [1, 6, 2] }[
+    layout
+  ];
   return (
     <button className={'ws-card ws-metrics ws-metrics-' + layout} onClick={p.onOpenVehicleView}>
       {(layout === 'card' || layout === 'speed') && (
@@ -452,7 +479,10 @@ export function Vehicle({ p, full = false }: Props & { full?: boolean }) {
           </>
         )}
         <small>
-          {tpmsUnitShort(u)} / {tempUnitLabel(tu)}
+          {full && t('Давление') + ', '}
+          {tpmsUnitShort(u)}
+          {full ? ' · ' + t('Температура') + ', ' : ' / '}
+          {tempUnitLabel(tu)}
         </small>
       </span>
       <div className="ws-auto">
@@ -470,7 +500,8 @@ export function Vehicle({ p, full = false }: Props & { full?: boolean }) {
             <span key={key}>
               <i
                 style={{
-                  background: bar == null ? '#888' : getTireSeverity(bar) === 'normal' ? '#64daba' : '#fa6060',
+                  background:
+                    bar == null ? '#888' : getTireSeverity(bar) === 'normal' ? '#64daba' : '#fa6060',
                 }}
               />
               {bar == null ? '—' : formatTpmsValue(bar, u)}
@@ -480,16 +511,20 @@ export function Vehicle({ p, full = false }: Props & { full?: boolean }) {
         })}
       </span>
       <span className="ws-lock">
-        {locked && !open ? <LockKeyhole /> : <LockKeyholeOpen />}
-        {open
-          ? t('Дверь открыта')
-          : locked == null
-            ? t('Замки: нет данных')
-            : locked
-              ? t('Замки закрыты')
-              : t('Замки открыты')}
-        <Lightbulb />
-        {lamp == null ? t('Свет: нет данных') : lamp ? t('Свет включён') : t('Свет выключен')}
+        <span>
+          {locked && !open ? <LockKeyhole /> : <LockKeyholeOpen />}
+          {open
+            ? t('Дверь открыта')
+            : locked == null
+              ? t('Замки: нет данных')
+              : locked
+                ? t('Замки закрыты')
+                : t('Замки открыты')}
+        </span>
+        <span>
+          <Lightbulb />
+          {lamp == null ? t('Свет: нет данных') : lamp ? t('Свет включён') : t('Свет выключен')}
+        </span>
       </span>
     </button>
   );

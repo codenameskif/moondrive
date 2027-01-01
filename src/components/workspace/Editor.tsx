@@ -45,7 +45,7 @@ import {
   type WorkspaceSettings,
 } from '../../utils/workspace';
 import { HorizontalCarTpms } from '../widgets/VehicleTpmsWidget';
-import { MapWidget } from '../widgets/MapWidget';
+
 import { CloudSun, Phone, Layers, ContactRound, Video, Play, SkipForward, SkipBack } from 'lucide-react';
 import { formatSignedTemp } from '../../utils/weatherInsights';
 import { Board } from './Workspace';
@@ -92,7 +92,9 @@ export function Editor({
   const selected = grid.cells.find((c) => c.widget === id);
   const [pendingDelete, confirmDelete] = useState<string>();
   const [ghost, hint] = useState<Cell | null>(null);
-  const drag = useRef<{ x: number; y: number; dx: number; dy: number; origin: Cell; corner: string } | null>(null);
+  const drag = useRef<{ x: number; y: number; dx: number; dy: number; origin: Cell; corner: string } | null>(
+    null,
+  );
   const tabs = [t('Виджеты'), t('Рабочие столы'), t('Пресеты'), t('Сетка'), t('Стиль'), t('Обои')];
   const icons = [LayoutGrid, PanelsTopLeft, GalleryHorizontal, Grid3X3, Palette, Image];
   const commit = (diff: Partial<Snapshot>) => {
@@ -181,7 +183,8 @@ export function Editor({
       h: c.h + (top ? -dy : dy),
     };
   }
-  const remove = (widget: WidgetId) => saveGrid({ ...grid, cells: grid.cells.filter((c) => c.widget !== widget) });
+  const remove = (widget: WidgetId) =>
+    saveGrid({ ...grid, cells: grid.cells.filter((c) => c.widget !== widget) });
   const overlay = (c: Cell) => (
     <div
       className="ws-frame"
@@ -287,7 +290,9 @@ export function Editor({
             ghost.y + ghost.h <= grid.rows && (
               <div
                 className="ws-ghost"
-                style={{ gridArea: [ghost.y + 1, ghost.x + 1, 'span ' + ghost.h, 'span ' + ghost.w].join(' / ') }}
+                style={{
+                  gridArea: [ghost.y + 1, ghost.x + 1, 'span ' + ghost.h, 'span ' + ghost.w].join(' / '),
+                }}
               />
             )}
         </Board>
@@ -329,7 +334,12 @@ export function Editor({
               ))}
             </div>
             {search !== null && (
-              <input autoFocus placeholder={t('Поиск')} value={search} onChange={(e) => query(e.target.value)} />
+              <input
+                autoFocus
+                placeholder={t('Поиск')}
+                value={search}
+                onChange={(e) => query(e.target.value)}
+              />
             )}
           </>
         )}
@@ -389,8 +399,8 @@ export function Editor({
                               <I key={i} />
                             ))}
                           </span>
-                        ) : a === 'map' && !grid.cells.some((c) => c.widget === 'map') ? (
-                          <MapSample p={p} />
+                        ) : a === 'map' ? (
+                          <MapSample />
                         ) : (
                           <Icon />
                         )}
@@ -432,7 +442,10 @@ export function Editor({
               >
                 {t('Основной стол')}
               </button>
-              <button onClick={() => commit({ settings: { ...s, locked: !s.locked } })} aria-pressed={s.locked}>
+              <button
+                onClick={() => commit({ settings: { ...s, locked: !s.locked } })}
+                aria-pressed={s.locked}
+              >
                 {t('Заблокировать сетку')}
               </button>
               <button
@@ -543,11 +556,33 @@ export function Editor({
   );
 }
 
-function MapSample({ p }: Props) {
-  // A live, non-interactive thumbnail. Do not mount a second map when one is on the board.
+// A catalog symbol, independent of GPS and network. The board owns the only live map.
+function MapSample() {
   return (
-    <div className="ws-sample-map" aria-hidden="true" inert>
-      <MapWidget workspace thumbnail size="compact" isDark={p.isDark} gps={p.gps} />
-    </div>
+    <svg
+      aria-hidden="true"
+      className="ws-sample-map"
+      viewBox="0 0 170 90"
+      preserveAspectRatio="xMidYMid slice"
+    >
+      <path fill="#dae5ea" d="M0 0h170v90H0z" />
+      <path fill="#b3debf" d="M0 0h46l-7 31L0 39zM118 64l52-8v34h-46z" />
+      <path fill="none" stroke="#8bcbea" strokeWidth="14" d="M126 -6Q95 26 130 45T149 99" />
+      <path
+        fill="none"
+        stroke="white"
+        strokeWidth="6"
+        d="M-8 46L184 14M20 100L40 -5M80 93L62 -5M-5 78L182 49M93 92L105 -5M145 -5L164 92"
+      />
+      <path fill="none" stroke="#008bb5" strokeWidth="7" strokeLinejoin="round" d="M81 94L70 33L163 17" />
+      <path fill="none" stroke="#80f5ff" strokeWidth="3" d="M81 94L70 33L163 17" />
+      <path
+        fill="#008aac"
+        stroke="white"
+        strokeWidth="2"
+        strokeLinejoin="round"
+        d="M75 47L67 70L78 65L89 66Z"
+      />
+    </svg>
   );
 }
