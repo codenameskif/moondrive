@@ -95,7 +95,8 @@ it('captures an Android key and assigns its short press without modifying other 
   act(() => {
     window.dispatchEvent(new CustomEvent('md-learn', { detail: '87' }));
   });
-  fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'map' } });
+  fireEvent.click(screen.getAllByRole('combobox')[0]);
+  fireEvent.click(screen.getByRole('option',{name:'Карта'}));
   expect(update.mock.calls[0][0]({ ...DEFAULT_SETTINGS, wheel: { '88:tap': 'home' } }).wheel).toEqual({
     '87:tap': 'map',
     '88:tap': 'home',

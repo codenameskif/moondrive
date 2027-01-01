@@ -1,5 +1,5 @@
 import {buildCarMarkerMarkup} from '../../utils/mapPreferences';
-import {LocateFixed,Layers,Plus,Minus,X,ArrowUp,CornerUpLeft,CornerUpRight,ArrowUpLeft,ArrowUpRight,Undo2,Redo2} from 'lucide-react';
+import {LocateFixed,Layers,Map as MapIcon,Plus,Minus,X,ArrowUp,CornerUpLeft,CornerUpRight,ArrowUpLeft,ArrowUpRight,Undo2,Redo2} from 'lucide-react';
 import { useExternalTurn } from "../../navigation/connected";
 import { getNativeBridge as navBridge } from "../../utils/nativeBridge";
 import { useNavigation } from '../../navigation/NavigationCore';
@@ -208,6 +208,12 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
   const adaptive=useAdaptive();
   const [miniUnavailable, setMiniUnavailable] = useState(false);
   const onMiniUnavailable = useCallback(() => setMiniUnavailable(true), []);
+  useEffect(() => {
+    if (!workspace || !miniUnavailable) return;
+    const retry = () => setMiniUnavailable(false);
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [workspace, miniUnavailable]);
   const baseSchematic = schematicOnly || miniUnavailable || adaptive?.vectorMiniMap === false;
 
   const navigation = useNavigation();
@@ -271,7 +277,9 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
   const [level,setLevel]=useState(15)
   const [north,setNorth]=useState(false)
   const [lines,setLines]=useState(false)
-  const useSchematic=baseSchematic||lines;
+  const canShowScheme = !baseSchematic && routeCoords.length >= 2;
+  useEffect(() => { setLines(false); }, [canShowScheme, routeState?.destination.lat, routeState?.destination.lng]);
+  const useSchematic=baseSchematic || (canShowScheme && lines);
   const zoom = workspace?level:size === 'full' ? 14 : size === 'column' ? 14 : 15;
   const heading =
     typeof gps.headingDeg === 'number' && Number.isFinite(gps.headingDeg)
@@ -726,10 +734,12 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
   if (workspace) {
     const turn = external ? null : routeGuidance?.distanceToNextTurnM;
     const lanes = activeManeuver?.lanes ?? [];
+    const noBase = baseSchematic && routeCoords.length < 2;
+    const retryAvailable = miniUnavailable && !schematicOnly && adaptive?.vectorMiniMap !== false;
     const showLanes = lanes.some((l) => l.valid) && lanes.length <= 8;
     const road = external?.street || activeManeuver?.streetName || activeManeuver?.label;
     return (
-      <div className="ws-map">
+      <div className={noBase ? "ws-map ws-map-empty" : "ws-map"}>
         {renderMapViewport('h-full w-full')}
         {activeManeuver && (
           <button className="ws-turn" onClick={handleOpenMap}>
@@ -768,7 +778,16 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
             })}
           </div>
         )}
-        <div className="ws-tools">
+        {noBase && (
+          <button className="ws-map-info" onClick={() => {
+            if (retryAvailable) setMiniUnavailable(false);
+            else handleOpenMap();
+          }}>
+            <MapIcon />{retryAvailable
+              ? t('Карта недоступна. Повторить') : t('Открыть карты')}
+          </button>
+        )}
+        {(!noBase || fallbackTrack.segments.length > 0) && <div className="ws-tools">
           <button
             aria-label={t('Север сверху')}
             aria-pressed={north}
@@ -787,14 +806,13 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
           >
             <LocateFixed />
           </button>
-          <button
-            aria-label={t('Схема маршрута')}
-            aria-pressed={useSchematic}
-            disabled={baseSchematic}
-            onClick={() => setLines(!lines)}
+          {canShowScheme && <button
+            aria-label={lines ? t('Вернуться к карте') : t('Схема маршрута')}
+            aria-pressed={lines}
+            onClick={() => setLines(v => !v)}
           >
-            <Layers />
-          </button>
+            {lines ? <MapIcon /> : <Layers />}
+          </button>}
           <button
             aria-label={t('Приблизить')}
             disabled={level >= 19 || (!hasFix && hasActiveRoute && !useSchematic)}
@@ -809,7 +827,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
           >
             <Minus />
           </button>
-        </div>
+        </div>}
         <div className="ws-eta">
           <button onClick={handleOpenMap}>
             <span>
@@ -828,10 +846,10 @@ export const MapWidget: React.FC<MapWidgetProps> = ({
           )}
           {routeGuidance && !external && <progress max="100" value={routeGuidance.progressPct} />}
         </div>
-        <small className="ws-credit">
-          {useSchematic ? t('Схема маршрута') : '© OpenFreeMap · OSM'}
+        {(!useSchematic || routeCoords.length>=2) && <small className="ws-credit">
+          {useSchematic ? (routeCoords.length >= 2 ? t('Схема маршрута') : '') : '© OpenFreeMap · OSM'}
           {routeState?.route?.provider === 'tomtom' ? ' · © TomTom' : ''}
-        </small>
+        </small>}
       </div>
     );
   }

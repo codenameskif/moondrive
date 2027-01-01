@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Pencil, ChevronLeft, ChevronRight, Lock, CalendarDays } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 import { t } from '../../utils/i18n';
 import type {
   BackgroundStyle,
@@ -18,6 +18,7 @@ import {
   Hero,
   Place,
   Weather,
+  WeatherCard,
   Status,
   Paper,
   Music,
@@ -36,11 +37,16 @@ import {
   type Cell,
   type Grid,
 } from '../../utils/workspace';
+import { useLauncherOverlay } from '../LauncherOverlayContext';
 import { Editor } from './Editor';
 import './workspace.css';
 
 export type WorkspaceProps = {
   settings: WorkspaceSettings;
+  editing: boolean;
+  closeEditor: () => void;
+  sharedWall: boolean;
+  stopTrip?: () => void;
   save: (next: WorkspaceSettings) => void;
   dock: React.ReactNode;
   dockPosition: DockPosition;
@@ -267,9 +273,13 @@ function Tile({ p, c, preview, render }: Props & { c: Cell; preview: boolean; re
           : id === 'speed_trip'
             ? [340, 300]
             : [390, 240];
-  const scale = Math.min(w / mw, h / mh) || 1;
+  const tailored = ['media', 'clock', 'clock_weather', 'speed_trip', 'vehicle_tpms', 'apps', 'map'].includes(
+    id,
+  );
+  const scale = tailored ? Math.min(w / mw, h / mh) || 1 : 1;
   const native = id.startsWith('android_');
   const node = () => {
+    if (id === 'weather') return <WeatherCard p={p} width={w} height={h} />;
     if (id === 'media') return <Music p={p} layout={ratio > 2 ? 'strip' : tiny ? 'mini' : 'card'} />;
     if (id === 'clock' || id === 'clock_weather')
       return (
@@ -283,7 +293,13 @@ function Tile({ p, c, preview, render }: Props & { c: Cell; preview: boolean; re
     if (id === 'vehicle_tpms') return <Vehicle p={p} />;
     if (id === 'apps') return <Apps p={p} />;
     if (id === 'map') return <MapPanel p={p} />;
-    if (preview && native) return <span>Android</span>;
+    if (preview && native)
+      return (
+        <div className="ws-card ws-native-preview">
+          <strong>{t('Карточка {}', id.slice(-1))}</strong>
+          <span>{t('Виджеты и приложения Android')}</span>
+        </div>
+      );
     return <div className="ws-card ws-stock">{render(id, tiny ? 'column' : 'compact')}</div>;
   };
   return (
@@ -366,53 +382,59 @@ export function Workspace({
     page = pageFor(s, shape),
     grid = React.useMemo(() => gridFor(page, shape, w, h), [page, shape, w, h]),
     theme = grid ? 'custom' : page.theme;
-  const [menu, show] = useState(false),
-    [editing, edit] = useState(false);
-  const blocked = ctx.demoBlocked || (ctx.speed ?? 0) > 5;
-  const select = (id: string) => {
-    if (id !== page.id) ctx.save({ ...s, selected: { ...s.selected, [shape]: id } });
-    show(false);
+  const editing = ctx.editing;
+  const { openWorkspaceEditor } = useLauncherOverlay();
+  const hold = useRef<{ x: number; y: number; timer: number } | null>(null);
+  const cancelHold = React.useCallback(() => {
+    if (hold.current) window.clearTimeout(hold.current.timer);
+    hold.current = null;
+  }, []);
+  const startHold = (e: React.PointerEvent) => {
+    cancelHold();
+    if (
+      editing ||
+      blocked ||
+      !e.isPrimary ||
+      e.button !== 0 ||
+      (e.target as Element).closest(
+        'button,a,input,[role=button],.ws-map,.ws-dock,.ws-tile,[data-gesture-ignore=true]',
+      )
+    )
+      return;
+    hold.current = {
+      x: e.clientX,
+      y: e.clientY,
+      timer: window.setTimeout(() => {
+        hold.current = null;
+        openWorkspaceEditor?.();
+      }, 650),
+    };
   };
-  const cycle = (step: number) =>
-    select(s.pages[(s.pages.indexOf(page) + s.pages.length + step) % s.pages.length].id);
-  const editNow = () => {
-    if (!blocked && !s.locked) {
-      edit(true);
-      show(false);
-    }
-  };
-  const swiped = useRef(false);
-  const down = useRef<{ x: number; y: number; timer: number } | null>(null);
-  function cancel() {
-    if (down.current) clearTimeout(down.current.timer);
-    down.current = null;
-  }
-  useEffect(() => cancel, []);
+  const blocked = ctx.demoBlocked || (ctx.speed ?? 0) > 5 || s.locked;
+  useLayoutEffect(() => {
+    cancelHold();
+    window.addEventListener('blur', cancelHold);
+    return () => {
+      window.removeEventListener('blur', cancelHold);
+      cancelHold();
+    };
+  }, [blocked, editing, shape, cancelHold]);
   useEffect(() => {
+    if (!editing) return;
     if (blocked) {
-      show(false);
-      edit(false);
+      ctx.closeEditor();
+      return;
     }
-  }, [blocked]);
-  useEffect(() => {
-    const home = () => {
-      if (!menu && !editing && s.primary) select(s.primary);
-      edit(false);
-      show(false);
-    };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        edit(false);
-        show(false);
-      }
+      if (e.key === 'Escape') ctx.closeEditor();
     };
-    window.addEventListener('md:workspace-home', home);
+    window.addEventListener('md:workspace-home', ctx.closeEditor);
     window.addEventListener('keydown', key);
     return () => {
-      window.removeEventListener('md:workspace-home', home);
+      window.removeEventListener('md:workspace-home', ctx.closeEditor);
       window.removeEventListener('keydown', key);
     };
-  });
+  }, [editing, blocked, ctx.closeEditor]);
   const tall = theme === 'portrait' || (theme === 'custom' && shape === 'portrait'),
     wide = theme === 'wide' || (theme === 'custom' && shape === 'wide');
   const base = tall ? 720 : wide ? 1920 : 1280,
@@ -421,20 +443,24 @@ export function Workspace({
   const scale = Math.min(w / base, h / ((tall ? 1140 : 656) + reserve)) || 1;
   const height = Math.min(h / scale - reserve, tall ? 2000 : 960);
   const header = theme !== 'original' && theme !== 'portrait';
-  const wall = page.wall || ctx.userWall || papers[page.theme];
+  const wall = (!ctx.sharedWall && page.wall) || ctx.userWall || papers[page.theme];
   return (
-    <div ref={ref} data-workspace={theme} className={'ws ' + (!p.isDark ? 'ws-day' : '')}>
+    <div
+      ref={ref}
+      data-workspace={theme}
+      onPointerDown={startHold}
+      onPointerMove={(e) => {
+        const d = hold.current;
+        if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) cancelHold();
+      }}
+      onPointerUp={cancelHold}
+      onPointerLeave={cancelHold}
+      onPointerCancel={cancelHold}
+      className={'ws ' + (!p.isDark ? 'ws-day' : '')}
+    >
       {w > 0 &&
         (editing ? (
-          <Editor
-            key={shape}
-            p={p}
-            shape={shape}
-            w={w}
-            h={h}
-            close={() => edit(false)}
-            render={renderWidget}
-          />
+          <Editor key={shape} p={p} shape={shape} w={w} h={h} close={ctx.closeEditor} render={renderWidget} />
         ) : (
           <>
             <Paper kind={wall} />
@@ -446,36 +472,6 @@ export function Workspace({
                 top: (h - (height + reserve) * scale) / 2,
                 left: (w - base * scale) / 2,
                 transform: 'scale(' + scale + ')',
-              }}
-              onPointerDown={(e) => {
-                if (
-                  blocked ||
-                  (e.target as HTMLElement).closest('button:not(.ws-pages),input,.ws-dock,.ws-map,.ws-tile')
-                )
-                  return;
-                cancel();
-                swiped.current = false;
-                down.current = {
-                  x: e.clientX,
-                  y: e.clientY,
-                  timer: window.setTimeout(() => {
-                    editNow();
-                    cancel();
-                  }, 650),
-                };
-              }}
-              onPointerMove={(e) => {
-                const d = down.current;
-                if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) clearTimeout(d.timer);
-              }}
-              onPointerCancel={cancel}
-              onPointerUp={(e) => {
-                const d = down.current;
-                if (d && Math.abs(e.clientX - d.x) > 55 && Math.abs(e.clientY - d.y) < 42) {
-                  swiped.current = true;
-                  cycle(e.clientX > d.x ? -1 : 1);
-                }
-                cancel();
               }}
             >
               <div className="ws-dock">{ctx.dock}</div>
@@ -493,20 +489,16 @@ export function Workspace({
                     <Weather p={p} />
                   </div>
                 )}
+                {ctx.stopTrip && (
+                  <button
+                    className="ws-stop"
+                    aria-label={t('Остановить демо-поездку')}
+                    onClick={ctx.stopTrip}
+                  >
+                    ■ {t('Стоп')}
+                  </button>
+                )}
                 <Status p={p} clock={header && theme !== 'wide'} />
-                <button
-                  data-gesture-ignore="true"
-                  className="ws-pages"
-                  aria-label={t('Рабочие столы')}
-                  onClick={() => {
-                    if (!swiped.current) show(true);
-                    swiped.current = false;
-                  }}
-                >
-                  {s.pages.map((a) => (
-                    <i key={a.id} aria-current={a === page} />
-                  ))}
-                </button>
                 {grid ? (
                   <div className="ws-row">
                     <Board p={p} grid={grid} render={renderWidget} />
@@ -516,45 +508,6 @@ export function Workspace({
                 )}
               </div>
             </div>
-            {menu && (
-              <div className="ws-shade" data-gesture-ignore="true" onClick={() => show(false)}>
-                <div
-                  className="ws-picker ws-card"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label={t('Рабочие столы')}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div>
-                    <button aria-label={t('Назад')} onClick={() => cycle(-1)}>
-                      <ChevronLeft />
-                    </button>
-                    <b>{t('Рабочие столы')}</b>
-                    <button aria-label={t('Далее')} onClick={() => cycle(1)}>
-                      <ChevronRight />
-                    </button>
-                  </div>
-                  {s.pages.map((a) => (
-                    <button
-                      key={a.id}
-                      data-page={a.id}
-                      aria-pressed={a === page}
-                      onClick={() => select(a.id)}
-                    >
-                      {a.name}
-                    </button>
-                  ))}
-                  <button
-                    className="ws-edit"
-                    disabled={blocked}
-                    onClick={() => (s.locked ? ctx.save({ ...s, locked: false }) : editNow())}
-                  >
-                    {s.locked ? <Lock /> : <Pencil />}
-                    {s.locked ? t('Разблокировать') : t('Редактор')}
-                  </button>
-                </div>
-              </div>
-            )}
           </>
         ))}
     </div>

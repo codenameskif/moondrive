@@ -1,3 +1,4 @@
+import { useAndroidBindings } from '../widgets/AndroidTile';
 import React, { useState, useRef } from 'react';
 import {
   ArrowLeft,
@@ -21,7 +22,7 @@ import {
   AppWindow,
   Timer,
   HeartPulse,
-  Smartphone,
+  Puzzle,
 } from 'lucide-react';
 import { t } from '../../utils/i18n';
 import { COCKPIT_BACKGROUNDS, COCKPIT_WIDGETS } from '../../utils/cockpit';
@@ -87,6 +88,11 @@ export function Editor({
     [android, tabOS] = useState(false),
     [search, query] = useState<string | null>(null),
     [notice, say] = useState('');
+  const bindings = useAndroidBindings(android || grid.cells.some(c => c.widget.startsWith('android_')));
+  const slots = list.filter((a) => a.startsWith('android_'));
+  const available = slots.find(
+    (a) => !grid.cells.some((c) => c.widget === a) && !bindings[Number(a.slice(-1))]?.app,
+  );
   const [id, select] = useState<WidgetId>('media'),
     [point, aim] = useState([-1, -1]);
   const selected = grid.cells.find((c) => c.widget === id);
@@ -259,7 +265,7 @@ export function Editor({
         </button>
       </div>
       <div className="ws-canvas">
-        <Paper kind={page.wall || ctx.userWall || papers[page.theme]} />
+        <Paper kind={(!ctx.sharedWall && page.wall) || ctx.userWall || papers[page.theme]} />
         <Board p={p} grid={grid} preview render={render} overlay={overlay}>
           {Array.from({ length: grid.cols * grid.rows }, (_, n) => {
             const x = n % grid.cols,
@@ -328,7 +334,14 @@ export function Editor({
           <>
             <div className="ws-select">
               {['MoonDrive', 'Android'].map((os, i) => (
-                <button key={i} aria-pressed={android === !!i} onClick={() => tabOS(!!i)}>
+                <button
+                  key={i}
+                  aria-pressed={android === !!i}
+                  onClick={() => {
+                    tabOS(!!i);
+                    query(null);
+                  }}
+                >
                   {os}
                 </button>
               ))}
@@ -344,7 +357,45 @@ export function Editor({
           </>
         )}
         <section key={tab + '-' + android}>
-          {!tab && (
+          {!tab && android && (
+            <div className="ws-bindings">
+              <p>
+                {t(
+                  'Добавьте карточку и нажмите «Готово». На рабочем столе выберите виджет Android или приложение.',
+                )}
+              </p>
+              {slots.map((a) => {
+                const number = Number(a.slice(-1));
+                const info = bindings[number];
+                const placed = grid.cells.some((c) => c.widget === a);
+                if (!info?.app && !placed && available !== a) return null;
+                const title =
+                  info?.label || (placed ? t('Выбрать на рабочем столе') : t('Добавить карточку'));
+                const Icon = info?.app ? (info.bound ? Puzzle : AppWindow) : placed ? LayoutGrid : Plus;
+                if (search && !title.toLowerCase().includes(search.toLowerCase())) return null;
+                return (
+                  <button key={a} data-add={a} onClick={() => put(a)}>
+                    <Icon />
+                    <span>
+                      <strong>{title}</strong>
+                      <small>
+                        {t('Карточка {}', number)} ·{' '}
+                        {placed
+                          ? t('На сетке')
+                          : info?.app
+                            ? info.bound
+                              ? t('Виджеты Android')
+                              : t('Приложения')
+                            : t('Свободно')}
+                      </small>
+                    </span>
+                    {placed && <SlidersHorizontal />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {!tab && !android && (
             <div className="ws-library">
               {list
                 .filter(
@@ -362,11 +413,9 @@ export function Editor({
                         ? Car
                         : a === 'apps'
                           ? AppWindow
-                          : android
-                            ? Smartphone
-                            : a === 'parking'
-                              ? Timer
-                              : HeartPulse;
+                          : a === 'parking'
+                            ? Timer
+                            : HeartPulse;
                   return (
                     <button data-add={a} key={a} aria-pressed={a === id} onClick={() => put(a)}>
                       <span>
@@ -508,7 +557,7 @@ export function Editor({
           {tab === 4 &&
             (selected ? (
               <>
-                <b>{t(WIDGET_CATALOG[id].title)}</b>
+                <b>{id.startsWith('android_') ? bindings[Number(id.slice(-1))]?.label || t('Карточка {}',id.slice(-1)) : t(WIDGET_CATALOG[id].title)}</b>
                 {(['w', 'h', 'opacity', 'radius'] as const).map((k, i) => (
                   <label key={k}>
                     {[t('Ширина'), t('Высота'), t('Непрозрачность'), t('Скругление')][i]} ·{' '}
@@ -532,7 +581,9 @@ export function Editor({
               {COCKPIT_BACKGROUNDS.map((wall) => (
                 <button
                   key={wall}
-                  aria-pressed={wall === (page.wall || ctx.userWall || papers[page.theme])}
+                  aria-pressed={
+                    wall === ((!ctx.sharedWall && page.wall) || ctx.userWall || papers[page.theme])
+                  }
                   onClick={() => commit({ page: { ...page, wall } })}
                 >
                   <span>

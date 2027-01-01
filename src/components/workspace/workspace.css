@@ -56,7 +56,6 @@
 .ws-status,
 .ws-dock,
 .ws-row,
-.ws-pages,
 .ws-alert {
   position: absolute;
 }
@@ -210,9 +209,7 @@
 .ws-center > button:first-child,
 .ws-eta,
 .ws-turn,
-.ws-lanes,
-.ws-picker > div,
-.ws-edit {
+.ws-lanes {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -362,42 +359,6 @@
   font-size: 19px;
   letter-spacing: 0;
 }
-.ws-pages {
-  top: 21px;
-  left: 53%;
-  transform: translateX(-50%);
-  z-index: 4;
-  padding: 11px 19px !important;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  background: var(--glass);
-  border-radius: 30px;
-  border: 1px solid var(--edge);
-  touch-action: none;
-}
-.ws-pages:before {
-  content: '';
-  position: absolute;
-  inset: -12px;
-}
-.ws-pages i {
-  width: 7px;
-  height: 7px;
-  background: var(--muted);
-  opacity: 0.7;
-  border-radius: 6px;
-}
-.ws-pages i[aria-current='true'] {
-  width: 22px;
-  background: var(--hot);
-  opacity: 1;
-}
-.ws-original .ws-pages {
-  top: auto;
-  bottom: 264px;
-}
 .ws-alert {
   left: 9%;
   top: 2%;
@@ -410,40 +371,8 @@
   bottom: 1%;
   max-width: 25%;
 }
-.ws-shade {
-  position: absolute;
-  inset: 0;
-  z-index: 31;
-  background: #0009;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  place-items: center;
-}
-.ws .ws-picker {
-  width: min(94%, 450px);
-  height: auto;
-  max-height: 90%;
-  padding: 14px;
-  display: grid;
-  gap: 6px;
-  overflow: auto;
-}
-.ws-picker > div {
-  justify-content: space-between;
-}
-.ws-picker button {
-  padding: 12px 14px;
-  background: var(--tile);
-  border-radius: 16px;
-}
-.ws-picker button[aria-pressed='true'],
 .ws-player button[aria-pressed='true'] {
   color: var(--hot);
-}
-.ws-picker .ws-edit {
-  justify-content: center;
-  background: #bd3841;
-  color: white;
 }
 .ws-row {
   left: 100px;
@@ -851,7 +780,7 @@
   width: 51px;
   height: 51px;
 }
-.ws-tools button:nth-child(4) {
+.ws-tools button:nth-last-child(2) {
   margin-top: auto;
 }
 .ws-eta {
@@ -1018,10 +947,6 @@
 }
 .ws-portrait .ws-time {
   font-size: 94px;
-}
-.ws-portrait .ws-pages {
-  top: 280px;
-  left: 50%;
 }
 .ws-portrait .ws-row {
   left: 20px;
@@ -1206,9 +1131,6 @@
 .ws-custom.ws-tall .ws-head .ws-sky,
 .ws-custom.ws-tall .ws-status .ws-time {
   display: none;
-}
-.ws-custom.ws-tall .ws-pages {
-  left: 46%;
 }
 .ws-board {
   position: relative;
@@ -1808,18 +1730,6 @@
 .ws .ws-editor .ws-library .ws-sample .ws-cover {
   max-width: 36%;
 }
-.ws .ws-tall .ws-pages i {
-  max-width: 6px;
-}
-.ws .ws-tall .ws-pages i[aria-current='true'] {
-  max-width: 22px;
-}
-.ws .ws-custom.ws-tall .ws-pages {
-  gap: 6px;
-}
-.ws .ws-pages:has(i:nth-child(9)) {
-  gap: 6px;
-}
 .ws .ws-player-bar .ws-meta b {
   max-width: 380px;
 }
@@ -1829,3 +1739,32 @@
 .ws .ws-dock .m3e-dock-island nav button {
   flex-shrink: 0;
 }
+
+.ws-tools button[aria-pressed=true]:not(:disabled) { background: var(--accent-color); color:white; }
+.ws-map .ws-map-info { position:absolute; left:5%; top:14%; max-width:70%; display:flex; align-items:center; gap:12px; font-size:20px; background:var(--glass); border-radius:18px; padding:14px; z-index:12; }
+.ws .ws-stop {position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#b53741;color:white;padding:10px 14px;border-radius:22px;z-index:28}
+.ws .ws-stock { padding:0; }
+.ws .ws-stock > * {width:100%;height:100%;min-width:0}
+.ws .ws-native-preview {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:12px}
+.ws-bindings {display:grid;gap:10px;text-align:left}
+.ws-bindings p,.ws-bindings small {color:var(--muted);font-size:16px;line-height:1.4}
+.ws .ws-bindings button {display:flex;align-items:center;gap:12px;text-align:left;background:var(--tile);border-radius:16px;padding:14px;width:100%;height:auto;min-height:76px}
+.ws-bindings button>span {display:grid;gap:5px;flex:1;min-width:0}
+.ws-bindings strong {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:18px}
+.ws-bindings svg {color:var(--hot);flex:none}
+.ws .ws-weather {display:flex;flex-direction:column;align-items:stretch;justify-content:space-evenly;line-height:1.12;text-align:center;background:radial-gradient(ellipse at 0% 0%,#56beef33,transparent 76%),var(--surface)}
+.ws-weather-place,.ws-weather-now,.ws-weather-stats,.ws-weather-stats>span,.ws-weather-hours,.ws-weather-hours>span,.ws-weather-main {display:flex;align-items:center;justify-content:center;gap:.45em}
+.ws-weather-place {color:var(--muted);font-weight:600}
+.ws-weather-place>span,.ws-weather-label {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-weather-main {flex-direction:column;gap:.35em}
+.is-wide .ws-weather-main {flex-direction:row;gap:1em}
+.is-wide .ws-weather-label {max-width:45%;white-space:normal;overflow-wrap:anywhere}
+.ws-weather-now {font-variant-numeric:tabular-nums;letter-spacing:-.055em;line-height:1;gap:.22em}
+.ws-weather-now svg {color:var(--blue);stroke-width:1.6}
+.ws-weather-stats>span,.ws-weather-hours>span {flex:1;background:var(--tile);padding:.46em .1em;border-radius:.7em;font-size:.94em}
+.ws-weather-hours>span {flex-direction:column;gap:.15em}
+.ws-weather-hours small {color:var(--muted)}
+
+.ws-map-empty > div:first-child { background:radial-gradient(ellipse at 70% 50%,var(--tile),transparent 75%),rgb(var(--rgb)); }
+.ws .ws-map-empty .ws-map-info {box-shadow:0 4px 12px #0001;max-width:68%}
+.ws .ws-alert > button { max-width:100%; }

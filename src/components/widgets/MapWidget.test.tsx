@@ -112,6 +112,25 @@ describe('MapWidget', () => {
     expect(onOpenMaps).toHaveBeenCalledTimes(2);
   });
 
+  it('offers a reversible workspace scheme only when there is a real route', async () => {
+    const {clearActiveRouteDestination,saveActiveRouteDestination}=await import('../../utils/mapNavigation');
+    clearActiveRouteDestination();
+    const widget=<MapWidget workspace size="column" gps={SAMPLE_GPS} isDark onOpenMaps={vi.fn()}/>;
+    const first=render(widget);
+    expect(screen.queryByRole('button',{name:'Схема маршрута'})).toBeNull();
+    first.unmount();
+    saveActiveRouteDestination({name:'Цель',lat:51.175,lng:71.49},0,{
+      coords:[[51.1605,71.4704],[51.175,71.49]],distanceMeters:2400,durationMillis:240000
+    });
+    try{
+      const {container}=render(widget);
+      fireEvent.click(screen.getByRole('button',{name:'Схема маршрута'}));
+      expect(container.querySelector('polyline[stroke-width="8"]')).not.toBeNull();
+      fireEvent.click(screen.getByRole('button',{name:'Вернуться к карте'}));
+      expect(screen.getByRole('button',{name:'Схема маршрута'})).toHaveAttribute('aria-pressed','false');
+    }finally{clearActiveRouteDestination()}
+  });
+
   it('mirrors active route polyline, destination marker, and remaining ETA/distance', async () => {
     const { clearActiveRouteDestination, saveActiveRouteDestination } = await import(
       '../../utils/mapNavigation'

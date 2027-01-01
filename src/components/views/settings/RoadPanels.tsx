@@ -1,3 +1,4 @@
+import { SettingsChoice } from '../../SettingsChoice';
 import {BodyPanel} from "./BodyPanel";
 import { FeatureHelp } from '../../FeatureHelp';
 import { useMemo, useState, useEffect, useContext } from 'react';
@@ -86,12 +87,12 @@ function Wheel({ settings, update }: Props) {
             return (
               <label className="grid gap-1 max-w-full" key={id}>
                 {[t('Короткое'), t('Долгое'), t('Двойное')][i]}
-                <select
+                <SettingsChoice
                   className={control}
                   disabled={i > 0 && !bindings[code + ':tap']}
                   value={bindings[id] ?? ''}
-                  onChange={(e) => {
-                    const value = e.target.value;
+                  onValue={choice=> {
+                    const value = choice;
                     update((p) => {
                       const wheel = { ...p.wheel };
                       if (value) wheel[id] = value;
@@ -115,7 +116,7 @@ function Wheel({ settings, update }: Props) {
                       {label}
                     </option>
                   ))}
-                </select>
+                </SettingsChoice>
               </label>
             );
           })}
@@ -197,7 +198,7 @@ function Track() {
               />
             </label>
             {segments.length > 0 && (
-              <select className={control} value="" onChange={(e) => replace(segments[Number(e.target.value)])}>
+              <SettingsChoice className={control} value="" onValue={choice=> replace(segments[Number(choice)])}>
                 <option value="" disabled>
                   {t('Выберите участок')}
                 </option>
@@ -206,7 +207,7 @@ function Track() {
                     {i + 1} · {s.length}
                   </option>
                 ))}
-              </select>
+              </SettingsChoice>
             )}
             {points.length > 1 && (
               <>

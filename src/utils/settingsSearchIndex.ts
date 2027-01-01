@@ -49,7 +49,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     category: 'view',
     categoryLabelKey: 'Экран',
     titleKey: 'Макет главного экрана',
-    keywords: 'home layout widgets preset колонки виджеты макет сетка главный классика такси taxi banner плашка номер',
+    keywords: 'home layout widgets preset колонки виджеты макет сетка главный рабочий стол редактор workspace panorama portrait cockpit ultrawide vision',
   },
   {
     id: 'view-bg',

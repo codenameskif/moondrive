@@ -57,18 +57,16 @@ def capture(browser, base, case, comparator):
         p.on('pageerror',lambda e:errors.append(str(e)))
         p.goto(base,wait_until='domcontentloaded')
         root=p.locator('[data-workspace]')
-        expect(root.locator('.ws-pages')).to_be_visible(timeout=20000)
+        expect(root.locator('.ws-row')).to_be_visible(timeout=20000)
         day = preset=='portrait'
         if day != ('ws-day' in root.get_attribute('class').split()):
             root.locator('.ws-status button[aria-label]').first.click()
             p.wait_for_function("day=>document.querySelector('.ws').classList.contains('ws-day')===day",arg=day)
         if preset=='editor':
-            root.locator('.ws-pages').click()
-            root.locator('.ws-edit').click()
+            checks['workspace_choice'](p)
             expect(root.locator('.ws-panel')).to_be_visible()
         elif root.get_attribute('data-workspace')!=preset:
-            root.locator('.ws-pages').click()
-            root.locator('[data-page="'+preset+'"]').click()
+            checks['workspace_choice'](p,preset)
             expect(root).to_have_attribute('data-workspace',preset)
         if '.ws-region' in anchors:
             expect(root.locator('.ws-turn')).to_be_visible(timeout=15000)

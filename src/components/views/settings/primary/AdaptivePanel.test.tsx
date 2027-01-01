@@ -12,7 +12,8 @@ describe('Adaptive compact settings',()=>{
     const select=screen.getByRole('combobox');
     expect(screen.getAllByRole('combobox')).toHaveLength(1);
     expect(screen.queryByText('Разрешение интерфейса')).not.toBeInTheDocument();
-    fireEvent.change(select,{target:{value:'lite'}});
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole('option',{name:'Lite'}));
     const updated=update.mock.calls[0][0](DEFAULT_SETTINGS);
     expect(updated.themeSettings.performanceMode).toBe('lite');
     expect(updated.launcherLayout).toEqual(DEFAULT_SETTINGS.launcherLayout);

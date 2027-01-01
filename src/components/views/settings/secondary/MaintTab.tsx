@@ -1,3 +1,4 @@
+import { SettingsChoice } from '../../../SettingsChoice';
 import {FuelComparison} from './FuelComparison'
 import {KM_PER_MILE,speedUnitLabel} from '../../../../utils/units'
 import React from 'react';
@@ -633,10 +634,10 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             </div>
 
             {maint.tireRuleMode==='country'&&<label className="flex flex-wrap items-center gap-2">{t('Регион сезонной резины')}
-              <select className="rounded-xl px-3 py-2 bg-zinc-100 dark:bg-white/10" value={maint.tireCountry} onChange={e=>{
-                const tireCountry=e.target.value as typeof maint.tireCountry
+              <SettingsChoice className="rounded-xl px-3 py-2 bg-zinc-100 dark:bg-white/10" value={maint.tireCountry} onValue={choice=>{
+                const tireCountry=choice as typeof maint.tireCountry
                 onUpdateSettings(p=>({...p,maintenanceSettings:{...p.maintenanceSettings,tireCountry}}))
-              }}>{TIRE_COUNTRY_RULES.map(r=><option value={r.code} key={r.code}>{t(r.name)}</option>)}</select></label>}
+              }}>{TIRE_COUNTRY_RULES.map(r=><option value={r.code} key={r.code}>{t(r.name)}</option>)}</SettingsChoice></label>}
             {maint.tireRuleMode === 'custom' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
                 <div className="p-3 rounded-xl bg-white/70 dark:bg-[#22252D]/60 space-y-2">

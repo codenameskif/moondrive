@@ -1,4 +1,4 @@
-import { initialWorkspace } from '../../../../utils/workspace';
+import { WorkspacePicker } from '../../../workspace/WorkspacePicker';
 import { FeatureHelp } from '../../../FeatureHelp';
 import {WallpaperPanel} from './WallpaperPanel'
 import { AdaptivePanel } from './AdaptivePanel';
@@ -17,11 +17,9 @@ import type {
   DockPosition,
   EffectsMode,
   FontScaleIdx,
-  HomeLayoutPreset,
   LauncherSettings,
   ThemeMode,
 } from "../../../../types/launcher";
-import { applyHomeLayoutPreset } from "../../../../utils/gridLayout";
 import { t, useLang } from "../../../../utils/i18n";
 import { CAR_BRAND_LOGOS, CarBrandLogo, getCarBrandLabel } from "../../../CarBrandLogo";
 import { LauncherBackground } from "../../../LauncherBackground";
@@ -79,33 +77,6 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
           <h2 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
             {t('Экран')}
           </h2>
-        </div>
-
-        <div className="flex items-center flex-wrap gap-2">
-          <strong>Vision Workspace</strong>
-          <FeatureHelp topic="workspace" />
-          {[true, false].map((on) => (
-            <button
-              type="button"
-              key={String(on)}
-              className="px-4 py-3 rounded-2xl bg-zinc-100 dark:bg-zinc-800"
-              style={
-                !!settings.workspace?.enabled === on ? { background: 'var(--accent-color)', color: 'white' } : {}
-              }
-              aria-pressed={!!settings.workspace?.enabled === on}
-              onClick={() =>
-                onUpdateSettings((p) => ({
-                  ...p,
-                  workspace: { ...(p.workspace ?? initialWorkspace()), enabled: on },
-                  cockpitSettings: on
-                    ? { ...p.cockpitSettings, activeDesktopId: 'classic', autoSwitch: false }
-                    : p.cockpitSettings,
-                }))
-              }
-            >
-              {on ? 'Workspace' : 'Vision 2.10'}
-            </button>
-          ))}
         </div>
 
         {/* Яркость экрана */}
@@ -177,123 +148,7 @@ export const DisplayTab = React.memo<DisplayTabProps>(({
           );
         })()}
 
-        {/* Макет главного экрана */}
-        <div className="space-y-2.5">
-          <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            {t('Макет главного экрана')}
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {(
-              [
-                {
-                  id: 'bottom-row' as HomeLayoutPreset,
-                  title: t('Классика'),
-                  badge: t('По умолчанию'),
-                  desc: t('Компактный ряд внизу экрана, верхняя часть свободна'),
-                  footer: t('Музыка · Прогрев двигателя · Скорость'),
-                },
-                {
-                  id: 'three-columns' as HomeLayoutPreset,
-                  title: t('Такси'),
-                  desc: t('Верхняя плашка с текстом или номером и три колонки'),
-                  footer: t('Музыка · Часы и погода · Парковка и скорость'),
-                },
-              ] as Array<{
-                id: HomeLayoutPreset;
-                title: string;
-                badge?: string;
-                desc: string;
-                footer: string;
-              }>
-            ).map((preset) => {
-              const selected = settings.launcherLayout.homePreset === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() =>
-                    onUpdateSettings((p) => ({
-                      ...p,
-                      launcherLayout: applyHomeLayoutPreset(p.launcherLayout, preset.id),
-                    }))
-                  }
-                  className={`p-3.5 rounded-xl text-left cursor-pointer car-transition space-y-2.5 ${
-                    selected
-                      ? 'bg-zinc-100 dark:bg-[#262626]'
-                      : 'bg-zinc-50 dark:bg-[#1E1E1E] hover:bg-zinc-100 dark:hover:bg-[#252525]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                      {preset.title}
-                    </span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {preset.badge && (
-                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-zinc-200/80 dark:bg-white/[0.08] text-zinc-700 dark:text-zinc-300">
-                          {preset.badge}
-                        </span>
-                      )}
-                      {selected && <CheckCircle2 className="w-4 h-4 text-[var(--accent-color)] shrink-0" />}
-                    </div>
-                  </div>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
-                    {preset.desc}
-                  </p>
-                  <div className="h-12 rounded-lg bg-white dark:bg-[#181818] p-1.5 grid grid-cols-3 grid-rows-[auto_1fr] gap-1">
-                    {preset.id === 'bottom-row' ? (
-                      <>
-                        <div className="col-span-3 h-4" />
-                        <div className="col-start-1 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
-                        <div className="col-start-2 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
-                        <div className="col-start-3 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
-                      </>
-                    ) : (
-                      <>
-                        <div className="col-span-3 h-2.5 rounded bg-zinc-200 dark:bg-zinc-600" />
-                        <div className="col-start-1 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
-                        <div className="col-start-2 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
-                        <div className="col-start-3 row-start-2 rounded bg-zinc-200 dark:bg-zinc-600" />
-                      </>
-                    )}
-                  </div>
-                  <div className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate">
-                    {preset.footer}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {settings.launcherLayout.homePreset === 'three-columns' && (
-            <div className="pt-1 space-y-1.5">
-              <label
-                htmlFor="taxi-banner-text-input"
-                className="block text-xs font-medium text-zinc-600 dark:text-zinc-400"
-              >
-                {t('Текст или номер на плашке')}
-              </label>
-              <input
-                id="taxi-banner-text-input"
-                type="text"
-                maxLength={80}
-                value={settings.launcherLayout.taxiBannerText ?? ''}
-                onChange={(e) =>
-                  onUpdateSettings((p) => ({
-                    ...p,
-                    launcherLayout: {
-                      ...p.launcherLayout,
-                      taxiBannerText: e.target.value,
-                    },
-                  }))
-                }
-                placeholder={t('+7 999 000-00-00 или название')}
-                className="w-full h-11 px-3.5 rounded-xl bg-zinc-50 dark:bg-[#1E1E1E] border border-zinc-200/80 dark:border-white/[0.08] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-[var(--accent-color)]"
-              />
-            </div>
-          )}
-
-        </div>
+        <WorkspacePicker settings={settings} onUpdateSettings={onUpdateSettings} isDark={isDark} />
 
         {/* Фон главного экрана */}
         <div className="space-y-3">

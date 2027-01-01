@@ -151,11 +151,10 @@ export function starter(theme: Theme, cols: number, rows: number): Grid {
   }
   return { cols, rows, cells };
 }
-export function cleanWorkspace(raw: unknown, legacy = false): WorkspaceSettings {
+export function cleanWorkspace(raw: unknown, _legacy = false): WorkspaceSettings {
   const s = raw as WorkspaceSettings | undefined;
   const out = initialWorkspace();
-  if (!Array.isArray(s?.pages)) return { ...out, enabled: !legacy };
-  out.enabled = s.enabled !== false;
+  if (!Array.isArray(s?.pages)) return out;
   out.locked = s.locked === true;
   const shapes: Shape[] = ['portrait', 'wide', 'landscape'];
   const pages: Page[] = [];

@@ -1,3 +1,4 @@
+import { SettingsChoice } from '../../../SettingsChoice';
 import { FeatureHelp } from '../../../FeatureHelp';
 import { ADAPTIVE_LABELS } from '../../../../data/adaptiveLabels';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -93,9 +94,9 @@ export function AdaptivePanel({
             <strong data-setting="profile">{t('Профиль')}<FeatureHelp topic="profile" /></strong>
             <small>{t('Активный профиль')}: {runtime?MODE_LABELS[runtime.effective]:MODE_LABELS[mode]}</small>
           </div>
-          <select aria-label={t('Профиль')} className="md-adaptive-select" value={mode} onChange={e=>handleSelectMode(e.currentTarget.value as PerformanceMode)}>
+          <SettingsChoice aria-label={t('Профиль')} className="md-adaptive-select" value={mode} onValue={choice=>handleSelectMode(choice as PerformanceMode)}>
             {PERFORMANCE_MODES.map(m=><option key={m} value={m}>{MODE_LABELS[m]}</option>)}
-          </select>
+          </SettingsChoice>
         </div>
       </section>
 

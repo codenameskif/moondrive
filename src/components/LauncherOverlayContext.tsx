@@ -6,6 +6,8 @@ export interface LauncherOverlayContextValue {
   dropdownHostEl: HTMLDivElement | null;
   /** Full-screen lock/power/background state: dismiss and block transient dropdowns. */
   dropdownsBlocked?: boolean;
+  openWorkspaceEditor?: () => void;
+  workspaceMoving?: boolean;
 }
 
 export const LauncherOverlayContext = createContext<LauncherOverlayContextValue>({

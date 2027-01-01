@@ -444,9 +444,14 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  : slides[Math.min(stepIndex, slides.length - 1)];
 
  const current = oneShotAlert ?? steadySlide;
- const showingSteadyWarnings = !oneShotAlert && stepIndex >= 3 && hasVehicleWarnings && steadyView === 'warnings';
+
 
  const handleBannerClick = () => {
+ const systemWarning = current.id === 'systems' && (current.level === 'warn' || current.level === 'crit');
+ if ((current === slides[2] || systemWarning) && hasVehicleWarnings && onOpenWarnings) {
+ onOpenWarnings();
+ return;
+ }
  if (oneShotAlert) {
  if (onOpenWarnings) {
  onOpenWarnings();
@@ -460,10 +465,6 @@ export const DriverBriefingBanner = React.memo<DriverBriefingBannerProps>(({
  if (next >= 3) {
  onStartupDone?.();
  }
- return;
- }
- if (showingSteadyWarnings && onOpenWarnings) {
- onOpenWarnings();
  return;
  }
  onRefreshWeather?.();

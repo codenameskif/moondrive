@@ -1,3 +1,6 @@
+import { SettingsChoice } from '../../../SettingsChoice';
+import { useFrameSize } from '../../../workspace/WorkspacePicker';
+import { initialWorkspace, pageFor } from '../../../../utils/workspace';
 import React, { useState, useContext, useEffect, useRef } from 'react';
 import { t } from '../../../../utils/i18n';
 import type { BackgroundStyle as Bg, LauncherSettings } from '../../../../types/launcher';
@@ -30,7 +33,9 @@ export function WallpaperPanel({ settings: s, onUpdateSettings: update, isDark, 
   const { low } = useContext(WallContext);
   const theme = s.themeSettings,
     w = theme.wallpaper ?? {};
-  const desk = s.cockpitSettings.desktops.find((d) => d.id === s.cockpitSettings.activeDesktopId)!;
+  const {shape} = useFrameSize();
+  const desk = pageFor(s.workspace ?? initialWorkspace(),shape);
+  const [removing,confirmRemoval]=useState<Photo>();
   const slots: Photo[] = ['photo1', 'photo2'];
   useEffect(() => {
     if (!open) return;
@@ -52,7 +57,7 @@ export function WallpaperPanel({ settings: s, onUpdateSettings: update, isDark, 
   const choices = [...items, ...slots.map((id, i) => ({ id, title: t('Моё фото') + ' ' + (i + 1) }))];
   const night = target === 'night' || (target !== 'day' && isDark);
   const common = theme.backgroundStyle ?? 'orbit';
-  const selected = target === 'common' ? common : target === 'desk' ? desk?.background : w[target];
+  const selected = target === 'common' ? common : target === 'desk' ? desk.wall : w[target];
   const k = selected || resolveWall(theme, night);
   const id = frameId(k, night);
   function patch(changes: Partial<Wallpaper>) {
@@ -65,11 +70,9 @@ export function WallpaperPanel({ settings: s, onUpdateSettings: update, isDark, 
     if (target === 'desk')
       update((p) => ({
         ...p,
-        cockpitSettings: {
-          ...p.cockpitSettings,
-          desktops: p.cockpitSettings.desktops.map((d) =>
-            d.id === desk.id ? { ...d, background: bg ?? null } : d,
-          ),
+        workspace: {
+          ...(p.workspace ?? initialWorkspace()),
+          pages: (p.workspace ?? initialWorkspace()).pages.map(d=>d.id===desk.id?{...d,wall:bg}:d),
         },
       }));
     else if (target === 'common')
@@ -77,7 +80,7 @@ export function WallpaperPanel({ settings: s, onUpdateSettings: update, isDark, 
     else patch({ [target]: bg });
   }
   async function change(slot: Photo, file?: File) {
-    if (!file && !window.confirm('MoonDrive · ' + t('Удалить копию фото из MoonDrive?'))) return;
+    confirmRemoval(undefined);
     error(false);
     setBusy(true);
     try {
@@ -94,7 +97,7 @@ export function WallpaperPanel({ settings: s, onUpdateSettings: update, isDark, 
       setBusy(false);
     }
   }
-  const active = resolveWall(theme, isDark, desk?.background);
+  const active = resolveWall(theme, isDark, desk.wall);
   return (
     <div className="text-xs space-y-2" data-setting="view-bg">
       <button
@@ -119,11 +122,11 @@ export function WallpaperPanel({ settings: s, onUpdateSettings: update, isDark, 
             />
             {t('Автоконтраст под текстом')}
           </label>
-          <select
+          <SettingsChoice
             className={button + ' w-full'}
             aria-label={t('Назначение фона')}
             value={target}
-            onChange={(e) => setTarget(e.target.value as typeof target)}
+            onValue={choice=> setTarget(choice as typeof target)}
           >
             <option value="common">{t('Общий фон')}</option>
             <option value="day">{t('Светлая тема')}</option>
@@ -131,12 +134,12 @@ export function WallpaperPanel({ settings: s, onUpdateSettings: update, isDark, 
             <option value="desk">
               {t('Рабочий стол')} · {desk?.name}
             </option>
-          </select>
-          <select
+          </SettingsChoice>
+          <SettingsChoice
             className={button + ' w-full'}
             aria-label={t('Выбрать обои')}
             value={selected || ''}
-            onChange={(e) => choose((e.target.value as Bg) || undefined)}
+            onValue={choice=> choose((choice as Bg) || undefined)}
           >
             {target !== 'common' && <option value="">{t('Наследовать')}</option>}
             {choices.map((o) => (
@@ -144,7 +147,7 @@ export function WallpaperPanel({ settings: s, onUpdateSettings: update, isDark, 
                 {o.title}
               </option>
             ))}
-          </select>
+          </SettingsChoice>
           <p className="opacity-80">
             {w.all
               ? t('Индивидуальные фоны сохранены и временно отключены.')
@@ -166,8 +169,12 @@ export function WallpaperPanel({ settings: s, onUpdateSettings: update, isDark, 
                   }}
                 />
               </label>
-              {ready.includes(slot) && (
-                <button type="button" disabled={busy} className={button} onClick={() => change(slot)}>
+              {ready.includes(slot) && (removing===slot ? <>
+                <span>{t('Удалить копию фото из MoonDrive?')}</span>
+                <button type="button" className={button} onClick={()=>confirmRemoval(undefined)}>{t('Отмена')}</button>
+                <button type="button" disabled={busy} className={button+' text-red-500'} onClick={()=>change(slot)}>{t('Удалить')}</button>
+              </> :
+                <button type="button" disabled={busy} className={button} onClick={() => confirmRemoval(slot)}>
                   {t('Удалить')}
                 </button>
               )}
@@ -211,6 +218,7 @@ function withoutSlot(p: LauncherSettings, k: Photo) {
         night: w.night === k ? undefined : w.night,
       },
     },
+    workspace:p.workspace && {...p.workspace,pages:p.workspace.pages.map(d=>d.wall===k?{...d,wall:undefined}:d)},
     cockpitSettings: {
       ...p.cockpitSettings,
       desktops: p.cockpitSettings.desktops.map((d) => (d.background === k ? { ...d, background: null } : d)),

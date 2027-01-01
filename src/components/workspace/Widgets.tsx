@@ -1,5 +1,7 @@
 import React, { useContext, useEffect, useState, useRef } from 'react';
 import {
+  Wind,
+  Droplets,
   Signal,
   MapPin,
   CloudSun,
@@ -144,25 +146,93 @@ export function Place({ p }: Props) {
     </button>
   );
 }
+export function WeatherCard({ p, width, height }: Props & { width: number; height: number }) {
+  const data = p.weather;
+  const unit = p.tempUnit ?? 'c';
+  const temp = data?.temperatureC ?? p.telemetry.outsideTempC;
+  const hourly = data?.hourly3h?.slice(0, 3) ?? [];
+  const showDetails = !!data && height >= 180 && width >= 214;
+  const showHours = showDetails && height >= 275 && width >= 255 && hourly.length > 0;
+  const wide = width > height * 1.95;
+  const large = Math.min(
+    width * (wide ? 0.205 : 0.31),
+    height * (showHours ? 0.24 : showDetails ? 0.3 : 0.43),
+    125,
+  );
+  const font = Math.min(23, width / 13, height / 6);
+  const Icon = skyIcon(data?.weatherCode, data?.isDay);
+  return (
+    <button
+      className={'ws-card ws-weather' + (wide ? ' is-wide' : '')}
+      onClick={p.onOpenFullWeather}
+      aria-label={t('Погода')}
+      style={{ fontSize: font, padding: Math.min(20, width * 0.05, height * 0.07) }}
+    >
+      {height >= 216 && (data || p.workspace?.city) && (
+        <span className="ws-weather-place">
+          <MapPin size="1em" />
+          <span>{data?.locationLabel || p.workspace?.city || t('Погода')}</span>
+        </span>
+      )}
+      <span className="ws-weather-main">
+        <span className="ws-weather-now" style={{ fontSize: large }}>
+          <Icon size=".77em" />
+          <b>{temp == null ? '—°' : formatSignedTemp(temp, unit)}</b>
+        </span>
+        <span className="ws-weather-label">
+          {data ? describeWmoCode(data.weatherCode) : temp == null ? t('Нет данных') : t('Погода')}
+        </span>
+      </span>
+      {showDetails && (
+        <span className="ws-weather-stats">
+          <span>
+            <Wind size="1.15em" />
+            {t('{} км/ч', Math.round(data.windKmh))}
+          </span>
+          <span>
+            <Droplets size="1.15em" />
+            {data.humidityPct}%
+          </span>
+        </span>
+      )}
+      {showHours && (
+        <span className="ws-weather-hours">
+          {hourly.map((hour, i) => {
+            const Glyph = skyIcon(hour.weatherCode, hour.isDay);
+            return (
+              <span key={i}>
+                <small>{hour.timeLabel}</small>
+                <Glyph size="1.25em" />
+                <b>{hour.temperatureC == null ? '—°' : formatSignedTemp(hour.temperatureC, unit)}</b>
+              </span>
+            );
+          })}
+        </span>
+      )}
+    </button>
+  );
+}
+function skyIcon(code?: number | null, day?: boolean | null) {
+  return code == null
+    ? CloudSun
+    : code === 0
+      ? day
+        ? Sun
+        : Moon
+      : code < 3
+        ? CloudSun
+        : code === 3
+          ? Cloud
+          : code < 50
+            ? CloudFog
+            : (code >= 71 && code <= 77) || code === 85 || code === 86
+              ? CloudSnow
+              : CloudRain;
+}
 export function Weather({ p }: Props) {
   const val = p.weather?.temperatureC ?? p.telemetry.outsideTempC;
   const code = p.weather?.weatherCode;
-  const Icon =
-    code == null
-      ? CloudSun
-      : code === 0
-        ? p.weather?.isDay
-          ? Sun
-          : Moon
-        : code < 3
-          ? CloudSun
-          : code === 3
-            ? Cloud
-            : code < 50
-              ? CloudFog
-              : code >= 71 && code <= 77
-                ? CloudSnow
-                : CloudRain;
+  const Icon = skyIcon(code, p.weather?.isDay);
   return (
     <button className="ws-sky" onClick={p.onOpenFullWeather}>
       <Icon />

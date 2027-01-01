@@ -17,10 +17,11 @@ import {
 import { sanitizeLauncherSettings } from './validation';
 import { DEFAULT_SETTINGS } from '../data/defaults';
 describe('Workspace', () => {
-  it('keeps legacy layout on upgrade', () => {
+  it('migrates legacy and disabled profiles to Workspace', () => {
     const legacy = { ...DEFAULT_SETTINGS };
     delete legacy.workspace;
-    expect(sanitizeLauncherSettings(legacy, DEFAULT_SETTINGS).workspace?.enabled).toBe(false);
+    expect(sanitizeLauncherSettings(legacy, DEFAULT_SETTINGS).workspace?.enabled).toBe(true);
+    expect(cleanWorkspace({...initialWorkspace(),enabled:false,selected:{portrait:"cockpit"}})).toMatchObject({enabled:true,selected:{portrait:"cockpit"}});
     expect(sanitizeLauncherSettings(DEFAULT_SETTINGS, DEFAULT_SETTINGS).workspace?.enabled).toBe(true);
   });
   it('partitions stock templates without overlaps or lost cards', () => {

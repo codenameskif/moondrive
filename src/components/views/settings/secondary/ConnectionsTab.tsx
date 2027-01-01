@@ -1,3 +1,4 @@
+import { SettingsChoice } from '../../../SettingsChoice';
 import { FeatureHelp } from '../../../FeatureHelp';
 import {RoadContext} from '../../../../hooks/useRoad'
 import {useContext as useRoadContext} from 'react'
@@ -813,10 +814,10 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                     className="w-full min-h-[36px] px-2.5 rounded-lg bg-zinc-50 dark:bg-[#333742] font-mono-tabular text-[11px] text-zinc-900 dark:text-zinc-100 focus:outline-none"
                   />
                   {androidApps.length > 0 && (
-                    <select
+                    <SettingsChoice
                       value={resolved.configuredPkg}
-                      onChange={(e) => {
-                        const pkg = e.target.value;
+                      onValue={choice=> {
+                        const pkg = choice;
                         const app = androidApps.find((a) => a.packageName === pkg);
                         onUpdateSettings((p) => {
                           const prev = p.headUnitShortcuts ?? {
@@ -843,7 +844,7 @@ export const ConnectionsTab: React.FC<ConnectionsTabProps> = ({
                           {app.label} ({app.packageName})
                         </option>
                       ))}
-                    </select>
+                    </SettingsChoice>
                   )}
                 </div>
               );

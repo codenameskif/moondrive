@@ -131,24 +131,25 @@ def screen(page, name):
     return layout_root(page, f'[data-active-screen="{name}"]')
 
 def check_home(page, root):
-    hero = root.locator(".vision-hero")
-    expect(hero).to_be_visible()
-    actions = hero.locator(".vision-hero-actions")
-    btns = actions.locator(".vision-hero-action").all()
-    assert len(btns) == 2, "Home shortcuts missing"
-    inside(rect(actions), rect(hero), "home actions")
-    for btn in btns:
-        inside(rect(btn), rect(actions), "home shortcut")
-    separate(rect(btns[0]), rect(btns[1]), "home shortcuts")
-    alert = actions.get_by_test_id("home-alerts-button")
-    if alert.count():
-        inside(rect(alert), rect(actions), "OBD alert")
-        for btn in btns:
-            separate(rect(alert), rect(btn), "OBD alert vs shortcut")
-    bar = page.locator('[data-status-bar-style="pill"]')
-    if bar.count():
-        for group in bar.locator(':scope > *').all():
-            inside(rect(group),rect(bar),"status group")
+    workspace=root.locator("[data-workspace]")
+    expect(workspace.locator(".ws-row")).to_be_visible()
+    expect(workspace.locator(".ws-pages,.ws-picker")).to_have_count(0)
+    if workspace.get_attribute("data-workspace")=="original":
+        actions=workspace.locator(".ws-actions")
+        btns=actions.locator("button").all()
+        assert len(btns)==3, "Workspace shortcuts missing"
+        inside(rect(actions),rect(workspace),"home actions")
+        for i,btn in enumerate(btns):
+            inside(rect(btn),rect(actions),"home shortcut")
+            for old in btns[:i]: separate(rect(old),rect(btn),"home shortcuts")
+    bar=workspace.locator(".ws-status")
+    inside(rect(bar),rect(workspace),"status group")
+    alert=workspace.locator(".ws-alert").get_by_role("button").first
+    if alert.count() and alert.is_visible():
+        inside(rect(alert),rect(workspace),"OBD alert")
+        separate(rect(bar),rect(alert),"OBD alert/status")
+        if workspace.locator(".ws-actions").count():
+            separate(rect(workspace.locator(".ws-actions")),rect(alert),"OBD alert vs shortcuts")
     no_horizontal_overflow(root, "home")
 
 def check_apps(page, root, tr, narrow):
@@ -250,7 +251,7 @@ def check_settings(page, root):
 
 def check_system(page, tr):
     # Wi-Fi status icon opens the existing system dialog. No settings are changed.
-    click(page.locator('[data-status-bar-style="pill"]').get_by_role("button",name="Wi-Fi",exact=True))
+    click(page.locator('.ws-status').get_by_role("button",name=tr("Подключения"),exact=True))
     dialog = layout_root(page,'.vision-system-dialog')
     tabs = dialog.locator(".vision-system-tabs button")
     assert tabs.count()==4
@@ -300,7 +301,7 @@ def check_demo_alerts(page, tr):
     root=screen(page,"home")
     stop=page.get_by_role("button",name=tr("Остановить демо-поездку"))
     expect(stop).to_be_visible(timeout=10000)
-    alert=root.get_by_test_id("home-alerts-button")
+    alert=root.locator(".ws-alert").get_by_role("button").filter(has_text="Ошибки ЭБУ")
     expect(alert).to_be_visible(timeout=10000)
     check_home(page,root)
     click(alert)
@@ -310,8 +311,24 @@ def check_demo_alerts(page, tr):
     expect(dialog).to_have_count(0)
     click(stop)
 
+def workspace_choice(page,preset=None):
+    lang=page.evaluate("navigator.language.split('-')[0]")
+    labels={} if lang=="ru" else json.loads((ROOT/"src"/"i18n"/f"{lang}.json").read_text())
+    dock(page,labels.get("Настройки","Настройки"))
+    root=screen(page,"settings")
+    click(root.locator(".vision-settings-nav button").first)
+    picker=root.locator("[data-workspace-picker]")
+    expect(picker).to_be_visible()
+    if preset:
+        option=picker.locator(f'[data-page="{preset}"]')
+        click(option)
+        expect(option).to_have_attribute("aria-pressed","true")
+        dock(page,labels.get("Домой","Домой"))
+    else:
+        click(picker.locator("[data-editor]"))
+
 def check_workspace(page, width, height):
-    """Exercise the production home before running the legacy Vision matrix."""
+    """Exercise Workspace, both editor entry points and the driving interlock."""
     root=page.locator("[data-workspace]")
     expect(root.locator(".ws-row")).to_be_visible(timeout=15000)
     def bounds(preset=None):
@@ -342,20 +359,31 @@ def check_workspace(page, width, height):
     bounds()
     if (width,height)!=(800,480): return
     for preset in ("panorama","wide","portrait","cockpit","original"):
-        root.locator(".ws-pages").click()
-        root.locator(f'[data-page="{preset}"]').click()
+        workspace_choice(page,preset)
         expect(root).to_have_attribute("data-workspace",preset)
         bounds(preset)
         if preset in ("wide","panorama","portrait"):
             expect(root.locator(".ws-map")).to_be_visible()
             separate(rect(root.locator(".ws-tools")),rect(root.locator(".ws-eta")),"route/tools")
-    root.locator(".ws-pages").click()
-    expect(root.locator(".ws-edit")).to_be_enabled(timeout=12000)
-    root.locator(".ws-edit").click()
+    # A drag never changes desks. Holding a free part of the same desk opens the editor.
+    stage=rect(root.locator(".ws-stage"))
+    x,y=stage["x"]+stage["width"]*.52,stage["y"]+stage["height"]*.25
+    page.mouse.move(x,y)
+    page.mouse.down()
+    page.mouse.move(x+85,y,steps=4)
+    page.mouse.up()
+    expect(root).to_have_attribute("data-workspace","original")
+    page.mouse.move(x,y)
+    page.mouse.down()
+    page.wait_for_timeout(780)
+    page.mouse.up()
     canvas=root.locator(".ws-canvas")
     expect(canvas).to_be_visible()
     separate(rect(canvas),rect(root.locator(".ws-panel")),"editor panel")
     separate(rect(canvas),rect(root.locator(".ws-tabs")),"editor tabs")
+    click(root.locator('.ws-select button').nth(1))
+    expect(root.locator('.ws-bindings [data-add]')).to_have_count(1)
+    click(root.locator('.ws-select button').first)
     root.locator('[data-add="weather"]').click()
     expect(canvas.locator('[data-widget="weather"]')).to_be_visible()
     root.locator(".ws-done").click()
@@ -365,8 +393,7 @@ def check_workspace(page, width, height):
     assert root.locator(".ws-tile").count()==4
     bounds("custom")
     # Exercise the movement lock explicitly, outside the preset switch sequence.
-    root.locator(".ws-pages").click()
-    root.locator(".ws-edit").click()
+    workspace_choice(page)
     expect(canvas).to_be_visible()
     page.evaluate("window.__responsiveGpsSpeedMps=2")
     expect(canvas).to_have_count(0,timeout=16000)
@@ -398,13 +425,14 @@ def profile_context(browser, base, language, theme, width, height):
     profile=page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",PROFILE_KEY)
     check_workspace(page,width,height)
     page.evaluate("sessionStorage.setItem('testDriving','1')")
-    profile["workspace"]["enabled"]=False
+    profile["workspace"]["enabled"]=False # Migration must never revive the old launcher.
     profile["themeSettings"].update(mode=theme,backgroundStyle="kitsune",reduceMotion=True)
     profile["systemSettings"].update(language=language,autoCheckUpdates=False)
     profile["safetySettings"]["autoDrivingMode"]=False
     page.evaluate("([key,profile])=>localStorage.setItem(key,JSON.stringify(profile))",[PROFILE_KEY,profile])
     page.reload(wait_until="networkidle")
-    expect(page.locator(".vision-hero")).to_be_visible(timeout=15000)
+    expect(page.locator("[data-workspace]")).to_be_visible(timeout=15000)
+    expect(page.locator(".vision-hero")).to_have_count(0)
     return ctx,page,errors
 
 def run_case(page, tr, width, height, full, lang):
@@ -523,56 +551,29 @@ def run_case(page, tr, width, height, full, lang):
     dock(page,tr("Домой"))
     screen(page,"home")
 
-def check_taxi_widget_fit(page, tr):
-    # Restore the actual three-column taxi preset, including a tall weather card
-    # and the speed/parking stack from the reported screenshot.
+def check_workspace_widgets(page,tr):
     profile=page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",PROFILE_KEY)
-    profile["cockpitSettings"].update(activeDesktopId="classic",autoSwitch=False)
-    layout=profile["launcherLayout"]
-    layout.update(homePreset="three-columns",homeWidgets=["media","clock_weather","speed_trip"],
-                  homeWidgetStyle="compact",taxiBannerText="Такси",showMapTile=True)
-    layout["widgetSizes"].update(media="column",clock_weather="column",speed_trip="column")
-    page.evaluate("([key,profile])=>localStorage.setItem(key,JSON.stringify(profile))",[PROFILE_KEY,profile])
+    shape="portrait" if page.viewport_size["height"]>page.viewport_size["width"] else "landscape"
+    grid={"cols":4,"rows":2,"cells":[
+        dict(widget="weather",x=0,y=0,w=2,h=2),
+        dict(widget="clock_weather",x=2,y=0,w=2,h=1),
+        dict(widget="speed_trip",x=2,y=1,w=2,h=1)]}
+    ws=profile["workspace"]
+    ws["pages"].append(dict(id="test-fit",theme="original",name="Fit",grids={shape:grid}))
+    ws["selected"][shape]="test-fit"
+    page.evaluate("([key,p])=>localStorage.setItem(key,JSON.stringify(p))",[PROFILE_KEY,profile])
     page.reload(wait_until="networkidle")
-    dock(page,tr("Домой"))
-    home=screen(page,"home")
-    taxi=home.locator('[data-taxi-preset="true"]')
-    expect(taxi).to_be_visible()
-    clock=taxi.locator('[data-clock-weather-clock]')
-    clock_slot=taxi.locator('[data-widget-slot="clock_weather"]')
-    body=clock_slot.locator('.clock-weather-column-body')
-    clock.scroll_into_view_if_needed()
-    inside(rect(clock),rect(clock_slot),"taxi clock")
-    inside(rect(clock.locator('.clock-weather-hours')),rect(clock),"taxi hours")
-    inside(rect(clock.locator('.clock-weather-seconds')),rect(clock),"taxi seconds")
-    separate(rect(clock),rect(body,remount=True),"clock/forecast")
-    # Async status content can move the entire widget on narrow screens.
-    # Measure both boxes in one frame and check the fixed row within its slot.
-    def clock_offset():
-        return clock.evaluate("""e => {
-            const slot=e.closest('[data-widget-slot]').getBoundingClientRect();
-            const c=e.getBoundingClientRect();
-            return c.top-slot.top;
-        }""")
-    before=clock_offset()
-    body.evaluate("e => e.scrollTop=e.scrollHeight")
-    after=clock_offset()
-    assert abs(before-after)<=1, f"Scrolling forecast moved/clipped the clock: {before} -> {after}"
-    inside(rect(clock),rect(clock_slot),"taxi clock after scrolling")
-    separate(rect(clock),rect(body,remount=True),"clock/forecast after scrolling")
-    speed=taxi.locator('[data-taxi-speed-card]')
-    readout=speed.locator('[data-taxi-speed-readout]')
-    metrics=speed.locator('[data-taxi-speed-metrics]')
-    speed.scroll_into_view_if_needed()
-    speed.evaluate("e=>e.scrollTop=0")
-    inside(rect(readout.locator('.taxi-speed-value')),rect(speed),"taxi speed number")
-    separate(rect(readout),rect(metrics),"taxi speed/telemetry")
-    no_horizontal_overflow(speed,"taxi speed card")
-    speed.evaluate("e=>e.scrollTop=e.scrollHeight")
-    last=metrics.locator('.taxi-speed-metric').last
-    inside(rect(last),rect(speed),"last taxi metric reachable")
-    print("  taxi clock and speed: no overlap, metrics reachable",flush=True)
-
+    home=page.locator('[data-workspace="custom"]')
+    for widget,selector in [("weather",".ws-weather-now"),("clock_weather",".ws-time"),("speed_trip",".ws-metrics")]:
+        slot=home.locator(f'[data-widget="{widget}"]')
+        value=slot.locator(selector).first
+        inside(rect(value),rect(slot),widget+" reading")
+        no_horizontal_overflow(slot,widget)
+    weather=home.locator(".ws-weather")
+    assert rect(weather)["width"]>=rect(home.locator('[data-widget="weather"]'))["width"]-2
+    assert rect(weather.locator("b").first)["width"]>=rect(weather)["width"]*.16
+    separate(rect(weather),rect(home.locator(".ws-metrics")),"weather/speed")
+    print("  Workspace weather, clock, speed",flush=True)
 
 def check_auto_driving_dropdown(page, tr):
     # Reproduce: user opens the currency list, actual simulated GPS speed crosses
@@ -648,7 +649,7 @@ def main():
                         ctx,page,errors=profile_context(browser,base,lang,theme,w,h)
                         run_case(page,tr,w,h,full=True,lang=lang)
                         if lang=="ru" and (w,h) in [(390,820),(800,480),(1024,600)]:
-                            check_taxi_widget_fit(page,tr)
+                            check_workspace_widgets(page,tr)
                         if lang=="ru" and (w,h)==(800,480):
                             check_auto_driving_dropdown(page,tr)
                         assert not errors, f"Unhandled JS errors: {errors}"

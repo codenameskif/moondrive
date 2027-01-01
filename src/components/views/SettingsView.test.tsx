@@ -228,7 +228,7 @@ describe('SettingsView separate top-level categories', () => {
     expect(updated.maintenanceSettings.log.length).toBeGreaterThan(DEFAULT_SETTINGS.maintenanceSettings.log.length);
   });
 
-  it('shows Классика (default) and Такси presets, removes widget stylization section, and edits Taxi banner text', () => {
+  it('chooses a Workspace preset and offers the editor without legacy presets', () => {
     const onUpdateSettings = vi.fn();
     function InteractiveLayoutHarness() {
       const [settings, setSettings] = useState(DEFAULT_SETTINGS);
@@ -251,30 +251,16 @@ describe('SettingsView separate top-level categories', () => {
     expect(screen.queryByRole('button', { name: /Компактный формат/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Расширенный формат/i })).toBeNull();
 
-    const classicBtn = screen.getByRole('button', { name: /Классика/i });
-    const taxiBtn = screen.getByRole('button', { name: /Такси/i });
-    expect(classicBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(within(classicBtn).getByText('По умолчанию')).toBeInTheDocument();
-    expect(taxiBtn).toHaveAttribute('aria-pressed', 'false');
-
-    fireEvent.click(taxiBtn);
-    expect(taxiBtn).toHaveAttribute('aria-pressed', 'true');
-    const presetUpdater = onUpdateSettings.mock.calls[0][0] as (
-      prev: typeof DEFAULT_SETTINGS,
-    ) => typeof DEFAULT_SETTINGS;
-    const taxiLayout = presetUpdater(DEFAULT_SETTINGS).launcherLayout;
-    expect(taxiLayout.homePreset).toBe('three-columns');
-    expect(taxiLayout.homeWidgets).toEqual(['media', 'clock_weather', 'speed_trip']);
-
-    const bannerInput = screen.getByLabelText('Текст или номер на плашке');
-    fireEvent.change(bannerInput, { target: { value: '+7 777 123-45-67' } });
-    const textUpdater = onUpdateSettings.mock.calls[1][0] as (
-      prev: typeof DEFAULT_SETTINGS,
-    ) => typeof DEFAULT_SETTINGS;
-    expect(textUpdater(DEFAULT_SETTINGS).launcherLayout.taxiBannerText).toBe('+7 777 123-45-67');
+    expect(screen.queryByText(/Классика|Такси|Vision 2.10/)).toBeNull();
+    expect(screen.getByText('Vision Original').closest('button')).toHaveAttribute('aria-pressed','true');
+    expect(screen.getByText('Редактор')).toBeInTheDocument();
+    const button = screen.getByRole('button',{name:'Panorama'});
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-pressed','true');
+    expect(onUpdateSettings.mock.calls[0][0](DEFAULT_SETTINGS).workspace.selected.landscape).toBe('panorama');
 
     const searchInput = screen.getByRole('searchbox', { name: 'Поиск по настройкам' });
-    fireEvent.change(searchInput, { target: { value: 'такси' } });
+    fireEvent.change(searchInput, { target: { value: 'workspace' } });
     expect(
       screen.getByRole('button', { name: /Макет главного экрана/i }),
     ).toBeInTheDocument();

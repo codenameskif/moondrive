@@ -15,6 +15,21 @@ function send(slot:number, action:string, data:object = {}) {
   catch { return false; }
 }
 
+export function useAndroidBindings(active:boolean){
+  const [bindings,set]=useState<Record<number,State>>({});
+  useEffect(()=>{
+    if(!active) return;
+    const receive=(e:Event)=>{
+      const info=(e as CustomEvent<State>).detail;
+      if(info && [1,2,3].includes(info.slot)) set(prev=>({...prev,[info.slot]:info}));
+    };
+    window.addEventListener('moondrive:panel',receive);
+    for(const slot of [1,2,3])send(slot,'status');
+    return ()=>window.removeEventListener('moondrive:panel',receive);
+  },[active]);
+  return bindings;
+}
+
 export function tileBounds(element:HTMLElement) {
   const r=element.getBoundingClientRect(), w=window.innerWidth, h=window.innerHeight;
   if (!w || !h || r.width<16 || r.height<16 || r.left<0 || r.top<0 || r.right>w || r.bottom>h) return null;
@@ -47,6 +62,7 @@ export function AndroidTile({slot,editing,full,expand}:{slot:number;editing:bool
   const {dropdownsBlocked,modalHostEl,dropdownHostEl}=useLauncherOverlay();
   const [state,setState]=useState<State>();
   const [menu,setMenu]=useState(false);
+  const [clearing,confirmClear]=useState(false);
   const [offline,setOffline]=useState(false);
   const area=useRef<HTMLDivElement>(null);
   const supported=Boolean(getNativeBridge()?.cockpitPanel);
@@ -114,9 +130,9 @@ export function AndroidTile({slot,editing,full,expand}:{slot:number;editing:bool
   }
   return <div className="h-full w-full min-h-0 rounded-[var(--md-card-radius)] bg-white dark:bg-[#1B1E24] flex flex-col overflow-hidden text-zinc-900 dark:text-zinc-100" data-android-tile={slot}>
     <div className="flex px-1 items-center shrink-0">
-      <div className="px-2 min-w-0 flex-1 truncate font-semibold text-xs">{state?.label || 'Android '+slot}</div>
+      <div className="px-2 min-w-0 flex-1 truncate font-semibold text-xs">{state?.label || t('Карточка {}',slot)}</div>
       {state?.launch && <button type="button" className={btn} aria-label={t('Открыть приложение')} onClick={()=>invoke('launch')}><AppWindow size={17}/></button>}
-      <button className={btn} type="button" aria-label={t('Настройки')} onClick={()=>setMenu(v=>!v)}>{menu?<X size={17}/>:<Settings2 size={17}/>}</button>
+      <button className={btn} type="button" aria-label={t('Настройки')} onClick={()=>{confirmClear(false);setMenu(v=>!v)}}>{menu?<X size={17}/>:<Settings2 size={17}/>}</button>
       <button className={btn} type="button" aria-label={full?t('Вернуть виджет в сетку'):t('Развернуть виджет')} onClick={expand}>{full?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
     </div>
     <div ref={area} data-gesture-ignore="true" className="min-h-0 flex-1 overflow-auto car-scroll mx-1 mb-1">
@@ -135,7 +151,15 @@ export function AndroidTile({slot,editing,full,expand}:{slot:number;editing:bool
             <span className="inline-flex items-center"><button type="button" className={choice} onClick={()=>invoke('widgets')}>{t('Виджеты Android')}</button><FeatureHelp topic="androidWidget"/></span>
             <span className="inline-flex items-center"><button type="button" className={choice} onClick={()=>invoke('apps')}>{t('Приложения')}</button><FeatureHelp topic="appPanel"/></span>
             {state?.bound && <button className={choice} type="button" onClick={()=>invoke('configure')}>{t('Настроить виджет')}</button>}
-            {state?.app && <button type="button" className={choice} onClick={()=>{if(window.confirm(t('Убрать привязку из этой карточки?')))invoke('clear')}}>{t('Отвязать')}</button>}
+            {state?.app && (clearing ? <>
+              <span className="w-full text-xs">{t('Убрать привязку из этой карточки?')}</span>
+              <button type="button" className={choice} onClick={()=>confirmClear(false)}>{t('Отмена')}</button>
+              <button type="button" className={choice} onClick={()=>{confirmClear(false);invoke('clear')}}>
+                {t('Отвязать')}
+              </button>
+            </> : <button className={choice} type="button" onClick={()=>confirmClear(true)}>
+              {t('Отвязать')}
+            </button>)}
           </>}
         </div> : null}
     </div>

@@ -12,6 +12,7 @@ export interface CustomSelectOption<T extends string | number> {
 }
 
 interface CustomSelectProps<T extends string | number> {
+  disabled?: boolean;
   id?: string;
   value: T;
   options: readonly CustomSelectOption<T>[];
@@ -36,12 +37,14 @@ export function CustomSelect<T extends string | number>({
   value,
   options,
   onChange,
+  disabled = false,
   size = 'md',
   minMenuWidth = 0,
   className = '',
   ariaLabel,
 }: CustomSelectProps<T>) {
-  const { frameEl, dropdownHostEl, dropdownsBlocked = false } = useLauncherOverlay();
+  const { frameEl, dropdownHostEl, dropdownsBlocked: blocked } = useLauncherOverlay();
+  const dropdownsBlocked = disabled || !!blocked;
   const [open, setOpen] = useState(false);
   const menuOpen = open && !dropdownsBlocked;
   const [coords, setCoords] = useState<MenuCoords | null>(null);

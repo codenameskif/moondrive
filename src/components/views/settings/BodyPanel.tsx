@@ -1,3 +1,4 @@
+import { SettingsChoice } from '../../SettingsChoice';
 import {useContext,useState} from 'react';
 import {bodyLabels,signals,sanitizeBody,validId,type Signal,type Rule} from '../../../utils/bodySignals';
 import {BodyContext} from '../../../hooks/useBody';
@@ -57,19 +58,19 @@ function SignalEditor({id,settings,update}:Props&{id:Signal}){
   return <div className="space-y-2">
     <strong>{bodyLabels()[id]}</strong>
     <div className="flex gap-2 flex-wrap items-center">
-      <select aria-label={t('Источник сигнала')} className={control} value={source} onChange={e=>choose(e.target.value)}>
+      <SettingsChoice aria-label={t('Источник сигнала')} className={control} value={source} onValue={choice=>choose(choice)}>
         <option value="mcu">MCU</option><option value="can">CAN · SLCAN RX</option><option value="pid">OBD · PID</option>
-      </select>
+      </SettingsChoice>
       {source==='can'&&<>
         <input aria-label="CAN ID" placeholder="CAN ID · HEX" className={control+' w-36'} value={can} maxLength={8} onChange={e=>setCan(e.target.value.trim().toUpperCase())}/>
-        {[t('Байт'),t('Бит')].map((label,i)=><label key={i}>{label} <select className={control} value={i?bit:byte} onChange={e=>(i?setBit:setByte)(Number(e.target.value))}>
+        {[t('Байт'),t('Бит')].map((label,i)=><label key={i}>{label} <SettingsChoice className={control} value={i?bit:byte} onValue={choice=>(i?setBit:setByte)(Number(choice))}>
           {Array.from({length:8},(_,n)=><option key={n}>{n}</option>)}
-        </select></label>)}
+        </SettingsChoice></label>)}
       </>}
-      {source==='pid'&&<select aria-label="PID" className={control} value={pid} onChange={e=>setPid(e.target.value)}>
+      {source==='pid'&&<SettingsChoice aria-label="PID" className={control} value={pid} onValue={choice=>setPid(choice)}>
         <option value="">{t('Выберите активный PID')}</option>
         {available.map(p=><option key={p.id} value={p.id}>{p.name} · {p.cmd}</option>)}
-      </select>}
+      </SettingsChoice>}
       {source!=='mcu'&&<label className="flex gap-2 items-center min-h-[44px]"><input type="checkbox" checked={invert} onChange={e=>setInvert(e.target.checked)}/>{t('Активен при 0')}</label>}
       <button type="button" className={control+' disabled:opacity-40'} disabled={!valid} onClick={save}>{t('Сохранить')}</button>
     </div>

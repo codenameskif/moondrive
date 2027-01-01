@@ -1,3 +1,4 @@
+import { SettingsChoice } from '../../SettingsChoice';
 import {ruleIssue} from '../../../utils/ruleIssue'
 import {loadMapShortcuts} from '../../../utils/mapRouting'
 import {useNavigation} from '../../../navigation/NavigationCore'
@@ -360,10 +361,10 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
                       <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         {t('Если')}
                       </span>
-                      <select
+                      <SettingsChoice
                         value={rule.trigger}
-                        onChange={(e) => {
-                          const nextTrigger = e.target.value as AutomationTriggerType;
+                        onValue={choice=> {
+                          const nextTrigger = choice as AutomationTriggerType;
                           updateRule(rule.id, (r) => ({
                             ...r,
                             trigger: nextTrigger, parameter:undefined,
@@ -380,20 +381,20 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
                             {opt.label}
                           </option>
                         ))}
-                      </select>
+                      </SettingsChoice>
                       {['bt_named','bt_left','wifi_named','zone_in','zone_out','fuel_low','external_in'].includes(rule.trigger)&&
                         <input className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#141416] text-sm text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-white/10 focus:outline-none focus:border-[var(--accent-color)]" maxLength={160} value={rule.parameter??''}
                           placeholder={rule.trigger.startsWith('bt_')?t('Имя или адрес Bluetooth'):rule.trigger.startsWith('zone_')?t('Широта, долгота, радиус в метрах'):rule.trigger==='wifi_named'?'SSID':rule.trigger==='fuel_low'?'15 %':t('Имя события')}
                           onChange={e=>{const parameter=e.target.value;updateRule(rule.id,r=>({...r,parameter}))}}/>}
 
-                      {rule.trigger.startsWith('zone_')&&<select className="w-full rounded-xl px-3 py-2 bg-zinc-100 dark:bg-white/10" value="" onChange={e=>{
-                        const parameter=e.target.value
+                      {rule.trigger.startsWith('zone_')&&<SettingsChoice className="w-full rounded-xl px-3 py-2 bg-zinc-100 dark:bg-white/10" value="" onValue={choice=>{
+                        const parameter=choice
                         updateRule(rule.id,r=>({...r,parameter}))
                       }}>
                         <option disabled value="">{t('Выбрать место')}</option>
                         {nav?.hasFix&&<option value={[nav.fix.latitude,nav.fix.longitude,300].join(',')}>{t('Текущие координаты GPS')}</option>}
                         {places.map(p=><option key={p.id} value={[p.lat,p.lng,300].join(',')}>{p.label}</option>)}
-                      </select>}
+                      </SettingsChoice>}
                       {issue&&<p className="text-xs text-amber-600 dark:text-amber-400" role="alert">{issue}</p>}
                       {isSpeedTrigger && (
                         <div className="pt-1 space-y-1.5">
@@ -447,13 +448,13 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
                             className="p-2.5 rounded-xl bg-white dark:bg-[#141416] border border-zinc-200/80 dark:border-white/8 space-y-2"
                           >
                             <div className="flex items-center gap-2">
-                              <select
+                              <SettingsChoice
                                 value={action.type}
-                                onChange={(e) =>
+                                onValue={choice=>
                                   handleActionTypeChange(
                                     rule,
                                     idx,
-                                    e.target.value as AutomationActionType,
+                                    choice as AutomationActionType,
                                   )
                                 }
                                 className="flex-1 min-w-0 h-9 px-2.5 rounded-lg bg-zinc-50 dark:bg-[#1E1E1E] text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none cursor-pointer"
@@ -463,7 +464,7 @@ export const AutomationTab: React.FC<AutomationTabProps> = ({
                                     {opt.label}
                                   </option>
                                 ))}
-                              </select>
+                              </SettingsChoice>
                               {rule.actions.length > 1 && (
                                 <button
                                   type="button"

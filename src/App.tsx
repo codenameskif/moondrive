@@ -13,7 +13,7 @@ import { NavigationProvider } from './navigation/NavigationCore';
 import { AdaptiveContext } from './contexts/AdaptiveContext';
 import { useAdaptiveRuntime } from './hooks/useAdaptiveRuntime';
 import { MapRuntimeFallback } from './components/map/MapRuntimeFallback';
-import { useCockpitAutoSwitch } from './hooks/useCockpitAutoSwitch';
+import { initialWorkspace } from './utils/workspace';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DevicePairingTab } from './components/modals/DevicePairingModal';
 import { LauncherModalsHost } from './components/modals/LauncherModalsHost';
@@ -36,7 +36,6 @@ import { IncomingCallHud } from './components/IncomingCallHud';
 import { LauncherBackground } from './components/LauncherBackground';
 import { LauncherOverlayContext } from './components/LauncherOverlayContext';
 import { ScreenTransition } from './components/ScreenTransition';
-import { TopStatusBar } from './components/TopStatusBar';
 import { HomeView } from './components/views/HomeView';
 import { DriverBriefingBanner } from './components/widgets/DriverBriefingBanner';
 import { EngineWarmupWidget } from './components/widgets/EngineWarmupWidget';
@@ -140,28 +139,23 @@ function MoonDriveAppShell() {
     resetDefaults,
   } = useLocalSettings();
 
-  const cockpitSettings = profile.cockpitSettings;
-  const activeDesktop = cockpitSettings.desktops.find(d=>d.id===cockpitSettings.activeDesktopId) ?? cockpitSettings.desktops[0];
-  const isClassic = activeDesktop.id==='classic';
-
-  const homeLayout = useMemo(()=>isClassic ? profile.launcherLayout : {
-    ...profile.launcherLayout, homePreset: 'three-columns' as const, homeWidgetStyle:activeDesktop.style,
-    homeWidgets:activeDesktop.placements.map(p=>p.widget),
-    appsWidgetApps:activeDesktop.appsWidgetApps ?? profile.launcherLayout.appsWidgetApps,
-    pinnedContacts:activeDesktop.pinnedContacts ?? profile.launcherLayout.pinnedContacts,
-    vehicleWidgetMetrics:activeDesktop.vehicleWidgetMetrics ?? profile.launcherLayout.vehicleWidgetMetrics,
-  },[isClassic,profile.launcherLayout,activeDesktop]);
-  const selectDesktop = useCallback((id:string)=>{
+  const homeLayout = profile.launcherLayout;
+  const [editingWorkspace, setEditingWorkspace] = useState(false);
+  const openWorkspaceEditor = useCallback(() => {
     setExpandedWidget(null);
-    updateProfile(p=>p.cockpitSettings.activeDesktopId===id?p:({...p,cockpitSettings:{...p.cockpitSettings,activeDesktopId:id}}));
-  },[updateProfile]);
+    setEditingWorkspace(true);
+    setActiveScreen('home');
+  }, []);
+  useEffect(() => {
+    if (activeScreen !== 'home') setEditingWorkspace(false);
+  }, [activeScreen]);
 
   // Root clock: ticks every minute, or every second while tourniquet timer is active
   const now = useNow(profile.firstAidSettings.tourniquetTimer.running ? 1000 : 60_000);
 
   useEffect(() => {
     setExpandedWidget(null);
-  }, [profile.launcherLayout.homePreset, cockpitSettings.activeDesktopId]);
+  }, [profile.launcherLayout.homePreset]);
 
   useGlobalTouchSounds(
     profile.systemSettings.touchSoundsEnabled !== false,
@@ -286,7 +280,7 @@ function MoonDriveAppShell() {
     now,
   );
 
-  const desktopBackground = resolveWall(profile.themeSettings,isDark,activeDesktop.background);
+  const desktopBackground = resolveWall(profile.themeSettings,isDark);
   const wallContext=useMemo(()=>({dark:isDark,options:profile.themeSettings.wallpaper,
     low:!!(runtime.device.lowRam||runtime.device.lowMemory||runtime.effective==='lite'||(runtime.device.totalRamMb??4096)<=2048)
   }),[isDark,profile.themeSettings.wallpaper,runtime.device,runtime.effective]);
@@ -630,14 +624,6 @@ function MoonDriveAppShell() {
     updateProfile,
   });
 
-  const updateDesktopContacts = (next:PinnedContactItem[])=>{
-    if(isClassic){handleUpdatePinnedContacts(next);return;}
-    updateProfile(p=>({...p,cockpitSettings:{...p.cockpitSettings,desktops:p.cockpitSettings.desktops.map(d=>d.id===activeDesktop.id?{...d,pinnedContacts:next}:d)}}));
-  };
-  const updateDesktopMetrics=(next:VehicleMetricKey[])=>{
-    if(isClassic){handleUpdateVehicleWidgetMetrics(next);return;}
-    updateProfile(p=>({...p,cockpitSettings:{...p.cockpitSettings,desktops:p.cockpitSettings.desktops.map(d=>d.id===activeDesktop.id?{...d,vehicleWidgetMetrics:next}:d)}}));
-  };
   const handleUpdateTaxiBannerText = useCallback(
     (next: string) => {
       updateProfile((p) => ({
@@ -650,15 +636,6 @@ function MoonDriveAppShell() {
     },
     [updateProfile],
   );
-  const updateDesktopApps=(next:DockItemId[])=>{
-    if(isClassic){handleUpdateAppsWidgetApps(next);return;}
-    updateProfile(p=>{
-      const pinnedAndroidApps={...p.launcherLayout.pinnedAndroidApps};
-      for(const id of next){const pkg=getAndroidPackageFromDockId(id);if(!pkg)continue;const live=androidApps.find(a=>a.packageName===pkg);if(live)pinnedAndroidApps[pkg]={packageName:pkg,label:live.label,category:live.category,iconDataUrl:live.iconDataUrl};}
-      return {...p,launcherLayout:{...p.launcherLayout,pinnedAndroidApps},cockpitSettings:{...p.cockpitSettings,desktops:p.cockpitSettings.desktops.map(d=>d.id===activeDesktop.id?{...d,appsWidgetApps:next}:d)}};
-    });
-  };
-
   const { shortcutToast, handleLaunchShortcut, handleLaunchAndroidApp, clearShortcutToast, recentApps, clearRecentApps } = useShortcutLauncher({
     androidApps,
     headUnitShortcuts: profile.headUnitShortcuts,
@@ -834,18 +811,13 @@ function MoonDriveAppShell() {
     setActiveScreen('home');
   }, []);
 
-  const workspaceVisible = activeScreen === 'home' && !expandedWidget && profile.workspace?.enabled && isClassic && !demoTripActive && !obdState.demo;
+  const workspaceVisible = activeScreen === 'home' && !expandedWidget;
+  const workspaceMoving = (liveSpeedKmh ?? 0) > 5;
   const isPillStatusBar =
     profile.statusBarSettings.enabled !== false &&
     profile.statusBarSettings.style === 'pill';
 
-  const showTopBriefing =
-    activeScreen === 'home' &&
-    !expandedWidget &&
-    isPillStatusBar &&
-    (!isClassic ||
-      profile.launcherLayout.homePreset === 'bottom-row' ||
-      profile.launcherLayout.homePreset === 'three-columns');
+  const showTopBriefing = workspaceVisible && isPillStatusBar;
 
   const warmupWidgetVariant = showTopBriefing ? 'pill' : 'default';
   const warmupWidgetNode = useMemo(
@@ -874,11 +846,6 @@ function MoonDriveAppShell() {
     ],
   );
 
-  const handleOpenConnectionsFromBar = useCallback(
-    (tab?: 'bluetooth' | 'wifi' | 'vehicle' | 'system') =>
-      openConnectionsModal(tab ?? 'system'),
-    [openConnectionsModal],
-  );
   const handleOpenTelemetryModal = useCallback(
     () => openTelemetryModal('live'),
     [openTelemetryModal],
@@ -1063,9 +1030,7 @@ function MoonDriveAppShell() {
       maintModalTarget !== null ||
       blePickerOpen);
 
-  useCockpitAutoSwitch(cockpitSettings.autoSwitch,
-    activeScreen!=='home'||!!expandedWidget||hasBlockingModal||displayOff||powerOff||rebooting||drivingScreenMode!=='closed',
-    canStatus.source==='demo-emu' || speedReading?.source.kind==='demo' || speedReading?.quality==='degraded' ? null : liveSpeedKmh, selectDesktop);
+
 
   const swipeEnabled =
     (profile.swipeGestures?.enabled ?? profile.audioSettings.swipeGesturesEnabled ?? true) &&
@@ -1087,8 +1052,8 @@ function MoonDriveAppShell() {
   const dropdownsBlocked =
     drivingScreenMode !== 'closed' || displayOff || powerOff || rebooting || !runtime.foreground;
   const overlayContextValue = useMemo(
-    () => ({ frameEl, modalHostEl, dropdownHostEl, dropdownsBlocked }),
-    [frameEl, modalHostEl, dropdownHostEl, dropdownsBlocked],
+    () => ({ frameEl, modalHostEl, dropdownHostEl, dropdownsBlocked, openWorkspaceEditor, workspaceMoving }),
+    [frameEl, modalHostEl, dropdownHostEl, dropdownsBlocked, openWorkspaceEditor, workspaceMoving],
   );
 
   const dockPosition = formFactor === 'portrait' ? 'bottom' : (profile.themeSettings.dockPosition ?? 'left');
@@ -1181,87 +1146,6 @@ function MoonDriveAppShell() {
   );
 
   const statusBarEnabled = profile.statusBarSettings.enabled !== false;
-  const showStatusBar = activeScreen === 'home' && !expandedWidget && !workspaceVisible;
-  const openCalendarHandler = profile.statusBarSettings.openCalendarOnClockClick
-    ? handleToggleCalendarModal
-    : undefined;
-  const statusBarNode = useMemo(
-    () =>
-      statusBarEnabled ? (
-        <TopStatusBar
-          now={now}
-          telemetry={telemetry}
-          canStatus={canStatus}
-          obdState={obdState}
-          obdAlertsCount={obdEvents.length}
-          warningsCount={detectedProblems.length}
-          obdThresholds={profile.safetySettings.obdThresholds}
-          obdAlertsEnabled={profile.safetySettings.obdAlertsEnabled}
-          hardware={profile.hardwareModules}
-          network={network}
-          gps={correctedGps}
-          weather={weatherState.weather}
-          savedCityName={weatherState.savedCityName}
-          maintenanceSettings={profile.maintenanceSettings}
-          language={profile.systemSettings.language}
-          isDark={isDark}
-          themeMode={profile.themeSettings.mode}
-          currentLux={currentLux}
-          statusBarSettings={profile.statusBarSettings}
-          tempUnit={profile.mapWeatherSettings.tempUnit}
-          speedUnit={profile.vehicleSettings.speedUnit}
-          distanceUnit={profile.vehicleSettings.distanceUnit}
-          onOpenConnections={handleOpenConnectionsFromBar}
-          onQuickToggleNight={handleQuickToggleNight}
-          onOpenTelemetry={handleOpenTelemetryModal}
-          onOpenWarnings={handleOpenWarningsModal}
-          onOpenMaintenance={handleOpenMaintenanceSettings}
-          onOpenWeatherSettings={handleOpenFullWeather}
-          calendarOpen={calendarModalOpen}
-          demoTripActive={demoTripActive}
-          onToggleDemoTrip={toggleDemoTrip}
-          leftSlot={briefingPillNode}
-          onOpenCalendar={openCalendarHandler}
-        />
-      ) : null,
-    [
-      briefingPillNode,
-      calendarModalOpen,
-      canStatus,
-      correctedGps,
-      currentLux,
-      demoTripActive,
-      detectedProblems.length,
-      handleOpenConnectionsFromBar,
-      handleOpenFullWeather,
-      handleOpenMaintenanceSettings,
-      handleOpenTelemetryModal,
-      handleOpenWarningsModal,
-      handleQuickToggleNight,
-      isDark,
-      network,
-      now,
-      obdEvents.length,
-      obdState,
-      openCalendarHandler,
-      profile.hardwareModules,
-      profile.maintenanceSettings,
-      profile.mapWeatherSettings.tempUnit,
-      profile.safetySettings.obdAlertsEnabled,
-      profile.safetySettings.obdThresholds,
-      profile.statusBarSettings,
-      profile.systemSettings.language,
-      profile.themeSettings.mode,
-      profile.vehicleSettings.distanceUnit,
-      profile.vehicleSettings.speedUnit,
-      statusBarEnabled,
-      telemetry,
-      toggleDemoTrip,
-      weatherState.savedCityName,
-      weatherState.weather,
-    ],
-  );
-
   const weatherSummary = useMemo(
     () =>
       weatherState.weather
@@ -1283,7 +1167,6 @@ function MoonDriveAppShell() {
           data-foreground={runtime.foreground && !displayOff && !powerOff && !rebooting}
           className="relative w-full h-full flex flex-col md-shell overflow-hidden"
         >
-          {!isPillStatusBar && showStatusBar && statusBarNode}
 
           <div
             className={`relative flex-1 min-h-0 flex overflow-hidden ${
@@ -1296,7 +1179,7 @@ function MoonDriveAppShell() {
                 isReducedMotion ? '' : 'md-screen-bg-layer'
               } ${activeScreen === 'home' ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.018]'}`}
             >
-              {activeScreen === 'home' && !workspaceVisible && !(isClassic && homeLayout.homePreset === 'bottom-row' && !expandedWidget && homeLayout.homeWidgets.length <= 3 && homeLayout.homeWidgets.every(id => homeLayout.widgetSizes[id] !== 'column')) && <LauncherBackground
+              {activeScreen === 'home' && !workspaceVisible && <LauncherBackground
                 style={desktopBackground}
                 variant="home"
               />}
@@ -1304,7 +1187,6 @@ function MoonDriveAppShell() {
             {!workspaceVisible && dockPosition === 'left' && renderedDockNode}
 
             <div className="relative z-10 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-              {isPillStatusBar && showStatusBar && statusBarNode}
               <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
               <ScreenTransition
                 activeScreen={activeScreen}
@@ -1319,7 +1201,11 @@ function MoonDriveAppShell() {
                   workspace={
                     workspaceVisible
                       ? {
-                          settings: profile.workspace!,
+                          settings: profile.workspace ?? initialWorkspace(),
+                          editing: editingWorkspace,
+                          stopTrip: demoTripActive ? toggleDemoTrip : undefined,
+                          closeEditor: () => setEditingWorkspace(false),
+                          sharedWall: !!profile.themeSettings.wallpaper?.all,
                           save: (next) => updateProfile((p) => ({ ...p, workspace: next })),
                           dock: renderedDockNode,
                           dockPosition,
@@ -1346,7 +1232,6 @@ function MoonDriveAppShell() {
                   }
                   now={now}
                   layout={homeLayout}
-                  cockpitPlacements={isClassic?undefined:activeDesktop.placements}
                   formFactor={formFactor}
                   driverName={profile.driverName}
                   carBrandLogo={profile.carBrandLogo}
@@ -1433,14 +1318,14 @@ function MoonDriveAppShell() {
                   onOpenCalendar={handleToggleCalendarModal}
                   expandedWidget={expandedWidget}
                   onToggleExpandWidget={handleToggleExpandWidget}
-                  onReplaceWidget={isClassic?handleReplaceWidget:undefined}
-                  onReorderWidget={isClassic?handleReorderWidget:undefined}
-                  onApplyHomeScenario={isClassic?handleApplyHomeScenario:undefined}
+                  onReplaceWidget={handleReplaceWidget}
+                  onReorderWidget={handleReorderWidget}
+                  onApplyHomeScenario={handleApplyHomeScenario}
                   hardwareModules={profile.hardwareModules}
                   calendarReminders={profile.calendarReminders}
-                  onUpdatePinnedContacts={updateDesktopContacts}
-                  onUpdateAppsWidgetApps={updateDesktopApps}
-                  onUpdateVehicleWidgetMetrics={updateDesktopMetrics}
+                  onUpdatePinnedContacts={handleUpdatePinnedContacts}
+                  onUpdateAppsWidgetApps={handleUpdateAppsWidgetApps}
+                  onUpdateVehicleWidgetMetrics={handleUpdateVehicleWidgetMetrics}
                   onUpdateTaxiBannerText={handleUpdateTaxiBannerText}
                 />
                   </div>

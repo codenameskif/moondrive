@@ -421,6 +421,24 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
       onUnavailable?.();
     };
 
+    // A WebGL canvas can initialise successfully even if the vector source never arrives.
+    // Ignore sprite/glyph errors and isolated missing tiles when the basemap has loaded.
+    let hasBaseTile = false;
+    let failedBase: number | undefined;
+    if (workspace) {
+      map.on('sourcedata', event => {
+        if (event.sourceId === 'ofm' && event.tile && event.sourceDataType === 'content') {
+          hasBaseTile = true;
+          clearTimeout(failedBase);
+        }
+      });
+      map.on('error', event => {
+        if (hasBaseTile || failedBase !== undefined || !('sourceId' in event) || event.sourceId !== 'ofm') return;
+        failedBase = window.setTimeout(() => {
+          if (!hasBaseTile && mapRef.current === map) onUnavailable?.();
+        }, 3500);
+      });
+    }
     map.on('style.load', onStyleLoad);
     map.on('webglcontextlost', onWebglContextLost);
 
@@ -431,6 +449,7 @@ export const MiniVectorMap: React.FC<MiniVectorMapProps> = ({
     ro?.observe(el);
 
     return () => {
+      clearTimeout(failedBase);
       ro?.disconnect();
       styleReadyRef.current = false;
       destMarkerRef.current?.remove();
