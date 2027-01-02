@@ -8,7 +8,7 @@ import { useLocalSettings } from './useLocalSettings';
 
 afterEach(() => localStorage.clear());
 
-describe('legacy profile migration', () => {
+describe('profile persistence', () => {
   it('preserves an existing profile even if migration flags are missing', () => {
     localStorage.clear();
     const custom = {
@@ -16,9 +16,6 @@ describe('legacy profile migration', () => {
       launcherLayout: {
         ...DEFAULT_SETTINGS.launcherLayout,
         dockApps: ['media', 'apps'],
-        homeWidgets: ['clock', 'media'],
-        showHomeCompass: false,
-        showHomeTpms: false,
       },
       themeSettings: { ...DEFAULT_SETTINGS.themeSettings, accentColor: 'nothing-red' },
       maintenanceSettings: { ...DEFAULT_SETTINGS.maintenanceSettings, tireCountry: 'ru', currency: 'RUB' },
@@ -27,50 +24,23 @@ describe('legacy profile migration', () => {
     localStorage.setItem('moondrive_launcher_profile_v1', JSON.stringify(custom));
     const { result } = renderHook(useLocalSettings);
     expect(result.current.settings.launcherLayout.dockApps).toEqual(['media', 'apps']);
-    expect(result.current.settings.launcherLayout.homeWidgets).toEqual(['clock', 'media']);
-    expect(result.current.settings.launcherLayout.showHomeCompass).toBe(false);
-    expect(result.current.settings.launcherLayout.showHomeTpms).toBe(false);
     expect(result.current.settings.themeSettings.accentColor).toBe('nothing-red');
     expect(result.current.settings.maintenanceSettings.currency).toBe('RUB');
-    expect(localStorage.getItem('moondrive_home_preset_v1')).toBe('1');
+    expect(localStorage.getItem('moondrive_home_preset_v1')).toBeNull();
   });
-  it('preserves Taxi widgets, sizes, metrics, custom desktops and banner on upgrade without flags', () => {
+  it('retains metrics and the wallpaper after reload and import', () => {
     const custom: LauncherSettings = {
       ...DEFAULT_SETTINGS,
       launcherLayout: {
         ...DEFAULT_SETTINGS.launcherLayout,
-        homePreset: 'three-columns',
-        homeWidgets: ['media', 'clock_weather', 'map', 'weather'],
-        widgetSizes: {...DEFAULT_SETTINGS.launcherLayout.widgetSizes, clock_weather: 'column', map: 'compact'},
-        taxiBannerText: 'Тестовое такси',
         vehicleWidgetMetrics: ['range', 'cabinTemp', 'coolant', 'voltage'],
       },
       themeSettings: {...DEFAULT_SETTINGS.themeSettings, backgroundStyle: 'kitsune'},
-      cockpitSettings: {
-        ...DEFAULT_SETTINGS.cockpitSettings,
-        desktops: [...DEFAULT_SETTINGS.cockpitSettings.desktops, {
-          id: 'custom-drive', name: 'Drive', style: 'compact', background: 'crane',
-          placements: [{widget:'map', x:0, y:0, w:2, h:2}],
-          quickActions:['navi','connectivity'],
-          vehicleWidgetMetrics: ['range', 'fuelLiters', 'cabinTemp', 'voltage'],
-        }],
-        activeDesktopId: 'custom-drive',
-      },
-      systemSettings: {...DEFAULT_SETTINGS.systemSettings, autoBackup: false},
     };
     localStorage.setItem('moondrive_launcher_profile_v1', JSON.stringify(custom));
     const first = renderHook(useLocalSettings);
     const expectPreserved = (settings: LauncherSettings) => {
-      expect(settings.launcherLayout.homeWidgets).toEqual(custom.launcherLayout.homeWidgets);
-      expect(settings.launcherLayout.widgetSizes.clock_weather).toBe('column');
       expect(settings.launcherLayout.vehicleWidgetMetrics).toEqual(custom.launcherLayout.vehicleWidgetMetrics);
-      expect(settings.launcherLayout.taxiBannerText).toBe('Тестовое такси');
-      expect(settings.launcherLayout.homePreset).toBe('three-columns');
-      expect(settings.cockpitSettings.activeDesktopId).toBe('custom-drive');
-      expect(settings.cockpitSettings.desktops.find(d => d.id === 'custom-drive')).toMatchObject({
-        background:'crane', vehicleWidgetMetrics:['range','fuelLiters','cabinTemp','voltage'],
-        placements:[{widget:'map', x:0, y:0, w:2, h:2}],
-      });
       expect(settings.themeSettings.backgroundStyle).toBe('kitsune');
     };
     expectPreserved(first.result.current.settings);
@@ -88,15 +58,15 @@ describe('legacy profile migration', () => {
 
   it('keeps the new original 1.6 defaults for a fresh install', () => {
     const { result } = renderHook(useLocalSettings);
-    expect(result.current.settings.launcherLayout.homeWidgets).toEqual(['media','engine_warmup','speed_trip']);
+    expect(result.current.settings.workspace?.pages).toHaveLength(5);
   });
 
   it('resets hazardous saved portrait preset while preserving the user desktop',()=>{
-    const custom={...DEFAULT_SETTINGS,launcherLayout:{...DEFAULT_SETTINGS.launcherLayout,resolutionPreset:'1080x1920'},cockpitSettings:{...DEFAULT_SETTINGS.cockpitSettings,activeDesktopId:'classic'}};
+    const custom={...DEFAULT_SETTINGS,launcherLayout:{...DEFAULT_SETTINGS.launcherLayout,resolutionPreset:'1080x1920'}};
     localStorage.setItem('moondrive_launcher_profile_v1',JSON.stringify(custom));
     const {result}=renderHook(useLocalSettings);
     expect(result.current.settings.launcherLayout.resolutionPreset).toBe('auto');
-    expect(result.current.settings.cockpitSettings.activeDesktopId).toBe('classic');
+    expect(result.current.settings.workspace).toEqual(DEFAULT_SETTINGS.workspace);
   });
 });
 
@@ -140,7 +110,7 @@ describe('2.4.0 appearance rollback', () => {
         backgroundStyle: 'kitsune', mode: 'dark', accentColor: 'nothing-red', dockPosition: 'bottom',
       });
       expect(settings.driverName).toBe('Driver');
-      expect(settings.launcherLayout.homeWidgets).toEqual(['media', 'parking', 'apps']);
+      expect(settings.launcherLayout).not.toHaveProperty('homeWidgets');
       expect(settings.maintenanceSettings.currency).toBe('KZT');
     };
     verify(first.result.current.settings);

@@ -237,12 +237,10 @@ describe('MapWidget', () => {
         ...DEFAULT_SETTINGS,
         launcherLayout: {
           ...DEFAULT_SETTINGS.launcherLayout,
-          homeWidgets: ['media', 'map', 'speed_trip'],
         },
       },
       DEFAULT_SETTINGS,
     );
-    expect(sanitized.launcherLayout.homeWidgets).toContain('map');
-    expect(sanitized.launcherLayout.widgetSizes.map).toBe('compact');
+    expect(sanitized.workspace?.pages.some(p=>p.theme==="panorama")).toBe(true);
   });
 });

@@ -14,10 +14,8 @@ import type {
   PinnedAndroidAppMeta,
   PinnedContactItem,
   VehicleMetricKey,
-  WidgetId,
 } from '../types/launcher';
 import type { InstalledAndroidApp } from '../types/nativeBridge';
-import type { HomeScenarioDefinition } from '../utils/homeScenarios';
 
 interface UseLauncherLayoutActionsParams {
   dockApps: DockItemId[];
@@ -91,83 +89,6 @@ export function useLauncherLayoutActions({
       });
     },
     [buildPinnedAndroidAppsMap, updateProfile],
-  );
-
-  const handleReplaceWidget = useCallback(
-    (targetId: WidgetId, nextId: WidgetId) => {
-      if (targetId === nextId) return;
-      updateProfile((p) => {
-        if (p.launcherLayout.homePreset === 'three-columns') return p;
-        const list = [...p.launcherLayout.homeWidgets];
-        const targetIdx = list.indexOf(targetId);
-        if (targetIdx === -1) return p;
-        const existingIdx = list.indexOf(nextId);
-        const nextSizes = { ...p.launcherLayout.widgetSizes };
-        if (existingIdx !== -1) {
-          list[targetIdx] = nextId;
-          list[existingIdx] = targetId;
-          const targetSize = nextSizes[targetId];
-          nextSizes[targetId] = nextSizes[nextId];
-          nextSizes[nextId] = targetSize;
-        } else {
-          list[targetIdx] = nextId;
-          nextSizes[nextId] = nextSizes[targetId] === 'column' ? 'column' : 'compact';
-        }
-        return {
-          ...p,
-          launcherLayout: {
-            ...p.launcherLayout,
-            homeWidgets: list,
-            widgetSizes: nextSizes,
-          },
-        };
-      });
-    },
-    [updateProfile],
-  );
-
-  const handleReorderWidget = useCallback(
-    (sourceId: WidgetId, targetId: WidgetId) => {
-      if (sourceId === targetId) return;
-      updateProfile((p) => {
-        if (p.launcherLayout.homePreset === 'three-columns') return p;
-        const list = [...p.launcherLayout.homeWidgets];
-        const fromIdx = list.indexOf(sourceId);
-        const toIdx = list.indexOf(targetId);
-        if (fromIdx === -1 || toIdx === -1) return p;
-        const [moved] = list.splice(fromIdx, 1);
-        list.splice(toIdx, 0, moved);
-        return {
-          ...p,
-          launcherLayout: {
-            ...p.launcherLayout,
-            homeWidgets: list,
-          },
-        };
-      });
-    },
-    [updateProfile],
-  );
-
-  const handleApplyHomeScenario = useCallback(
-    (scenario: HomeScenarioDefinition) => {
-      updateProfile((p) => {
-        const nextSizes = { ...p.launcherLayout.widgetSizes };
-        for (const id of scenario.widgets) {
-          nextSizes[id] = scenario.preset === 'three-columns' ? 'column' : 'compact';
-        }
-        return {
-          ...p,
-          launcherLayout: {
-            ...p.launcherLayout,
-            homePreset: scenario.preset,
-            homeWidgets: [...scenario.widgets],
-            widgetSizes: nextSizes,
-          },
-        };
-      });
-    },
-    [updateProfile],
   );
 
   const handleUpdatePinnedContacts = useCallback(
@@ -289,9 +210,6 @@ export function useLauncherLayoutActions({
 
   return {
     handleTogglePinDockApp,
-    handleReplaceWidget,
-    handleReorderWidget,
-    handleApplyHomeScenario,
     handleUpdatePinnedContacts,
     handleUpdateAppsWidgetApps,
     handleUpdateVehicleWidgetMetrics,

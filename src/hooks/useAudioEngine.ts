@@ -25,7 +25,6 @@ import {
 
 const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000];
 const FM_PRESETS_KEY = 'moondrive_fm_presets_v1';
-const LEGACY_FM_PRESETS_KEY = 'monodrive_fm_presets_v1';
 const EXTERNAL_MEDIA_HISTORY_KEY = 'moondrive_external_media_history_v1';
 const MAX_EXTERNAL_HISTORY = 30;
 
@@ -37,8 +36,7 @@ export interface FmPreset {
 function loadFmPresets(): FmPreset[] {
   try {
     const raw =
-      localStorage.getItem(FM_PRESETS_KEY) ??
-      localStorage.getItem(LEGACY_FM_PRESETS_KEY);
+      localStorage.getItem(FM_PRESETS_KEY);
     if (!raw) return [];
     return sanitizeFmPresets(JSON.parse(raw));
   } catch {
@@ -574,11 +572,6 @@ export function useAudioEngine(
 
   useEffect(() => {
     safeLocalStorageSet(FM_PRESETS_KEY, JSON.stringify(fmPresets), 'FM_PRESETS_SAVE_ERROR');
-    try {
-      localStorage.removeItem(LEGACY_FM_PRESETS_KEY);
-    } catch {
-      // ignore
-    }
     if (fmSkipDirtyRef.current) {
       fmSkipDirtyRef.current = false;
       return;

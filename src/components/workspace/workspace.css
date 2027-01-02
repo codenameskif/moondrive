@@ -1764,3 +1764,29 @@
 .ws-stock[data-density=short] .eco-summary p { font-size: 13px; }
 .ws-stock[data-density=short] .eco-summary > div > div:first-child { gap: 5px; }
 .ws-fit .ws-apps button > span { font-size: 15px; }
+
+.ws-status {
+  max-width: 49%;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+.ws-status::-webkit-scrollbar { display: none; }
+.ws-status[data-style="classic"] { border-radius: 12px; gap: 12px; }
+.ws-status > button { flex: none; min-height: 40px; gap: 5px; }
+.ws-status > button:nth-last-child(2) { color: inherit; }
+.ws-status > button[data-icon="theme"] { color: var(--hot); }
+.ws-status > button small { margin-left: -2px; }
+.ws-status > span, .ws-status > button { align-items: center; }
+.ws .ws-apps[data-compact=true] { padding: 2px; gap: 0; }
+.ws .ws-apps[data-compact=true] button { min-height:0; min-width:0; gap:3px; padding:3px; }
+.ws .ws-apps[data-compact=true] button span { font-size:14px; max-width:100%; }
+.ws .ws-apps[data-compact=true] i { width:35px; height:35px; }
+.ws .ws-apps[data-compact=true] i > * { width:28px; height:28px; }
+.ws .ws-apps[data-icons=true] button span {display:none}
+.ws .ws-compact {display:flex;flex-direction:column;justify-content:space-evenly;gap:3px;padding:8px 10px;align-items:flex-start;font-size:14px;line-height:1.18;text-align:left;}
+.ws .ws-compact > * {display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; max-width:100%}
+.ws .ws-compact strong {font-size:17px;}
+.ws .ws-compact:not([data-summary=maintenance]) strong {font-size:30px;}
+.ws .ws-library button:disabled {opacity:.55}

@@ -177,7 +177,7 @@ describe('validation, backup & diagnostic error logs', () => {
     expect(JSON.parse(localStorage.getItem(BACKUP_EXTRA_KEYS.fmPresets)!)).toHaveLength(1);
     expect(JSON.parse(localStorage.getItem(BACKUP_EXTRA_KEYS.weatherLocation)!).name).toBe('Алматы');
     expect(localStorage.getItem(BACKUP_EXTRA_KEYS.visualizerMode)).toBe('matrix');
-    expect(localStorage.getItem('moondrive_dock_navi_v1')).toBe('1');
+    expect(localStorage.getItem('moondrive_dock_navi_v1')).toBeNull();
 
     // Legacy v1 import works without overwriting existing extras
     const v1Parsed = parseBackupPayload(
@@ -719,5 +719,21 @@ describe('validation, backup & diagnostic error logs', () => {
     expect(res.reportText).toContain('Bridge.onAudioFocus');
     expect(res.reportText).not.toContain('7015554433');
     expect(JSON.stringify(res.bundleJson)).not.toContain('7015554433');
+  });
+});
+
+it('exports portable settings without phone data and retains omitted sections on import',async()=>{
+  const {exportPayload}=await import('./backup');
+  const existing={...DEFAULT_SETTINGS,driverName:'Sensitive',launcherLayout:{...DEFAULT_SETTINGS.launcherLayout,pinnedContacts:[{id:'a',name:'Name',number:'123456'}]}};
+  const raw=JSON.stringify(exportPayload(existing,false));
+  expect(raw).not.toContain('Sensitive');
+  expect(raw).not.toContain('pinnedContacts');
+  expect(raw).not.toContain('callLogs');
+  const parsed=parseBackupPayload(raw);
+  expect(parsed.ok).toBe(true);
+  if(parsed.ok)applyBackupBundle(parsed,fn=>{
+    const restored=fn(existing);
+    expect(restored.driverName).toBe(existing.driverName);
+    expect(restored.launcherLayout.pinnedContacts).toEqual(existing.launcherLayout.pinnedContacts);
   });
 });

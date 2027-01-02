@@ -1,3 +1,4 @@
+import {trimCoverArtMemory} from '../utils/coverArt';
 import { setLiveCacheStoragePressure, updateLiveCacheBudget } from '../utils/resourceBudget';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { advanceAdaptiveState, initialAdaptiveState, normalizeDevicePerformance, probeWebGL, readWebFeatures, visualPolicy, type AdaptiveSample, type DevicePerformanceInfo, type PerformanceMode } from '../utils/adaptive';
@@ -81,7 +82,7 @@ export function useAdaptiveRuntime(mode:PerformanceMode, allowSampling:boolean) 
     if(!foreground||(!lowStorage&&!device.lowMemory&&(device.thermalStatus??0)<3))return;
     // Import only on capable WebViews; preserve every downloaded pack.
     if(web.bigInt)void import('../utils/offlineMapCache').then(m=>m.pruneLiveMapCache(lowStorage?180:400)).catch(()=>{});
-    void import('../utils/coverArt').then(m=>m.trimCoverArtMemory()).catch(()=>{});
+    trimCoverArtMemory();
   },[foreground,lowStorage,device.lowMemory,device.thermalStatus,web.bigInt]);
   useEffect(()=>{
     setLiveCacheStoragePressure(lowStorage);

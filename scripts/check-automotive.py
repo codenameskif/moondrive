@@ -24,7 +24,7 @@ def main():
         ctx = browser.new_context(viewport={"width": 800, "height": 480}, locale="ru-RU", service_workers="block")
         try:
             ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
-            fixture = {"vehicleName": "Automotive regression", "themeSettings":{"backgroundStyle":"kitsune"},
+            fixture = {"profileSchema": 3, "vehicleName": "Automotive regression", "themeSettings":{"backgroundStyle":"kitsune"},
                        "systemSettings":{"language":"ru","autoBackup":False,"autoCheckUpdates":False},
                        "safetySettings":{"autoDrivingMode":False}}
             ctx.add_init_script("""
@@ -55,7 +55,7 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(base, wait_until="networkidle")
-            expect(page.locator(".vision-hero, [data-workspace]")).to_be_visible(timeout=20000)
+            expect(page.locator("[data-workspace]")).to_be_visible(timeout=20000)
             page.wait_for_function("window.__gpsWatchCount > 0 && window.__pulseCount > 0")
             saved = page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",PROFILE)
             assert saved["vehicleName"] == fixture["vehicleName"]
@@ -92,7 +92,7 @@ def main():
             print("PASS session restores selected screen after reload; user profile intact",flush=True)
             page.evaluate("sessionStorage.setItem('roadready-corrupt-checkpoint','1')")
             page.reload(wait_until="networkidle")
-            expect(page.locator(".vision-hero, [data-workspace]")).to_be_visible(timeout=20000)
+            expect(page.locator("[data-workspace]")).to_be_visible(timeout=20000)
             page.wait_for_function("(key)=>{try{return JSON.parse(localStorage.getItem(key)).screen==='home'}catch{return false}}",arg=CHECKPOINT)
             assert page.evaluate("(key)=>JSON.parse(localStorage.getItem(key)).vehicleName",PROFILE) == fixture["vehicleName"]
             print("PASS corrupted session checkpoint safely starts at home",flush=True)

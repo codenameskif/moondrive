@@ -2,7 +2,6 @@ import {cleanWorkspace} from "./workspace";
 import {sanitizeBody} from "./bodySignals";
 import { cleanWallpaper } from './wallpaper';
 import { sanitizePerformanceMode } from './adaptive';
-import { sanitizeCockpitSettings } from './cockpit';
 import { t } from './i18n';
 import type {
   AccentColor,
@@ -27,7 +26,6 @@ import type {
   EqPreset,
   FontFamilyKey,
   FontScaleIdx,
-  HomeLayoutPreset,
   HomeWidgetStyle,
   HorizontalSwipeAction,
   LanguageCode,
@@ -54,8 +52,6 @@ import type {
   TpmsUnit,
   VehicleMetricKey,
   VerticalSwipeAction,
-  WidgetId,
-  WidgetSize,
 } from '../types/launcher';
 
 const VALID_THEME_MODES: ThemeMode[] = ['auto-time', 'light', 'dark'];
@@ -270,7 +266,6 @@ const VALID_DOCK_ICON_KEYS: DockIconKey[] = [
   'video',
   'cam360',
 ];
-const VALID_WIDGETS: WidgetId[] = ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip', 'apps', 'clock', 'weather', 'contacts', 'eco', 'vehicle_metrics', 'calendar', 'engine_warmup', 'maintenance', 'vehicle_health', 'map', 'parking','android_1','android_2','android_3'];
 const VALID_VEHICLE_METRIC_KEYS: VehicleMetricKey[] = [
   'range',
   'fuelLiters',
@@ -288,8 +283,6 @@ const VALID_VEHICLE_METRIC_KEYS: VehicleMetricKey[] = [
   'throttle',
   'batterySoc',
 ];
-const VALID_WIDGET_SIZES: WidgetSize[] = ['compact', 'column', 'full'];
-const VALID_HOME_PRESETS: HomeLayoutPreset[] = ['bottom-row', 'three-columns'];
 const VALID_HOME_WIDGET_STYLES: HomeWidgetStyle[] = ['compact', 'expanded'];
 
 function clampInt(val: unknown, min: number, max: number, fallback: number): number {
@@ -427,18 +420,6 @@ export function sanitizeLauncherSettings(
     }
   }
 
-  const rawHomeWidgets = Array.isArray(input.launcherLayout?.homeWidgets)
-    ? (input.launcherLayout.homeWidgets as string[])
-    : defaults.launcherLayout.homeWidgets;
-  const migratedFromConnectivity = rawHomeWidgets.includes('connectivity');
-
-  const widgetsFiltered = rawHomeWidgets.filter((item): item is WidgetId =>
-    VALID_WIDGETS.includes(item as WidgetId),
-  );
-
-  const homeWidgets = (
-    widgetsFiltered.length > 0 ? widgetsFiltered : defaults.launcherLayout.homeWidgets
-  ).slice(0, 6);
 
   const validIconSet = new Set<StatusBarIconId>(defaults.statusBarSettings.iconOrder);
   const rawOrder = Array.isArray(input.statusBarSettings?.iconOrder)
@@ -496,6 +477,7 @@ export function sanitizeLauncherSettings(
     region: input.region && VALID_TIRE_COUNTRIES.includes(input.region) ? input.region : input.maintenanceSettings?.tireCountry && VALID_TIRE_COUNTRIES.includes(input.maintenanceSettings.tireCountry) ? input.maintenanceSettings.tireCountry : defaults.maintenanceSettings.tireCountry,
     recorder: input.recorder === true,
     wheel: Object.fromEntries(Object.entries(input.wheel ?? {}).filter(([k,v])=>/^\d{1,3}:(tap|hold|double)$/.test(k) && typeof v==="string" && /^(home|map|media|phone|mute|play|next|prev|record|rule:[a-zA-Z0-9_-]{1,100})$/.test(v)).slice(0,96)),
+    profileSchema: defaults.profileSchema,
     vehicleName: safeEditableString(input.vehicleName, 64, defaults.vehicleName),
     driverName: safeEditableString(input.driverName, 32, defaults.driverName),
     carBrandLogo:
@@ -699,7 +681,6 @@ export function sanitizeLauncherSettings(
         defaults.vehicleSettings.gpsSpeedOffsetKmh,
       ),
     },
-    cockpitSettings: sanitizeCockpitSettings(input.cockpitSettings ?? defaults.cockpitSettings),
     launcherLayout: {
       dockApps,
       dockMaxApps,
@@ -730,57 +711,12 @@ export function sanitizeLauncherSettings(
         }
         return valid.slice(0, 4);
       })(),
-      homePreset:
-        input.launcherLayout?.homePreset &&
-        VALID_HOME_PRESETS.includes(input.launcherLayout.homePreset)
-          ? input.launcherLayout.homePreset
-          : defaults.launcherLayout.homePreset,
       homeWidgetStyle:
         input.launcherLayout?.homeWidgetStyle &&
         VALID_HOME_WIDGET_STYLES.includes(input.launcherLayout.homeWidgetStyle)
           ? input.launcherLayout.homeWidgetStyle
           : (defaults.launcherLayout.homeWidgetStyle ?? 'compact'),
-      taxiBannerText:
-        typeof input.launcherLayout?.taxiBannerText === 'string'
-          ? input.launcherLayout.taxiBannerText.replace(/[\r\n]+/g, ' ').trim().slice(0, 80)
-          : (defaults.launcherLayout.taxiBannerText ?? ''),
-      homeWidgets,
-      widgetSizes: (() => {
-        const nextSizes = VALID_WIDGETS.reduce(
-          (acc, id) => {
-            const rawSize = input.launcherLayout?.widgetSizes?.[id];
-            acc[id] =
-              rawSize && VALID_WIDGET_SIZES.includes(rawSize)
-                ? rawSize
-                : defaults.launcherLayout.widgetSizes[id];
-            return acc;
-          },
-          {} as Record<WidgetId, WidgetSize>,
-        );
-        if (migratedFromConnectivity && homeWidgets.length <= 4) {
-          const totalUsed = homeWidgets.reduce(
-            (sum, id) => sum + (nextSizes[id] === 'full' ? 6 : nextSizes[id] === 'column' ? 2 : 1),
-            0,
-          );
-          if (totalUsed === 5) {
-            const candidate = homeWidgets.find((id) => nextSizes[id] === 'compact');
-            if (candidate) {
-              nextSizes[candidate] = 'column';
-            }
-          }
-        }
-        return nextSizes;
-      })(),
       showMapTile: Boolean(input.launcherLayout?.showMapTile ?? defaults.launcherLayout.showMapTile),
-      showHomeCompass: Boolean(
-        input.launcherLayout?.showHomeCompass ?? defaults.launcherLayout.showHomeCompass,
-      ),
-      showHomeTpms: Boolean(
-        input.launcherLayout?.showHomeTpms ?? defaults.launcherLayout.showHomeTpms,
-      ),
-      showHomeEco: Boolean(
-        input.launcherLayout?.showHomeEco ?? defaults.launcherLayout.showHomeEco,
-      ),
       // Legacy 1.5.0 presets could shrink the UI and lock out settings. Always migrate to automatic.
       resolutionPreset: 'auto',
       androidTarget:
@@ -1314,7 +1250,7 @@ export function sanitizeLauncherSettings(
         cam360: sanitizeTarget(input.headUnitShortcuts?.cam360),
       };
     })(),
-    workspace: cleanWorkspace(input.workspace, !!input.launcherLayout),
+    workspace: cleanWorkspace(input.workspace),
     bodyControl: sanitizeBody(input.bodyControl),
     customPids: Array.isArray(input.customPids)
       ? input.customPids

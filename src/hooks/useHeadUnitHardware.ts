@@ -36,8 +36,6 @@ import { t, useLang } from '../utils/i18n';
 import { hasValidGpsCoordinates, updateGpsFreshness, GPS_MOTION_MAX_AGE_MS, GPS_POSITION_MAX_AGE_MS, type GpsFreshness } from '../utils/gpsFreshness';
 
 const SAVED_BT_STORAGE_KEY = 'moondrive_saved_bt_v1';
-const LEGACY_SAVED_BT_STORAGE_KEY = 'monodrive_saved_bt_v1';
-const LEGACY_BT_STORAGE_KEY = 'monodrive_paired_bt_v1';
 
 const DEFAULT_CAPABILITIES: SystemCapabilities = {
   canToggleWifi: false,
@@ -94,9 +92,7 @@ function normalizeAndroidDevice(raw: BluetoothDevice): BluetoothDevice {
 function loadSavedBtDevices(): BluetoothDevice[] {
   try {
     const raw =
-      localStorage.getItem(SAVED_BT_STORAGE_KEY) ??
-      localStorage.getItem(LEGACY_SAVED_BT_STORAGE_KEY) ??
-      localStorage.getItem(LEGACY_BT_STORAGE_KEY);
+      localStorage.getItem(SAVED_BT_STORAGE_KEY);
     if (!raw) return [];
     return sanitizeSavedBtDevices(JSON.parse(raw)).map(normalizeSavedDevice);
   } catch {
@@ -295,11 +291,6 @@ export function useHeadUnitHardware(gpsEnabled: boolean, airplaneMode: boolean) 
       JSON.stringify(savedBtDevices),
       'SAVED_BT_SAVE_ERROR',
     );
-    try {
-      localStorage.removeItem(LEGACY_BT_STORAGE_KEY);
-    } catch {
-      // ignore
-    }
     if (btSkipDirtyRef.current) {
       btSkipDirtyRef.current = false;
       return;

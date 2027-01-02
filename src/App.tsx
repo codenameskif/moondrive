@@ -14,7 +14,7 @@ import { AdaptiveContext } from './contexts/AdaptiveContext';
 import { useAdaptiveRuntime } from './hooks/useAdaptiveRuntime';
 import { MapRuntimeFallback } from './components/map/MapRuntimeFallback';
 import { initialWorkspace } from './utils/workspace';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import type { DevicePairingTab } from './components/modals/DevicePairingModal';
 import { LauncherModalsHost } from './components/modals/LauncherModalsHost';
 import { PowerOverlays } from './components/PowerOverlays';
@@ -84,7 +84,7 @@ import {useRoad,RoadContext} from './hooks/useRoad';
 import { useLang } from './utils/i18n';
 import { getNativeBridge } from './utils/nativeBridge';
 import { computeAudioDucking } from './utils/audioDucking';
-import type { ActiveScreen, DockItemId, PinnedContactItem, VehicleMetricKey, WidgetId } from './types/launcher';
+import type { ActiveScreen, DockItemId, WidgetId } from './types/launcher';
 
 export default function App() {
   return (
@@ -108,7 +108,6 @@ function MoonDriveAppShell() {
   const [powerOff, setPowerOff] = useState<boolean>(false);
   const [rebooting, setRebooting] = useState<boolean>(false);
   const [startupBriefingDone, setStartupBriefingDone] = useState<boolean>(false);
-  const [homeLaunchIntroDone, setHomeLaunchIntroDone] = useState<boolean>(false);
   const [frameEl, setFrameEl] = useState<HTMLDivElement | null>(null);
   const [modalHostEl, setModalHostEl] = useState<HTMLDivElement | null>(null);
   const [dropdownHostEl, setDropdownHostEl] = useState<HTMLDivElement | null>(null);
@@ -140,6 +139,7 @@ function MoonDriveAppShell() {
   } = useLocalSettings();
 
   const homeLayout = profile.launcherLayout;
+  const workspaceDraft=useRef<import('./components/workspace/Editor').Draft|null>(null);
   const [editingWorkspace, setEditingWorkspace] = useState(false);
   const openWorkspaceEditor = useCallback(() => {
     setExpandedWidget(null);
@@ -153,9 +153,6 @@ function MoonDriveAppShell() {
   // Root clock: ticks every minute, or every second while tourniquet timer is active
   const now = useNow(profile.firstAidSettings.tourniquetTimer.running ? 1000 : 60_000);
 
-  useEffect(() => {
-    setExpandedWidget(null);
-  }, [profile.launcherLayout.homePreset]);
 
   useGlobalTouchSounds(
     profile.systemSettings.touchSoundsEnabled !== false,
@@ -609,9 +606,6 @@ function MoonDriveAppShell() {
 
   const {
     handleTogglePinDockApp,
-    handleReplaceWidget,
-    handleReorderWidget,
-    handleApplyHomeScenario,
     handleUpdatePinnedContacts,
     handleUpdateAppsWidgetApps,
     handleUpdateVehicleWidgetMetrics,
@@ -624,18 +618,6 @@ function MoonDriveAppShell() {
     updateProfile,
   });
 
-  const handleUpdateTaxiBannerText = useCallback(
-    (next: string) => {
-      updateProfile((p) => ({
-        ...p,
-        launcherLayout: {
-          ...p.launcherLayout,
-          taxiBannerText: next,
-        },
-      }));
-    },
-    [updateProfile],
-  );
   const { shortcutToast, handleLaunchShortcut, handleLaunchAndroidApp, clearShortcutToast, recentApps, clearRecentApps } = useShortcutLauncher({
     androidApps,
     headUnitShortcuts: profile.headUnitShortcuts,
@@ -807,12 +789,14 @@ function MoonDriveAppShell() {
   const handlePreviewGreeting = useCallback(() => {
     setExpandedWidget(null);
     setStartupBriefingDone(false);
-    setHomeLaunchIntroDone(false);
     setActiveScreen('home');
   }, []);
 
   const workspaceVisible = activeScreen === 'home' && !expandedWidget;
-  const workspaceMoving = (liveSpeedKmh ?? 0) > 5;
+  // A lost fix cannot turn a moving car into a stopped one.
+  const lastMovement = useRef(false);
+  const workspaceMoving = liveSpeedKmh == null ? lastMovement.current : liveSpeedKmh > 5;
+  useEffect(()=>{lastMovement.current=workspaceMoving},[workspaceMoving]);
   const isPillStatusBar =
     profile.statusBarSettings.enabled !== false &&
     profile.statusBarSettings.style === 'pill';
@@ -932,7 +916,6 @@ function MoonDriveAppShell() {
     setActiveScreen('map');
   }, []);
   useEffect(()=>{window.addEventListener("moondrive:open-route", handleOpenMapsFromApps);return ()=>window.removeEventListener("moondrive:open-route",handleOpenMapsFromApps)},[handleOpenMapsFromApps]);
-  const handleHomeLaunchIntroDone = useCallback(() => setHomeLaunchIntroDone(true), []);
   const handleConfigureQuickLaunch = useCallback((target: 'navi' | 'media') => {
     setSettingsCategory(target === 'media' ? 'media' : 'wx');
     setActiveScreen('settings');
@@ -1206,7 +1189,11 @@ function MoonDriveAppShell() {
                           stopTrip: demoTripActive ? toggleDemoTrip : undefined,
                           closeEditor: () => setEditingWorkspace(false),
                           sharedWall: !!profile.themeSettings.wallpaper?.all,
-                          save: (next) => updateProfile((p) => ({ ...p, workspace: next })),
+                          draft:workspaceDraft,
+                          save: (next, useLocalWall) => updateProfile((p) => ({
+                            ...p, workspace: next,
+                            themeSettings: useLocalWall ? {...p.themeSettings, wallpaper:{...p.themeSettings.wallpaper,all:false}} : p.themeSettings,
+                          })),
                           dock: renderedDockNode,
                           dockPosition,
                           network,
@@ -1216,6 +1203,7 @@ function MoonDriveAppShell() {
                           speed: liveSpeedKmh,
                           city: weatherState.savedCityName,
                           status: statusBarEnabled,
+                          bar: profile.statusBarSettings, moving:workspaceMoving,
                           demoBlocked: hasBlockingModal || dropdownsBlocked,
                           action: handleDockAction,
                           userWall:
@@ -1232,9 +1220,6 @@ function MoonDriveAppShell() {
                   }
                   now={now}
                   layout={homeLayout}
-                  formFactor={formFactor}
-                  driverName={profile.driverName}
-                  carBrandLogo={profile.carBrandLogo}
                   vehicleName={profile.vehicleName}
                   telemetry={telemetry}
                   canStatus={canStatus}
@@ -1256,15 +1241,7 @@ function MoonDriveAppShell() {
                   onOpenRoadChecklist={handleOpenRoadChecklist}
                   language={profile.systemSettings.language}
                   tempUnit={profile.mapWeatherSettings.tempUnit}
-                  backgroundStyle={desktopBackground}
-                  hideBackground
                   reduceMotion={isReducedMotion}
-                  playLaunchAnimation={!homeLaunchIntroDone && !isReducedMotion}
-                  onLaunchAnimationDone={handleHomeLaunchIntroDone}
-                  startupBriefingDone={startupBriefingDone}
-                  onStartupBriefingDone={handleStartupBriefingDone}
-                  warmupWidget={warmupWidgetNode}
-                  hideBriefingBanner={showTopBriefing}
                   tracks={audio.tracks}
                   currentTrack={audio.currentTrack}
                   isPlaying={audio.isPlaying}
@@ -1318,15 +1295,11 @@ function MoonDriveAppShell() {
                   onOpenCalendar={handleToggleCalendarModal}
                   expandedWidget={expandedWidget}
                   onToggleExpandWidget={handleToggleExpandWidget}
-                  onReplaceWidget={handleReplaceWidget}
-                  onReorderWidget={handleReorderWidget}
-                  onApplyHomeScenario={handleApplyHomeScenario}
                   hardwareModules={profile.hardwareModules}
                   calendarReminders={profile.calendarReminders}
                   onUpdatePinnedContacts={handleUpdatePinnedContacts}
                   onUpdateAppsWidgetApps={handleUpdateAppsWidgetApps}
                   onUpdateVehicleWidgetMetrics={handleUpdateVehicleWidgetMetrics}
-                  onUpdateTaxiBannerText={handleUpdateTaxiBannerText}
                 />
                   </div>
                 </div>

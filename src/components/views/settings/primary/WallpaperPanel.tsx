@@ -1,7 +1,7 @@
 import { SettingsChoice } from '../../../SettingsChoice';
 import { useFrameSize } from '../../../workspace/WorkspacePicker';
 import { initialWorkspace, pageFor } from '../../../../utils/workspace';
-import React, { useState, useContext, useEffect, useRef } from 'react';
+import { useState, useContext, useEffect, useRef } from 'react';
 import { t } from '../../../../utils/i18n';
 import type { BackgroundStyle as Bg, LauncherSettings } from '../../../../types/launcher';
 import {
@@ -219,10 +219,6 @@ function withoutSlot(p: LauncherSettings, k: Photo) {
       },
     },
     workspace:p.workspace && {...p.workspace,pages:p.workspace.pages.map(d=>d.wall===k?{...d,wall:undefined}:d)},
-    cockpitSettings: {
-      ...p.cockpitSettings,
-      desktops: p.cockpitSettings.desktops.map((d) => (d.background === k ? { ...d, background: null } : d)),
-    },
   };
 }
 function Editor({

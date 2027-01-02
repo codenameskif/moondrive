@@ -9,12 +9,12 @@ describe('Open Cockpit',()=>{
     hood:{source:'pid',id:'hoodSensor',invert:false},
   }});
   it('retains all user-selected slots and mappings without changing the preset',()=>{
-    const launcherLayout={...DEFAULT_SETTINGS.launcherLayout,homeWidgets:['android_1','android_2','android_3'] as const};
-    const saved=sanitizeLauncherSettings({launcherLayout:{...launcherLayout,homeWidgets:[...launcherLayout.homeWidgets]},bodyControl},DEFAULT_SETTINGS);
-    expect(saved.launcherLayout.homeWidgets).toEqual(launcherLayout.homeWidgets);
+    const grid={cols:4,rows:2,cells:['android_1','android_2','android_3'].map((widget,x)=>({widget,x,y:0,w:1,h:1}))};
+    const saved=sanitizeLauncherSettings({workspace:{pages:[{id:'desk-test',theme:'original',grids:{landscape:grid}}]},bodyControl} as any,DEFAULT_SETTINGS);
+    expect(saved.workspace?.pages.at(-1)?.grids?.landscape).toEqual(grid);
     expect(saved.bodyControl).toEqual(bodyControl);
     expect(DEFAULT_SETTINGS.bodyControl?.enabled).toBe(false);
-    expect(DEFAULT_SETTINGS.launcherLayout.homeWidgets).not.toContain('android_1');
+    expect(DEFAULT_SETTINGS.workspace?.pages.every(p=>!p.grids)).toBe(true);
   });
   it('rejects invalid addresses and out-of-range bits',()=>{
     expect(['000','7FF','1FFFFFFF'].every(validId)).toBe(true);

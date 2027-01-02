@@ -1,5 +1,5 @@
 import type { BackgroundStyle as Bg, ThemeSettings } from '../types/launcher';
-import { COCKPIT_BACKGROUNDS } from './cockpit';
+import { WORKSPACE_BACKGROUNDS } from './workspaceCatalog';
 export type Photo = 'photo1' | 'photo2';
 export type Frame = { x: number; y: number; zoom: number; dim: number };
 export type Wallpaper = {
@@ -32,8 +32,8 @@ export function cleanWallpaper(w?: Wallpaper): Wallpaper | undefined {
   const result: Wallpaper = { all: w.all === true, contrast: w.contrast === true, frames: {} };
   for (const m of ['day', 'night'] as const) {
     const v = w[m];
-    if (v && COCKPIT_BACKGROUNDS.includes(v)) result[m] = v;
-    for (const k of COCKPIT_BACKGROUNDS) {
+    if (v && WORKSPACE_BACKGROUNDS.includes(v)) result[m] = v;
+    for (const k of WORKSPACE_BACKGROUNDS) {
       const id = m + '-' + k,
         f = w.frames?.[id];
       if (!f || typeof f !== 'object') continue;

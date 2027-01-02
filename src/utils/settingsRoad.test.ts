@@ -101,3 +101,11 @@ it('persists the interval [-60s,+30s] around a hard brake and detects DTC, heat 
   expect(detect(row, { ...row, voltage: 10, coolant: 111, codes: ['P0300'] })).toEqual(['DTC', 'TEMP', 'VOLT']);
   expect(r.push({ ...row, at: 101000 })).toBeUndefined();
 });
+
+it('resets the workspace selection and lock without deleting personal desks',()=>{
+  const workspace={...d.workspace!,locked:true,primary:'desk-x',selected:{landscape:'desk-x'},
+    pages:[...d.workspace!.pages,{id:'desk-x',theme:'original' as const,name:'X',grids:{landscape:{cols:6,rows:4,cells:[]}}}]};
+  const reset=resetSection({...d,workspace},'view');
+  expect(reset.workspace).toEqual({...workspace,locked:false,primary:undefined,selected:{}});
+  expect(workspace.locked).toBe(true);
+});

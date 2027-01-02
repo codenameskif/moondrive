@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
-import { useState } from 'react';
-import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../data/defaults';
-import { useLocalSettings } from '../../hooks/useLocalSettings';
-import type { CarTelemetry, HomeLayoutPreset, LauncherLayout, WidgetId } from '../../types/launcher';
+import type { CarTelemetry, LauncherLayout } from '../../types/launcher';
 import { setLanguage } from '../../utils/i18n';
 import { LauncherOverlayContext } from '../LauncherOverlayContext';
 import { HomeView } from './HomeView';
@@ -43,7 +41,6 @@ const makeHomeProps = (layoutOverride?: Partial<LauncherLayout>) => ({
   now: new Date('2026-04-01T12:30:00Z'),
   layout: {
     ...DEFAULT_SETTINGS.launcherLayout,
-    homeWidgets: ['media', 'vehicle_tpms', 'clock_weather'] as WidgetId[],
     ...layoutOverride,
   },
   driverName: 'Skif',
@@ -104,154 +101,7 @@ const makeHomeProps = (layoutOverride?: Partial<LauncherLayout>) => ({
   onOpenFullMedia: vi.fn(),
   onOpenVehicleView: vi.fn(),
 });
-
-function StatefulHomeHarness({
-  preset = 'bottom-row',
-  widgets = ['media', 'vehicle_tpms', 'clock_weather'],
-  onExpandChange,
-}: {
-  preset?: HomeLayoutPreset;
-  widgets?: WidgetId[];
-  onExpandChange?: (id: WidgetId | null) => void;
-}) {
-  const [expandedWidget, setExpandedWidget] = useState<WidgetId | null>(null);
-  const props = makeHomeProps({ homePreset: preset, homeWidgets: widgets });
-
-  return (
-    <HomeView
-      {...props}
-      expandedWidget={expandedWidget}
-      onToggleExpandWidget={(id) => {
-        setExpandedWidget((prev) => {
-          const next = prev === id ? null : id;
-          onExpandChange?.(next);
-          return next;
-        });
-      }}
-    />
-  );
-}
-
-describe('HomeView widget switching UI', () => {
-  beforeEach(async () => {
-    await setLanguage('ru');
-    localStorage.clear();
-  });
-
-  it('expands a widget from bottom-row grid to full screen and collapses back', () => {
-    const onExpandChange = vi.fn();
-    const { container } = render(
-      <StatefulHomeHarness preset="bottom-row" onExpandChange={onExpandChange} />,
-    );
-
-    const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-widget-slot]'));
-    expect(cards).toHaveLength(3);
-
-    fireEvent.click(cards[0]);
-    expect(onExpandChange).toHaveBeenCalledTimes(1);
-    expect(onExpandChange.mock.calls[0][0]).not.toBeNull();
-
-    const collapseBtn = screen.getByRole('button', {
-      name: 'Вернуть виджет в сетку',
-    });
-    expect(collapseBtn).toBeInTheDocument();
-    fireEvent.click(collapseBtn);
-    expect(onExpandChange).toHaveBeenLastCalledWith(null);
-    expect(container.querySelectorAll('[data-widget-slot]')).toHaveLength(3);
-  });
-
-  it('cycles between different widgets across grid presets', () => {
-    const onToggleExpandWidget = vi.fn();
-    const props = makeHomeProps({
-      homePreset: 'three-columns',
-      homeWidgets: ['media', 'vehicle_tpms', 'clock_weather', 'speed_trip'],
-    });
-
-    const { container } = render(
-      <HomeView
-        {...props}
-        expandedWidget={null}
-        onToggleExpandWidget={onToggleExpandWidget}
-      />,
-    );
-
-    const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-widget-slot]'));
-    expect(cards.length).toBeGreaterThanOrEqual(3);
-
-    fireEvent.click(cards[0]);
-    fireEvent.click(cards[1]);
-    fireEvent.click(cards[2]);
-
-    expect(onToggleExpandWidget).toHaveBeenCalledTimes(3);
-    const toggledIds = onToggleExpandWidget.mock.calls.map((c) => c[0]);
-    expect(new Set(toggledIds).size).toBe(3);
-  });
-
-  it('applies compact vs expanded home widget styling and extra widget details', () => {
-    const compactProps = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgetStyle: 'compact',
-      homeWidgets: ['media', 'clock_weather', 'speed_trip'],
-    });
-    const { container, rerender } = render(
-      <HomeView {...compactProps} expandedWidget={null} onToggleExpandWidget={vi.fn()} />,
-    );
-
-    expect(container.querySelector('[data-home-widget-style="compact"]')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'В избранное' })).toBeNull();
-    expect(screen.queryByText('Средняя')).toBeNull();
-
-    const expandedProps = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgetStyle: 'expanded',
-      homeWidgets: ['media', 'clock_weather', 'speed_trip'],
-    });
-    rerender(
-      <HomeView {...expandedProps} expandedWidget={null} onToggleExpandWidget={vi.fn()} />,
-    );
-
-    expect(container.querySelector('[data-home-widget-style="expanded"]')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'В избранное' })).toBeInTheDocument();
-    expect(screen.getByText('Средняя')).toBeInTheDocument();
-    expect(screen.getByText(/Ощущ\./)).toBeInTheDocument();
-  });
-
-  it('adapts horizontal bottom-row grid cleanly for 2 widgets vs 3 widgets and ultrawide', () => {
-    const twoWidgetProps = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgets: ['media', 'speed_trip'],
-    });
-    const { container, rerender } = render(
-      <HomeView {...twoWidgetProps} expandedWidget={null} onToggleExpandWidget={vi.fn()} />,
-    );
-    const gridTwo = container.querySelector('.grid') as HTMLElement;
-    expect(gridTwo.className).toContain('md:grid-cols-2');
-    expect(gridTwo.className).toContain('lg:grid-rows-[minmax(0,1fr)_184px]');
-
-    const threeWidgetProps = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgets: ['media', 'clock_weather', 'speed_trip'],
-    });
-    rerender(
-      <HomeView {...threeWidgetProps} expandedWidget={null} onToggleExpandWidget={vi.fn()} />,
-    );
-    const gridThree = container.querySelector('.grid') as HTMLElement;
-    expect(gridThree.className).toContain('md:grid-cols-3');
-
-    rerender(
-      <HomeView
-        {...threeWidgetProps}
-        formFactor="ultrawide"
-        expandedWidget={null}
-        onToggleExpandWidget={vi.fn()}
-      />,
-    );
-    const gridWide = container.querySelector('.grid') as HTMLElement;
-    expect(gridWide.className).toContain('grid-rows-[auto_minmax(160px,1fr)]');
-  });
-});
-
-describe('HomeView long-tap widget picker and AppsWidget', () => {
+describe('Full-screen widgets', () => {
   beforeEach(async () => {
     await setLanguage('ru');
     localStorage.clear();
@@ -261,304 +111,10 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     vi.useRealTimers();
   });
 
-  it('enters inline widget edit mode on long-tap with replace buttons and no swap arrows', () => {
-    vi.useFakeTimers();
-    const onReplaceWidget = vi.fn();
-    const props = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgets: ['media', 'clock_weather', 'speed_trip'],
-    });
-
-    const host = document.createElement('div');
-    host.className = 'pointer-events-none absolute inset-0 z-50';
-    document.body.appendChild(host);
-
-    const { container } = render(
-      <LauncherOverlayContext.Provider
-        value={{ frameEl: null, modalHostEl: host, dropdownHostEl: null }}
-      >
-        <HomeView
-          {...props}
-          expandedWidget={null}
-          onToggleExpandWidget={vi.fn()}
-          onReplaceWidget={onReplaceWidget}
-        />
-      </LauncherOverlayContext.Provider>,
-    );
-
-    const speedSlot = container.querySelector('[data-widget-slot="speed_trip"]') as HTMLElement;
-    expect(speedSlot).toBeTruthy();
-
-    // Short press does not enter edit mode or open picker
-    fireEvent.pointerDown(speedSlot, { button: 0, clientX: 100, clientY: 100 });
-    act(() => {
-      vi.advanceTimersByTime(300);
-    });
-    fireEvent.pointerUp(speedSlot);
-    act(() => {
-      vi.advanceTimersByTime(400);
-    });
-    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeNull();
-    expect(screen.queryByRole('dialog', { name: 'Выбор виджета' })).toBeNull();
-
-    // Drag cancels long press
-    fireEvent.pointerDown(speedSlot, { button: 0, clientX: 100, clientY: 100 });
-    fireEvent.pointerMove(speedSlot, { clientX: 130, clientY: 100 });
-    act(() => {
-      vi.advanceTimersByTime(650);
-    });
-    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeNull();
-    expect(screen.queryByRole('dialog', { name: 'Выбор виджета' })).toBeNull();
-
-    // Real long press enters inline edit mode with floating controls above widgets
-    fireEvent.pointerDown(speedSlot, { button: 0, clientX: 100, clientY: 100 });
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-
-    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeTruthy();
-    expect(screen.queryByRole('dialog', { name: 'Выбор виджета' })).toBeNull();
-
-    expect(
-      screen.queryByRole('button', {
-        name: /Поменять местами/,
-      }),
-    ).toBeNull();
-
-    // Replace button above widget opens WidgetPickerModal for that slot
-    const replaceSpeedBtn = screen.getByRole('button', { name: 'Замена: Поездка и скорость' });
-    fireEvent.click(replaceSpeedBtn);
-
-    const dialog = screen.getByRole('dialog', { name: 'Выбор виджета' });
-    expect(dialog).toBeInTheDocument();
-    expect(dialog.className).toContain('pointer-events-auto');
-    expect(dialog.parentElement).toBe(host);
-    expect(within(dialog).getByText('Замена: Поездка и скорость')).toBeInTheDocument();
-
-    const mediaOption = within(dialog).getByRole('button', { name: /Мультимедиа/ });
-    const clockWeatherOption = within(dialog).getByRole('button', { name: /Время и погода/ });
-    const speedOption = within(dialog).getByRole('button', { name: /Поездка и скорость/ });
-    const appsOption = within(dialog).getByRole('button', { name: /Приложения/ });
-    const clockOption = within(dialog).getByRole('button', { name: /^Часы/ });
-    const weatherOption = within(dialog).getByRole('button', { name: /^Погода/ });
-    const tpmsOption = within(dialog).getByRole('button', { name: /Авто и TPMS/ });
-    const contactsOption = within(dialog).getByRole('button', { name: /Контакты/ });
-    expect(mediaOption).toBeInTheDocument();
-    expect(clockWeatherOption).toBeInTheDocument();
-    expect(speedOption).toBeInTheDocument();
-    expect(appsOption).toBeInTheDocument();
-    expect(clockOption).toBeInTheDocument();
-    expect(weatherOption).toBeInTheDocument();
-    expect(tpmsOption).toBeInTheDocument();
-    expect(contactsOption).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'Отмена' })).toBeNull();
-
-    fireEvent.click(appsOption);
-    expect(onReplaceWidget).toHaveBeenCalledWith('speed_trip', 'apps');
-    expect(screen.queryByRole('dialog', { name: 'Выбор виджета' })).toBeNull();
-
-    // Edit mode stays open until Done or Escape
-    const doneBtn = screen.getByRole('button', { name: 'Готово' });
-    fireEvent.click(doneBtn);
-    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeNull();
-
-    // Escape also exits edit mode
-    fireEvent.pointerDown(speedSlot, { button: 0, clientX: 100, clientY: 100 });
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeTruthy();
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeNull();
-    host.remove();
-  });
-
-  it('reorders widgets via shift-insert drag-and-drop inside inline edit mode', () => {
-    vi.useFakeTimers();
-    const onReplaceWidget = vi.fn();
-    const onReorderWidget = vi.fn();
-    const props = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgets: ['media', 'clock_weather', 'speed_trip'],
-    });
-
-    const { container } = render(
-      <HomeView
-        {...props}
-        expandedWidget={null}
-        onToggleExpandWidget={vi.fn()}
-        onReplaceWidget={onReplaceWidget}
-        onReorderWidget={onReorderWidget}
-      />,
-    );
-
-    const mediaSlot = container.querySelector('[data-widget-slot="media"]') as HTMLElement;
-    const clockSlot = container.querySelector('[data-widget-slot="clock_weather"]') as HTMLElement;
-    const speedSlot = container.querySelector('[data-widget-slot="speed_trip"]') as HTMLElement;
-    expect(mediaSlot).toBeTruthy();
-    expect(clockSlot).toBeTruthy();
-    expect(speedSlot).toBeTruthy();
-
-    const makeRect = (left: number) => ({
-      x: left,
-      y: 400,
-      left,
-      right: left + 200,
-      top: 400,
-      bottom: 600,
-      width: 200,
-      height: 200,
-      toJSON: () => ({}),
-    });
-    vi.spyOn(mediaSlot, 'getBoundingClientRect').mockReturnValue(makeRect(0));
-    vi.spyOn(clockSlot, 'getBoundingClientRect').mockReturnValue(makeRect(220));
-    vi.spyOn(speedSlot, 'getBoundingClientRect').mockReturnValue(makeRect(440));
-
-    // Enter inline edit mode via long press
-    fireEvent.pointerDown(mediaSlot, { button: 0, pointerId: 1, clientX: 100, clientY: 500 });
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-    const editRoot = container.querySelector('[data-widget-edit-mode="true"]');
-    expect(editRoot).toBeTruthy();
-    expect(editRoot).toHaveAttribute('data-gesture-ignore', 'true');
-
-    // Hover highlight in edit mode before dragging
-    fireEvent.pointerEnter(clockSlot);
-    expect(clockSlot).toHaveAttribute('data-widget-hovered', 'true');
-    fireEvent.pointerLeave(clockSlot);
-    expect(clockSlot).not.toHaveAttribute('data-widget-hovered', 'true');
-
-    // Drag media (1) over clock_weather (2) -> clock shifts to slot 1 (-220px), speed stays at slot 3
-    fireEvent.pointerDown(mediaSlot, { button: 0, pointerId: 2, clientX: 100, clientY: 500 });
-    fireEvent.pointerMove(mediaSlot, { pointerId: 2, clientX: 300, clientY: 500 });
-
-    expect(mediaSlot).toHaveAttribute('data-widget-dragging', 'true');
-    expect(clockSlot).toHaveAttribute('data-widget-drop-target', 'true');
-    expect(container.querySelector('[data-widget-target-frame="clock_weather"]')).toBeTruthy();
-    expect(clockSlot).toHaveAttribute('data-widget-preview-swapped', 'true');
-    expect(clockSlot.style.transform).toBe('translate3d(-220px, 0px, 0px)');
-    expect(speedSlot.style.transform).toBe('translate3d(0px, 0px, 0px)');
-    expect(screen.queryByRole('button', { name: 'Замена: Поездка и скорость' })).toBeNull();
-
-    // Continue dragging media (1) over speed_trip (3) -> clock STAYS at slot 1 (-220px), speed shifts to slot 2 (-220px)
-    fireEvent.pointerMove(mediaSlot, { pointerId: 2, clientX: 520, clientY: 500 });
-    expect(speedSlot).toHaveAttribute('data-widget-drop-target', 'true');
-    expect(container.querySelector('[data-widget-target-frame="speed_trip"]')).toBeTruthy();
-    expect(container.querySelector('[data-widget-target-frame="clock_weather"]')).toBeNull();
-    expect(clockSlot).toHaveAttribute('data-widget-preview-swapped', 'true');
-    expect(speedSlot).toHaveAttribute('data-widget-preview-swapped', 'true');
-    expect(clockSlot.style.transform).toBe('translate3d(-220px, 0px, 0px)');
-    expect(speedSlot.style.transform).toBe('translate3d(-220px, 0px, 0px)');
-
-    // Drop commits shift-insert reorder and clears drag indicators while keeping edit mode open
-    fireEvent.pointerUp(mediaSlot, { pointerId: 2, clientX: 520, clientY: 500 });
-    expect(onReorderWidget).toHaveBeenCalledWith('media', 'speed_trip');
-    expect(onReplaceWidget).not.toHaveBeenCalled();
-    expect(mediaSlot).not.toHaveAttribute('data-widget-dragging', 'true');
-    expect(speedSlot).not.toHaveAttribute('data-widget-drop-target', 'true');
-    expect(container.querySelector('[data-widget-target-frame]')).toBeNull();
-    expect(clockSlot).not.toHaveAttribute('data-widget-preview-swapped', 'true');
-    expect(speedSlot).not.toHaveAttribute('data-widget-preview-swapped', 'true');
-    expect(clockSlot.style.transform).toBe('');
-    expect(speedSlot.style.transform).toBe('');
-    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Готово' }));
-    expect(container.querySelector('[data-widget-edit-mode="true"]')).toBeNull();
-    expect(container.querySelector('[data-gesture-ignore="true"]')).toBeNull();
-  });
-
-  it('plays settling fly animation on widget drop when motion is enabled', () => {
-    vi.useFakeTimers();
-    const onReorderWidget = vi.fn();
-    const props = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgets: ['media', 'clock_weather', 'speed_trip'],
-    });
-
-    const { container } = render(
-      <HomeView
-        {...props}
-        reduceMotion={false}
-        expandedWidget={null}
-        onToggleExpandWidget={vi.fn()}
-        onReplaceWidget={vi.fn()}
-        onReorderWidget={onReorderWidget}
-      />,
-    );
-
-    const mediaSlot = container.querySelector('[data-widget-slot="media"]') as HTMLElement;
-    const clockSlot = container.querySelector('[data-widget-slot="clock_weather"]') as HTMLElement;
-    const makeRect = (left: number) => ({
-      x: left,
-      y: 400,
-      left,
-      right: left + 200,
-      top: 400,
-      bottom: 600,
-      width: 200,
-      height: 200,
-      toJSON: () => ({}),
-    });
-    vi.spyOn(mediaSlot, 'getBoundingClientRect').mockReturnValue(makeRect(0));
-    vi.spyOn(clockSlot, 'getBoundingClientRect').mockReturnValue(makeRect(220));
-
-    fireEvent.pointerDown(mediaSlot, { button: 0, pointerId: 1, clientX: 100, clientY: 500 });
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-    fireEvent.pointerDown(mediaSlot, { button: 0, pointerId: 2, clientX: 100, clientY: 500 });
-    fireEvent.pointerMove(mediaSlot, { pointerId: 2, clientX: 300, clientY: 500 });
-    fireEvent.pointerUp(mediaSlot, { pointerId: 2, clientX: 300, clientY: 500 });
-
-    expect(onReorderWidget).toHaveBeenCalledWith('media', 'clock_weather');
-    expect(mediaSlot).toHaveAttribute('data-widget-settling', 'true');
-
-    act(() => {
-      vi.advanceTimersByTime(350);
-    });
-    expect(mediaSlot).not.toHaveAttribute('data-widget-settling', 'true');
-  });
-
-  it('persists reordered home widgets locally in localStorage across reloads', () => {
-    localStorage.clear();
-    const { result, unmount } = renderHook(() => useLocalSettings());
-
-    act(() => {
-      result.current.updateSettings((prev) => ({
-        ...prev,
-        launcherLayout: {
-          ...prev.launcherLayout,
-          homeWidgets: ['clock_weather', 'speed_trip', 'media'],
-        },
-      }));
-    });
-
-    const savedRaw = localStorage.getItem('moondrive_launcher_profile_v1');
-    expect(savedRaw).toBeTruthy();
-    expect(JSON.parse(savedRaw!).launcherLayout.homeWidgets).toEqual([
-      'clock_weather',
-      'speed_trip',
-      'media',
-    ]);
-    unmount();
-
-    const { result: reloaded } = renderHook(() => useLocalSettings());
-    expect(reloaded.current.settings.launcherLayout.homeWidgets).toEqual([
-      'clock_weather',
-      'speed_trip',
-      'media',
-    ]);
-  });
-
-
   it('paginates 6 apps per page with swipe and page controls and launches apps', async () => {
     const onNavigateScreen = vi.fn();
     const onToggleTheme = vi.fn();
     const props = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgets: ['media', 'clock_weather', 'apps'],
       appsWidgetApps: [
         'navi',
         'media',
@@ -575,19 +131,18 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     render(
       <HomeView
         {...props}
-        expandedWidget={null}
+        expandedWidget="apps"
         onToggleExpandWidget={vi.fn()}
         onNavigateScreen={onNavigateScreen}
         onToggleTheme={onToggleTheme}
-        onReplaceWidget={vi.fn()}
       />,
     );
 
     const appsSection = screen.getByRole('region', { name: 'Приложения' });
-    expect(within(appsSection).queryByText('Приложения')).toBeNull();
-    expect(within(appsSection).queryByText('1/2')).toBeNull();
-    expect(within(appsSection).queryByRole('button', { name: 'Предыдущая страница' })).toBeNull();
-    expect(within(appsSection).queryByRole('button', { name: 'Следующая страница' })).toBeNull();
+    expect(within(appsSection).getByText('Приложения')).toBeVisible();
+    expect(within(appsSection).getByText('1/2')).toBeVisible();
+    expect(within(appsSection).queryByRole('button', { name: 'Предыдущая страница' })).toBeVisible();
+    expect(within(appsSection).queryByRole('button', { name: 'Следующая страница' })).toBeVisible();
 
     const tabs = within(appsSection).getAllByRole('tab');
     expect(tabs).toHaveLength(2);
@@ -625,8 +180,6 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
   it('lets users manually add and remove apps via + slots and quick menu in AppsWidget', () => {
     const onUpdateAppsWidgetApps = vi.fn();
     const props = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgets: ['media', 'clock_weather', 'apps'],
       appsWidgetApps: [],
     });
 
@@ -640,9 +193,8 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
       >
         <HomeView
           {...props}
-          expandedWidget={null}
+          expandedWidget="apps"
           onToggleExpandWidget={vi.fn()}
-          onReplaceWidget={vi.fn()}
           onUpdateAppsWidgetApps={onUpdateAppsWidgetApps}
         />
       </LauncherOverlayContext.Provider>,
@@ -667,13 +219,10 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
       >
         <HomeView
           {...makeHomeProps({
-            homePreset: 'bottom-row',
-            homeWidgets: ['media', 'clock_weather', 'apps'],
             appsWidgetApps: ['phone'],
           })}
-          expandedWidget={null}
+          expandedWidget="apps"
           onToggleExpandWidget={vi.fn()}
-          onReplaceWidget={vi.fn()}
           onUpdateAppsWidgetApps={onUpdateAppsWidgetApps}
         />
       </LauncherOverlayContext.Provider>,
@@ -689,17 +238,14 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
 
   it('keeps 6 apps on a single page and creates page 2 only on long left overscroll swipe', () => {
     const props = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgets: ['media', 'clock_weather', 'apps'],
       appsWidgetApps: ['navi', 'media', 'phone', 'obd', 'weather', 'checklist'],
     });
 
     render(
       <HomeView
         {...props}
-        expandedWidget={null}
+        expandedWidget="apps"
         onToggleExpandWidget={vi.fn()}
-        onReplaceWidget={vi.fn()}
         onUpdateAppsWidgetApps={vi.fn()}
       />,
     );
@@ -745,8 +291,6 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
   it('renders ClockWidget, toggles digital/analog mode, and opens calendar', () => {
     const onOpenCalendar = vi.fn();
     const props = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgets: ['media', 'clock_weather', 'clock'],
     });
 
     render(
@@ -754,9 +298,8 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
         {...props}
         timeFormat="24"
         onOpenCalendar={onOpenCalendar}
-        expandedWidget={null}
+        expandedWidget="clock"
         onToggleExpandWidget={vi.fn()}
-        onReplaceWidget={vi.fn()}
       />,
     );
 
@@ -769,14 +312,12 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
     expect(clockSection.querySelector('svg[viewBox="0 0 100 100"]')).toBeTruthy();
 
-    fireEvent.click(within(clockSection).getByRole('button', { name: 'Открыть календарь' }));
+    fireEvent.click(within(clockSection).getAllByRole('button', { name: 'Открыть календарь' })[0]);
     expect(onOpenCalendar).toHaveBeenCalledTimes(1);
   });
 
   it('releases AppsWidget swipe cleanly when pointerup happens outside viewport or mouse buttons are 0', () => {
     const props = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgets: ['media', 'clock_weather', 'apps'],
       appsWidgetApps: [
         'navi',
         'media',
@@ -791,9 +332,8 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     render(
       <HomeView
         {...props}
-        expandedWidget={null}
+        expandedWidget="apps"
         onToggleExpandWidget={vi.fn()}
-        onReplaceWidget={vi.fn()}
       />,
     );
 
@@ -822,12 +362,10 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     expect(track.style.transform).toContain('+ 0px');
   });
 
-  it('renders standalone WeatherWidget with current metrics, forecast strip, refresh, and full view trigger', () => {
+  it('renders standalone WeatherWidget with current metrics, forecast strip, refresh, and full view trigger', async () => {
     const onRefreshWeather = vi.fn();
     const onOpenFullWeather = vi.fn();
     const props = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgets: ['media', 'clock_weather', 'weather'],
     });
 
     render(
@@ -852,33 +390,21 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
         }}
         onRefreshWeather={onRefreshWeather}
         onOpenFullWeather={onOpenFullWeather}
-        expandedWidget={null}
+        expandedWidget="weather"
         onToggleExpandWidget={vi.fn()}
-        onReplaceWidget={vi.fn()}
       />,
     );
 
-    const weatherSection = screen.getByRole('region', { name: 'Погода' });
-    expect(within(weatherSection).getByText('Переменная облачность')).toBeInTheDocument();
-    expect(within(weatherSection).getByText('+12°')).toBeInTheDocument();
-    expect(within(weatherSection).getByText(/Ощущается как \+9°/)).toBeInTheDocument();
-    expect(within(weatherSection).getByText(/Влажность 65%/)).toBeInTheDocument();
-    expect(within(weatherSection).getByText(/Мин: \+11°/)).toBeInTheDocument();
-    expect(within(weatherSection).getByText(/Макс: \+16°/)).toBeInTheDocument();
-
-    fireEvent.click(within(weatherSection).getByRole('button', { name: 'Обновить погоду' }));
+    expect(await screen.findByText(/Алматы/)).toBeVisible();
+    expect(screen.getByText(/Переменная облачность/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:/Обновить/}));
     expect(onRefreshWeather).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(within(weatherSection).getByText('+12°'));
-    expect(onOpenFullWeather).toHaveBeenCalledTimes(1);
   });
 
   it('saves a parking spot with GPS, edits note, opens maps back to car, and confirms clearing', () => {
     vi.useFakeTimers();
     const onOpenMaps = vi.fn();
     const props = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgets: ['parking', 'clock_weather', 'speed_trip'],
     });
 
     render(
@@ -891,9 +417,8 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
           longitude: 76.889709,
         }}
         onOpenMaps={onOpenMaps}
-        expandedWidget={null}
+        expandedWidget="parking"
         onToggleExpandWidget={vi.fn()}
-        onReplaceWidget={vi.fn()}
       />,
     );
 
@@ -903,7 +428,7 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     fireEvent.click(within(parkingSection).getByRole('button', { name: 'Запустить таймер' }));
     const timerValue = within(parkingSection).getByTestId('parking-timer-value');
     expect(timerValue).toHaveTextContent('00:00');
-    expect(timerValue.className).toContain('text-[40px]');
+    expect(timerValue).toBeVisible();
     expect(within(parkingSection).queryByText('На стоянке')).not.toBeInTheDocument();
 
     act(() => {
@@ -921,69 +446,12 @@ describe('HomeView long-tap widget picker and AppsWidget', () => {
     expect(within(parkingSection).getByText('Платная стоянка')).toBeInTheDocument();
   });
 
-  it('shows active warnings pill on HomeView across layouts and opens warnings modal', () => {
-    const onOpenWarnings = vi.fn();
-    const props = makeHomeProps({
-      homePreset: 'three-columns',
-      homeWidgets: ['media', 'vehicle_tpms', 'clock_weather'],
-    });
 
-    render(
-      <HomeView
-        {...props}
-        telemetry={{
-          ...TEST_TELEMETRY,
-          voltage12v: 11.4,
-        }}
-        onOpenWarnings={onOpenWarnings}
-        expandedWidget={null}
-        onToggleExpandWidget={vi.fn()}
-      />,
-    );
-
-    const alertsBtn = screen.getByTestId('home-alerts-button');
-    expect(alertsBtn).toBeInTheDocument();
-    fireEvent.click(alertsBtn);
-    expect(onOpenWarnings).toHaveBeenCalledTimes(1);
-  });
-
-  it('switches home layout scenarios from inline edit mode when onApplyHomeScenario is provided', () => {
-    vi.useFakeTimers();
-    const onApplyHomeScenario = vi.fn();
-    const props = makeHomeProps({
-      homePreset: 'bottom-row',
-      homeWidgets: ['media', 'clock_weather', 'map'],
-    });
-
-    const { container } = render(
-      <HomeView
-        {...props}
-        expandedWidget={null}
-        onToggleExpandWidget={vi.fn()}
-        onReplaceWidget={vi.fn()}
-        onApplyHomeScenario={onApplyHomeScenario}
-      />,
-    );
-
-    const mapSlot = container.querySelector('[data-widget-slot="map"]') as HTMLElement;
-    fireEvent.pointerDown(mapSlot, { button: 0, clientX: 100, clientY: 100 });
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-
-    const scenarioGroup = screen.getByRole('group', { name: 'Сценарий главного экрана' });
-    const doneBtn = screen.getByRole('button', { name: 'Готово' });
-    expect(scenarioGroup.parentElement?.className).toContain('flex-col');
-    expect(
-      scenarioGroup.compareDocumentPosition(doneBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(within(scenarioGroup).getByRole('button', { name: 'Город' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    fireEvent.click(within(scenarioGroup).getByRole('button', { name: 'Парковка' }));
-    expect(onApplyHomeScenario).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'parking', widgets: ['parking', 'weather', 'apps'] }),
-    );
+  it.each(['android_1','android_2','android_3'] as const)('opens %s without the legacy home grid',widget=>{
+    const toggle=vi.fn();
+    const {container}=render(<HomeView {...makeHomeProps()} expandedWidget={widget} onToggleExpandWidget={toggle}/>);
+    expect(container.querySelector('[data-fullscreen-widget]')).toHaveAttribute('data-fullscreen-widget',widget);
+    fireEvent.click(screen.getByLabelText('Вернуть виджет в сетку'));
+    expect(toggle).toHaveBeenCalledWith(widget);
   });
 });

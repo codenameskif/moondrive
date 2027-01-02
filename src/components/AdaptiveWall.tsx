@@ -126,8 +126,8 @@ export function AdaptiveWall({ kind, hero, preview, night, edit, children, drivi
         );
         const data = g.getImageData(0, 0, 24, 12).data;
         const areas = hero
-          ? ['.vision-hero-clock', '.vision-hero-actions']
-          : ['.vision-hero-clock', '.vision-hero-actions', '[data-widget-slot]'];
+          ? ['.ws-intro', '.ws-actions']
+          : ['.ws-intro', '.ws-actions', '.ws-tile', '.ws-head'];
         const root = hero ? el.parentElement : el.closest('.md-shell');
         const targets = Array.from(root?.querySelectorAll(areas.join(',')) ?? [])
           .map((x) => x.getBoundingClientRect())

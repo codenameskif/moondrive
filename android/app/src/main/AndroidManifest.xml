@@ -154,15 +154,24 @@
                 <action android:name="android.intent.action.NAVIGATE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="www.google.com" android:pathPrefix="/maps" />
-                <data android:scheme="https" android:host="google.com" android:pathPrefix="/maps" />
-                <data android:scheme="https" android:host="maps.google.com" />
-                <data android:scheme="https" android:host="yandex.ru" android:pathPrefix="/maps" />
-                <data android:scheme="https" android:host="yandex.kz" android:pathPrefix="/maps" />
-                <data android:scheme="https" android:host="yandex.com" android:pathPrefix="/maps" />
-                <data android:scheme="https" android:host="2gis.ru" />
-                <data android:scheme="https" android:host="2gis.kz" />
-                <data android:scheme="https" android:host="2gis.com" />
+                <data android:scheme="https" />
+                <data android:host="www.google.com" />
+                <data android:host="google.com" />
+                <data android:host="yandex.ru" />
+                <data android:host="yandex.kz" />
+                <data android:host="yandex.com" />
+                <data android:pathPrefix="/maps" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.NAVIGATE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="maps.google.com" />
+                <data android:host="2gis.ru" />
+                <data android:host="2gis.kz" />
+                <data android:host="2gis.com" />
             </intent-filter>
         </activity>
 

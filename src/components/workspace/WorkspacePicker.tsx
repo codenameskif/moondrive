@@ -95,7 +95,7 @@ export function WorkspacePicker({
                   const ws = p.workspace ?? initialWorkspace();
                   return {
                     ...p,
-                    workspace: { ...ws, enabled: true, selected: { ...ws.selected, [shape]: page.id } },
+                    workspace: { ...ws, selected: { ...ws.selected, [shape]: page.id } },
                   };
                 })
               }

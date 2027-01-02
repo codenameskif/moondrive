@@ -25,7 +25,7 @@ import {
   Puzzle,
 } from 'lucide-react';
 import { t } from '../../utils/i18n';
-import { COCKPIT_BACKGROUNDS, COCKPIT_WIDGETS } from '../../utils/cockpit';
+import { WORKSPACE_BACKGROUNDS, WORKSPACE_WIDGETS } from '../../utils/workspaceCatalog';
 import { WIDGET_CATALOG } from '../../data/defaults';
 import {
   gridDefault,
@@ -49,10 +49,12 @@ import { HorizontalCarTpms } from '../widgets/VehicleTpmsWidget';
 
 import { CloudSun, Phone, Layers, ContactRound, Video, Play, SkipForward, SkipBack } from 'lucide-react';
 import { formatSignedTemp } from '../../utils/weatherInsights';
-import { Board, useBox } from './Workspace';
+import { Board, useBox } from './Board';
 import { Time, Cover, Paper, type Props } from './Widgets';
 import type { WidgetId } from '../../types/launcher';
-type Snapshot = { settings: WorkspaceSettings; page: Page; grid: Grid };
+type Snapshot = { settings: WorkspaceSettings; page: Page; grid: Grid; localWall?: boolean };
+export type Draft = { history: Snapshot[]; cursor: number; original: Snapshot; shape: Shape; source: string };
+const same = (a: Snapshot, b: Snapshot) => JSON.stringify(a) === JSON.stringify(b);
 const uid = () => 'desk-' + Date.now().toString(36);
 function begin(settings: WorkspaceSettings, shape: Shape, w: number, h: number): Snapshot {
   const source = pageFor(settings, shape);
@@ -64,16 +66,16 @@ function begin(settings: WorkspaceSettings, shape: Shape, w: number, h: number):
   return { settings, page, grid: gridFor(page, shape, w, h) ?? starter(page.theme, cols, rows) };
 }
 const catalog: WidgetId[] = ['media', 'map', 'weather', 'vehicle_tpms', 'clock', 'apps'];
-const list = Array.from(new Set([...catalog, ...COCKPIT_WIDGETS]));
+const list = Array.from(new Set([...catalog, ...WORKSPACE_WIDGETS]));
 export function Editor({
   p,
-  shape,
+  shape: currentShape,
   w,
   h,
   render,
   boardWidth,
   boardHeight,
-  close,
+  close: exit,
 }: Props & {
   shape: Shape;
   w: number;
@@ -85,8 +87,33 @@ export function Editor({
 }) {
   const ctx = p.workspace!,
     vertical = h > w;
-  const [history, set] = useState(() => [begin(ctx.settings, shape, w, h)]),
-    [cursor, go] = useState(0);
+  // Keep the grid being edited stable on rotation. A pause never publishes a draft.
+  const [session] = useState<Draft>(() => {
+    const saved = ctx.draft.current;
+    if (saved && saved.source === JSON.stringify(ctx.settings)) return saved;
+    const original = begin(ctx.settings, currentShape, w, h);
+    return {
+      history: [original],
+      cursor: 0,
+      original,
+      shape: currentShape,
+      source: JSON.stringify(ctx.settings),
+    };
+  });
+  const shape = session.shape;
+  const [history, set] = useState(session.history),
+    [cursor, go] = useState(session.cursor);
+  const dirty = !same(history[cursor], session.original);
+  React.useLayoutEffect(() => {
+    ctx.draft.current = dirty ? { ...session, history, cursor } : null;
+  }, [history, cursor, session, dirty, ctx.draft]);
+  const close = () => {
+    ctx.draft.current = null;
+    exit();
+  };
+  const [pendingPreset, askPreset] = useState<string>();
+  const [discarding, askDiscard] = useState(false);
+  const sharedWall = ctx.sharedWall && !history[cursor].localWall;
   const { settings: s, page, grid } = history[cursor];
   const [tab, panel] = useState(0),
     [android, tabOS] = useState(false),
@@ -114,6 +141,8 @@ export function Editor({
     set(stack);
     go(stack.length - 1);
     say('');
+    askPreset(undefined);
+    askDiscard(false);
   };
   const saveGrid = (next: Grid | null) => {
     if (next) commit({ grid: next });
@@ -149,6 +178,30 @@ export function Editor({
     say(t('Нет места на сетке'));
   };
   const done = () => {
+    if (!dirty) {
+      close();
+      return;
+    }
+    const source = pageFor(s, shape);
+    const changeWall = !!history[cursor].localWall;
+    if (
+      !source.grids &&
+      page.id === session.original.page.id &&
+      page.name === session.original.page.name &&
+      page.theme === source.theme &&
+      JSON.stringify(grid) === JSON.stringify(session.original.grid)
+    ) {
+      ctx.save(
+        {
+          ...s,
+          primary: s.primary === page.id ? source.id : s.primary,
+          pages: s.pages.map((a) => (a.id === source.id ? { ...a, wall: page.wall } : a)),
+        },
+        changeWall,
+      );
+      close();
+      return;
+    }
     const pages = s.pages.filter((a) => a.id !== page.id);
     if (pages.length >= 12) {
       say(t('Достигнут лимит рабочих столов'));
@@ -162,7 +215,7 @@ export function Editor({
     };
     const index = s.pages.findIndex((a) => a.id === page.id);
     pages.splice(index < 0 ? pages.length : index, 0, entry);
-    ctx.save({ ...s, pages, selected: { ...s.selected, [shape]: page.id } });
+    ctx.save({ ...s, pages, selected: { ...s.selected, [shape]: page.id } }, changeWall);
     close();
   };
   function pointerStart(e: React.PointerEvent, c: Cell) {
@@ -255,7 +308,17 @@ export function Editor({
       style={{ width: w / scale, height: h / scale, transform: 'scale(' + scale + ')' }}
     >
       <div className="ws-toolbar">
-        <button aria-label={t('Назад')} onClick={close}>
+        <button
+          aria-label={t('Назад')}
+          onClick={() => {
+            if (dirty && !discarding) {
+              askDiscard(true);
+              say(t('Нажмите «Назад» ещё раз, чтобы отменить изменения'));
+              return;
+            }
+            close();
+          }}
+        >
           <ArrowLeft />
         </button>
         <button onClick={() => panel(1)}>
@@ -263,6 +326,7 @@ export function Editor({
           <ChevronDown size={18} />
         </button>
         <small>
+          {!page.grids && t('Новый стол по шаблону') + ' · '}
           {t('Сетка')} {grid.cols} × {grid.rows}
         </small>
         <button aria-label={t('Отменить')} disabled={!cursor} onClick={() => go(cursor - 1)}>
@@ -281,7 +345,7 @@ export function Editor({
         </button>
       </div>
       <div className="ws-canvas" ref={canvas.ref}>
-        <Paper kind={(!ctx.sharedWall && page.wall) || ctx.userWall || papers[page.theme]} />
+        <Paper kind={(!sharedWall && page.wall) || ctx.userWall || papers[page.theme]} />
         <div
           className="ws-preview"
           style={
@@ -341,6 +405,8 @@ export function Editor({
               onClick={() => {
                 panel(n);
                 say('');
+                askPreset(undefined);
+                askDiscard(false);
               }}
             >
               <Icon />
@@ -397,7 +463,8 @@ export function Editor({
                 const info = bindings[number];
                 const placed = grid.cells.some((c) => c.widget === a);
                 if (!info?.app && !placed && available !== a) return null;
-                const title = info?.label || (placed ? t('Выбрать на рабочем столе') : t('Добавить карточку'));
+                const title =
+                  info?.label || (placed ? t('Выбрать на рабочем столе') : t('Добавить карточку'));
                 const Icon = info?.app ? (info.bound ? Puzzle : AppWindow) : placed ? LayoutGrid : Plus;
                 if (search && !title.toLowerCase().includes(search.toLowerCase())) return null;
                 return (
@@ -518,7 +585,10 @@ export function Editor({
               >
                 {t('Основной стол')}
               </button>
-              <button onClick={() => commit({ settings: { ...s, locked: !s.locked } })} aria-pressed={s.locked}>
+              <button
+                onClick={() => commit({ settings: { ...s, locked: !s.locked } })}
+                aria-pressed={s.locked}
+              >
                 {t('Заблокировать сетку')}
               </button>
               <button
@@ -558,13 +628,19 @@ export function Editor({
               <button
                 key={theme}
                 aria-pressed={theme === page.theme}
-                onClick={() =>
+                onClick={() => {
+                  if (pendingPreset !== theme) {
+                    askPreset(theme);
+                    say(t('Повторное нажатие заменит раскладку'));
+                    return;
+                  }
                   commit({
-                    page: { ...page, theme, wall: papers[theme] },
+                    page: { ...page, theme, wall: sharedWall ? page.wall : papers[theme] },
                     grid: starter(theme, grid.cols, grid.rows),
-                  })
-                }
+                  });
+                }}
               >
+                {pendingPreset === theme ? t('Подтвердить') + ' · ' : ''}
                 {labels[theme]}
               </button>
             ))}
@@ -636,22 +712,31 @@ export function Editor({
               t('Выберите виджет')
             ))}
           {tab === 4 && (
-            <div className="ws-library">
-              {COCKPIT_BACKGROUNDS.map((wall) => (
-                <button
-                  key={wall}
-                  aria-pressed={wall === ((!ctx.sharedWall && page.wall) || ctx.userWall || papers[page.theme])}
-                  onClick={() => commit({ page: { ...page, wall } })}
-                >
-                  <span>
-                    <Paper kind={wall} preview />
-                  </span>
-                  <small>
-                    {backgrounds.find((bg) => bg.id === wall)?.title ?? t('Моё фото') + ' ' + wall.slice(-1)}
-                  </small>
+            <>
+              {sharedWall && (
+                <button onClick={() => commit({ localWall: true })}>
+                  {t('Отключить общий фон и выбрать фон стола')}
                 </button>
-              ))}
-            </div>
+              )}
+              <div className="ws-library">
+                {WORKSPACE_BACKGROUNDS.map((wall) => (
+                  <button
+                    key={wall}
+                    aria-pressed={wall === ((!sharedWall && page.wall) || ctx.userWall || papers[page.theme])}
+                    disabled={sharedWall}
+                    onClick={() => commit({ page: { ...page, wall } })}
+                  >
+                    <span>
+                      <Paper kind={wall} preview />
+                    </span>
+                    <small>
+                      {backgrounds.find((bg) => bg.id === wall)?.title ??
+                        t('Моё фото') + ' ' + wall.slice(-1)}
+                    </small>
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </section>
         {notice && <span role="status">{notice}</span>}
@@ -669,7 +754,12 @@ export function Editor({
 // A catalog symbol, independent of GPS and network. The board owns the only live map.
 function MapSample() {
   return (
-    <svg aria-hidden="true" className="ws-sample-map" viewBox="0 0 170 90" preserveAspectRatio="xMidYMid slice">
+    <svg
+      aria-hidden="true"
+      className="ws-sample-map"
+      viewBox="0 0 170 90"
+      preserveAspectRatio="xMidYMid slice"
+    >
       <path fill="#dae5ea" d="M0 0h170v90H0z" />
       <path fill="#b3debf" d="M0 0h46l-7 31L0 39zM118 64l52-8v34h-46z" />
       <path fill="none" stroke="#8bcbea" strokeWidth="14" d="M126 -6Q95 26 130 45T149 99" />

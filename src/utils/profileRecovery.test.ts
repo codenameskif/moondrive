@@ -39,3 +39,21 @@ describe('profile recovery journal',()=>{
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+it('keeps vehicle records but never revives the former launcher profile',()=>{
+  const old={...DEFAULT_SETTINGS,profileSchema:undefined,driverName:'Old',maintenanceSettings:{...DEFAULT_SETTINGS.maintenanceSettings,currentOdoKm:71235},
+    workspace:{locked:true},cockpitSettings:{activeDesktopId:'classic'}};
+  localStorage.setItem(PROFILE_KEY,JSON.stringify(old));
+  localStorage.setItem(PROFILE_RECOVERY_KEY,JSON.stringify(old));
+  localStorage.setItem(AUTO_BACKUP_STORAGE_KEY,JSON.stringify({format:'moondrive-backup',version:2,settings:old}));
+  const current=recoverProfile(localStorage).settings;
+  expect(current.maintenanceSettings.currentOdoKm).toBe(71235);
+  expect(current.workspace).toEqual(DEFAULT_SETTINGS.workspace);
+  expect(current.driverName).toBe(DEFAULT_SETTINGS.driverName);
+  expect(current).not.toHaveProperty('cockpitSettings');
+});
+it('rejects a truncated record containing only the version marker',()=>{
+  localStorage.setItem(PROFILE_KEY,JSON.stringify({profileSchema:3}));
+  localStorage.setItem(PROFILE_RECOVERY_KEY,JSON.stringify(custom));
+  expect(recoverProfile(localStorage).source).toBe('journal');
+});

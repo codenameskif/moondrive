@@ -22,31 +22,32 @@ describe('Workspace', () => {
   it('migrates legacy and disabled profiles to Workspace', () => {
     const legacy = { ...DEFAULT_SETTINGS };
     delete legacy.workspace;
-    expect(sanitizeLauncherSettings(legacy, DEFAULT_SETTINGS).workspace?.enabled).toBe(true);
+    expect(sanitizeLauncherSettings(legacy, DEFAULT_SETTINGS).workspace?.pages).toHaveLength(5);
     const restored = cleanWorkspace({
       ...initialWorkspace(),
       enabled: false,
       selected: { portrait: 'cockpit' },
     });
-    expect(restored.enabled).toBe(true);
+    expect(restored).not.toHaveProperty('enabled');
     expect(restored.selected.portrait).toBeUndefined();
-    expect(sanitizeLauncherSettings(DEFAULT_SETTINGS, DEFAULT_SETTINGS).workspace?.enabled).toBe(true);
+    expect(sanitizeLauncherSettings(DEFAULT_SETTINGS, DEFAULT_SETTINGS).workspace?.pages).toHaveLength(5);
   });
   it('partitions stock templates without overlaps or lost cards', () => {
     for (const theme of themes)
       for (const [w, h] of sizes) {
         const grid = starter(theme, w, h);
         const prefs = initialWorkspace();
-        prefs.pages[0].grids = { wide: grid };
-        expect(cleanWorkspace(prefs).pages[0].grids?.wide).toEqual(grid);
+        prefs.pages.push({id:"desk-test",name:"Test",theme,grids:{wide:grid}});
+        expect(cleanWorkspace(prefs).pages[5].grids?.wide).toEqual(grid);
         const next = resizeGrid(grid, 6, 4);
         if (next) expect(next.cells.length).toEqual(grid.cells.length);
       }
   });
-  it('allows a new tile on every starter grid', () => {
+  it('reports a full grid only when every cell is occupied', () => {
     for (const t of themes)
       for (const [cols, rows] of sizes) {
-        expect(vacant(starter(t, cols, rows), { widget: 'android_1', x: 0, y: 0, w: 1, h: 1 })).not.toBeNull();
+        const grid=starter(t,cols,rows);
+        expect(!!vacant(grid,{widget:'android_1',x:0,y:0,w:1,h:1})).toBe(grid.cells.reduce((n,c)=>n+c.w*c.h,0)<cols*rows);
       }
   });
   it('keeps all tiles on rotation and through backup restore', () => {
@@ -132,4 +133,15 @@ describe('Workspace display formats', () => {
     s.selected.landscape = 'wide';
     expect(pageFor(s, 'landscape').id).toBe('cockpit');
   });
+});
+
+it('restores all factory desks when an import only contains a personal desk',()=>{
+  const s=cleanWorkspace({pages:[{id:'desk-one',name:'One',theme:'original',grids:{landscape:starter('original',6,4)}}]});
+  expect(s.pages.map(p=>p.id)).toEqual([...themes,'desk-one']);
+});
+it('does not leave an entire column empty between the map and media',()=>{
+  for(const [cols,rows] of [[4,2],[6,4],[8,3]]){
+    const g=starter('panorama',cols,rows);
+    expect(g.cells[0].w).toBe(g.cells[1].x);
+  }
 });

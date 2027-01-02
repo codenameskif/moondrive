@@ -235,15 +235,10 @@ class PermissionManager(context: Context) {
     }
 
     fun canWriteSettings(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Settings.System.canWrite(appContext)
-        } else {
-            true
-        }
+        return Settings.System.canWrite(appContext)
     }
 
     fun isIgnoringBatteryOptimizations(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
         return try {
             val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
             pm?.isIgnoringBatteryOptimizations(appContext.packageName) == true
@@ -424,12 +419,8 @@ class PermissionManager(context: Context) {
     fun buildSpecialSettingsIntent(key: String): Intent {
         val primary = when (key) {
             KEY_WRITE_SETTINGS -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
-                        data = Uri.parse("package:${appContext.packageName}")
-                    }
-                } else {
-                    Intent(Settings.ACTION_DISPLAY_SETTINGS)
+                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+                    data = Uri.parse("package:${appContext.packageName}")
                 }
             }
             KEY_NOTIFICATION_LISTENER -> {
@@ -446,17 +437,13 @@ class PermissionManager(context: Context) {
                 }
             }
             KEY_BATTERY_OPTIMIZATION -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    val requestIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                        data = Uri.parse("package:${appContext.packageName}")
-                    }
-                    if (requestIntent.resolveActivity(appContext.packageManager) != null) {
-                        requestIntent
-                    } else {
-                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                    }
+                val requestIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:${appContext.packageName}")
+                }
+                if (requestIntent.resolveActivity(appContext.packageManager) != null) {
+                    requestIntent
                 } else {
-                    buildAppDetailsIntent()
+                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                 }
             }
             KEY_INSTALL_PACKAGES -> {

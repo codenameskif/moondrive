@@ -52,11 +52,7 @@ class DeviceFeatureChecker(context: Context) {
         val usbHostAvailable = pm.hasSystemFeature(PackageManager.FEATURE_USB_HOST)
 
         val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        val isVolumeFixed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            audioManager?.isVolumeFixed == true
-        } else {
-            false
-        }
+        val isVolumeFixed = audioManager?.isVolumeFixed == true
 
         val homeSettingsSupported =
             Intent(Settings.ACTION_HOME_SETTINGS).resolveActivity(pm) != null ||

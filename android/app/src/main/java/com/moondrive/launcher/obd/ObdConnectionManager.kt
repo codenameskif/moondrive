@@ -676,9 +676,7 @@ class ObdConnectionManager(
 
         val settingsBuilder = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            settingsBuilder.setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
-        }
+        settingsBuilder.setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
 
         return try {
             activeBleScanner = scanner
@@ -2659,11 +2657,7 @@ class ObdConnectionManager(
                 notifyChar = null
 
                 val cb = createCallback(attemptId)
-                val openedGatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    device.connectGatt(context, false, cb, BluetoothDevice.TRANSPORT_LE)
-                } else {
-                    device.connectGatt(context, false, cb)
-                }
+                val openedGatt = device.connectGatt(context, false, cb, BluetoothDevice.TRANSPORT_LE)
                 gatt = openedGatt
                 if (openedGatt == null) {
                     lastFailure = "Android Bluetooth вернул null при connectGatt"

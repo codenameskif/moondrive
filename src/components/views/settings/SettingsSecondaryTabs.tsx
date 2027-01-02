@@ -49,7 +49,7 @@ import {
 import {
   applyBackupBundle,
   BACKUP_RESTORED_EVENT,
-  buildBackupPayload,
+  exportPayload,
   getAutoBackupMeta,
   parseBackupPayload,
   restoreFromAutoBackup,
@@ -516,10 +516,10 @@ export const SettingsSecondaryTabs = React.memo<SecondaryTabsProps>(({
     ].sort((a, b) => b.timestamp - a.timestamp);
   }, [activeTab, appLogs, systemEvents]);
 
-  const exportSettingsJson = () => {
+  const exportSettingsJson = (full=false) => {
     try {
       const exportedAt = Date.now();
-      const bundle = buildBackupPayload(settings, undefined, exportedAt);
+      const bundle = exportPayload(settings, full, exportedAt);
       const payload = JSON.stringify(bundle, null, 2);
       const res = exportDiagnosticReportFile(
         payload,

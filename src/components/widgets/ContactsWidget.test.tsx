@@ -135,7 +135,6 @@ describe('ContactsWidget', () => {
       {
         launcherLayout: {
           ...DEFAULT_SETTINGS.launcherLayout,
-          homeWidgets: ['media', 'clock_weather', 'contacts'],
           pinnedContacts: [
             { id: '1', name: 'Один', number: '+7 701 111 11 11' },
             { id: '2', name: 'Дубль', number: '+7 (701) 111-11-11' },
@@ -148,7 +147,6 @@ describe('ContactsWidget', () => {
       DEFAULT_SETTINGS,
     );
 
-    expect(sanitized.launcherLayout.homeWidgets).toContain('contacts');
     expect(sanitized.launcherLayout.pinnedContacts).toHaveLength(3);
     expect(sanitized.launcherLayout.pinnedContacts?.map((c) => c.name)).toEqual([
       'Один',

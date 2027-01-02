@@ -10,9 +10,7 @@ import { getAppLocale, t } from './i18n';
 import { getNativeBridge, parseBridgeOperationResult, parseBridgePayload } from './nativeBridge';
 
 export const CONTACTS_STORAGE_KEY = BACKUP_EXTRA_KEYS.contacts;
-export const LEGACY_CONTACTS_STORAGE_KEY = 'monodrive_contacts_v1';
 export const CALL_LOGS_STORAGE_KEY = BACKUP_EXTRA_KEYS.callLogs;
-export const LEGACY_CALL_LOGS_STORAGE_KEY = 'monodrive_call_logs_v1';
 export const CONTACTS_UPDATED_EVENT = 'moondrive:contacts-updated';
 
 export function normalizePhoneKey(number: string): string {
@@ -129,8 +127,7 @@ export function loadStoredContacts(): PhoneContact[] {
   try {
     if (typeof localStorage === 'undefined') return [];
     const raw =
-      localStorage.getItem(CONTACTS_STORAGE_KEY) ??
-      localStorage.getItem(LEGACY_CONTACTS_STORAGE_KEY);
+      localStorage.getItem(CONTACTS_STORAGE_KEY);
     if (!raw) return [];
     return sanitizePhoneContacts(JSON.parse(raw));
   } catch {
@@ -153,8 +150,7 @@ export function loadStoredCallLogs(): CallLogItem[] {
   try {
     if (typeof localStorage === 'undefined') return [];
     const raw =
-      localStorage.getItem(CALL_LOGS_STORAGE_KEY) ??
-      localStorage.getItem(LEGACY_CALL_LOGS_STORAGE_KEY);
+      localStorage.getItem(CALL_LOGS_STORAGE_KEY);
     if (!raw) return [];
     return sanitizeCallLogs(JSON.parse(raw));
   } catch {

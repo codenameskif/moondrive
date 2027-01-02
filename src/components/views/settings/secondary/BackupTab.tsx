@@ -37,7 +37,7 @@ export interface BackupTabProps {
   handleDownloadDiagnosticLog: () => void;
   handleCopyDiagnosticLog: () => Promise<void>;
   handleShareDiagnosticLog: () => Promise<void>;
-  exportSettingsJson: () => void;
+  exportSettingsJson: (full:boolean) => void;
   handleImportJson: (e: React.ChangeEvent<HTMLInputElement>) => void;
   handleRestoreAutoBackup: () => void;
   onOpenApkDiagnostics?: () => void;
@@ -67,6 +67,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({
   onUpdateSettings,
   onResetDefaults,
 }) => {
+    const [includePrivate,setIncludePrivate]=useState(false);
     const [dbStats, setDbStats] = useState<LocalDbStats | null>(null);
     const [dbOptimizing, setDbOptimizing] = useState(false);
     const [dbNotice, setDbNotice] = useState<string | null>(null);
@@ -131,12 +132,16 @@ export const BackupTab: React.FC<BackupTabProps> = ({
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium">{t('Сохранить копию')}</div>
                     <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                      {t('Все настройки, ТО, пробег, аптечка, напоминания, контакты, FM, Bluetooth, погода и чек-лист.')}
+                      {t('Настройки, рабочие столы, автомобиль и ТО. Файл JSON не зашифрован.')}
+                      <label className="flex items-center gap-2 min-h-11">
+                        <input type="checkbox" checked={includePrivate} onChange={e=>setIncludePrivate(e.target.checked)}/>
+                        {t('Полная копия с контактами, журналом звонков, местоположением и устройствами')}
+                      </label>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={exportSettingsJson}
+                    onClick={()=>{exportSettingsJson(includePrivate);setIncludePrivate(false)}}
                     className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />

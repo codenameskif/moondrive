@@ -45,19 +45,11 @@ class SystemAudioController(
     }
 
     fun isVolumeFixed(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            audioManager.isVolumeFixed
-        } else {
-            false
-        }
+        return audioManager.isVolumeFixed
     }
 
     fun isMuted(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            audioManager.isStreamMute(AudioManager.STREAM_MUSIC)
-        } else {
-            getVolumePercent() == 0
-        }
+        return audioManager.isStreamMute(AudioManager.STREAM_MUSIC)
     }
 
     fun getVolumePercent(): Int {
@@ -76,16 +68,11 @@ class SystemAudioController(
 
     private fun adjustStreamMuteCompat(mute: Boolean): Boolean {
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                audioManager.adjustStreamVolume(
-                    AudioManager.STREAM_MUSIC,
-                    if (mute) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
-                    0,
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                audioManager.setStreamMute(AudioManager.STREAM_MUSIC, mute)
-            }
+            audioManager.adjustStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                if (mute) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
+                0,
+            )
             true
         } catch (_: Exception) {
             false

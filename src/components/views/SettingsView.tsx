@@ -16,7 +16,6 @@ import {
   WifiSolid,
   ZapSolid,
 } from '../icons/SolidIcons';
-import { DEFAULT_SETTINGS } from '../../data/defaults';
 import { useTimedConfirm } from '../../hooks/useTimedConfirm';
 import { filterSettingsSearch, type SettingsSearchItem } from '../../utils/settingsSearchIndex';
 import { evaluateTourniquetTimer, summarizeFirstAid } from '../../utils/firstAid';

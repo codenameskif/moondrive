@@ -22,7 +22,6 @@ const LOCALE_TAGS: Record<SupportedLang, string> = {
 };
 
 const LOCAL_STORAGE_KEY = 'moondrive_launcher_profile_v1';
-const LEGACY_LOCAL_STORAGE_KEY = 'monodrive_launcher_profile_v1';
 
 const EMPTY_DICT: Dictionary = {};
 let currentLang: SupportedLang = 'ru';
@@ -135,8 +134,7 @@ export function readSavedLanguageFromStorage(): LanguageCode {
   try {
     if (typeof localStorage === 'undefined') return 'auto';
     const raw =
-      localStorage.getItem(LOCAL_STORAGE_KEY) ??
-      localStorage.getItem(LEGACY_LOCAL_STORAGE_KEY);
+      localStorage.getItem(LOCAL_STORAGE_KEY);
     if (!raw) return 'auto';
     const parsed = JSON.parse(raw) as { systemSettings?: { language?: unknown } };
     const lang = parsed?.systemSettings?.language;

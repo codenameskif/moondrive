@@ -4,7 +4,7 @@ import { FeatureHelp } from '../../FeatureHelp';
 import { useMemo, useState, useEffect, useContext } from 'react';
 import { t } from '../../../utils/i18n';
 import { getNativeBridge } from '../../../utils/nativeBridge';
-import { BOX, TRACE, csv, exportRoad, parseGPX, read, toGPX, write, type Incident } from '../../../utils/road';
+import { clearTrackParts, BOX, TRACE, csv, exportRoad, parseGPX, read, toGPX, write, type Incident } from '../../../utils/road';
 import { roadCommand, RoadContext } from '../../../hooks/useRoad';
 import { loadGpsTrack, clearGpsTrack, type GpsTrackPoint } from '../../../utils/gpsTrack';
 import { clearTripJournal } from '../../../utils/tripJournal';
@@ -365,6 +365,7 @@ export function RoadPanels({ tab, ...props }: Props & { tab: string }) {
               roadCommand('clear');
               clearTripJournal();
               clearGpsTrack();
+              clearTrackParts();
               for (const key of [TRACE, 'moondrive:obd-history:v1', 'moondrive:precision-diagnostics:v1'])
                 localStorage.removeItem(key);
               props.update((p) => ({

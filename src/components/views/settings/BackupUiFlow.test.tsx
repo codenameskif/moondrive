@@ -136,7 +136,11 @@ describe('Settings backup import/export UI flow', () => {
     const onSettingsChanged = vi.fn();
     render(<StatefulBackupSettings onSettingsChanged={onSettingsChanged} />);
 
+    const full=screen.getByRole('checkbox',{name:/Полная копия/});
+    expect(full).not.toBeChecked();
+    fireEvent.click(full);
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(full).not.toBeChecked();
 
     expect(anchorClickSpy).toHaveBeenCalledTimes(1);
     expect(capturedBlob).not.toBeNull();

@@ -123,7 +123,6 @@ describe('VehicleMetricsWidget', () => {
       {
         launcherLayout: {
           ...DEFAULT_SETTINGS.launcherLayout,
-          homeWidgets: ['media', 'vehicle_metrics', 'clock_weather'],
           vehicleWidgetMetrics: [
             'oilTemp',
             'oilTemp',
@@ -135,7 +134,6 @@ describe('VehicleMetricsWidget', () => {
       DEFAULT_SETTINGS,
     );
 
-    expect(sanitized.launcherLayout.homeWidgets).toContain('vehicle_metrics');
     expect(sanitized.launcherLayout.vehicleWidgetMetrics).toHaveLength(4);
     expect(sanitized.launcherLayout.vehicleWidgetMetrics?.slice(0, 2)).toEqual([
       'oilTemp',

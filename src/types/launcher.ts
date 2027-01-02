@@ -1,4 +1,3 @@
-import type { CockpitSettings } from '../utils/cockpit';
 
 export type ThemeMode = 'auto-time' | 'light' | 'dark';
 export type BackgroundStyle =
@@ -87,7 +86,6 @@ export type VehicleMetricKey =
   | 'batterySoc';
 
 export type WidgetSize = 'compact' | 'column' | 'full';
-export type HomeLayoutPreset = 'bottom-row' | 'three-columns';
 export type HomeWidgetStyle = 'compact' | 'expanded';
 
 export type BuiltinDockItemId =
@@ -570,15 +568,8 @@ export interface LauncherLayout {
   pinnedAndroidApps?: Record<string, PinnedAndroidAppMeta>;
   pinnedContacts?: PinnedContactItem[];
   vehicleWidgetMetrics?: VehicleMetricKey[];
-  homePreset: HomeLayoutPreset;
   homeWidgetStyle?: HomeWidgetStyle;
-  taxiBannerText?: string;
-  homeWidgets: WidgetId[];
-  widgetSizes: Record<WidgetId, WidgetSize>;
   showMapTile: boolean;
-  showHomeCompass: boolean;
-  showHomeTpms: boolean;
-  showHomeEco: boolean;
   /** Legacy backup field; migrated to auto. The viewport always controls actual layout. */
   resolutionPreset: ResolutionPreset;
   androidTarget: AndroidTarget;
@@ -687,6 +678,7 @@ export type CarBrandLogoId =
   | 'haval';
 
 export interface LauncherSettings {
+  profileSchema: number;
   workspace?: import("../utils/workspace").WorkspaceSettings;
   region?: TireCountryCode;
   recorder?: boolean;
@@ -701,7 +693,6 @@ export interface LauncherSettings {
   audioSettings: AudioSettings;
   vehicleSettings: VehicleSettings;
   launcherLayout: LauncherLayout;
-  cockpitSettings: CockpitSettings;
   statusBarSettings: StatusBarSettings;
   mapWeatherSettings: MapWeatherSettings;
   mediaSettings: MediaSettingsConfig;

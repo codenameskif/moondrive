@@ -9,7 +9,7 @@ export const RoadContext = createContext({
   ports: {} as Record<string, string>,
 });
 import { useEffect, useRef, useState } from 'react';
-import { buildTrail, locate, BOX, TRACE, read, write, Recorder, type Incident } from '../utils/road';
+import { appendTrack,buildTrail, locate, BOX, TRACE, read, write, Recorder, type Incident } from '../utils/road';
 import { type GpsTrackPoint as Point, haversineMeters } from '../utils/gpsTrack';
 import type { CarTelemetry, GpsReading, LauncherSettings } from '../types/launcher';
 import { usableFix } from '../navigation/position';
@@ -156,13 +156,16 @@ export function useRoad(options: Options) {
     const points = recording ? read<Point[]>(TRACE, []) : [];
     let index: number | undefined,
       last = 0;
+    let committed=points.length;
     let cancelled = false;
     const discard = () => {
       cancelled = true;
     };
     window.addEventListener('md-discard-track', discard);
     const flush = () => {
-      if (!cancelled && recording && points.length && !write(TRACE, points)) {
+      if(cancelled || !recording || points.length===committed)return;
+      if(appendTrack(points,committed))committed=points.length;
+      else {
         show(t('Недостаточно места для записи'));
         setRecording(false);
       }

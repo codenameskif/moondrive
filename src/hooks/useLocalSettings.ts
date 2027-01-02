@@ -1,4 +1,4 @@
-import {resetPreferences} from '../utils/settingsReset'
+import { resetPreferences } from '../utils/settingsReset';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getNativeBridge } from '../utils/nativeBridge';
 import { DEFAULT_SETTINGS } from '../data/defaults';
@@ -8,42 +8,23 @@ import {
   computeAutoBackupFingerprint,
   saveAutoBackupSnapshot,
 } from '../utils/backup';
-import { recordAppError, safeLocalStorageSet } from '../utils/errorLog';
+import { recordAppError } from '../utils/errorLog';
 import { setLanguage, t } from '../utils/i18n';
 import { sanitizeLauncherSettings } from '../utils/validation';
 import { persistProfile, recoverProfile } from '../utils/profileRecovery';
-
-const NAVI_DOCK_MIGRATED_KEY = 'moondrive_dock_navi_v1';
-const HOME_PRESET_MIGRATED_KEY = 'moondrive_home_preset_v1';
-const CHECKLIST_DOCK_MIGRATED_KEY = 'moondrive_dock_checklist_v1';
-const KZ_DEFAULT_MIGRATED_KEY = 'moondrive_kz_default_v1';
-const HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY = 'moondrive_home_compass_tpms_default_v1';
-const CORAL_PALETTE_MIGRATED_KEY = 'moondrive_coral_palette_v1';
-const USE_ENGINE_WARMUP_WIDGET_MIGRATED_KEY = 'moondrive_use_engine_warmup_widget_v1';
-const REPLACE_CABIN_WITH_COOLANT_MIGRATED_KEY = 'moondrive_replace_cabin_with_coolant_v1';
 
 function loadLocalSettings(): LauncherSettings {
   try {
     const { settings, source } = recoverProfile(localStorage);
     if (source === 'journal' || source === 'auto-backup') {
-      recordAppError({level:'warn',source:'storage',code:'SETTINGS_RECOVERED',message: 'Recovered launcher profile from '+source});
+      recordAppError({
+        level: 'warn',
+        source: 'storage',
+        code: 'SETTINGS_RECOVERED',
+        message: 'Recovered launcher profile from ' + source,
+      });
     }
 
-    // The sanitizer applies defaults only to missing or invalid fields. Legacy
-    // migration flags must never override an explicitly saved layout, dock,
-    // regional preference, sensor visibility or accent after restoring a backup.
-    for (const key of [
-      NAVI_DOCK_MIGRATED_KEY,
-      HOME_PRESET_MIGRATED_KEY,
-      CHECKLIST_DOCK_MIGRATED_KEY,
-      KZ_DEFAULT_MIGRATED_KEY,
-      HOME_COMPASS_TPMS_DEFAULT_MIGRATED_KEY,
-      CORAL_PALETTE_MIGRATED_KEY,
-      USE_ENGINE_WARMUP_WIDGET_MIGRATED_KEY,
-      REPLACE_CABIN_WITH_COOLANT_MIGRATED_KEY,
-    ]) {
-      if (!localStorage.getItem(key)) safeLocalStorageSet(key, '1', 'MIGRATION_FLAG_SAVE_ERROR');
-    }
     // An untouched software dimmer must be transparent. Preserve saved levels
     // (including 70%) and let Android own initial hardware/window brightness.
     if (source === 'default' && typeof getNativeBridge()?.setBrightness !== 'function') {
@@ -70,10 +51,45 @@ export function useLocalSettings() {
   const lastAutoBackupFingerprintRef = useRef<string | null>(null);
   const lastPersistedSettingsRef = useRef<LauncherSettings | null>(null);
 
-  // Persist immediately to local head-unit storage
+  const persistCurrent = useRef<() => void>(() => {});
+  // Keep normal actions synchronous. Batch intermediate pointer positions,
+  // then flush the final value before leaving the page or releasing the slider.
   useEffect(() => {
-    if (persistProfile(settings)) lastPersistedSettingsRef.current = settings;
-  }, [settings]);
+    let dragging = false;
+    let pending: number | undefined;
+    const persist = () => {
+      window.clearTimeout(pending);
+      pending = undefined;
+      const latest = settingsRef.current;
+      if (latest !== lastPersistedSettingsRef.current && persistProfile(latest))
+        lastPersistedSettingsRef.current = latest;
+    };
+    const start = (e: PointerEvent) => {
+      dragging = e.target instanceof Element && !!e.target.closest('input[type=range],[role=slider]');
+    };
+    const finish = () => {
+      if (dragging) {
+        dragging = false;
+        persist();
+      }
+    };
+    persistCurrent.current = () => {
+      if (!dragging) persist();
+      else pending ??= window.setTimeout(persist, 250);
+    };
+    window.addEventListener('pointerdown', start, true);
+    window.addEventListener('pointerup', finish, true);
+    window.addEventListener('pointercancel', finish, true);
+    window.addEventListener('blur', finish);
+    return () => {
+      window.removeEventListener('pointerdown', start, true);
+      window.removeEventListener('pointerup', finish, true);
+      window.removeEventListener('pointercancel', finish, true);
+      window.removeEventListener('blur', finish);
+      if (pending !== undefined) persist();
+    };
+  }, []);
+  useEffect(() => persistCurrent.current(), [settings]);
 
   // Listen for changes in auxiliary user stores (road checklist, FM presets, contacts, etc.)
   useEffect(() => {
@@ -91,9 +107,15 @@ export function useLocalSettings() {
     const savedAt = saveAutoBackupSnapshot(latest);
     if (savedAt === null) return;
     lastAutoBackupFingerprintRef.current = fingerprint;
-    if (updateTimestamp) setSettings(prev => prev.systemSettings.lastBackupAt === savedAt ? prev : {
-      ...prev, systemSettings: {...prev.systemSettings, lastBackupAt: savedAt},
-    });
+    if (updateTimestamp)
+      setSettings((prev) =>
+        prev.systemSettings.lastBackupAt === savedAt
+          ? prev
+          : {
+              ...prev,
+              systemSettings: { ...prev.systemSettings, lastBackupAt: savedAt },
+            },
+      );
   }, []);
 
   useEffect(() => {
@@ -112,9 +134,11 @@ export function useLocalSettings() {
       }
       flushBackup(false);
     };
-    const visibility = () => { if (document.hidden) flush(); };
+    const visibility = () => {
+      if (document.hidden) flush();
+    };
     const lifecycle = (event: Event) => {
-      if ((event as CustomEvent<{foreground?: boolean}>).detail?.foreground === false) flush();
+      if ((event as CustomEvent<{ foreground?: boolean }>).detail?.foreground === false) flush();
     };
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', visibility);
@@ -130,15 +154,12 @@ export function useLocalSettings() {
     void setLanguage(settings.systemSettings.language);
   }, [settings.systemSettings.language]);
 
-  const updateSettings = useCallback(
-    (updater: (prev: LauncherSettings) => LauncherSettings) => {
-      setSettings((prev) => {
-        const next = updater(prev);
-        return next === prev ? prev : sanitizeLauncherSettings(next, DEFAULT_SETTINGS);
-      });
-    },
-    [],
-  );
+  const updateSettings = useCallback((updater: (prev: LauncherSettings) => LauncherSettings) => {
+    setSettings((prev) => {
+      const next = updater(prev);
+      return next === prev ? prev : sanitizeLauncherSettings(next, DEFAULT_SETTINGS);
+    });
+  }, []);
 
   const resetDefaults = useCallback(() => {
     setSettings(resetPreferences);

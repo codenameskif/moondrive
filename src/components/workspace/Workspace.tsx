@@ -1,25 +1,15 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { t } from '../../utils/i18n';
-import type {
-  BackgroundStyle,
-  DockPosition,
-  DockItemId,
-  NetworkLiveStatus,
-  WidgetId,
-  WidgetSize,
-} from '../../types/launcher';
+import type { BackgroundStyle, DockPosition, DockItemId, NetworkLiveStatus } from '../../types/launcher';
 import type { DetectedProblem } from '../../utils/driverBriefing';
 import { HomeAlertsButton } from '../widgets/HomeAlertsButton';
-import { MapWidget } from '../widgets/MapWidget';
 import {
   Clock,
   Apps,
   Hero,
   Place,
   Weather,
-  WeatherCard,
-  Status,
   Paper,
   Music,
   Metrics,
@@ -28,18 +18,11 @@ import {
   stats,
   type Props,
 } from './Widgets';
-import {
-  defaultStyle,
-  gridFor,
-  shapeOf,
-  pageFor,
-  papers,
-  type WorkspaceSettings,
-  type Cell,
-  type Grid,
-} from '../../utils/workspace';
+import { gridFor, shapeOf, pageFor, papers, type WorkspaceSettings } from '../../utils/workspace';
 import { useLauncherOverlay } from '../LauncherOverlayContext';
-import { Editor } from './Editor';
+import { Status } from './Status';
+import { Board, MapPanel, useBox, type Render } from './Board';
+const Editor = React.lazy(() => import('./Editor').then((m) => ({ default: m.Editor })));
 import './workspace.css';
 
 export type WorkspaceProps = {
@@ -48,7 +31,8 @@ export type WorkspaceProps = {
   closeEditor: () => void;
   sharedWall: boolean;
   stopTrip?: () => void;
-  save: (next: WorkspaceSettings) => void;
+  save: (next: WorkspaceSettings, useLocalWall?: boolean) => void;
+  draft: React.MutableRefObject<import('./Editor').Draft | null>;
   dock: React.ReactNode;
   dockPosition: DockPosition;
   network: NetworkLiveStatus;
@@ -58,62 +42,14 @@ export type WorkspaceProps = {
   speed: number | null;
   city?: string | null;
   status: boolean;
+  bar: import('../../types/launcher').StatusBarSettings;
+  moving: boolean;
   demoBlocked: boolean;
   action: (id: DockItemId) => void;
   userWall?: BackgroundStyle;
   briefing: React.ReactNode;
   started: boolean;
 };
-type Render = (id: WidgetId, size: WidgetSize) => React.ReactNode;
-export function useBox() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [box, set] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    const sync = () => {
-      const w = el.clientWidth,
-        h = el.clientHeight;
-      if (w && h) set((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
-    };
-    sync();
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
-    observer?.observe(el);
-    window.addEventListener('resize', sync);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', sync);
-    };
-  }, []);
-  return { ref, ...box };
-}
-function MapPanel({ p, mode = '' }: Props & { mode?: string }) {
-  const { speed, unit } = stats(p);
-  return (
-    <div className="ws-region">
-      <MapWidget
-        size="column"
-        workspace
-        gps={p.gps}
-        telemetrySpeedKmh={p.workspace!.speed}
-        isDark={p.isDark}
-        onOpenMaps={p.onOpenMaps}
-        speedUnit={p.vehicleSettings.speedUnit}
-        osmRoadInfo={p.osmRoadInfo}
-      />
-      {(mode === 'wide' || mode === 'portrait') && (
-        <div className="ws-sign">
-          {mode === 'wide' && (
-            <span>
-              {speed ?? '—'}
-              <small>{unit}</small>
-            </span>
-          )}
-          <SpeedLimit p={p} />
-        </div>
-      )}
-    </div>
-  );
-}
 function Dial({ p, rpm = false }: Props & { rpm?: boolean }) {
   const { speed, unit, fmt } = stats(p),
     val = rpm ? (p.telemetry.rpm ?? p.obdState?.values.rpm) : speed;
@@ -259,144 +195,6 @@ function Factory({ p, theme, wall }: Props & { theme: string; wall: BackgroundSt
     </div>
   );
 }
-function Tile({ p, c, preview, render }: Props & { c: Cell; preview: boolean; render: Render }) {
-  const { w, h, ref } = useBox(),
-    id = c.widget;
-  const tiny = w < 1.34 * h,
-    ratio = w / h;
-  const diagnostics = ['eco', 'maintenance', 'engine_warmup'].includes(id);
-  const column = id === 'eco' ? ratio <= 1.15 : tiny;
-  const tallEco = id === 'eco' && ratio < 0.76;
-  const [mw, mh] =
-    id === 'eco'
-      ? column
-        ? [288, tallEco ? 396 : 298]
-        : [262, 178]
-      : id === 'engine_warmup'
-        ? column
-          ? [304, 260]
-          : [300, 152]
-        : id === 'maintenance'
-          ? column
-            ? [284, 238]
-            : [275, 150]
-          : id === 'apps'
-            ? [330, 228]
-            : id === 'map'
-              ? [660, 460]
-              : id === 'media' && ratio > 2
-                ? [660, 160]
-                : id === 'clock_weather' || id === 'clock'
-                  ? [320, 220]
-                  : id === 'speed_trip'
-                    ? [340, 300]
-                    : [390, 240];
-  const tailored = ['media', 'clock', 'clock_weather', 'speed_trip', 'vehicle_tpms', 'apps', 'map'].includes(
-    id,
-  );
-  const scale = tailored || diagnostics ? Math.min(w / mw, h / mh) || 1 : 1;
-  const native = id.startsWith('android_');
-  const node = () => {
-    if (id === 'weather') return <WeatherCard p={p} width={w} height={h} />;
-    if (id === 'media') return <Music p={p} layout={ratio > 2 ? 'strip' : tiny ? 'mini' : 'card'} />;
-    if (id === 'clock' || id === 'clock_weather')
-      return (
-        <div
-          className="ws-card ws-mini-clock"
-          style={
-            {
-              '--clock-size': Math.min(94, (w / scale) * 0.276, (h / scale) * 0.352) + 'px',
-            } as React.CSSProperties
-          }
-        >
-          <Place p={p} />
-          <Clock p={p} />
-          {id !== 'clock' && <Weather p={p} />}
-        </div>
-      );
-    if (id === 'speed_trip') return <Metrics p={p} layout="speed" />;
-    if (id === 'vehicle_tpms') return <Vehicle p={p} />;
-    if (id === 'apps') return <Apps p={p} />;
-    if (id === 'map') return <MapPanel p={p} />;
-    if (preview && native)
-      return (
-        <div className="ws-card ws-native-preview">
-          <strong>{t('Карточка {}', id.slice(-1))}</strong>
-          <span>{t('Виджеты и приложения Android')}</span>
-        </div>
-      );
-    return (
-      <div className="ws-card ws-stock" data-density={tallEco ? 'full' : column ? 'square' : 'short'}>
-        {render(id, column ? 'column' : 'compact')}
-      </div>
-    );
-  };
-  return (
-    <div
-      className="ws-fit"
-      ref={ref}
-      style={{
-        opacity: (c.opacity ?? defaultStyle.opacity) / 100,
-        borderRadius: c.radius ?? defaultStyle.radius,
-      }}
-    >
-      {w > 0 && (
-        <div
-          inert={preview}
-          style={
-            native && !preview
-              ? { width: '100%', height: '100%' }
-              : {
-                  transform: 'scale(' + scale + ')',
-                  transformOrigin: '0 0',
-                  width: w / scale,
-                  height: h / scale,
-                }
-          }
-        >
-          {node()}
-        </div>
-      )}
-    </div>
-  );
-}
-export function Board({
-  p,
-  grid,
-  render,
-  preview = false,
-  overlay,
-  children,
-}: Props & {
-  grid: Grid;
-  render: Render;
-  preview?: boolean;
-  overlay?: (c: Cell) => React.ReactNode;
-  children?: React.ReactNode;
-}) {
-  return (
-    <div
-      className="ws-board"
-      style={{
-        gridTemplateColumns: 'repeat(' + grid.cols + ',minmax(0,1fr))',
-        gridTemplateRows: 'repeat(' + grid.rows + ',minmax(0,1fr))',
-      }}
-    >
-      {children}
-      {grid.cells.map((c) => (
-        <div
-          key={c.widget}
-          className="ws-tile"
-          data-widget={c.widget}
-          style={{ gridArea: [c.y + 1, c.x + 1, 'span ' + c.h, 'span ' + c.w].join(' / ') }}
-        >
-          <Tile p={p} c={c} render={render} preview={preview} />
-          {overlay?.(c)}
-        </div>
-      ))}
-    </div>
-  );
-}
 export function Workspace({
   home: p,
   ctx,
@@ -442,7 +240,7 @@ export function Workspace({
       }, 650),
     };
   };
-  const blocked = ctx.demoBlocked || (ctx.speed ?? 0) > 5 || s.locked;
+  const blocked = ctx.demoBlocked || ctx.moving || s.locked;
   useLayoutEffect(() => {
     cancelHold();
     window.addEventListener('blur', cancelHold);
@@ -491,18 +289,19 @@ export function Workspace({
       className={'ws ' + (!p.isDark ? 'ws-day' : '')}
     >
       {w > 0 &&
-        (editing ? (
-          <Editor
-            boardWidth={base - (tall ? 38 : 118)}
-            boardHeight={height - 76 - (tall ? (bottom ? 125 : 20) : 18)}
-            key={shape}
-            p={p}
-            shape={shape}
-            w={w}
-            h={h}
-            close={ctx.closeEditor}
-            render={renderWidget}
-          />
+        (editing && !blocked ? (
+          <React.Suspense fallback={<Paper kind={wall} />}>
+            <Editor
+              boardWidth={base - (tall ? 38 : 118)}
+              boardHeight={height - 76 - (tall ? (bottom ? 125 : 20) : 18)}
+              p={p}
+              shape={shape}
+              w={w}
+              h={h}
+              close={ctx.closeEditor}
+              render={renderWidget}
+            />
+          </React.Suspense>
         ) : (
           <>
             <Paper kind={wall} />
@@ -532,11 +331,15 @@ export function Workspace({
                   </div>
                 )}
                 {ctx.stopTrip && (
-                  <button className="ws-stop" aria-label={t('Остановить демо-поездку')} onClick={ctx.stopTrip}>
+                  <button
+                    className="ws-stop"
+                    aria-label={t('Остановить демо-поездку')}
+                    onClick={ctx.stopTrip}
+                  >
                     ■ {t('Стоп')}
                   </button>
                 )}
-                <Status p={p} clock={header && theme !== 'wide'} />
+                <Status p={p} warnings={alerts.length} />
                 {grid ? (
                   <div className="ws-row">
                     <Board p={p} grid={grid} render={renderWidget} />

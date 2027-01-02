@@ -15,3 +15,7 @@ android/app/build/
 responsive-results/
 __pycache__/
 .aistudio/
+
+android/.kotlin/
+MoonDrive-*-clean.zip
+MoonDrive-*-Codespaces.sh

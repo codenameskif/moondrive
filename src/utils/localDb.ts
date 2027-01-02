@@ -95,7 +95,6 @@ const MAX_FALLBACK_TELEMETRY_ROWS = 2_000;
 const MAX_DEFAULT_QUERY_LIMIT = 200;
 const MAX_QUERY_LIMIT = 1_000;
 const SETTINGS_STORAGE_KEY = 'moondrive_launcher_profile_v1';
-const LEGACY_SETTINGS_STORAGE_KEY = 'monodrive_launcher_profile_v1';
 
 const telemetryKv = createKvStore({
   dbName: FALLBACK_DB_NAME,
@@ -401,8 +400,7 @@ export function readAutoOptimizeDbFromStorage(): boolean {
   try {
     if (typeof localStorage === 'undefined') return true;
     const raw =
-      localStorage.getItem(SETTINGS_STORAGE_KEY) ??
-      localStorage.getItem(LEGACY_SETTINGS_STORAGE_KEY);
+      localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return true;
     const parsed = JSON.parse(raw) as { systemSettings?: { autoOptimizeDb?: unknown } };
     if (typeof parsed?.systemSettings?.autoOptimizeDb === 'boolean') {

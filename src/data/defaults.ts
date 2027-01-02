@@ -11,7 +11,6 @@ import type {
   VehicleMetricKey,
   WidgetId,
 } from '../types/launcher';
-import { defaultCockpitSettings } from '../utils/cockpit';
 import { DEFAULT_MANDATORY_GEAR_ITEMS } from './firstAidCatalog';
 
 export const DEFAULT_VEHICLE_WIDGET_METRICS: VehicleMetricKey[] = [
@@ -81,8 +80,8 @@ export const DEFAULT_OBD_THRESHOLDS: Record<
 };
 
 export const DEFAULT_SETTINGS: LauncherSettings = {
+  profileSchema: 3,
   workspace: initialWorkspace(),
-  cockpitSettings: defaultCockpitSettings(),
   vehicleName: 'Автомобиль',
   driverName: '',
   carBrandLogo: 'none',
@@ -163,33 +162,8 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
     pinnedAndroidApps: {},
     pinnedContacts: [],
     vehicleWidgetMetrics: [...DEFAULT_VEHICLE_WIDGET_METRICS],
-    homePreset: 'bottom-row',
     homeWidgetStyle: 'compact',
-    taxiBannerText: '',
-    homeWidgets: ['media', 'engine_warmup', 'speed_trip'],
-    widgetSizes: {
-      media: 'compact',
-      vehicle_tpms: 'compact',
-      clock_weather: 'compact',
-      speed_trip: 'compact',
-      apps: 'compact',
-      clock: 'compact',
-      weather: 'compact',
-      contacts: 'compact',
-      eco: 'compact',
-      vehicle_metrics: 'compact',
-      calendar: 'compact',
-      engine_warmup: 'compact',
-      maintenance: 'compact',
-      vehicle_health: 'compact',
-      map: 'compact',
-      android_1: 'compact', android_2: 'compact', android_3: 'compact',
-      parking: 'compact',
-    },
     showMapTile: false,
-    showHomeCompass: false,
-    showHomeTpms: false,
-    showHomeEco: false,
     resolutionPreset: 'auto',
     androidTarget: 'android-7+',
   },

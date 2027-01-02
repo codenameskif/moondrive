@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../data/defaults';
-import { sanitizeCockpitSettings } from './cockpit';
+import { cleanWorkspace } from './workspace';
 import { persistProfile, recoverProfile } from './profileRecovery';
 
 afterEach(() => localStorage.clear());
@@ -13,6 +13,6 @@ it.each(['redmoon', 'sakura', 'kitsune', 'crane'] as const)('retains %s on resta
   };
   expect(persistProfile(settings)).toBe(true);
   expect(recoverProfile(localStorage).settings.themeSettings.backgroundStyle).toBe(background);
-  const layout = sanitizeCockpitSettings({ desktops: [{ id: 'classic', background }] });
-  expect(layout.desktops.find(d => d.id === 'classic')?.background).toBe(background);
+  const layout = cleanWorkspace({ pages: [{ id: 'original',theme:'original',wall:background }] });
+  expect(layout.pages[0].wall).toBe(background);
 });

@@ -1,5 +1,5 @@
 import { FeatureHelp } from '../../../FeatureHelp';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { compare, readCheck, refuel, saveCheck } from '../../../../utils/fuelComparison';
 import { t, getAppLocale } from '../../../../utils/i18n';
 export function FuelComparison({ vehicle }: { vehicle: string }) {

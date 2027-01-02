@@ -1,5 +1,5 @@
 import type { BackgroundStyle, WidgetId } from '../types/launcher';
-import { COCKPIT_BACKGROUNDS, COCKPIT_WIDGETS } from './cockpit';
+import { WORKSPACE_BACKGROUNDS, WORKSPACE_WIDGETS } from './workspaceCatalog';
 export const themes = ['original', 'panorama', 'wide', 'portrait', 'cockpit'] as const;
 export type Theme = (typeof themes)[number];
 export const labels: Record<Theme, string> = {
@@ -35,7 +35,6 @@ export type Page = {
   grids?: Partial<Record<Shape, Grid>>;
 };
 export type WorkspaceSettings = {
-  enabled: boolean;
   locked: boolean;
   pages: Page[];
   selected: Partial<Record<Shape, string>>;
@@ -43,7 +42,6 @@ export type WorkspaceSettings = {
 };
 export function initialWorkspace(): WorkspaceSettings {
   return {
-    enabled: true,
     locked: false,
     pages: themes.map((id) => ({ id, name: labels[id], theme: id })),
     selected: {},
@@ -101,7 +99,7 @@ export const overlaps = (a: Cell, b: Cell) =>
   a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 export function fits(grid: Grid, c: Cell) {
   return (
-    COCKPIT_WIDGETS.includes(c.widget) &&
+    WORKSPACE_WIDGETS.includes(c.widget) &&
     [c.x, c.y, c.w, c.h].every(Number.isInteger) &&
     c.x >= 0 &&
     c.y >= 0 &&
@@ -154,7 +152,7 @@ export function starter(theme: Theme, cols: number, rows: number): Grid {
     put('map', 0, 2, cols, rows - 4);
     put('media', 0, rows - 2, cols, 1);
   } else if (theme === 'panorama' || theme === 'wide') {
-    put('map', 0, 0, cols - side - 1, rows);
+    put('map', 0, 0, cols - side, rows);
     put('media', cols - side, 0, side, mid);
     put('speed_trip', cols - side, mid, side, rows - mid);
   } else if (theme === 'cockpit') {
@@ -168,7 +166,7 @@ export function starter(theme: Theme, cols: number, rows: number): Grid {
   }
   return { cols, rows, cells };
 }
-export function cleanWorkspace(raw: unknown, _legacy = false): WorkspaceSettings {
+export function cleanWorkspace(raw: unknown): WorkspaceSettings {
   const s = raw as WorkspaceSettings | undefined;
   const out = initialWorkspace();
   if (!Array.isArray(s?.pages)) return out;
@@ -192,7 +190,7 @@ export function cleanWorkspace(raw: unknown, _legacy = false): WorkspaceSettings
           : labels[entry.theme],
       theme: entry.theme,
     };
-    if (entry.wall && COCKPIT_BACKGROUNDS.includes(entry.wall)) p.wall = entry.wall;
+    if (entry.wall && WORKSPACE_BACKGROUNDS.includes(entry.wall)) p.wall = entry.wall;
     for (const key of shapes) {
       const grid = entry.grids?.[key];
       if (!grid || !Array.isArray(grid.cells) || !sizes.some(([w, h]) => w === grid.cols && h === grid.rows))
@@ -210,7 +208,14 @@ export function cleanWorkspace(raw: unknown, _legacy = false): WorkspaceSettings
     }
     pages.push(p);
   }
-  if (pages.length) out.pages = pages;
+  // Factory desktops are always available, even after importing a partial profile.
+  out.pages = out.pages
+    .map((stock) => {
+      const match = pages.find((p) => p.id === stock.id && p.theme === stock.theme && !p.grids);
+      return match ?? stock;
+    })
+    .concat(pages.filter((p) => !!p.grids && !themes.some((t) => t === p.id)))
+    .slice(0, 12);
   for (const key of shapes)
     if (pagesFor(out, key).some((p) => p.id === s.selected?.[key])) out.selected[key] = s.selected![key];
   if (out.pages.some((p) => p.id === s.primary)) out.primary = s.primary;

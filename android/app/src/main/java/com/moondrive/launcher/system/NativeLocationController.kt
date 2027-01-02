@@ -260,12 +260,10 @@ class NativeLocationController(
     }
 
     private fun locationAgeMs(loc: Location): Long {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-            val nanos = loc.elapsedRealtimeNanos
-            if (nanos > 0L) {
-                val diffNanos = SystemClock.elapsedRealtimeNanos() - nanos
-                return if (diffNanos >= 0L) diffNanos / 1_000_000L else Long.MAX_VALUE
-            }
+        val nanos = loc.elapsedRealtimeNanos
+        if (nanos > 0L) {
+            val diffNanos = SystemClock.elapsedRealtimeNanos() - nanos
+            return if (diffNanos >= 0L) diffNanos / 1_000_000L else Long.MAX_VALUE
         }
         val t = loc.time
         if (t <= 0L) return Long.MAX_VALUE

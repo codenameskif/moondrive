@@ -5,7 +5,19 @@ export const BOX = 'moondrive:road:events',
   TRACE = 'moondrive:road:trace';
 export function read<T>(key: string, fallback: T): T {
   try {
-    const v = JSON.parse(localStorage.getItem(key) ?? 'null');
+    let v = JSON.parse(localStorage.getItem(key) ?? 'null');
+    if (key === TRACE && v?.format === 'chunks') {
+      const count = v.count;
+      if (!Number.isInteger(count) || count < 1 || count > 10000) return fallback;
+      const list: Point[] = [];
+      for (let i = 0; i < Math.ceil(count / PART); i++) {
+        const part = JSON.parse(localStorage.getItem(partKey(i)) ?? 'null');
+        const length = Math.min(PART, count - list.length);
+        if (!Array.isArray(part) || part.length < length || part.length > PART) return fallback;
+        list.push(...part.slice(0, length));
+      }
+      v = list;
+    }
     if (!Array.isArray(v)) return fallback;
     if (
       key === TRACE &&
@@ -40,6 +52,7 @@ export function read<T>(key: string, fallback: T): T {
 export function write(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    if (key === TRACE) clearTrackParts();
     return true;
   } catch {
     return false;
@@ -173,7 +186,8 @@ export class Recorder {
     this.last = row;
     this.ring = this.ring.filter((r) => r.at >= row.at - 60000).slice(-60);
     if (reasons.length) {
-      if (!this.event) this.event = { at: row.at, until: row.at + 30000, reasons: [], rows: this.ring.slice() };
+      if (!this.event)
+        this.event = { at: row.at, until: row.at + 30000, reasons: [], rows: this.ring.slice() };
       this.event.reasons = Array.from(new Set([...this.event.reasons, ...reasons]));
     }
     this.ring.push(row);
@@ -196,4 +210,33 @@ export function csv(e: Incident) {
         .join(','),
     ),
   ].join('\r\n');
+}
+
+// Publish the new length only after all touched parts have been written.
+// An interrupted append leaves the previously committed prefix readable.
+const PART = 256;
+const partKey = (i: number) => TRACE + ':part:' + i;
+export function clearTrackParts() {
+  for (let i = 0; i < Math.ceil(10000 / PART); i++) {
+    try {
+      localStorage.removeItem(partKey(i));
+    } catch {
+      break;
+    }
+  }
+}
+export function appendTrack(points: Point[], committed: number): boolean {
+  if (points.length === committed) return true;
+  if (!points.length || points.length > 10000 || committed < 0 || committed > points.length) return false;
+  try {
+    const prior = JSON.parse(localStorage.getItem(TRACE) ?? 'null');
+    const start = prior?.format === 'chunks' && prior.count === committed ? Math.floor(committed / PART) : 0;
+    for (let i = start; i * PART < points.length; i++) {
+      localStorage.setItem(partKey(i), JSON.stringify(points.slice(i * PART, (i + 1) * PART)));
+    }
+    localStorage.setItem(TRACE, JSON.stringify({ format: 'chunks', count: points.length }));
+    return true;
+  } catch {
+    return false;
+  }
 }

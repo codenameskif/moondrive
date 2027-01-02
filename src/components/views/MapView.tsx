@@ -103,8 +103,6 @@ import { convTemp, tempUnitLabel } from '../../utils/obdDiagnostics';
 import { convertSpeedValue, speedUnitLabel } from '../../utils/units';
 import {
   evaluateRoadWeatherAlert,
-  fetchDestinationHourlyForecast,
-  type DestinationHourlyPoint,
   type RoadWeatherAlertKind,
 } from '../../utils/mapWeather';
 import { describeWmoCode, type WeatherData } from '../../hooks/useWeather';
@@ -230,7 +228,6 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
     bbox: [number, number, number, number];
   } | null>(null);
   const [osmCacheTick, setOsmCacheTick] = useState(0);
-  const [destHourlyPoints, setDestHourlyPoints] = useState<DestinationHourlyPoint[]>([]);
   const [dismissedWeatherKind, setDismissedWeatherKind] = useState<RoadWeatherAlertKind | null>(
     null,
   );
@@ -351,20 +348,6 @@ const VectorMapView: React.FC<MapViewProps & { onUnavailable: () => void }> = ({
     }
   }, [roadWeatherAlert, dismissedWeatherKind]);
 
-  // Fetch hourly forecast for destination point (cached per ~2 km grid for 10 min)
-  useEffect(() => {
-    if (!destination) {
-      setDestHourlyPoints([]);
-      return;
-    }
-    let cancelled = false;
-    void fetchDestinationHourlyForecast(destination.lat, destination.lng).then((pts) => {
-      if (!cancelled) setDestHourlyPoints(pts);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [destination]);
 
   const [searchOrigin, setSearchOrigin] = useState<{ lat: number; lng: number } | null>(null);
   const hasGpsFixRef = useRef(hasGpsFix);

@@ -40,11 +40,7 @@ class SystemBrightnessController(
     }
 
     fun canWriteSettings(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Settings.System.canWrite(appContext)
-        } else {
-            true
-        }
+        return Settings.System.canWrite(appContext)
     }
 
     fun isAutoBrightnessEnabled(): Boolean {
@@ -57,12 +53,8 @@ class SystemBrightnessController(
     }
 
     fun buildManageWriteSettingsIntent(): Intent {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
-                data = Uri.parse("package:${appContext.packageName}")
-            }
-        } else {
-            Intent(Settings.ACTION_DISPLAY_SETTINGS)
+        return Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+            data = Uri.parse("package:${appContext.packageName}")
         }
     }
 

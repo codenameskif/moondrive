@@ -17,6 +17,7 @@ export function resetSection(p: LauncherSettings, activeTab: SettingsCategory): 
     case 'view':
       return {
         ...p,
+        workspace: p.workspace ? { ...p.workspace, primary: undefined, selected: {}, locked: false } : DEFAULT_SETTINGS.workspace,
         driverName: DEFAULT_SETTINGS.driverName,
         audioSettings: { ...p.audioSettings, brightness: DEFAULT_SETTINGS.audioSettings.brightness },
         carBrandLogo: DEFAULT_SETTINGS.carBrandLogo,
@@ -24,8 +25,6 @@ export function resetSection(p: LauncherSettings, activeTab: SettingsCategory): 
         launcherLayout: {
           ...p.launcherLayout,
           dockMaxApps: DEFAULT_SETTINGS.launcherLayout.dockMaxApps,
-          taxiBannerText: DEFAULT_SETTINGS.launcherLayout.taxiBannerText,
-          homePreset: DEFAULT_SETTINGS.launcherLayout.homePreset,
           homeWidgetStyle: DEFAULT_SETTINGS.launcherLayout.homeWidgetStyle,
           resolutionPreset: DEFAULT_SETTINGS.launcherLayout.resolutionPreset,
         },

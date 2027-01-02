@@ -1,3 +1,5 @@
+import { hydrateGpsTrackFromLocalDb } from './utils/gpsTrack';
+import { hydrateCoverArtCache } from './utils/coverArt';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
@@ -10,9 +12,9 @@ installGlobalErrorHandlers();
 const scheduleIdleHydration = () => {
   // Restore GPS track first, then perform low-priority disk work one task at a time.
   const tasks: Array<() => Promise<unknown>> = [
-    () => import('./utils/gpsTrack.ts').then(m => m.hydrateGpsTrackFromLocalDb()),
+    () => hydrateGpsTrackFromLocalDb(),
     () => hydrateAppErrorLog(),
-    () => import('./utils/coverArt.ts').then(m => m.hydrateCoverArtCache()),
+    () => hydrateCoverArtCache(),
     () => import('./utils/osmRoadData.ts').then(m => m.hydrateOsmRoadCacheFromLocalDb()),
     () => import('./utils/localDb.ts').then(db => db.readAutoOptimizeDbFromStorage() ? db.optimizeLocalDb({ force: false }) : null),
   ];

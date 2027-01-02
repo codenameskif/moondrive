@@ -13,9 +13,7 @@ import {
 import { DEFAULT_SETTINGS } from '../../../../data/defaults';
 import { MONTHS_SHORT_RU, TIRE_COUNTRY_RULES } from '../../../../data/settingsCatalog';
 import type {
-  DistanceUnitMode,
   LauncherSettings,
-  SpeedUnitMode,
 } from '../../../../types/launcher';
 import { getAppLocale, t } from '../../../../utils/i18n';
 import {
@@ -1108,7 +1106,7 @@ export const MaintTab: React.FC<MaintTabProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={exportSettingsJson}
+                onClick={()=>exportSettingsJson()}
                 className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />

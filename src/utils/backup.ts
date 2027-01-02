@@ -1,10 +1,5 @@
 import { DEFAULT_SETTINGS } from '../data/defaults';
-import type {
-  BluetoothDevice,
-  CallLogItem,
-  LauncherSettings,
-  PhoneContact,
-} from '../types/launcher';
+import type { BluetoothDevice, CallLogItem, LauncherSettings, PhoneContact } from '../types/launcher';
 import { safeLocalStorageSet } from './errorLog';
 import { resolveCurrentAppVersion } from './githubUpdater';
 import { t } from './i18n';
@@ -47,6 +42,8 @@ export type ParsedBackupResult =
       ok: true;
       version: 1 | 2;
       hasExtras: boolean;
+      settingsOnly?: boolean;
+      includedExtras?: (keyof MoonDriveBackupExtras)[];
       exportedAt: number | null;
       settings: LauncherSettings;
       extras: MoonDriveBackupExtras;
@@ -76,30 +73,11 @@ export const BACKUP_EXTRA_KEYS = {
   visualizerMode: 'moondrive_visualizer_mode_v1',
 } as const;
 
-const LEGACY_KEYS_TO_CLEAR = [
-  'monodrive_launcher_profile_v1',
-  'monodrive_dock_navi_v1',
-  'monodrive_fm_presets_v1',
-  'monodrive_saved_bt_v1',
-  'monodrive_paired_bt_v1',
-  'monodrive_weather_location_v1',
-  'monodrive_contacts_v1',
-  'monodrive_call_logs_v1',
-];
-
-const MIGRATION_FLAG_KEYS = [
-  'moondrive_dock_navi_v1',
-  'moondrive_home_preset_v1',
-  'moondrive_dock_checklist_v1',
-  'moondrive_kz_default_v1',
-  'moondrive_home_compass_tpms_default_v1',
-];
-
 const VALID_CHECKLIST_IDS = new Set(['fuel', 'fluids', 'tires', 'docs', 'safety', 'supplies']);
 
 const KNOWN_LAUNCHER_KEYS: ReadonlyArray<keyof LauncherSettings> = [
-  'cockpitSettings',
-  'workspace', 'bodyControl',
+  'workspace',
+  'bodyControl',
   'vehicleName',
   'driverName',
   'carBrandLogo',
@@ -120,11 +98,10 @@ const KNOWN_LAUNCHER_KEYS: ReadonlyArray<keyof LauncherSettings> = [
   'calendarReminders',
 ];
 
-function readRawJson(primaryKey: string, legacyKey?: string): unknown {
+function readRawJson(primaryKey: string): unknown {
   try {
     if (typeof localStorage === 'undefined') return undefined;
-    const raw =
-      localStorage.getItem(primaryKey) ?? (legacyKey ? localStorage.getItem(legacyKey) : null);
+    const raw = localStorage.getItem(primaryKey);
     if (!raw) return undefined;
     return JSON.parse(raw);
   } catch {
@@ -135,9 +112,7 @@ function readRawJson(primaryKey: string, legacyKey?: string): unknown {
 export function sanitizeChecklistIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   return Array.from(
-    new Set(
-      raw.filter((id): id is string => typeof id === 'string' && VALID_CHECKLIST_IDS.has(id)),
-    ),
+    new Set(raw.filter((id): id is string => typeof id === 'string' && VALID_CHECKLIST_IDS.has(id))),
   );
 }
 
@@ -167,14 +142,10 @@ export function sanitizeSavedBtDevices(raw: unknown): BluetoothDevice[] {
     const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 64) : '';
     const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 64) : '';
     if (!name || !id) continue;
-    const type: BluetoothDevice['type'] =
-      obj.type && validTypes.has(obj.type) ? obj.type : 'audio';
+    const type: BluetoothDevice['type'] = obj.type && validTypes.has(obj.type) ? obj.type : 'audio';
     const address =
-      typeof obj.address === 'string' && obj.address.trim()
-        ? obj.address.trim().slice(0, 32)
-        : undefined;
-    const profiles =
-      typeof obj.profiles === 'string' ? obj.profiles.trim().slice(0, 64) : '';
+      typeof obj.address === 'string' && obj.address.trim() ? obj.address.trim().slice(0, 32) : undefined;
+    const profiles = typeof obj.profiles === 'string' ? obj.profiles.trim().slice(0, 64) : '';
     out.push({
       id,
       name,
@@ -226,8 +197,7 @@ export function sanitizePhoneContacts(raw: unknown): PhoneContact[] {
     const number = typeof obj.number === 'string' ? obj.number.trim().slice(0, 40) : '';
     if (!number) continue;
     const name = typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim().slice(0, 80) : number;
-    const id =
-      typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 64) : `ct-imp-${i}`;
+    const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 64) : `ct-imp-${i}`;
     out.push({
       id,
       name,
@@ -248,8 +218,7 @@ export function sanitizeCallLogs(raw: unknown): CallLogItem[] {
     const number = typeof obj.number === 'string' ? obj.number.trim().slice(0, 40) : '';
     if (!number) continue;
     const name = typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim().slice(0, 80) : number;
-    const id =
-      typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 64) : `call-imp-${i}`;
+    const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 64) : `call-imp-${i}`;
     const time = typeof obj.time === 'string' ? obj.time.trim().slice(0, 32) : '';
     const direction: CallLogItem['direction'] =
       obj.direction === 'incoming' || obj.direction === 'outgoing' || obj.direction === 'missed'
@@ -276,21 +245,11 @@ export function collectBackupExtrasFromStorage(): MoonDriveBackupExtras {
 
   return {
     roadChecklistIds: sanitizeChecklistIds(readRawJson(BACKUP_EXTRA_KEYS.roadChecklist)),
-    fmPresets: sanitizeFmPresets(
-      readRawJson(BACKUP_EXTRA_KEYS.fmPresets, 'monodrive_fm_presets_v1'),
-    ),
-    savedBtDevices: sanitizeSavedBtDevices(
-      readRawJson(BACKUP_EXTRA_KEYS.savedBt, 'monodrive_saved_bt_v1'),
-    ),
-    weatherLocation: sanitizeWeatherLocation(
-      readRawJson(BACKUP_EXTRA_KEYS.weatherLocation, 'monodrive_weather_location_v1'),
-    ),
-    contacts: sanitizePhoneContacts(
-      readRawJson(BACKUP_EXTRA_KEYS.contacts, 'monodrive_contacts_v1'),
-    ),
-    callLogs: sanitizeCallLogs(
-      readRawJson(BACKUP_EXTRA_KEYS.callLogs, 'monodrive_call_logs_v1'),
-    ),
+    fmPresets: sanitizeFmPresets(readRawJson(BACKUP_EXTRA_KEYS.fmPresets)),
+    savedBtDevices: sanitizeSavedBtDevices(readRawJson(BACKUP_EXTRA_KEYS.savedBt)),
+    weatherLocation: sanitizeWeatherLocation(readRawJson(BACKUP_EXTRA_KEYS.weatherLocation)),
+    contacts: sanitizePhoneContacts(readRawJson(BACKUP_EXTRA_KEYS.contacts)),
+    callLogs: sanitizeCallLogs(readRawJson(BACKUP_EXTRA_KEYS.callLogs)),
     visualizerMode: sanitizeVisualizerMode(rawViz),
   };
 }
@@ -339,6 +298,34 @@ export function buildBackupPayload(
   };
 }
 
+// Auto-recovery uses the complete local snapshot. Portable exports are opt-in for personal data.
+const personalSections = [
+  'driverName',
+  'calendarReminders',
+  'firstAidSettings',
+  'hardwareModules',
+  'automationSettings',
+  'canWsUrl',
+  'obdWifiAddress',
+] as const;
+export function exportPayload(settings: LauncherSettings, full: boolean, at = Date.now()) {
+  if (full) return buildBackupPayload(settings, undefined, at);
+  const clean: Partial<LauncherSettings> = sanitizeLauncherSettings(settings, DEFAULT_SETTINGS);
+  for (const key of personalSections) delete clean[key];
+  if (clean.launcherLayout) {
+    clean.launcherLayout = { ...clean.launcherLayout };
+    delete clean.launcherLayout.pinnedContacts;
+  }
+  return {
+    format: 'moondrive-backup',
+    version: 2,
+    appVersion: resolveCurrentAppVersion(),
+    scope: 'settings',
+    exportedAt: at,
+    settings: clean,
+  };
+}
+
 function isPlainObject(val: unknown): val is Record<string, unknown> {
   return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
 }
@@ -360,20 +347,23 @@ export function parseBackupPayload(rawJson: string): ParsedBackupResult {
       return { ok: false, error: t('Повреждённая структура настроек в копии') };
     }
     const exportedAt =
-      typeof parsed.exportedAt === 'number' && Number.isFinite(parsed.exportedAt)
-        ? parsed.exportedAt
-        : null;
+      typeof parsed.exportedAt === 'number' && Number.isFinite(parsed.exportedAt) ? parsed.exportedAt : null;
     const rawSettings = parsed.settings as Partial<LauncherSettings>;
     const sanitizedSettings = sanitizeLauncherSettings(rawSettings, DEFAULT_SETTINGS);
     if (exportedAt && !sanitizedSettings.systemSettings.lastBackupAt) {
       sanitizedSettings.systemSettings.lastBackupAt = exportedAt;
     }
     const hasExtras = isPlainObject(parsed.extras);
+    const includedExtras = hasExtras
+      ? (Object.keys(parsed.extras as object) as (keyof MoonDriveBackupExtras)[])
+      : [];
     const extras = sanitizeBackupExtras(hasExtras ? parsed.extras : {});
     return {
       ok: true,
       version: 2,
       hasExtras,
+      includedExtras,
+      settingsOnly: parsed.scope === 'settings',
       exportedAt,
       settings: sanitizedSettings,
       extras,
@@ -386,10 +376,7 @@ export function parseBackupPayload(rawJson: string): ParsedBackupResult {
     return { ok: false, error: t('Файл не является резервной копией MoonDrive') };
   }
 
-  const sanitizedSettings = sanitizeLauncherSettings(
-    parsed as Partial<LauncherSettings>,
-    DEFAULT_SETTINGS,
-  );
+  const sanitizedSettings = sanitizeLauncherSettings(parsed as Partial<LauncherSettings>, DEFAULT_SETTINGS);
   return {
     ok: true,
     version: 1,
@@ -404,66 +391,42 @@ export function applyBackupBundle(
   parsed: Extract<ParsedBackupResult, { ok: true }>,
   updateSettings: (updater: (prev: LauncherSettings) => LauncherSettings) => void,
 ): void {
-  if (typeof localStorage !== 'undefined') {
-    for (const flagKey of MIGRATION_FLAG_KEYS) {
-      safeLocalStorageSet(flagKey, '1', 'BACKUP_FLAG_WRITE_ERROR');
-    }
-    for (const legacyKey of LEGACY_KEYS_TO_CLEAR) {
-      try {
-        localStorage.removeItem(legacyKey);
-      } catch {
-        // ignore cleanup errors
-      }
-    }
-
-    if (parsed.hasExtras) {
-      safeLocalStorageSet(
-        BACKUP_EXTRA_KEYS.roadChecklist,
-        JSON.stringify(parsed.extras.roadChecklistIds),
-        'BACKUP_EXTRA_WRITE_ERROR',
-      );
-      safeLocalStorageSet(
-        BACKUP_EXTRA_KEYS.fmPresets,
-        JSON.stringify(parsed.extras.fmPresets),
-        'BACKUP_EXTRA_WRITE_ERROR',
-      );
-      safeLocalStorageSet(
-        BACKUP_EXTRA_KEYS.savedBt,
-        JSON.stringify(parsed.extras.savedBtDevices),
-        'BACKUP_EXTRA_WRITE_ERROR',
-      );
-      if (parsed.extras.weatherLocation) {
+  if (typeof localStorage !== 'undefined' && parsed.hasExtras) {
+    for (const field of Object.keys(parsed.extras) as (keyof MoonDriveBackupExtras)[]) {
+      if (parsed.includedExtras && !parsed.includedExtras.includes(field)) continue;
+      const key =
+        field === 'roadChecklistIds'
+          ? BACKUP_EXTRA_KEYS.roadChecklist
+          : field === 'savedBtDevices'
+            ? BACKUP_EXTRA_KEYS.savedBt
+            : BACKUP_EXTRA_KEYS[field];
+      const value = parsed.extras[field];
+      if (value === null) {
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          /* storage disabled */
+        }
+      } else
         safeLocalStorageSet(
-          BACKUP_EXTRA_KEYS.weatherLocation,
-          JSON.stringify(parsed.extras.weatherLocation),
+          key,
+          typeof value === 'string' ? value : JSON.stringify(value),
           'BACKUP_EXTRA_WRITE_ERROR',
         );
-      } else {
-        try {
-          localStorage.removeItem(BACKUP_EXTRA_KEYS.weatherLocation);
-        } catch {
-          // ignore
-        }
-      }
-      safeLocalStorageSet(
-        BACKUP_EXTRA_KEYS.contacts,
-        JSON.stringify(parsed.extras.contacts),
-        'BACKUP_EXTRA_WRITE_ERROR',
-      );
-      safeLocalStorageSet(
-        BACKUP_EXTRA_KEYS.callLogs,
-        JSON.stringify(parsed.extras.callLogs),
-        'BACKUP_EXTRA_WRITE_ERROR',
-      );
-      safeLocalStorageSet(
-        BACKUP_EXTRA_KEYS.visualizerMode,
-        parsed.extras.visualizerMode,
-        'BACKUP_EXTRA_WRITE_ERROR',
-      );
     }
   }
-
-  updateSettings(() => parsed.settings);
+  updateSettings((prev) => {
+    if (!parsed.settingsOnly) return parsed.settings;
+    const next = {
+      ...parsed.settings,
+      launcherLayout: {
+        ...parsed.settings.launcherLayout,
+        pinnedContacts: prev.launcherLayout.pinnedContacts,
+      },
+    };
+    for (const key of personalSections) Object.assign(next, { [key]: prev[key] });
+    return next;
+  });
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
@@ -471,7 +434,7 @@ export function applyBackupBundle(
         detail: {
           version: parsed.version,
           hasExtras: parsed.hasExtras,
-          extras: parsed.extras,
+          extras: parsed.hasExtras ? collectBackupExtrasFromStorage() : parsed.extras,
         },
       }),
     );
@@ -501,10 +464,7 @@ export function computeAutoBackupFingerprint(
   });
 }
 
-export function saveAutoBackupSnapshot(
-  settings: LauncherSettings,
-  now = Date.now(),
-): number | null {
+export function saveAutoBackupSnapshot(settings: LauncherSettings, now = Date.now()): number | null {
   const bundle = buildBackupPayload(settings, undefined, now);
   const serialized = JSON.stringify(bundle);
   const ok = safeLocalStorageSet(AUTO_BACKUP_STORAGE_KEY, serialized, 'AUTO_BACKUP_WRITE_ERROR');

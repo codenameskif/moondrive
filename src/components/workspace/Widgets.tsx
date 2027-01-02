@@ -2,7 +2,6 @@ import React, { useContext, useEffect, useState, useRef } from 'react';
 import {
   Wind,
   Droplets,
-  Signal,
   MapPin,
   CloudSun,
   CloudRain,
@@ -34,15 +33,19 @@ import {
   LockKeyhole,
   LockKeyholeOpen,
   CarFront,
-  CalendarDays,
 } from 'lucide-react';
-import { WifiSolid, MoonSolid, SunSolid, BluetoothSolid, FuelSolid } from '../icons/SolidIcons';
+import { FuelSolid } from '../icons/SolidIcons';
 import { getDockItemMeta, renderDockIcon } from '../../data/dockIcons';
 import type { HomeViewProps as Home } from '../views/HomeView';
 import { t, getAppLocale } from '../../utils/i18n';
 import { formatSignedTemp } from '../../utils/weatherInsights';
 import { describeWmoCode } from '../../hooks/useWeather';
-import { convertSpeedValue, convertDistanceValue, distanceUnitLabel, speedUnitLabel } from '../../utils/units';
+import {
+  convertSpeedValue,
+  convertDistanceValue,
+  distanceUnitLabel,
+  speedUnitLabel,
+} from '../../utils/units';
 import { convTemp, tempUnitLabel } from '../../utils/obdDiagnostics';
 import { getTireSeverity, formatTpmsValue, tpmsUnitShort } from '../../utils/tpms';
 import { BodyContext } from '../../hooks/useBody';
@@ -79,12 +82,18 @@ export function Paper({ kind, preview = false }: { kind: BackgroundStyle; previe
     </div>
   );
 }
-export function Time({ p, small = false }: Props & { small?: boolean }) {
-  const digits = new Intl.DateTimeFormat(getAppLocale(p.language), {
-    hour: '2-digit',
-    minute: '2-digit',
-    ...(p.timeFormat !== 'auto' && p.timeFormat ? { hour12: p.timeFormat === '12' } : {}),
-  }).formatToParts(p.now);
+export function Time({ p, small = false, seconds = false }: Props & { small?: boolean; seconds?: boolean }) {
+  const formatter = React.useMemo(
+    () =>
+      new Intl.DateTimeFormat(getAppLocale(p.language), {
+        hour: '2-digit',
+        minute: '2-digit',
+        ...(seconds ? { second: '2-digit' as const } : {}),
+        ...(p.timeFormat !== 'auto' && p.timeFormat ? { hour12: p.timeFormat === '12' } : {}),
+      }),
+    [p.language, p.timeFormat, seconds],
+  );
+  const digits = formatter.formatToParts(p.now);
   return (
     <span className="ws-time">
       {digits.map(({ type, value }, i) => (
@@ -102,34 +111,6 @@ export function Time({ p, small = false }: Props & { small?: boolean }) {
         </span>
       ))}
     </span>
-  );
-}
-export function Status({ p, clock = false }: Props & { clock?: boolean }) {
-  const c = p.workspace!,
-    net = c.network,
-    hw = p.hardwareModules;
-  if (!c.status) return null;
-  return (
-    <div className="ws-status">
-      {clock && (
-        <button onClick={p.onOpenCalendar}>
-          <Time p={p} small />
-        </button>
-      )}
-      <button aria-label={t('Тема')} onClick={p.onToggleTheme}>
-        {p.isDark ? <MoonSolid /> : <SunSolid />}
-      </button>
-      <button aria-label={t('Подключения')} onClick={p.onOpenConnectivity}>
-        <span style={{ opacity: (c.wifi ?? net.connectionType === 'wifi') ? 1 : 0.4 }}>
-          <WifiSolid />
-        </span>
-        <span style={{ opacity: hw?.bluetoothEnabled ? 1 : 0.4 }}>
-          <BluetoothSolid />
-        </span>
-        <Signal size={22} opacity={net.online ? 1 : 0.4} />
-        <small>{net.online ? (net.effectiveType || '').toUpperCase() : '—'}</small>
-      </button>
-    </div>
   );
 }
 export function Place({ p }: Props) {
@@ -289,11 +270,16 @@ export function Cover({ p }: Props) {
         : p.currentTrack?.coverArtUrl;
   return <span className="ws-cover">{url ? <img src={url} alt="" /> : <Disc3 />}</span>;
 }
-export function Music({ p, layout = 'card' }: Props & { layout?: 'card' | 'strip' | 'bar' | 'mini' | 'tiny' }) {
+export function Music({
+  p,
+  layout = 'card',
+}: Props & { layout?: 'card' | 'strip' | 'bar' | 'mini' | 'tiny' }) {
   const fm = p.activeSource === 'fm',
     ext = p.usingExternalMedia ? p.externalMedia : null;
   const title =
-    ext?.title || (fm ? 'FM ' + p.fmFrequency : ext?.appName || p.currentTrack?.title) || t('Треки не выбраны');
+    ext?.title ||
+    (fm ? 'FM ' + p.fmFrequency : ext?.appName || p.currentTrack?.title) ||
+    t('Треки не выбраны');
   const sub =
     ext?.artist ||
     ext?.appName ||
@@ -399,19 +385,25 @@ export function Music({ p, layout = 'card' }: Props & { layout?: 'card' | 'strip
     </div>
   );
 }
-export function Apps({ p }: Props) {
+export function Apps({
+  p,
+  compact = false,
+  iconsOnly = false,
+}: Props & { compact?: boolean; iconsOnly?: boolean }) {
   const defaults: DockItemId[] = ['weather', 'phone', 'android_auto', 'dvr', 'apps'];
   let items: (DockItemId | 'contacts')[] = p.layout.appsWidgetApps?.length
     ? [...p.layout.appsWidgetApps].slice(0, 6)
     : [...defaults.slice(0, 3), 'contacts', ...defaults.slice(3)];
   const accents = ['#ffc372', '#64daba', '#70cfff', '#8ab5ff', '#fb7276', 'currentColor'];
   return (
-    <div className="ws-card ws-apps">
+    <div className="ws-card ws-apps" data-compact={compact} data-icons={iconsOnly}>
       {items.map((id, i) => {
-        const meta = id === 'contacts' ? null : getDockItemMeta(id, p.androidApps, p.layout.pinnedAndroidApps);
+        const meta =
+          id === 'contacts' ? null : getDockItemMeta(id, p.androidApps, p.layout.pinnedAndroidApps);
         return (
           <button
             key={id}
+            aria-label={meta ? t(meta.label) : t('Контакты')}
             onClick={() => (id === 'contacts' ? p.onNavigateScreen?.('phone') : p.workspace!.action(id))}
           >
             <i style={{ color: accents[i] }}>
@@ -447,7 +439,9 @@ export function stats(p: Home) {
       : (vals.recentCons ?? vals.cons);
   const fuel = v.fuelLevelPct ?? vals.fuel;
   const range =
-    fuel != null && cons != null && cons > 0 ? (fuel * (p.maintenanceSettings?.tankLiters ?? 55)) / cons : null;
+    fuel != null && cons != null && cons > 0
+      ? (fuel * (p.maintenanceSettings?.tankLiters ?? 55)) / cons
+      : null;
   const cool = v.coolantTempC ?? vals.ect;
   const dist = distanceUnitLabel(u.distanceUnit, u.speedUnit, l);
   return {
@@ -481,7 +475,9 @@ export function Metrics({
   layout = 'card',
 }: Props & { layout?: 'card' | 'cockpit' | 'portrait' | 'speed' }) {
   const { data, speed, unit } = stats(p);
-  const array = { card: [1, 2, 3, 4], portrait: [0, 1, 5], cockpit: [5, 3, 4, 1, 2], speed: [1, 6, 2] }[layout];
+  const array = { card: [1, 2, 3, 4], portrait: [0, 1, 5], cockpit: [5, 3, 4, 1, 2], speed: [1, 6, 2] }[
+    layout
+  ];
   return (
     <button className={'ws-card ws-metrics ws-metrics-' + layout} onClick={p.onOpenVehicleView}>
       {(layout === 'card' || layout === 'speed') && (
@@ -558,7 +554,8 @@ export function Vehicle({ p, full = false }: Props & { full?: boolean }) {
             <span key={key}>
               <i
                 style={{
-                  background: bar == null ? '#888' : getTireSeverity(bar) === 'normal' ? '#64daba' : '#fa6060',
+                  background:
+                    bar == null ? '#888' : getTireSeverity(bar) === 'normal' ? '#64daba' : '#fa6060',
                 }}
               />
               {bar == null ? '—' : formatTpmsValue(bar, u)}

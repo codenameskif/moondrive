@@ -55,15 +55,13 @@ const DIAL_PAD: { key: string; sub?: string }[] = [
 ];
 
 const CALL_LOGS_KEY = 'moondrive_call_logs_v1';
-const LEGACY_CALL_LOGS_KEY = 'monodrive_call_logs_v1';
 const CONTACTS_KEY = 'moondrive_contacts_v1';
-const LEGACY_CONTACTS_KEY = 'monodrive_contacts_v1';
 
 type PhoneTab = 'recent' | 'favorites' | 'contacts';
 
 function loadCallLogs(): CallLogItem[] {
   try {
-    const raw = localStorage.getItem(CALL_LOGS_KEY) ?? localStorage.getItem(LEGACY_CALL_LOGS_KEY);
+    const raw = localStorage.getItem(CALL_LOGS_KEY);
     if (!raw) return [];
     return sanitizeCallLogs(JSON.parse(raw));
   } catch {
@@ -73,7 +71,7 @@ function loadCallLogs(): CallLogItem[] {
 
 function loadContacts(): PhoneContact[] {
   try {
-    const raw = localStorage.getItem(CONTACTS_KEY) ?? localStorage.getItem(LEGACY_CONTACTS_KEY);
+    const raw = localStorage.getItem(CONTACTS_KEY);
     if (!raw) return [];
     return sanitizePhoneContacts(JSON.parse(raw));
   } catch {

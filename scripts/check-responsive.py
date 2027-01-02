@@ -380,6 +380,15 @@ def check_workspace(page, width, height):
         if preset in ("wide","panorama","portrait"):
             expect(root.locator(".ws-map")).to_be_visible()
             separate(rect(root.locator(".ws-tools")),rect(root.locator(".ws-eta")),"route/tools")
+    if (width,height) in [(1280,700),(1920,720),(390,820)]:
+        def read_ws():
+            return page.evaluate("key=>JSON.parse(localStorage.getItem(key)).workspace",PROFILE_KEY)
+        before=read_ws()
+        workspace_choice(page)
+        root.locator(".ws-done").click()
+        expect(root.locator(".ws-row")).to_be_visible()
+        bounds(initial)
+        assert read_ws()==before,"Saving an untouched factory desktop modified the profile"
     if (width,height)!=(800,480): return
     # A drag never changes desks. Holding a free part of the same desk opens the editor.
     stage=rect(root.locator(".ws-stage"))

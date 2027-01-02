@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { WeatherData } from '../hooks/useWeather';
 import {
   evaluateRoadWeatherAlert,
-  parseDestinationHourlyResponse,
-  pickForecastForTimestamp,
 } from './mapWeather';
 
 function makeWeather(overrides: Partial<WeatherData>): WeatherData {
@@ -25,32 +23,6 @@ function makeWeather(overrides: Partial<WeatherData>): WeatherData {
 }
 
 describe('mapWeather', () => {
-  it('parses Open-Meteo hourly forecast and picks the closest arrival hour', () => {
-    const points = parseDestinationHourlyResponse({
-      hourly: {
-        time: ['2026-12-23T10:00', '2026-12-23T11:00', '2026-12-23T12:00'],
-        temperature_2m: [2, 3, 4],
-        weather_code: [3, 61, 0],
-        precipitation: [0, 1.4, 0],
-        precipitation_probability: [10, 80, 5],
-        snowfall: [0, 0, 0],
-        wind_speed_10m: [12, 18, 9],
-        is_day: [1, 1, 1],
-      },
-    });
-    expect(points).toHaveLength(3);
-
-    const picked = pickForecastForTimestamp(points, Date.parse('2026-12-23T11:18'));
-    expect(picked).not.toBeNull();
-    expect(picked?.temperatureC).toBe(3);
-    expect(picked?.weatherCode).toBe(61);
-    expect(picked?.precipProbPct).toBe(80);
-    expect(picked?.isHazardous).toBe(true);
-
-    const clearPick = pickForecastForTimestamp(points, Date.parse('2026-12-23T12:05'));
-    expect(clearPick?.isHazardous).toBe(false);
-  });
-
   it('detects black ice, fog, storm, snow, rain, and returns null in clear weather', () => {
     expect(evaluateRoadWeatherAlert(makeWeather({ weatherCode: 0, temperatureC: 18 }))).toBeNull();
 

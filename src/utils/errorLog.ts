@@ -735,8 +735,7 @@ function tryReadFallbackProfileSettings(): LauncherSettings | undefined {
   try {
     if (typeof localStorage === 'undefined') return undefined;
     const raw =
-      localStorage.getItem('moondrive_launcher_profile_v1') ??
-      localStorage.getItem('monodrive_launcher_profile_v1');
+      localStorage.getItem('moondrive_launcher_profile_v1');
     if (!raw) return undefined;
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? (parsed as LauncherSettings) : undefined;

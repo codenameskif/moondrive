@@ -52,7 +52,7 @@ describe('Adaptive resource policy',()=>{
     const old={...DEFAULT_SETTINGS,themeSettings:{...DEFAULT_SETTINGS.themeSettings,performanceMode:undefined}};
     const migrated=sanitizeLauncherSettings(old,DEFAULT_SETTINGS);
     expect(migrated.themeSettings.performanceMode).toBe('adaptive');
-    expect(migrated.cockpitSettings).toEqual(DEFAULT_SETTINGS.cockpitSettings);
+    expect(migrated.workspace).toEqual(DEFAULT_SETTINGS.workspace);
     const next=sanitizeLauncherSettings({...old,themeSettings:{...old.themeSettings,performanceMode:'lite'},launcherLayout:{...old.launcherLayout,resolutionPreset:'800x480'}},DEFAULT_SETTINGS);
     expect(next.themeSettings.performanceMode).toBe('lite');
     expect(next.launcherLayout.resolutionPreset).toBe('auto');

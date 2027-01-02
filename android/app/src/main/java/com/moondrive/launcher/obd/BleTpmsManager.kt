@@ -472,11 +472,7 @@ class BleTpmsManager(
                 .apply()
 
             val gatt = try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    device.connectGatt(appContext, false, createGattCallback(upperAddr, resolvedName, epoch), BluetoothDevice.TRANSPORT_LE)
-                } else {
-                    device.connectGatt(appContext, false, createGattCallback(upperAddr, resolvedName, epoch))
-                }
+                device.connectGatt(appContext, false, createGattCallback(upperAddr, resolvedName, epoch), BluetoothDevice.TRANSPORT_LE)
             } catch (ex: Exception) {
                 lastError = ex.message ?: "Не удалось открыть BLE GATT для TPMS"
                 emitTpmsEvent()

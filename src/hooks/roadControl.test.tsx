@@ -108,3 +108,23 @@ it('keeps navigation and UI sound levels independent', () => {
   expect(getNavigationGain()).toBe(0.1);
   expect(getSystemSoundGainScale()).toBe(0.8);
 });
+
+it('appends long recordings in parts and keeps committed points across interrupted writes', async()=>{
+  const {appendTrack,read}=await import('../utils/road');
+  const points=Array.from({length:520},(_,i)=>({lat:49+i/10000,lng:70,timestamp:i,speedKmh:20}));
+  expect(appendTrack(points.slice(0,260),0)).toBe(true);
+  const original=Storage.prototype.setItem;
+  const put=vi.spyOn(Storage.prototype,'setItem').mockImplementation(function(this:Storage,key:string,value:string){
+    if(key===TRACE)throw Error('storage limit');
+    return original.call(this,key,value);
+  });
+  try {
+    expect(appendTrack(points,260)).toBe(false);
+    expect(put.mock.calls.some(([key])=>key===TRACE+':part:0')).toBe(false);
+    expect(read(TRACE,[])).toEqual(points.slice(0,260));
+  } finally {put.mockRestore()}
+  expect(appendTrack(points,260)).toBe(true);
+  expect(read(TRACE,[])).toEqual(points);
+  expect(write(TRACE,[])).toBe(true);
+  expect(localStorage.getItem(TRACE+':part:0')).toBeNull();
+});

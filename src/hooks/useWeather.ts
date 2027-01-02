@@ -101,7 +101,6 @@ interface SavedWeatherLocation {
 }
 
 const WEATHER_LOC_STORAGE_KEY = 'moondrive_weather_location_v1';
-const LEGACY_WEATHER_LOC_STORAGE_KEY = 'monodrive_weather_location_v1';
 const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15 * 1000;
 export const GPS_WEATHER_REFETCH_DISTANCE_KM = 5;
@@ -182,8 +181,7 @@ export function shouldTriggerAutoGpsWeatherFetch({
 function loadSavedLocation(): SavedWeatherLocation | null {
   try {
     const raw =
-      localStorage.getItem(WEATHER_LOC_STORAGE_KEY) ??
-      localStorage.getItem(LEGACY_WEATHER_LOC_STORAGE_KEY);
+      localStorage.getItem(WEATHER_LOC_STORAGE_KEY);
     if (!raw) return null;
     return sanitizeWeatherLocation(JSON.parse(raw));
   } catch {
