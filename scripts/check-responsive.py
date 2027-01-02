@@ -398,12 +398,22 @@ def check_workspace(page, width, height):
     page.mouse.move(x+85,y,steps=4)
     page.mouse.up()
     expect(root).to_have_attribute("data-workspace","original")
+    expect(root.locator(".ws-row"),"A drag must leave the original desktop open").to_be_visible()
+    canvas=root.locator(".ws-canvas")
+    expect(canvas).to_have_count(0)
+    # Wait for a real background hit, even if a transition is still covering it.
+    page.wait_for_function("""([x,y]) => document.elementFromPoint(x,y)?.matches(
+        '[data-workspace="original"] .ws-stage .ws-body'
+    )""",arg=[x,y],timeout=5000)
     page.mouse.move(x,y)
     page.mouse.down()
-    page.wait_for_timeout(780)
-    page.mouse.up()
-    canvas=root.locator(".ws-canvas")
-    expect(canvas).to_be_visible()
+    try:
+        # A busy renderer can process pointerup before the overdue 650 ms timer.
+        # Keep the pointer down until the real editor opens, bounded by the assertion.
+        expect(canvas,"Workspace editor did not open on long press").to_be_visible(timeout=5000)
+    finally:
+        page.mouse.up()
+    expect(canvas,"Workspace editor closed on pointer release").to_be_visible()
     separate(rect(canvas),rect(root.locator(".ws-panel")),"editor panel")
     separate(rect(canvas),rect(root.locator(".ws-tabs")),"editor tabs")
     expect(root.locator(".ws-tabs button")).to_have_count(5)
@@ -447,7 +457,7 @@ def check_workspace(page, width, height):
     bounds("custom")
     # Exercise the movement lock explicitly, outside the preset switch sequence.
     workspace_choice(page)
-    expect(canvas).to_be_visible()
+    expect(canvas,"Workspace editor did not open from Settings").to_be_visible()
     page.evaluate("window.__responsiveGpsSpeedMps=2")
     expect(canvas).to_have_count(0,timeout=16000)
     expect(root).to_have_attribute("data-workspace","custom")
@@ -473,6 +483,10 @@ def profile_context(browser, base, language, theme, width, height):
     page=ctx.new_page()
     errors=[]
     page.on("pageerror", lambda error: errors.append(str(error)))
+    return ctx,page,errors
+
+def prepare_profile(page, base, language, theme, width, height):
+    # The caller already owns the context for diagnostics if Workspace setup fails.
     page.goto(base,wait_until="networkidle")
     expect(page.locator("[data-workspace]")).to_be_visible(timeout=15000)
     profile=page.evaluate("(key)=>JSON.parse(localStorage.getItem(key))",PROFILE_KEY)
@@ -486,7 +500,6 @@ def profile_context(browser, base, language, theme, width, height):
     page.reload(wait_until="networkidle")
     expect(page.locator("[data-workspace]")).to_be_visible(timeout=15000)
     expect(page.locator(".vision-hero")).to_have_count(0)
-    return ctx,page,errors
 
 def run_case(page, tr, width, height, full, lang):
     page.set_viewport_size({"width":width,"height":height})
@@ -700,6 +713,7 @@ def main():
                     ctx=None
                     try:
                         ctx,page,errors=profile_context(browser,base,lang,theme,w,h)
+                        prepare_profile(page,base,lang,theme,w,h)
                         run_case(page,tr,w,h,full=True,lang=lang)
                         if lang=="ru" and (w,h) in [(390,820),(800,480),(1024,600)]:
                             check_workspace_widgets(page,tr)
