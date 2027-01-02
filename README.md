@@ -1,6 +1,6 @@
 # MoonDrive 3.1.0 Core Cleanup
 
-[Изменения](RELEASE_NOTES.md) · [Проверки перед сборкой APK](RESPONSIVE_TESTS.md) · [История](HISTORY.md)
+[Изменения](RELEASE_NOTES.md) · [Проверки перед сборкой APK](docs/RESPONSIVE_TESTS.md) · [История](docs/HISTORY.md) · [Android](docs/ANDROID_CORE.md)
 
 Android-лаунчер для автомобильной магнитолы. Версия 3.1.0, versionCode 50.
 
